@@ -1,0 +1,87 @@
+import { hasText, makeSuccess, needsSecondApproval } from './state-machine-effects.ts';
+import type {
+  CaseEvent,
+  CaseSnapshot,
+  TransitionActor,
+  TransitionRefusalCode,
+  TransitionResult,
+} from './state-machine-table.ts';
+
+type ApiDecided = Extract<CaseEvent, { type: 'api_decided' }>;
+
+const refuse = (code: TransitionRefusalCode, message: string): TransitionResult => ({
+  ok: false,
+  code,
+  message,
+});
+
+/**
+ * A decision made by a person in the business's own system, recorded through the API. It is off
+ * unless the case's policy allows it, and approving needs its own switch. It applies only to a case
+ * waiting in the review queue: one a reviewer has open is theirs to decide.
+ */
+export function decideThroughApi(
+  current: CaseSnapshot,
+  event: ApiDecided,
+  actor: TransitionActor,
+  now: Date,
+): TransitionResult {
+  if (actor.kind !== 'api') {
+    return refuse('unauthorized_actor', 'Only an API key may record a decision made outside OpenKYC.');
+  }
+  const allowed = current.policy.apiDecisions;
+  if (!allowed?.enabled) {
+    return refuse(
+      'api_decisions_off',
+      'This case’s policy does not accept decisions through the API. An admin can allow them in the policy.',
+    );
+  }
+  if (event.outcome === 'approved' && !allowed.allowApprove) {
+    return refuse(
+      'api_approvals_off',
+      'This case’s policy accepts declines through the API, not approvals. Approve it in the console.',
+    );
+  }
+  if (event.decidedBy.trim().length === 0) {
+    return refuse('missing_decider', 'Say who decided: decidedBy is your ID for the person.');
+  }
+  if (!hasText(event.reason)) {
+    return refuse('missing_reason', 'A decision requires a written reason.');
+  }
+  if (event.outcome === 'approved' && event.hasConfirmedSanctions) {
+    return refuse(
+      'confirmed_sanctions',
+      'A case with a confirmed sanctions match is never approved through the API.',
+    );
+  }
+  if (event.outcome === 'approved' && event.possibleMatchCount > 0) {
+    return refuse(
+      'screening_unresolved',
+      'Resolve the possible screening matches in the console before approving.',
+    );
+  }
+
+  const reason = event.reason.trim();
+  const audit = {
+    outcome: event.outcome,
+    riskLevel: event.riskLevel,
+    decidedBy: event.decidedBy.trim(),
+    apiKeyId: event.apiKeyId,
+  };
+  if (needsSecondApproval(current.policy, event.outcome, event.riskLevel, event.hasConfirmedSanctions)) {
+    return makeSuccess(current, 'awaiting_second_approval', event, actor, now, {
+      claimedByUserId: null,
+      firstReviewerUserId: null,
+      pendingOutcome: event.outcome,
+      reason,
+      auditMetadata: { ...audit, proposedOutcome: event.outcome },
+    });
+  }
+  return makeSuccess(current, event.outcome, event, actor, now, {
+    claimedByUserId: null,
+    firstReviewerUserId: null,
+    pendingOutcome: null,
+    reason,
+    auditMetadata: audit,
+  });
+}

@@ -63,6 +63,17 @@ describe('API access rules', () => {
     );
     expect(create.status).toBe(403);
     expect((await t.request('/api/v1/audit', withAuth({ apiKey: readOnlyKeyA }))).status).toBe(403);
+    const decide = await t.request(
+      `/api/v1/cases/${caseA}/decision`,
+      withAuth(
+        { apiKey: readOnlyKeyA },
+        {
+          method: 'POST',
+          body: { outcome: 'declined', reason: 'Outside our risk appetite.', decidedBy: 'staff_1' },
+        },
+      ),
+    );
+    expect(decide.status).toBe(403);
   });
 
   it('never lets an API key manage keys, webhooks, providers or decisions', async () => {

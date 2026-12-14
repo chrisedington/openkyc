@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checks, getOrCreateTenantDek, jobs, webhooks, withTenant } from '@openkyc/db';
+import {
+  applyCaseTransition,
+  auditEvents,
+  checks,
+  getOrCreateTenantDek,
+  jobs,
+  policies,
+  webhooks,
+  withTenant,
+} from '@openkyc/db';
 import { createApiFixture, type ApiFixture } from './api-test-fixture.ts';
 
 interface DecisionView {
@@ -104,5 +113,114 @@ describe('reading a case decision and hearing about status changes', () => {
       trigger: 'withdrawn',
     });
     expect(JSON.stringify(queued[0]?.payload)).not.toContain('Anna');
+  });
+
+  describe('recording a decision made in the business’s own system', () => {
+    const allowDecisions = (apiDecisions: { enabled: boolean; allowApprove: boolean }) =>
+      withTenant(api.runtime.db, api.tenantA, async (tx) => {
+        const rows = await tx.select().from(policies).where(eq(policies.tenantId, api.tenantA));
+        for (const row of rows) {
+          await tx
+            .update(policies)
+            .set({ config: { ...row.config, apiDecisions } })
+            .where(and(eq(policies.id, row.id), eq(policies.tenantId, api.tenantA)));
+        }
+      });
+
+    /** A case that has been submitted and investigated, waiting in the review queue. */
+    const queuedCase = async (key = api.keyA, tenantId = api.tenantA) => {
+      const created = await api.createKycCase(key, { externalRef: 'acct_5005' });
+      await withTenant(api.runtime.db, tenantId, async (tx) => {
+        await applyCaseTransition(
+          tx,
+          tenantId,
+          created.id,
+          { type: 'applicant_submitted', requiredInputsPresent: true },
+          { kind: 'applicant' },
+        );
+        await applyCaseTransition(
+          tx,
+          tenantId,
+          created.id,
+          {
+            type: 'investigation_completed',
+            allChecksPassed: false,
+            riskLevel: 'low',
+            possibleMatchCount: 0,
+            confirmedSanctionsCount: 0,
+          },
+          { kind: 'worker' },
+        );
+      });
+      return created.id;
+    };
+
+    const decide = (id: string, body: Record<string, unknown>, key = api.keyA) =>
+      api.call(key, 'POST', `/api/v1/cases/${id}/decision`, {
+        outcome: 'declined',
+        reason: 'Declined after our own risk review.',
+        decidedBy: 'staff_42',
+        ...body,
+      });
+
+    it('is refused while the policy does not allow it', async () => {
+      const id = await queuedCase();
+      const res = await decide(id, {});
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toBe('api_decisions_off');
+    });
+
+    it('declines a queued case, records who decided, and answers repeats plainly', async () => {
+      await allowDecisions({ enabled: true, allowApprove: false });
+      const id = await queuedCase();
+
+      const res = await decide(id, {});
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        status: 'declined',
+        state: 'declined',
+        pendingSecondApproval: false,
+      });
+
+      const errorOf = async (r: Response) => ({
+        status: r.status,
+        error: ((await r.json()) as { error: string }).error,
+      });
+      expect(await errorOf(await decide(id, {}))).toEqual({ status: 409, error: 'same_status' });
+      expect(await errorOf(await decide(id, { outcome: 'approved' }))).toEqual({
+        status: 409,
+        error: 'already_decided',
+      });
+
+      const [audit] = await withTenant(api.runtime.db, api.tenantA, (tx) =>
+        tx
+          .select({ actorKind: auditEvents.actorKind, metadata: auditEvents.metadata })
+          .from(auditEvents)
+          .where(and(eq(auditEvents.caseId, id), eq(auditEvents.action, 'case.api_decided'))),
+      );
+      expect(audit).toMatchObject({ actorKind: 'api', metadata: { decidedBy: 'staff_42' } });
+      expect((await decisionOf(api.keyA, id)).body.status).toBe('declined');
+    });
+
+    it('approves only when the policy allows approving too', async () => {
+      await allowDecisions({ enabled: true, allowApprove: false });
+      const id = await queuedCase();
+      const res = await decide(id, { outcome: 'approved' });
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toBe('api_approvals_off');
+    });
+
+    it('needs the person who decided', async () => {
+      await allowDecisions({ enabled: true, allowApprove: true });
+      const id = await queuedCase();
+      expect((await decide(id, { decidedBy: '' })).status).toBe(400);
+    });
+
+    it('never decides another workspace’s case', async () => {
+      await allowDecisions({ enabled: true, allowApprove: true });
+      const id = await queuedCase();
+      expect((await decide(id, {}, api.keyB)).status).toBe(404);
+      expect((await decisionOf(api.keyA, id)).body.status).toBe('in_review');
+    });
   });
 });
