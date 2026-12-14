@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import type { AgentRecommendation, TraceStep } from '@openkyc/core';
 import { organizations, users } from './schema-auth.ts';
 import { cases } from './schema-cases.ts';
@@ -181,10 +181,12 @@ export const auditEvents = pgTable(
     prevHash: text('prev_hash').notNull(),
     entryHash: text('entry_hash').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Insertion order. A chain is read in this order: timestamps can tie. */
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
   },
   (t) => [
-    index('audit_tenant_created_idx').on(t.tenantId, t.createdAt),
-    index('audit_tenant_case_idx').on(t.tenantId, t.caseId, t.createdAt),
+    index('audit_tenant_seq_idx').on(t.tenantId, t.seq),
+    index('audit_tenant_case_seq_idx').on(t.tenantId, t.caseId, t.seq),
   ],
 );
 

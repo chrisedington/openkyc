@@ -169,6 +169,18 @@ export interface CaseStatusChangedEvent {
   occurredAt: string;
 }
 
+/**
+ * The answer to GET /api/v1/audit/verify. Each case's entries form one hash chain and the
+ * workspace's own entries another; `brokenAtId` is the first entry that does not follow from the
+ * one before it.
+ */
+export interface AuditVerification {
+  valid: boolean;
+  checkedCount: number;
+  chainCount: number;
+  brokenAtId?: string;
+}
+
 /** The body of every refusal. Branch on `error`; `message` is for people. */
 export interface ApiErrorBody {
   error: string;

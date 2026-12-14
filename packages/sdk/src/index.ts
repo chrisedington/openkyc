@@ -2,6 +2,7 @@ export { OpenKYCClient, OpenKYCSdkError, type OpenKYCClientOptions, type QueueCo
 export { OpenKYCWebhookError, verifyWebhook } from './webhooks.ts';
 export type {
   ApiErrorBody,
+  AuditVerification,
   CaseDecisionView,
   CaseListItem,
   CaseListPage,

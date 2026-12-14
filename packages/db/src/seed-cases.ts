@@ -1,7 +1,7 @@
 import { DEFAULT_KYC_POLICY, hashSecret, ICAO_SPECIMEN_MRZ_TD3, STARTER_KYC_WORKFLOW } from '@openkyc/core';
 import type { DbRuntime, TenantTx } from './client.ts';
 import * as schema from './schema.ts';
-import { appendAuditEvent } from './transitions.ts';
+import { appendAuditEvent } from './audit.ts';
 
 export async function seedSampleCaseDetails(
   tx: TenantTx,

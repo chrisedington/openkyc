@@ -139,7 +139,9 @@ describe('the SDK against the server', () => {
     expect(second.cases[0]?.id).not.toBe(first.cases[0]?.id);
 
     expect(await sdk.listQueues()).toMatchObject({ totalCases: expect.any(Number) });
-    expect(await sdk.verifyAuditChain(created.id)).toMatchObject({ valid: true });
+    expect(await sdk.verifyAuditChain(created.id)).toMatchObject({ valid: true, chainCount: 1 });
+    // Every case's chain, and the workspace's own, at once.
+    expect(await sdk.verifyAuditChain()).toMatchObject({ valid: true, chainCount: expect.any(Number) });
     expect((await sdk.listAudit(created.id)).events.length).toBeGreaterThan(0);
   });
 
