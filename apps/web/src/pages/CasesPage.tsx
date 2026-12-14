@@ -27,34 +27,55 @@ export function CasesPage() {
   const [params] = useSearchParams();
   const queue = params.get('queue') ?? '';
   const [cases, setCases] = useState<CaseListItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'' | 'person' | 'business'>('');
   const [modalOpen, setModalOpen] = useState(false);
 
-  const fetchCases = useCallback(async () => {
-    const qs = new URLSearchParams();
-    if (queue) qs.set('queue', queue);
-    if (typeFilter) qs.set('subjectType', typeFilter);
-    if (query.trim()) qs.set('q', query.trim());
-    return apiFetch<{ cases: CaseListItem[] }>(`/api/v1/cases?${qs.toString()}`);
-  }, [queue, typeFilter, query]);
+  const fetchCases = useCallback(
+    async (cursor?: string) => {
+      const qs = new URLSearchParams();
+      if (queue) qs.set('queue', queue);
+      if (typeFilter) qs.set('subjectType', typeFilter);
+      if (query.trim()) qs.set('q', query.trim());
+      if (cursor) qs.set('cursor', cursor);
+      return apiFetch<{ cases: CaseListItem[]; nextCursor: string | null }>(`/api/v1/cases?${qs.toString()}`);
+    },
+    [queue, typeFilter, query],
+  );
 
   const loadCases = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetchCases();
       setCases(res.cases);
+      setNextCursor(res.nextCursor);
     } finally {
       setLoading(false);
     }
   }, [fetchCases]);
 
+  const loadMore = async () => {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetchCases(nextCursor);
+      setCases((prev) => [...prev, ...res.cases]);
+      setNextCursor(res.nextCursor);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
     let active = true;
     fetchCases()
       .then((res) => {
-        if (active) setCases(res.cases);
+        if (!active) return;
+        setCases(res.cases);
+        setNextCursor(res.nextCursor);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -204,6 +225,19 @@ export function CasesPage() {
                 ))}
               </tbody>
             </table>
+            {nextCursor && (
+              <div className="border-t border-border p-3 text-center">
+                <button
+                  type="button"
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                  data-testid="cases-load-more"
+                  className="btn-press rounded-xl px-4 py-2 text-[13px] font-medium text-ink-700 transition-colors hover:bg-ink-50 disabled:opacity-60"
+                >
+                  {loadingMore ? 'Loading…' : 'Show more cases'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
