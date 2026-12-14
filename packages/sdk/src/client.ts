@@ -1,4 +1,5 @@
 import type {
+  AuditVerification,
   CaseDecisionView,
   CaseListPage,
   CreateCaseRequest,
@@ -156,7 +157,8 @@ export class OpenKYCClient {
     return this.request(`/api/v1/audit${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ''}`);
   }
 
-  verifyAuditChain(caseId?: string): Promise<{ valid: boolean; checkedCount: number; brokenAtId?: string }> {
+  /** Checks one case's hash chain, or every chain in the workspace when no case is given. */
+  verifyAuditChain(caseId?: string): Promise<AuditVerification> {
     return this.request(`/api/v1/audit/verify${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ''}`);
   }
 
