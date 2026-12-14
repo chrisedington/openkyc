@@ -24,7 +24,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `${process.env['HOME']}/.bun/bin/bun run apps/web/server/index.ts`,
+    command: 'bun run e2e/start-server.ts',
     url: `http://127.0.0.1:${E2E_PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 30_000,

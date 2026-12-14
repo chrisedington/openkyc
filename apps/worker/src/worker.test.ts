@@ -5,12 +5,10 @@ import { DEFAULT_KYC_POLICY, STARTER_KYC_WORKFLOW, hashSecret } from '@openkyc/c
 import {
   auditEvents,
   cases,
-  createDb,
   evidence,
   getOrCreateTenantDek,
   organizations,
   policies,
-  runMigrations,
   subjects,
   webhookDeliveries,
   webhooks,
@@ -18,10 +16,8 @@ import {
   type ClaimedJob,
   type DbRuntime,
 } from '@openkyc/db';
+import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
 import { handleJob } from './handlers.ts';
-
-const DB_URL =
-  process.env['DATABASE_URL'] ?? 'postgres://openkyc:openkyc_dev_password@127.0.0.1:5439/openkyc';
 
 function makeJob(overrides: Partial<ClaimedJob>): ClaimedJob {
   return {
@@ -37,13 +33,14 @@ function makeJob(overrides: Partial<ClaimedJob>): ClaimedJob {
 }
 
 describe('@openkyc/worker job handlers', () => {
+  let testDb: TestDatabase;
   let runtime: DbRuntime;
   let tenantId: string;
   let policyId: string;
 
   beforeAll(async () => {
-    runtime = createDb(DB_URL);
-    await runMigrations(runtime.pool);
+    testDb = await createTestDatabase();
+    runtime = testDb.runtime;
     tenantId = `org_wrk_${randomUUID().slice(0, 8)}`;
     policyId = `pol_wrk_${randomUUID().slice(0, 8)}`;
 
@@ -69,8 +66,8 @@ describe('@openkyc/worker job handlers', () => {
   });
 
   afterAll(async () => {
-    if (runtime) {
-      await runtime.close();
+    if (testDb) {
+      await testDb.drop();
     }
   });
 
