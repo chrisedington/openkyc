@@ -155,6 +155,28 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
     }
   };
 
+  /** Ends the step without a selfie, for someone who cannot use a camera; a person reviews instead. */
+  const skipWithoutCamera = async () => {
+    stopCamera();
+    setPhase({ kind: 'starting' });
+    try {
+      await apiFetch(`/api/applicant/${token}/liveness`, {
+        method: 'POST',
+        body: JSON.stringify({ camera: 'unavailable' }),
+      });
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === 'attempts_exhausted')) {
+        setPhase({
+          kind: 'camera_error',
+          reason: error instanceof Error ? error.message : 'Please try again.',
+        });
+        return;
+      }
+    }
+    setPhase({ kind: 'handed_off' });
+    onChange();
+  };
+
   const start = async () => {
     stopCamera();
     const run = runRef.current;
@@ -359,6 +381,16 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
             ? 'Start camera'
             : 'Try again'}
       </button>
+      {phase.kind === 'camera_error' && (
+        <button
+          type="button"
+          onClick={() => void skipWithoutCamera()}
+          data-testid="liveness-no-camera"
+          className="btn-press w-full rounded-xl py-2.5 text-[13px] font-medium text-ink-700 hover:bg-surface-2"
+        >
+          Continue without a selfie
+        </button>
+      )}
       {phase.kind === 'retry' && attemptsLeft > 0 && (
         <p className="text-center text-[12px] text-ink-500" data-testid="liveness-attempts-left">
           {attemptsLeft === 1 ? 'Last try' : `${attemptsLeft} tries left`}

@@ -31,8 +31,12 @@ boundary there too.
   only as one unbroken run of frames over at least 300 ms that moves at least 0.2 eye-widths
   towards the side asked, without moving back. Only the frame that completes each pose is kept,
   as evidence, and the turned frames must show the same person as the straight one. A challenge
-  expires after 90 seconds. Its state is one column, changed only by `advanceLiveness` and
-  `failLiveness`.
+  expires after 90 seconds. Its state is one column, changed only by `advanceLiveness`,
+  `failLiveness` and `markLivenessUnavailable`.
+- The selfie step never traps the applicant. It settles on a pass, on a failure, when the server
+  cannot run the check (no face models: the challenge ends as `unavailable` at once), or once
+  three attempts are used up (`livenessStepSettled`). Anything but a pass goes to a person, who
+  sees the straight-on frame of any attempt that kept one.
 - The selfie is compared with the document portrait during the investigation, not at capture.
   The portrait comes from the same photo as the MRZ the identity check reads (`identityImages`).
   When they can only be found on separate photos, as on an ID card with its MRZ on the back,
@@ -51,7 +55,9 @@ method name, and this switch will not apply to them.
 
 - Clients written against the old JSON upload route break; there were none outside this
   repository.
-- Applicants need a camera for the selfie step. A finished challenge counts towards submitting
-  whether it passed or failed, so a failure reaches a person instead of trapping the applicant.
+- Applicants need a camera for the selfie step. Without one they use up the step and a person
+  compares their photos, which is slower for them and costs reviewer time.
+- With `trustBuiltInLiveness` off, which is the default, no case with a selfie step is approved
+  automatically. Turning it on is a decision for each business, made knowing the limits above.
 - The e2e suite drives the camera with a generated video of an invented person
   (`e2e/fake-camera.ts`).
