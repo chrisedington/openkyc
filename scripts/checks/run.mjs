@@ -1,6 +1,7 @@
 // Repository checks a linter cannot express. Run with `pnpm checks`.
 // Each rule names its fix. To add a rule, add it to RULES and a case to run.test.mjs.
-import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,6 +33,17 @@ const ALLOW = {
 };
 
 const MAX_CODE_LINES = 500;
+const MAX_TRACKED_BYTES = 1_000_000;
+const MODEL_EXT = new Set([
+  '.onnx',
+  '.pth',
+  '.pt',
+  '.safetensors',
+  '.tflite',
+  '.traineddata',
+  '.bin',
+  '.gguf',
+]);
 
 /** @typedef {{ rule: string, line: number, match: string, fix: string }} Finding */
 
@@ -129,6 +141,37 @@ export function checkFile(path, text) {
 }
 
 /**
+ * Rules for files git tracks, whatever their type: model weights are fetched at build time from
+ * pinned, hash-checked sources, and large binaries do not belong in a public source tree.
+ * @param {string} path
+ * @param {number} bytes
+ * @returns {Finding[]}
+ */
+export function checkTrackedFile(path, bytes) {
+  if (MODEL_EXT.has(extname(path))) {
+    return [
+      {
+        rule: 'model-files',
+        line: 0,
+        match: path,
+        fix: 'Remove it from git (git rm --cached). Pin it in packages/vision/models.json and fetch it with `pnpm models:fetch`.',
+      },
+    ];
+  }
+  if (bytes > MAX_TRACKED_BYTES) {
+    return [
+      {
+        rule: 'large-files',
+        line: 0,
+        match: `${path} (${Math.round(bytes / 1024)} KB)`,
+        fix: 'Shrink it below 1 MB, or fetch it at build time from a pinned, hash-checked source.',
+      },
+    ];
+  }
+  return [];
+}
+
+/**
  * List the repository's text files, relative to root.
  * @param {string} root
  * @returns {string[]}
@@ -159,6 +202,21 @@ function main() {
     for (const f of checkFile(file, readFileSync(join(ROOT, file), 'utf8'))) {
       count++;
       console.error(`${file}:${f.line}  [${f.rule}] "${f.match}"\n  fix: ${f.fix}`);
+    }
+  }
+  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean);
+  for (const file of tracked) {
+    let bytes = 0;
+    try {
+      bytes = statSync(join(ROOT, file)).size;
+    } catch {
+      continue; // deleted in the working tree
+    }
+    for (const f of checkTrackedFile(file, bytes)) {
+      count++;
+      console.error(`${f.match}  [${f.rule}]\n  fix: ${f.fix}`);
     }
   }
   if (count > 0) {
