@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import type { CaseInvestigationInput, SubmittedDocumentInput } from '@openkyc/agents';
 import type { BusinessProfile, PersonProfile } from '@openkyc/core';
 import {
@@ -6,23 +6,90 @@ import {
   deviceIpReports,
   evidence,
   getOrCreateTenantDek,
+  livenessSessions,
   questionnaireResponses,
   subjects,
   type DbRuntime,
   type TenantTx,
 } from '@openkyc/db';
-
-const DOCUMENT_KINDS: Record<string, SubmittedDocumentInput['kind']> = {
-  document: 'id_document',
-  selfie: 'selfie',
-  proof_of_address: 'proof_of_address',
-  corporate_document: 'corporate_document',
-};
+import type { FaceInputs } from './face-verification.ts';
+import { parseReading } from './read-document.ts';
 
 export interface LoadedCase {
   input: CaseInvestigationInput;
   evidenceCount: number;
   tags: string[];
+  /** Present when the applicant took the liveness challenge; compared outside the transaction. */
+  faceInputs?: FaceInputs;
+  dek: Buffer;
+}
+
+type EvidenceRow = typeof evidence.$inferSelect;
+
+/**
+ * The files the agents see: the newest upload for each slot (ID front, ID back, proof of
+ * address), so a retake replaces the photo it retakes. Corporate documents are all kept.
+ */
+function latestDocuments(rows: EvidenceRow[]): SubmittedDocumentInput[] {
+  const bySlot = new Map<string, SubmittedDocumentInput>();
+  const corporate: SubmittedDocumentInput[] = [];
+  for (const row of rows) {
+    const reading = parseReading(row.metadata['reading']);
+    if (row.kind === 'document') {
+      bySlot.set(`id_${reading?.side ?? 'front'}`, {
+        id: row.id,
+        kind: 'id_document',
+        filename: row.title,
+        reading,
+      });
+    } else if (row.kind === 'proof_of_address') {
+      bySlot.set('poa', { id: row.id, kind: 'proof_of_address', filename: row.title, reading });
+    } else if (row.kind === 'corporate_document') {
+      corporate.push({ id: row.id, kind: 'corporate_document', filename: row.title, reading });
+    }
+  }
+  return [...bySlot.values(), ...corporate];
+}
+
+async function loadFaceInputs(
+  tx: TenantTx,
+  tenantId: string,
+  caseId: string,
+  rows: EvidenceRow[],
+  documents: SubmittedDocumentInput[],
+): Promise<FaceInputs | undefined> {
+  const [session] = await tx
+    .select()
+    .from(livenessSessions)
+    .where(and(eq(livenessSessions.caseId, caseId), eq(livenessSessions.tenantId, tenantId)))
+    .orderBy(desc(livenessSessions.createdAt))
+    .limit(1);
+  if (!session) return undefined;
+
+  const stored = (id: string | undefined) => {
+    const row = rows.find((r) => r.id === id);
+    return row?.storageKey ? { evidenceId: row.id, storageKey: row.storageKey } : null;
+  };
+  const center = session.keptFrames.find((f) => f.pose === 'center');
+  const withPortrait = documents
+    .filter((d) => d.kind === 'id_document' && d.reading?.portraitFound)
+    .toSorted((a, b) => Number(b.reading?.side === 'front') - Number(a.reading?.side === 'front'));
+  const detail =
+    session.state === 'passed'
+      ? 'Looked at the camera and turned to both sides as asked, in one unbroken run.'
+      : session.state === 'failed'
+        ? (session.progress.failureReason ?? 'The challenge failed.')
+        : 'The applicant did not finish the challenge.';
+  return {
+    portrait: stored(withPortrait[0]?.id),
+    selfie: stored(center?.evidenceId),
+    liveness: {
+      status: session.state === 'passed' ? 'passed' : session.state === 'failed' ? 'failed' : 'not_run',
+      method: 'builtin_head_turn',
+      detail,
+    },
+    frameEvidenceIds: session.keptFrames.map((f) => f.evidenceId),
+  };
 }
 
 /**
@@ -59,25 +126,14 @@ export async function loadInvestigationInput(
   const caseEvidence = await tx
     .select()
     .from(evidence)
-    .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)));
+    .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)))
+    .orderBy(asc(evidence.createdAt), asc(evidence.citationNumber));
 
-  const documents: SubmittedDocumentInput[] = caseEvidence.flatMap((e) => {
-    const kind = DOCUMENT_KINDS[e.kind];
-    if (!kind) return [];
-    const meta = e.metadata ?? {};
-    return [
-      {
-        id: e.id,
-        kind,
-        filename: e.title,
-        mrzLines: Array.isArray(meta['mrzLines']) ? (meta['mrzLines'] as string[]) : undefined,
-        extractedText: typeof meta['extractedText'] === 'string' ? meta['extractedText'] : undefined,
-        issueDate: typeof meta['issueDate'] === 'string' ? meta['issueDate'] : undefined,
-        livenessPassed: typeof meta['livenessPassed'] === 'boolean' ? meta['livenessPassed'] : undefined,
-        faceMatchScore: typeof meta['faceMatchScore'] === 'number' ? meta['faceMatchScore'] : undefined,
-      },
-    ];
-  });
+  const uploads = latestDocuments(caseEvidence);
+  const faceInputs = await loadFaceInputs(tx, tenantId, caseId, caseEvidence, uploads);
+  const documents: SubmittedDocumentInput[] = faceInputs?.selfie
+    ? [...uploads, { id: faceInputs.selfie.evidenceId, kind: 'selfie', filename: 'Liveness selfie' }]
+    : uploads;
 
   const [questionnaire] = await tx
     .select()
@@ -93,6 +149,8 @@ export async function loadInvestigationInput(
 
   const isPerson = caseRow.subjectType === 'person';
   return {
+    dek,
+    faceInputs,
     evidenceCount: caseEvidence.length,
     tags: caseRow.tags,
     input: {

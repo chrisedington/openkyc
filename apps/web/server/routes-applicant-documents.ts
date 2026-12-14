@@ -1,0 +1,127 @@
+import { createHash } from 'node:crypto';
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { z } from 'zod';
+import type { DocumentReading } from '@openkyc/agents';
+import { appendAuditEvent, withTenant, type DbRuntime } from '@openkyc/db';
+import { readIdentityDocument, readingFeedback } from '@openkyc/pipeline';
+import { decodeRgb, ImageRejected, measureQuality, normaliseUpload, qualityProblems } from '@openkyc/vision';
+import { resolveApplicantCase, storeApplicantEvidence } from './applicant-case.ts';
+import type { ServerConfig } from './config.ts';
+import { createRateLimiter, type AppVariables } from './middleware.ts';
+
+export const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
+
+const SLOTS = {
+  id_front: { kind: 'document', title: 'Identity document · front', pdf: false },
+  id_back: { kind: 'document', title: 'Identity document · back', pdf: false },
+  proof_of_address: { kind: 'proof_of_address', title: 'Proof of address', pdf: true },
+  corporate_document: { kind: 'corporate_document', title: 'Company document', pdf: true },
+} as const;
+type Slot = keyof typeof SLOTS;
+
+const isPdf = (bytes: Buffer) => bytes.subarray(0, 5).toString('latin1') === '%PDF-';
+
+/** Reads an upload on the server. Returns the bytes to store and what was read from them. */
+async function prepareUpload(
+  slot: Slot,
+  raw: Buffer,
+): Promise<{ bytes: Buffer; mimeType: string; reading: DocumentReading }> {
+  if (SLOTS[slot].pdf && isPdf(raw)) {
+    // PDFs are stored as sent and never parsed on the server; a person opens them.
+    return { bytes: raw, mimeType: 'application/pdf', reading: { qualityProblems: [] } };
+  }
+  const { jpeg } = await normaliseUpload(raw);
+  if (slot === 'id_front' || slot === 'id_back') {
+    return {
+      bytes: jpeg,
+      mimeType: 'image/jpeg',
+      reading: await readIdentityDocument(jpeg, slot === 'id_front' ? 'front' : 'back'),
+    };
+  }
+  return {
+    bytes: jpeg,
+    mimeType: 'image/jpeg',
+    reading: { qualityProblems: qualityProblems(measureQuality(await decodeRgb(jpeg))) },
+  };
+}
+
+/**
+ * Document uploads for the hosted flow: a file and which slot it fills, nothing else. The server
+ * reads every image and stores what it read; retakes add a new upload and the newest one counts.
+ */
+export function registerApplicantDocumentRoutes(
+  app: Hono<{ Variables: AppVariables }>,
+  runtime: DbRuntime,
+  config: ServerConfig,
+): void {
+  const limiter = createRateLimiter(config)({ name: 'applicant-documents', max: 30, windowMs: 60_000 });
+
+  app.post(
+    '/api/applicant/:token/documents',
+    limiter,
+    bodyLimit({
+      maxSize: MAX_UPLOAD_BYTES + 64 * 1024,
+      onError: (c) => c.json({ error: 'too_large', message: 'That file is over 12 MB.' }, 413),
+    }),
+    async (c) => {
+      const found = await resolveApplicantCase(runtime, c.req.param('token'));
+      if (!found || found.state !== 'awaiting_applicant') {
+        return c.json({ error: 'invalid_state', message: 'This verification is not accepting files.' }, 400);
+      }
+      const form = await c.req.parseBody().catch(() => null);
+      const slot = z
+        .enum(['id_front', 'id_back', 'proof_of_address', 'corporate_document'])
+        .safeParse(form?.['slot']);
+      const file = form?.['file'];
+      if (!slot.success || !(file instanceof File)) {
+        return c.json({ error: 'validation_error', message: 'Send a slot and a file.' }, 400);
+      }
+      if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
+        return c.json({ error: 'too_large', message: 'That file is empty or over 12 MB.' }, 413);
+      }
+
+      let prepared: Awaited<ReturnType<typeof prepareUpload>>;
+      try {
+        prepared = await prepareUpload(slot.data, Buffer.from(await file.arrayBuffer()));
+      } catch (error) {
+        if (error instanceof ImageRejected) {
+          return c.json({ error: error.code, message: error.message }, 422);
+        }
+        throw error;
+      }
+
+      const target = SLOTS[slot.data];
+      const sha256 = createHash('sha256').update(prepared.bytes).digest('hex');
+      const id = await withTenant(runtime.db, found.tenantId, async (tx) => {
+        const evidenceId = await storeApplicantEvidence(
+          runtime,
+          config,
+          tx,
+          found,
+          {
+            kind: target.kind,
+            title: target.title,
+            bytes: prepared.bytes,
+            mimeType: prepared.mimeType,
+            sha256,
+          },
+          { reading: prepared.reading, slot: slot.data },
+        );
+        await appendAuditEvent(tx, {
+          tenantId: found.tenantId,
+          caseId: found.id,
+          action: 'applicant.document_uploaded',
+          actorKind: 'applicant',
+          metadata: { evidenceId, slot: slot.data },
+        });
+        return evidenceId;
+      });
+
+      return c.json(
+        { ok: true, document: { id, slot: slot.data }, feedback: readingFeedback(prepared.reading) },
+        201,
+      );
+    },
+  );
+}

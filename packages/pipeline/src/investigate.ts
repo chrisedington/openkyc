@@ -1,9 +1,18 @@
 import { and, eq } from 'drizzle-orm';
+import type { StorageAdapter } from '@openkyc/adapters';
 import { runCaseInvestigation } from '@openkyc/agents';
 import { applyCaseTransition, cases, withTenant, type DbRuntime } from '@openkyc/db';
 import { buildTenantAdapters, type PipelineOptions } from './adapters.ts';
+import { verifyFaces } from './face-verification.ts';
 import { loadInvestigationInput } from './load-input.ts';
 import { persistInvestigation } from './persist.ts';
+
+/** What an investigation needs from the process running it. */
+export interface PipelineDeps {
+  runtime: DbRuntime;
+  pipeline: PipelineOptions;
+  storage: StorageAdapter;
+}
 
 export type InvestigationOutcome =
   | { status: 'completed'; state: string; riskLevel: string }
@@ -15,11 +24,11 @@ export type InvestigationOutcome =
  * the case and confirms it is still waiting, so a case withdrawn or finished meanwhile is left alone.
  */
 export async function investigateCase(
-  runtime: DbRuntime,
-  options: PipelineOptions,
+  deps: PipelineDeps,
   tenantId: string,
   caseId: string,
 ): Promise<InvestigationOutcome> {
+  const { runtime, pipeline: options, storage } = deps;
   const prepared = await withTenant(runtime.db, tenantId, async (tx) => {
     const loaded = await loadInvestigationInput(runtime, tx, tenantId, caseId);
     if (!loaded) return null;
@@ -28,7 +37,11 @@ export async function investigateCase(
   });
   if (!prepared) return { status: 'skipped', reason: 'not_investigating' };
 
-  const output = await runCaseInvestigation(prepared.loaded.input, prepared.adapters);
+  const { loaded } = prepared;
+  const faceVerification = loaded.faceInputs
+    ? await verifyFaces(runtime, storage, loaded.dek, tenantId, loaded.faceInputs)
+    : undefined;
+  const output = await runCaseInvestigation({ ...loaded.input, faceVerification }, prepared.adapters);
 
   return withTenant(runtime.db, tenantId, async (tx) => {
     const [locked] = await tx

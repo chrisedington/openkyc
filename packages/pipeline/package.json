@@ -19,6 +19,8 @@
     "@openkyc/agents": "workspace:*",
     "@openkyc/core": "workspace:*",
     "@openkyc/db": "workspace:*",
-    "drizzle-orm": "0.45.4"
+    "@openkyc/vision": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
   }
 }

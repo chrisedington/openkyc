@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import type { DocumentReading } from '@openkyc/agents';
+import {
+  decodeRgb,
+  detectFaces,
+  measureQuality,
+  qualityProblems,
+  readIdBarcodes,
+  readMrz,
+  VisionUnavailable,
+  type NormalisedImage,
+} from '@openkyc/vision';
+
+/** Longest barcode text kept. A South African ID card's PDF417 holds well under this. */
+const MAX_BARCODE_TEXT = 2_000;
+
+/**
+ * Reads an identity document photo on the server: photo quality, the MRZ, ID barcodes and
+ * whether a portrait is printed on it. Nothing the applicant sends besides the image is used.
+ * When the models are not installed the reading says so, and the check goes to a person.
+ */
+export async function readIdentityDocument(
+  image: NormalisedImage,
+  side: 'front' | 'back',
+): Promise<DocumentReading> {
+  try {
+    const rgb = await decodeRgb(image);
+    const [faces, mrz, barcodes] = await Promise.all([
+      detectFaces(rgb),
+      readMrz(image),
+      readIdBarcodes(image),
+    ]);
+    return {
+      side,
+      qualityProblems: qualityProblems(measureQuality(rgb)),
+      portraitFound: faces.length > 0,
+      ...(mrz ? { mrzLines: mrz.lines, mrzCorrections: mrz.changes } : {}),
+      ...(barcodes.length > 0
+        ? { barcodes: barcodes.map((b) => ({ format: b.format, text: b.text.slice(0, MAX_BARCODE_TEXT) })) }
+        : {}),
+    };
+  } catch (error) {
+    if (error instanceof VisionUnavailable)
+      return { side, qualityProblems: [], notRead: 'vision_unavailable' };
+    throw error;
+  }
+}
+
+/** Plain-language feedback for the applicant, so a bad photo is retaken while they are still here. */
+export function readingFeedback(reading: DocumentReading): {
+  readable: boolean;
+  problems: string[];
+} {
+  if (reading.notRead) return { readable: true, problems: [] };
+  const clear = reading.qualityProblems.length === 0;
+  // Only identity documents have something to find; other documents are judged on photo quality.
+  if (!reading.side) return { readable: clear, problems: reading.qualityProblems };
+  const found =
+    (reading.mrzLines?.length ?? 0) > 0 || (reading.barcodes?.length ?? 0) > 0 || reading.portraitFound;
+  return { readable: Boolean(found) && clear, problems: reading.qualityProblems };
+}
+
+const ReadingSchema = z.object({
+  side: z.enum(['front', 'back']).optional(),
+  mrzLines: z.array(z.string()).max(3).optional(),
+  mrzCorrections: z.number().int().min(0).optional(),
+  barcodes: z
+    .array(z.object({ format: z.string(), text: z.string() }))
+    .max(8)
+    .optional(),
+  portraitFound: z.boolean().optional(),
+  qualityProblems: z.array(z.string()),
+  notRead: z.literal('vision_unavailable').optional(),
+});
+
+/** The reading stored with an upload, or undefined when the server never read it. */
+export function parseReading(value: unknown): DocumentReading | undefined {
+  const parsed = ReadingSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}

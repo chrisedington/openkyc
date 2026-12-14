@@ -7,3 +7,4 @@ export * from './workflow.ts';
 export * from './policy.ts';
 export * from './matching.ts';
 export * from './device-ip.ts';
+export * from './liveness.ts';
