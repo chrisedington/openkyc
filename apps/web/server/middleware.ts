@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { hashSecret, type ApiScope, type TenantRole } from '@openkyc/core';
@@ -121,46 +122,49 @@ export function clientIp(c: Context, config: Pick<ServerConfig, 'trustProxyHops'
   return env?.requestIP?.(c.req.raw)?.address ?? env?.incoming?.socket?.remoteAddress ?? 'unknown';
 }
 
-/** IPv6 clients usually control a whole /64, so they are limited by that prefix. */
+/**
+ * The key a client is limited by. IPv4 addresses (including IPv4-mapped IPv6, which dual-stack
+ * servers report for IPv4 clients) are used whole; IPv6 clients usually control a whole /64, so
+ * they are limited by that prefix.
+ */
 export function rateLimitKey(ip: string): string {
-  if (!ip.includes(':')) return ip;
-  const [head = ''] = ip.split('%');
-  const groups = head.includes('::')
-    ? (() => {
-        const [left = '', right = ''] = head.split('::');
-        const l = left ? left.split(':') : [];
-        const r = right ? right.split(':') : [];
-        return [...l, ...Array<string>(8 - l.length - r.length).fill('0'), ...r];
-      })()
-    : head.split(':');
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped?.[1]) return mapped[1];
+  if (isIP(ip) !== 6) return ip;
+  const [left = '', right] = ip.split('%')[0]!.split('::');
+  const l = left ? left.split(':') : [];
+  const r = right ? right.split(':') : [];
+  const groups = right === undefined ? l : [...l, ...Array<string>(8 - l.length - r.length).fill('0'), ...r];
   return `${groups.slice(0, 4).join(':')}::/64`;
 }
 
 /**
  * Fixed-window limiter keyed on route and client address. State is per process, which matches
- * the single web container of a self-hosted deployment. Expired windows are pruned; when the map
- * is full of live windows, new addresses share one overflow window rather than resetting anyone.
+ * the single web container of a self-hosted deployment. The map is bounded: expired windows are
+ * pruned, and when it is full of live windows the oldest is dropped, so no client is ever made to
+ * share another's window.
  */
 export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) {
   const MAX_BUCKETS = 50_000;
 
   return (options: { name: string; max: number; windowMs: number }): MiddlewareHandler => {
     const buckets = new Map<string, { count: number; resetAt: number }>();
-    let lastPrune = Date.now();
 
     function bucketFor(key: string, now: number): { count: number; resetAt: number } {
-      let bucket = buckets.get(key);
-      if (bucket && bucket.resetAt > now) return bucket;
-      if (!bucket && buckets.size >= MAX_BUCKETS && now - lastPrune > 1000) {
-        lastPrune = now;
+      const existing = buckets.get(key);
+      if (existing && existing.resetAt > now) return existing;
+      buckets.delete(key);
+      if (buckets.size >= MAX_BUCKETS) {
         for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
+        while (buckets.size >= MAX_BUCKETS) {
+          const oldest = buckets.keys().next().value;
+          if (oldest === undefined) break;
+          buckets.delete(oldest);
+        }
       }
-      const target = !bucket && buckets.size >= MAX_BUCKETS ? '__overflow__' : key;
-      bucket = buckets.get(target);
-      if (bucket && bucket.resetAt > now) return bucket;
-      bucket = { count: 0, resetAt: now + options.windowMs };
-      buckets.set(target, bucket);
-      return bucket;
+      const fresh = { count: 0, resetAt: now + options.windowMs };
+      buckets.set(key, fresh);
+      return fresh;
     }
 
     return async (c, next) => {
