@@ -1,6 +1,7 @@
-import { Building2, CheckCircle2, Play, ShieldCheck, Sparkles, Timer, Trash2, UserRound } from 'lucide-react';
+import { Building2, CheckCircle2, Play, Sparkles, Timer, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { AuditCheckButton, AuditCheckResult, useAuditCheck } from '../components/AuditVerify.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
 
@@ -282,18 +283,13 @@ export function AuditLogPage() {
       createdAt: string;
     }>
   >([]);
-  const [verified, setVerified] = useState<{ valid: boolean; checkedCount: number } | null>(null);
+  const check = useAuditCheck();
 
   useEffect(() => {
     apiFetch<{ events: typeof events }>('/api/v1/audit')
       .then((r) => setEvents(r.events))
       .catch(() => {});
   }, []);
-
-  const verify = async () => {
-    const res = await apiFetch<{ valid: boolean; checkedCount: number }>('/api/v1/audit/verify');
-    setVerified(res);
-  };
 
   return (
     <div className="p-6" data-testid="audit-log-page">
@@ -304,28 +300,14 @@ export function AuditLogPage() {
             Protected by PostgreSQL immutability triggers and a SHA-256 hash chain.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={verify}
-          data-testid="verify-global-audit-button"
-          className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white"
-        >
-          <ShieldCheck size={14} /> Verify hash chain
-        </button>
+        <AuditCheckButton
+          check={check}
+          testId="verify-global-audit-button"
+          className="rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white"
+        />
       </div>
 
-      {verified && (
-        <div
-          data-testid="audit-verify-banner"
-          className={`mt-4 rounded-xl px-4 py-3 text-[13px] font-medium ${
-            verified.valid ? 'bg-approved-soft text-approved' : 'bg-declined-soft text-declined'
-          }`}
-        >
-          {verified.valid
-            ? `Verified ${verified.checkedCount} audit log entries — no tampering detected.`
-            : 'Chain verification mismatch detected.'}
-        </div>
-      )}
+      <AuditCheckResult check={check} testId="audit-verify-banner" className="mt-4" />
 
       <div className="surface-card mt-5 overflow-hidden">
         <div className="divide-y divide-border">

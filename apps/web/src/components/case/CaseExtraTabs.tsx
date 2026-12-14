@@ -1,6 +1,6 @@
-import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { apiFetch } from '../../lib/api.ts';
+import { AuditCheckButton, AuditCheckResult, useAuditCheck } from '../AuditVerify.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 import type { CaseDetailPayload } from './types.ts';
 
@@ -164,7 +164,7 @@ export function CaseNotesAndAuditTab({
   onReload: () => Promise<void>;
 }) {
   const [noteBody, setNoteBody] = useState('');
-  const [chainStatus, setChainStatus] = useState<{ valid: boolean; checkedCount: number } | null>(null);
+  const check = useAuditCheck(caseId);
 
   const handleAddNote = async () => {
     if (!noteBody.trim()) return;
@@ -174,13 +174,6 @@ export function CaseNotesAndAuditTab({
     });
     setNoteBody('');
     await onReload();
-  };
-
-  const handleVerifyChain = async () => {
-    const res = await apiFetch<{ valid: boolean; checkedCount: number }>(
-      `/api/v1/audit/verify?caseId=${caseId}`,
-    );
-    setChainStatus(res);
   };
 
   return (
@@ -224,27 +217,13 @@ export function CaseNotesAndAuditTab({
       <div className="surface-card p-5">
         <div className="flex items-center justify-between">
           <h3 className="text-[15px] font-semibold text-ink-950">Append-only audit chain</h3>
-          <button
-            type="button"
-            onClick={handleVerifyChain}
-            data-testid="verify-case-chain-button"
-            className="btn-press flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-[12px] font-medium text-brand hover:bg-brand-soft"
-          >
-            <ShieldCheck size={13} /> Verify hashes
-          </button>
+          <AuditCheckButton
+            check={check}
+            testId="verify-case-chain-button"
+            className="rounded-lg border border-border px-2.5 py-1 text-[12px] font-medium text-brand hover:bg-brand-soft"
+          />
         </div>
-        {chainStatus && (
-          <div
-            data-testid="chain-verification-result"
-            className={`mt-3 rounded-lg px-3 py-2 text-[12.5px] font-medium ${
-              chainStatus.valid ? 'bg-approved-soft text-approved' : 'bg-declined-soft text-declined'
-            }`}
-          >
-            {chainStatus.valid
-              ? `Cryptographic SHA-256 chain intact across ${chainStatus.checkedCount} entries.`
-              : 'Audit chain integrity check failed.'}
-          </div>
-        )}
+        <AuditCheckResult check={check} testId="chain-verification-result" className="mt-3" />
         <ol className="mt-4 space-y-2">
           {data.auditEvents.map((ev) => (
             <li key={ev.id} className="rounded-lg border border-border p-2.5 text-[12px]">
