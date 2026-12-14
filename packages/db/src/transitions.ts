@@ -5,6 +5,7 @@ import {
   transition,
   type CaseEvent,
   type CaseState,
+  type CaseStatusChangedEvent,
   type TransitionActor,
   type TransitionResult,
 } from '@openkyc/core';
@@ -256,7 +257,7 @@ export async function applyCaseTransition(
           .where(and(eq(subjects.id, current.subjectId), eq(subjects.tenantId, tenantId)))
           .limit(1);
         // One ID per event, the same on every webhook and retry, so receivers can drop repeats.
-        const body = {
+        const body: CaseStatusChangedEvent = {
           id: `evt_${randomUUID()}`,
           event: effect.event,
           caseId,

@@ -20,6 +20,7 @@ import type {
   QuestionnaireAnswers,
   QuestionnaireTemplate,
   RiskLevel,
+  SubjectType,
   WorkflowDefinition,
 } from '@openkyc/core';
 import { organizations, users } from './schema-auth.ts';
@@ -127,7 +128,7 @@ export const cases = pgTable(
     subjectId: text('subject_id')
       .notNull()
       .references(() => subjects.id, { onDelete: 'cascade' }),
-    subjectType: text('subject_type').notNull(),
+    subjectType: text('subject_type').$type<SubjectType>().notNull(),
     state: text('state').$type<CaseState>().notNull().default('awaiting_applicant'),
     riskLevel: text('risk_level').$type<RiskLevel>().notNull().default('low'),
     riskScore: integer('risk_score').notNull().default(0),

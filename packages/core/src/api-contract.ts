@@ -1,0 +1,176 @@
+import { z } from 'zod';
+import { CaseMetadataSchema, ReturnUrlSchema, type CaseMetadata } from './case-api.ts';
+import { PUBLIC_CASE_STATUSES, type PublicCaseStatus, type WebhookEvent } from './case-status.ts';
+import type { CheckReasonCode } from './reason-codes.ts';
+import {
+  BusinessProfileSchema,
+  CASE_STATES,
+  PersonProfileSchema,
+  SUBJECT_TYPES,
+  type CaseState,
+  type CheckStatus,
+  type RiskLevel,
+  type SubjectType,
+} from './types.ts';
+
+/*
+ * The API an integration uses with an API key, in one place. The server parses requests with these
+ * schemas and builds its answers as these types; the SDK sends and reads the same ones. Dates are
+ * ISO 8601 strings, as they travel.
+ */
+
+export const CreateCaseSchema = z
+  .object({
+    subjectType: z.enum(SUBJECT_TYPES),
+    workflowId: z.string().optional(),
+    policyId: z.string().optional(),
+    person: PersonProfileSchema.optional(),
+    business: BusinessProfileSchema.optional(),
+    /** The business's own ID for this applicant, for finding the case again. */
+    externalRef: z.string().min(1).max(120).optional(),
+    returnUrl: ReturnUrlSchema.optional(),
+    metadata: CaseMetadataSchema.default({}),
+    monitoringEnabled: z.boolean().default(false),
+  })
+  .refine((data) => data.subjectType !== 'person' || data.person, {
+    path: ['person'],
+    message: 'Person profile required for KYC case.',
+  })
+  .refine((data) => data.subjectType !== 'business' || data.business, {
+    path: ['business'],
+    message: 'Business profile required for KYB case.',
+  });
+/** What a client sends: optional fields with defaults may be left out. */
+export type CreateCaseRequest = z.input<typeof CreateCaseSchema>;
+
+export interface CreateCaseResponse {
+  id: string;
+  referenceCode: string;
+  subjectId: string;
+  applicantToken: string;
+  /** Shown once: the server keeps only a hash of the token. */
+  applicantUrl: string;
+  status: PublicCaseStatus;
+}
+
+/** The console's queues, as the sidebar links them. */
+export const CASE_QUEUES = ['needs_review', 'assigned', 'waiting', 'alerts'] as const;
+
+export const ListCasesQuerySchema = z.object({
+  queue: z.enum(CASE_QUEUES).optional(),
+  state: z.enum(CASE_STATES).optional(),
+  status: z.enum(PUBLIC_CASE_STATUSES).optional(),
+  subjectType: z.enum(SUBJECT_TYPES).optional(),
+  q: z.string().trim().max(120).optional(),
+  externalRef: z.string().min(1).max(120).optional(),
+  updatedSince: z.iso.datetime({ offset: true }).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(200).optional(),
+});
+export type ListCasesFilters = z.input<typeof ListCasesQuerySchema>;
+
+export interface CaseListItem {
+  id: string;
+  referenceCode: string;
+  externalRef: string | null;
+  subjectType: SubjectType;
+  status: PublicCaseStatus;
+  state: CaseState;
+  riskLevel: RiskLevel;
+  riskScore: number;
+  incomplete: boolean;
+  policySlug: string;
+  policyVersion: number;
+  claimedByUserId: string | null;
+  pendingOutcome: string | null;
+  monitoringEnabled: boolean;
+  monitoringAlertCount: number;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  /** Personal data: the subject's name and company details. */
+  subject: {
+    id: string;
+    displayName: string;
+    jurisdiction: string | null;
+    registrationNumber: string | null;
+    kind: string;
+  };
+}
+
+export interface CaseListPage {
+  cases: CaseListItem[];
+  /** Pass back as `cursor`, with the same filters, for the next page. `null` on the last page. */
+  nextCursor: string | null;
+}
+
+/**
+ * What a business's system needs to act on a case, and nothing it should not store: statuses and
+ * stable codes, never names, document numbers, reviewer prose or images.
+ */
+export interface CaseDecisionView {
+  id: string;
+  referenceCode: string;
+  externalRef: string | null;
+  metadata: CaseMetadata;
+  status: PublicCaseStatus;
+  state: CaseState;
+  /** Steps the applicant was asked to redo, while the status is awaiting_applicant after a request. */
+  requestedSteps: string[];
+  checks: Array<{ kind: string; status: CheckStatus; reasonCodes: CheckReasonCode[] }>;
+  createdAt: string;
+  updatedAt: string;
+  decidedAt: string | null;
+}
+
+export const RecordDecisionSchema = z.object({
+  outcome: z.enum(['approved', 'declined']),
+  reason: z.string().trim().min(3).max(1000),
+  /** Your ID for the person who decided. Recorded with the decision; not shown to the applicant. */
+  decidedBy: z.string().trim().min(1).max(120),
+});
+export type RecordDecisionRequest = z.input<typeof RecordDecisionSchema>;
+
+export interface RecordDecisionResponse {
+  status: PublicCaseStatus;
+  state: CaseState;
+  /** True when a second person must confirm the decision in the console. */
+  pendingSecondApproval: boolean;
+}
+
+export const WithdrawCaseSchema = z.object({ reason: z.string().trim().min(3).max(500) });
+
+export interface WithdrawCaseResponse {
+  status: PublicCaseStatus;
+  state: CaseState;
+}
+
+export interface NoteResponse {
+  id: string;
+  body: string;
+  mentions: string[];
+}
+
+/** The body of every webhook delivery. */
+export interface CaseStatusChangedEvent {
+  /** The same on every retry of one event: drop repeats by it. */
+  id: string;
+  event: WebhookEvent;
+  caseId: string;
+  referenceCode: string;
+  externalRef: string | null;
+  metadata: CaseMetadata;
+  previousStatus: PublicCaseStatus;
+  status: PublicCaseStatus;
+  previousState: CaseState;
+  state: CaseState;
+  /** The lifecycle event that moved the case, such as `api_decided` or `investigation_completed`. */
+  trigger: string;
+  occurredAt: string;
+}
+
+/** The body of every refusal. Branch on `error`; `message` is for people. */
+export interface ApiErrorBody {
+  error: string;
+  message?: string;
+}
