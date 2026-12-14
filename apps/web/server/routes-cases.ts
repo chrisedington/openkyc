@@ -1,6 +1,12 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { publicCaseStatus, REVIEWER_ROLES } from '@openkyc/core';
+import {
+  CreateCaseSchema,
+  ListCasesQuerySchema,
+  publicCaseStatus,
+  REVIEWER_ROLES,
+  type CreateCaseResponse,
+} from '@openkyc/core';
 import {
   agentRuns,
   agentTraces,
@@ -22,12 +28,12 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
-import { ListCasesQuery, listCases } from './case-list.ts';
+import { listCases } from './case-list.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
 import { registerCaseDecisionRoutes } from './routes-case-decision.ts';
-import { createCase, CreateCaseSchema } from './case-create.ts';
+import { createCase } from './case-create.ts';
 
 export function registerCaseRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -65,7 +71,7 @@ export function registerCaseRoutes(
 
   app.get('/api/v1/cases', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
-    const query = ListCasesQuery.safeParse(c.req.query());
+    const query = ListCasesQuerySchema.safeParse(c.req.query());
     if (!query.success) return c.json({ error: 'validation_error', issues: query.error.issues }, 400);
     const page = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       listCases(tx, authCtx.tenantId, userIdOf(authCtx), query.data),
@@ -90,8 +96,15 @@ export function registerCaseRoutes(
         404,
       );
     }
-    const { ok: _ok, ...body } = created;
-    return c.json({ ...body, status: publicCaseStatus('awaiting_applicant') }, 201);
+    const response: CreateCaseResponse = {
+      id: created.id,
+      referenceCode: created.referenceCode,
+      subjectId: created.subjectId,
+      applicantToken: created.applicantToken,
+      applicantUrl: created.applicantUrl,
+      status: publicCaseStatus('awaiting_applicant'),
+    };
+    return c.json(response, 201);
   });
 
   app.get('/api/v1/cases/:id', guard({ scope: 'cases:read' }), async (c) => {

@@ -43,6 +43,12 @@ const decision = (overrides: Partial<Extract<CaseEvent, { type: 'api_decided' }>
   ...overrides,
 });
 
+const screen = (status: 'passed' | 'review', reasonCodes: string[] = []) => ({
+  kind: 'sanctions_pep',
+  status,
+  reasonCodes,
+});
+
 const codeOf = (res: ReturnType<typeof transition>) => (res.ok ? res.state : res.code);
 
 describe('decisions recorded through the API', () => {
@@ -99,11 +105,6 @@ describe('decisions recorded through the API', () => {
   });
 
   it('count screening as finished only when it ran for every name', () => {
-    const screen = (status: 'passed' | 'review', reasonCodes: string[] = []) => ({
-      kind: 'sanctions_pep',
-      status,
-      reasonCodes,
-    });
     expect(screeningFinished([])).toBe(false);
     expect(screeningFinished([{ kind: 'id_document', status: 'passed', reasonCodes: [] }])).toBe(false);
     expect(screeningFinished([screen('passed')])).toBe(true);

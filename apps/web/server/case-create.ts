@@ -3,16 +3,13 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   appUrl,
-  BusinessProfileSchema,
-  CaseMetadataSchema,
   compileWorkflowToPolicySnapshot,
+  CreateCaseSchema,
   DEFAULT_KYB_POLICY,
   DEFAULT_KYC_POLICY,
   generateOpaqueToken,
   hashSecret,
   newReferenceCode,
-  PersonProfileSchema,
-  ReturnUrlSchema,
   STARTER_KYB_WORKFLOW,
   STARTER_KYC_WORKFLOW,
 } from '@openkyc/core';
@@ -30,27 +27,6 @@ import {
 import type { ServerConfig } from './config.ts';
 import { userIdOf, type AuthContext } from './middleware.ts';
 
-export const CreateCaseSchema = z
-  .object({
-    subjectType: z.enum(['person', 'business']),
-    workflowId: z.string().optional(),
-    policyId: z.string().optional(),
-    person: PersonProfileSchema.optional(),
-    business: BusinessProfileSchema.optional(),
-    /** The business's own ID for this applicant, for finding the case again. */
-    externalRef: z.string().min(1).max(120).optional(),
-    returnUrl: ReturnUrlSchema.optional(),
-    metadata: CaseMetadataSchema.default({}),
-    monitoringEnabled: z.boolean().default(false),
-  })
-  .refine((data) => data.subjectType !== 'person' || data.person, {
-    path: ['person'],
-    message: 'Person profile required for KYC case.',
-  })
-  .refine((data) => data.subjectType !== 'business' || data.business, {
-    path: ['business'],
-    message: 'Business profile required for KYB case.',
-  });
 export type CreateCaseInput = z.infer<typeof CreateCaseSchema>;
 
 export type CreateCaseResult =
