@@ -1,8 +1,14 @@
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router';
-import type { QuestionnaireAnswers, QuestionnaireTemplate, WorkflowStep } from '@openkyc/core/browser';
-import { ApplicantShell, CompleteScreen, type Brand } from '../components/applicant/ApplicantShell.tsx';
+import type {
+  CaseState,
+  QuestionnaireAnswers,
+  QuestionnaireTemplate,
+  WorkflowStep,
+} from '@openkyc/core/browser';
+import { ApplicantShell, type Brand } from '../components/applicant/ApplicantShell.tsx';
+import { CompleteScreen } from '../components/applicant/CompleteScreen.tsx';
 import {
   CompanyDetailsStep,
   CorporateDocumentsStep,
@@ -23,7 +29,8 @@ interface ApplicantPayload {
   caseId: string;
   referenceCode: string;
   subjectType: 'person' | 'business';
-  state: string;
+  state: CaseState;
+  returnUrl: string | null;
   requestedSteps: string[];
   rfiMessage: string | null;
   retentionDays: number;
@@ -69,7 +76,8 @@ export function ApplicantFlowPage() {
   const [companyActivity, setCompanyActivity] = useState('');
   const [registryMatch, setRegistryMatch] = useState<RegistrySuggestion | null>(null);
   const [answers, setAnswers] = useState<QuestionnaireAnswers>({});
-  const [submittedState, setSubmittedState] = useState<string | null>(null);
+  const [submittedState, setSubmittedState] = useState<CaseState | null>(null);
+  const [justSubmitted, setJustSubmitted] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -196,7 +204,7 @@ export function ApplicantFlowPage() {
         return;
       }
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const res = await apiFetch<{ state: string }>(`/api/applicant/${token}/submit`, {
+      const res = await apiFetch<{ state: CaseState }>(`/api/applicant/${token}/submit`, {
         method: 'POST',
         body: JSON.stringify({
           fingerprintHash: btoa(`${navigator.userAgent}|${timezone}`).slice(0, 32),
@@ -204,6 +212,7 @@ export function ApplicantFlowPage() {
           language: navigator.language,
         }),
       });
+      setJustSubmitted(true);
       setSubmittedState(res.state);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'incomplete') {
@@ -228,9 +237,12 @@ export function ApplicantFlowPage() {
       {submittedState ? (
         <CompleteScreen
           state={submittedState}
+          caseId={flow.caseId}
           brandName={flow.brand.name}
           referenceCode={flow.referenceCode}
           retentionDays={flow.retentionDays}
+          returnUrl={flow.returnUrl}
+          autoReturn={justSubmitted}
         />
       ) : currentStep ? (
         <div key={currentStep.id} className="fade-in flex flex-1 flex-col">
