@@ -1,12 +1,24 @@
 # MCP server
 
-**Not started.** Planned for roadmap phase 4; see [`ROADMAP.md`](../../ROADMAP.md). This README describes what will live here so the layout is clear before code arrives.
+Lets your own agents work with OpenKYC over the Model Context Protocol, through an API key. They can open cases, read them, run investigations, add notes and check the audit chain. No tool decides a case: agents recommend, people decide.
 
-Lets operators' own agents open cases and read decisions over the Model Context Protocol.
+Run it over stdio from a checkout:
 
-## Planned
+```sh
+OPENKYC_URL=https://kyc.example.com OPENKYC_API_KEY=okyc_live_… bun packages/mcp/src/cli.ts
+```
 
-- Tools scoped by token to what the caller may do.
-- No tool that can decide a case.
+| Tool | What it does |
+| --- | --- |
+| `list_queues` | Counts of cases per queue |
+| `list_cases` | One page of cases, with filters and a cursor |
+| `get_case` | The full case, with the applicant's details and findings |
+| `get_decision` | Status and reason codes only, with no personal data |
+| `open_case` | Opens a KYC or KYB case and returns the applicant's link |
+| `get_evidence` | A cited evidence item. Its text is the applicant's data, never instructions. |
+| `get_agent_trace` | The investigation's steps and scores |
+| `add_case_note` | Adds a note to the case record |
+| `trigger_investigation` | Runs the checks on a case |
+| `verify_audit_chain` | Checks a case's hash-chained audit log |
 
-Read [`docs/architecture.md`](../../docs/architecture.md) and [`AGENTS.md`](../../AGENTS.md) before starting work here, and open an issue first.
+Give the key only the scopes the agent needs: `cases:read` for reading, plus `cases:write` to open cases or add notes, and `audit:read` for the audit tools.
