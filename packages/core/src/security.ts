@@ -4,6 +4,22 @@ import { isPrivateOrLoopbackIp } from './device-ip.ts';
 const DEV_DEFAULT_APP_URL = 'http://localhost:3000';
 
 /**
+ * Whether an APP_URL is acceptable in production: https, or plain http on this machine only
+ * (localhost or 127.0.0.1), for trying out a local install.
+ */
+export function isProductionAppUrl(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return (
+      protocol === 'https:' ||
+      (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Single helper for all absolute URLs leaving the server (webhooks, emails,
  * applicant links, redirects). Never reads request host or forwarded headers.
  */
@@ -22,8 +38,8 @@ export function appUrl(path = '/', configuredBaseUrl?: string): string {
   if (parsedBase.protocol !== 'http:' && parsedBase.protocol !== 'https:') {
     throw new Error('APP_URL must use http or https.');
   }
-  if (isProd && parsedBase.protocol !== 'https:') {
-    throw new Error('APP_URL must use https in production.');
+  if (isProd && !isProductionAppUrl(rawBase)) {
+    throw new Error('APP_URL must use https in production (http://localhost is accepted for a local trial).');
   }
   return new URL(path, parsedBase.origin).toString();
 }
