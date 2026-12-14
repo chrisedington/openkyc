@@ -22,6 +22,13 @@
       "when": 1797284094883,
       "tag": "0002_liveness_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797288382030,
+      "tag": "0003_check_reason_codes",
+      "breakpoints": true
     }
   ]
 }
