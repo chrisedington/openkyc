@@ -29,8 +29,8 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
+import { investigateCase } from '@openkyc/pipeline';
 import type { ServerConfig } from './config.ts';
-import { runInlineCaseInvestigation } from './investigator.ts';
 import { clientIp, createRateLimiter, type AppVariables } from './middleware.ts';
 
 async function resolveApplicantCase(runtime: DbRuntime, rawToken: string) {
@@ -460,7 +460,7 @@ export function registerApplicantRoutes(
     if (!trans.ok) return c.json(trans, 400);
 
     if (config.inlineWorkerEnabled) {
-      await runInlineCaseInvestigation(runtime, found.tenantId, found.id);
+      await investigateCase(runtime, config.pipeline, found.tenantId, found.id);
     }
 
     const [reloaded] = await runtime.db

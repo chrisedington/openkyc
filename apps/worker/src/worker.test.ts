@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_KYC_POLICY, STARTER_KYC_WORKFLOW, hashSecret } from '@openkyc/core';
@@ -16,8 +19,9 @@ import {
   type ClaimedJob,
   type DbRuntime,
 } from '@openkyc/db';
+import { LocalEncryptedStorageAdapter } from '@openkyc/adapters';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
-import { handleJob } from './handlers.ts';
+import { handleJob, type WorkerDeps } from './handlers.ts';
 
 function makeJob(overrides: Partial<ClaimedJob>): ClaimedJob {
   return {
@@ -35,12 +39,20 @@ function makeJob(overrides: Partial<ClaimedJob>): ClaimedJob {
 describe('@openkyc/worker job handlers', () => {
   let testDb: TestDatabase;
   let runtime: DbRuntime;
+  let deps: WorkerDeps;
+  let storageDir: string;
   let tenantId: string;
   let policyId: string;
 
   beforeAll(async () => {
     testDb = await createTestDatabase();
     runtime = testDb.runtime;
+    storageDir = mkdtempSync(join(tmpdir(), 'openkyc-worker-test-'));
+    deps = {
+      runtime,
+      pipeline: { allowFixtures: true },
+      storage: new LocalEncryptedStorageAdapter(storageDir),
+    };
     tenantId = `org_wrk_${randomUUID().slice(0, 8)}`;
     policyId = `pol_wrk_${randomUUID().slice(0, 8)}`;
 
@@ -69,6 +81,7 @@ describe('@openkyc/worker job handlers', () => {
     if (testDb) {
       await testDb.drop();
     }
+    if (storageDir) rmSync(storageDir, { recursive: true, force: true });
   });
 
   it('expires awaiting_applicant cases on timer.applicant_timeout and records SLA breach audit events', async () => {
@@ -99,7 +112,7 @@ describe('@openkyc/worker job handlers', () => {
       });
     });
 
-    await handleJob(runtime, makeJob({ type: 'timer.applicant_timeout', tenantId, caseId }));
+    await handleJob(deps, makeJob({ type: 'timer.applicant_timeout', tenantId, caseId }));
 
     await withTenant(runtime.db, tenantId, async (tx) => {
       const [row] = await tx
@@ -109,7 +122,7 @@ describe('@openkyc/worker job handlers', () => {
       expect(row?.state).toBe('expired');
     });
 
-    await handleJob(runtime, makeJob({ type: 'timer.review_sla', tenantId, caseId }));
+    await handleJob(deps, makeJob({ type: 'timer.review_sla', tenantId, caseId }));
 
     await withTenant(runtime.db, tenantId, async (tx) => {
       const evs = await tx
@@ -136,7 +149,7 @@ describe('@openkyc/worker job handlers', () => {
 
     await expect(
       handleJob(
-        runtime,
+        deps,
         makeJob({
           type: 'webhook.deliver',
           tenantId,
@@ -191,11 +204,17 @@ describe('@openkyc/worker job handlers', () => {
         title: 'Expired Passport Scan',
         source: 'applicant_upload',
         encryptedPayload: runtime.crypto.encryptJson(dek, tenantId, { specimen: true }),
+        storageKey: `${tenantId}/${caseId}/${evId}.enc`,
         expiresAt: new Date(Date.now() - 60_000),
       });
     });
+    await deps.storage.putObject(
+      `${tenantId}/${caseId}/${evId}.enc`,
+      Buffer.from('sealed'),
+      'application/octet-stream',
+    );
 
-    await handleJob(runtime, makeJob({ type: 'retention.purge', tenantId }));
+    await handleJob(deps, makeJob({ type: 'retention.purge', tenantId }));
 
     await withTenant(runtime.db, tenantId, async (tx) => {
       const [ev] = await tx
@@ -206,5 +225,7 @@ describe('@openkyc/worker job handlers', () => {
       expect(ev?.storageKey).toBeNull();
       expect((ev?.metadata as Record<string, unknown>)?.['purged']).toBe(true);
     });
+    // The stored file is gone too, not just the reference to it.
+    await expect(deps.storage.getObject(`${tenantId}/${caseId}/${evId}.enc`)).rejects.toThrow();
   });
 });

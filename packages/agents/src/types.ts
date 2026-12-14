@@ -64,7 +64,8 @@ export interface CaseInvestigationInput {
 export interface AgentAdapters {
   registries: RegistryAdapter[];
   screening: ScreeningAdapter;
-  media: MediaSearchAdapter;
+  /** Null when no adverse media source is configured; the check is then reported as not run. */
+  media: MediaSearchAdapter | null;
   decisionModel: DecisionModelAdapter;
   llm: ModelAdapter;
   deviceIp: DeviceIpAdapter;

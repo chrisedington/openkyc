@@ -108,10 +108,25 @@ export async function runScreeningAndMediaSpecialist(
     evidenceIds: [screenEv.id],
   });
 
-  if (runMedia && uniqueTargets.length > 0) {
+  if (runMedia && uniqueTargets.length > 0 && !adapters.media) {
+    checks.push({
+      id: `chk_med_${randomUUID().slice(0, 8)}`,
+      kind: 'adverse_media',
+      label: 'Adverse media',
+      status: 'skipped',
+      detail: 'No adverse media source is configured, so this check did not run.',
+      evidenceIds: [],
+      riskPoints: 0,
+      warnings: ['Adverse media was not searched. Configure a media source under Settings → Providers.'],
+      data: { notRun: 'provider_not_configured' },
+    });
+  }
+
+  if (runMedia && uniqueTargets.length > 0 && adapters.media) {
+    const media = adapters.media;
     const primary = uniqueTargets[0];
     if (primary) {
-      const articles = await adapters.media.search({ name: primary.name, limit: 5 });
+      const articles = await media.search({ name: primary.name, limit: 5 });
       const relevant: Array<{ title: string; url: string; probability: number; severity: string }> = [];
       for (const art of articles) {
         const j = await adapters.decisionModel.judgeAdverseMedia({
@@ -132,7 +147,7 @@ export async function runScreeningAndMediaSpecialist(
       const mediaEv = ledger.addEvidence({
         kind: 'media_result',
         title: `Adverse media search · ${articles.length} article(s)`,
-        source: adapters.media.descriptor.name,
+        source: media.descriptor.name,
         metadata: { articlesChecked: articles.length, relevant },
       });
 

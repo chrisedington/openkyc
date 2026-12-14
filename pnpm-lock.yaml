@@ -74,6 +74,9 @@ importers:
       '@openkyc/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@openkyc/pipeline':
+        specifier: workspace:*
+        version: link:../../packages/pipeline
       better-auth:
         specifier: 1.7.30
         version: 1.7.30(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
@@ -144,6 +147,9 @@ importers:
       '@openkyc/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@openkyc/pipeline':
+        specifier: workspace:*
+        version: link:../../packages/pipeline
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
@@ -280,6 +286,24 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/pipeline:
+    dependencies:
+      '@openkyc/adapters':
+        specifier: workspace:*
+        version: link:../adapters
+      '@openkyc/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@openkyc/core':
+        specifier: workspace:*
+        version: link:../core
+      '@openkyc/db':
+        specifier: workspace:*
+        version: link:../db
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
 
   packages/sdk:
     dependencies:
