@@ -38,6 +38,10 @@ const ANNA: PersonProfile = {
   dateOfBirth: '1974-08-12',
   nationality: 'UTO',
 };
+// The widely published example South African ID number, already used by the repo's other tests.
+// A made-up number with a valid check digit could belong to a real person.
+const ZA_EXAMPLE = '8001015009087';
+const BORN_1980: PersonProfile = { ...ANNA, dateOfBirth: '1980-01-01' };
 const SPECIMEN_PAGE: DocumentReading = {
   side: 'front',
   mrzLines: [...ICAO_SPECIMEN_MRZ_TD3],
@@ -221,24 +225,19 @@ describe('identity document reason codes', () => {
   });
 
   it.each([
-    ['a valid number', zaBack('7408125800084'), ANNA, ['ID_CARD_FRONT_NOT_VERIFIED']],
-    ['a bad check digit', zaBack('7408125800083'), ANNA, ['ID_NUMBER_INVALID']],
-    [
-      'another birth date',
-      zaBack('7408125800084'),
-      { ...ANNA, dateOfBirth: '1980-01-01' },
-      ['DATE_OF_BIRTH_MISMATCH'],
-    ],
+    ['a valid number', zaBack(ZA_EXAMPLE), BORN_1980, ['ID_CARD_FRONT_NOT_VERIFIED']],
+    ['a bad check digit', zaBack('8001015009086'), BORN_1980, ['ID_NUMBER_INVALID']],
+    ['another birth date', zaBack(ZA_EXAMPLE), ANNA, ['DATE_OF_BIRTH_MISMATCH']],
     [
       'another number given',
-      zaBack('7408125800084'),
-      { ...ANNA, idNumber: '8001015009087' },
+      zaBack(ZA_EXAMPLE),
+      { ...BORN_1980, idNumber: 'ZE184226B' },
       ['ID_NUMBER_MISMATCH'],
     ],
     [
       'barcodes that disagree',
-      zaBack('7408125800084', 'SPECIMEN|8001015009087'),
-      ANNA,
+      zaBack(ZA_EXAMPLE, 'SPECIMEN|0000000000000'),
+      BORN_1980,
       ['ID_BARCODES_DISAGREE'],
     ],
   ])('codes a South African ID barcode with %s', async (_name, reading, person, codes) => {
