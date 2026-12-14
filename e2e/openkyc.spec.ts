@@ -16,6 +16,15 @@ async function maybeShot(page: import('@playwright/test').Page, name: string): P
   await page.screenshot({ path: join(SCREENSHOT_DIR, name), fullPage: true });
 }
 
+async function signIn(page: import('@playwright/test').Page): Promise<void> {
+  await page.goto('/login');
+  await page.getByTestId('tab-password').click();
+  await page.getByTestId('login-email-input').fill('maya@example.com');
+  await page.getByTestId('login-password-input').fill('OpenKycPassphrase2026!');
+  await page.getByTestId('login-password-submit').click();
+  await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
+}
+
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
   test('1. First-owner setup claim -> sanctions CSV import -> KYB hosted flow -> recursive UBO & sanctions review -> approval -> audit chain', async ({
     page,
@@ -169,14 +178,9 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     page,
     browser,
   }) => {
-    // Sign in as Maya Osei via password tab
     await page.goto('/login');
     await maybeShot(page, '08-login-desktop.png');
-    await page.getByTestId('tab-password').click();
-    await page.getByTestId('login-email-input').fill('maya@example.com');
-    await page.getByTestId('login-password-input').fill('OpenKycPassphrase2026!');
-    await page.getByTestId('login-password-submit').click();
-    await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
+    await signIn(page);
     await maybeShot(page, '09-cases-list-desktop.png');
 
     // Create KYC case for Anna Maria Eriksson (ICAO specimen person)
@@ -272,5 +276,85 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('new-webhook-url').fill('http://169.254.169.254/latest/meta-data');
     await page.getByTestId('create-webhook-button').click();
     await expect(page.getByText(/Blocked|private|loopback/i)).toBeVisible();
+  });
+
+  test('3. A case opened by an integration sends the applicant back, and a withdrawn link says so', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await signIn(page);
+    const returnUrl = new URL('/returned-from-kyc', baseURL).toString();
+    const open = async () => {
+      const res = await page.request.post('/api/v1/cases', {
+        data: {
+          subjectType: 'business',
+          business: {
+            legalName: 'Kestrelmoor Trading Ltd',
+            registrationNumber: '99481736',
+            jurisdiction: 'GB',
+          },
+          externalRef: 'acct_e2e_1',
+          returnUrl,
+          metadata: { accountId: 'acct_e2e_1' },
+        },
+      });
+      expect(res.status()).toBe(201);
+      return (await res.json()) as { id: string; applicantUrl: string; status: string };
+    };
+
+    const created = await open();
+    expect(created.status).toBe('awaiting_applicant');
+
+    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const applicant = await mobileCtx.newPage();
+    await applicant.goto(created.applicantUrl);
+    await applicant.getByTestId('applicant-registry-lookup').click();
+    await applicant.getByTestId('applicant-next-button').click();
+    await expect(applicant.getByTestId('step-ownership')).toBeVisible();
+    await applicant.getByTestId('applicant-next-button').click();
+    await applicant.getByTestId('capture-corporate_document-file-input').setInputFiles({
+      name: 'certificate-of-incorporation.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n% Fictional certificate for an invented company\n%%EOF\n'),
+    });
+    await expect(applicant.getByTestId('capture-corporate_document-done')).toBeVisible();
+    await applicant.getByTestId('applicant-next-button').click();
+    await applicant.getByTestId('q-field-industry').selectOption('logistics');
+    await applicant.getByTestId('q-field-operating_countries').fill('GB, NL');
+    await applicant.getByTestId('q-field-expected_annual_volume_usd').fill('250000');
+    await applicant.getByTestId('q-bool-regulated_entity-false').click();
+    await applicant.getByTestId('applicant-next-button').click();
+
+    // The last screen offers the way back and counts down to it.
+    await expect(applicant.getByTestId('applicant-return')).toHaveText(/Continue to/, { timeout: 20_000 });
+    await expect(applicant.getByTestId('applicant-return-countdown')).toBeVisible();
+    await maybeShot(applicant, '14-applicant-return-mobile.png');
+    await applicant.waitForURL(/\/returned-from-kyc\?/, { timeout: 15_000 });
+    const back = new URL(applicant.url());
+    expect(back.searchParams.get('caseId')).toBe(created.id);
+    expect(['processing', 'in_review', 'approved']).toContain(back.searchParams.get('status'));
+
+    // The decision read gives the business its own references and no personal details.
+    const decision = await page.request.get(`/api/v1/cases/${created.id}/decision`);
+    const view = (await decision.json()) as { externalRef: string; metadata: Record<string, string> };
+    expect(view).toMatchObject({ externalRef: 'acct_e2e_1', metadata: { accountId: 'acct_e2e_1' } });
+    expect(JSON.stringify(view)).not.toContain('Kestrelmoor');
+
+    // A withdrawn link explains itself instead of thanking the applicant.
+    const withdrawn = await open();
+    const withdraw = await page.request.post(`/api/v1/cases/${withdrawn.id}/withdraw`, {
+      data: { reason: 'The business started a new application.' },
+    });
+    expect(withdraw.ok()).toBe(true);
+    await applicant.goto(withdrawn.applicantUrl);
+    await expect(applicant.getByTestId('applicant-complete-screen')).toHaveAttribute(
+      'data-state',
+      'withdrawn',
+    );
+    await expect(applicant.getByText('This verification was cancelled')).toBeVisible();
+    await expect(applicant.getByTestId('applicant-return-countdown')).toHaveCount(0);
+    await maybeShot(applicant, '15-applicant-withdrawn-mobile.png');
+    await mobileCtx.close();
   });
 });
