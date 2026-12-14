@@ -43,6 +43,13 @@
       "when": 1797288833807,
       "tag": "0005_webhook_status_event",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797290677989,
+      "tag": "0006_case_list_indexes",
+      "breakpoints": true
     }
   ]
 }
