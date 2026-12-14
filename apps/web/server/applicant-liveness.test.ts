@@ -90,6 +90,20 @@ describe('liveness routes', () => {
     expect(missingSteps).not.toContain('liveness_selfie');
   });
 
+  it('lets an applicant without a camera move on, for a person to review', async () => {
+    const kyc = await api.createKycCase(api.keyA);
+    const res = await api.server.app.request(`/api/applicant/${kyc.applicantToken}/liveness`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ camera: 'unavailable' }),
+    });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { state: string }).state).toBe('unavailable');
+    const { progress, missingSteps } = await progressOf(kyc.applicantToken);
+    expect(progress.liveness).toMatchObject({ state: 'unavailable', settled: true });
+    expect(missingSteps).not.toContain('liveness_selfie');
+  });
+
   it('allows a fixed number of attempts, then settles the step for a person to review', async () => {
     const kyc = await api.createKycCase(api.keyA);
     for (let i = 0; i < LIVENESS_LIMITS.maxAttempts; i++) {

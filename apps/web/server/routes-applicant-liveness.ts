@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { and, count, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { bodyLimit } from 'hono/body-limit';
 import {
   advanceLiveness,
@@ -49,6 +50,8 @@ const POSE_TITLES: Record<LivenessPose, string> = {
   left: 'Liveness selfie · turned left',
   right: 'Liveness selfie · turned right',
 };
+
+const StartBody = z.object({ camera: z.literal('unavailable').optional() });
 
 type SessionRow = typeof livenessSessions.$inferSelect;
 const progressOf = (row: SessionRow): LivenessProgress => ({ ...row.progress, state: row.state });
@@ -141,8 +144,13 @@ export function registerApplicantLivenessRoutes(
 ): void {
   const limit = createRateLimiter(config);
   const startLimiter = limit({ name: 'applicant-liveness-start', max: 20, windowMs: 60_000 });
-  // Per link, not per address: several applicants can share one address, and each challenge
-  // sends about three frames a second.
+  // Per link, so applicants sharing an address do not slow each other down (each challenge sends
+  // about three frames a second), with a looser cap per address so made-up links cannot bypass it.
+  const frameAddressLimiter = limit({
+    name: 'applicant-liveness-frames-address',
+    max: 1200,
+    windowMs: 60_000,
+  });
   const frameLimiter = limit({
     name: 'applicant-liveness-frames',
     max: 240,
@@ -159,19 +167,27 @@ export function registerApplicantLivenessRoutes(
     if (!found || found.state !== 'awaiting_applicant') {
       return c.json({ error: 'invalid_state', message: 'This verification is not accepting a selfie.' }, 400);
     }
+    // An applicant with no usable camera can end the step. That only sends their case to a person,
+    // so trusting what the browser says here cannot make a check pass.
+    const body = StartBody.safeParse(await c.req.json().catch(() => ({})));
+    const noCamera = body.success && body.data.camera === 'unavailable';
     // Without the face models nothing can be measured: end the challenge at once rather than
     // asking the applicant to perform for a camera nobody is watching.
-    const modelsReady = await warmUpFaceModels().then(
-      () => true,
-      (error: unknown) => {
-        if (error instanceof VisionUnavailable) return false;
-        throw error;
-      },
-    );
+    const modelsReady =
+      noCamera ||
+      (await warmUpFaceModels().then(
+        () => true,
+        (error: unknown) => {
+          if (error instanceof VisionUnavailable) return false;
+          throw error;
+        },
+      ));
     const started = startLiveness(Date.now());
-    const { state, ...progress } = modelsReady
-      ? started
-      : markLivenessUnavailable(started, 'Face checks are not installed on this server.');
+    const { state, ...progress } = noCamera
+      ? markLivenessUnavailable(started, 'The applicant said they could not use a camera.')
+      : modelsReady
+        ? started
+        : markLivenessUnavailable(started, 'Face checks are not installed on this server.');
     const id = `lv_${randomUUID().slice(0, 12)}`;
     const attemptsLeft = await withTenant(runtime.db, found.tenantId, async (tx): Promise<number | null> => {
       // Serialise starts per case so two tabs cannot both take the last attempt.
@@ -219,6 +235,7 @@ export function registerApplicantLivenessRoutes(
 
   app.post(
     '/api/applicant/:token/liveness/:sessionId/frames',
+    frameAddressLimiter,
     frameLimiter,
     bodyLimit({ maxSize: MAX_FRAME_BYTES + 16 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }),
     async (c) => {
