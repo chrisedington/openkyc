@@ -1,61 +1,136 @@
 # Self-hosting
 
-OpenKYC ships as a single-host Docker Compose stack with Postgres 17, MinIO S3-compatible storage, the `web` server, the `worker` and an optional Caddy reverse proxy for automatic HTTPS.
+OpenKYC runs on one host with Docker Compose. Read [Limitations](#limitations) before you use it with real applicants.
 
-## What you run
+## What runs
 
-| Component | Notes |
+| Container | What it does |
 | --- | --- |
-| `web` | Reviewer console, hosted applicant flow, REST API, Better Auth and webhook dispatcher. Single Bun container serving the compiled Vite SPA and Hono API. |
-| `worker` | Agent investigations, state-machine timers, signed webhook delivery and retention purge. Same container image, different command (`bun run apps/worker/src/index.ts`). |
-| `postgres` | PostgreSQL 17. Holds cases, policies, workflows, questionnaires, the append-only audit log and the `SKIP LOCKED` job queue. |
-| `minio` | S3-compatible object storage for encrypted evidence uploads. Swap for AWS S3, Cloudflare R2 or local encrypted disk via environment variables. |
-| `caddy` (optional) | Automatic TLS reverse proxy (`--profile tls`) with strict security headers. |
+| `web` | The reviewer console, the hosted applicant flow and the REST API. Reads documents and runs the selfie challenge as photos arrive. |
+| `worker` | Investigations (screening, registries, the document and face checks), state-machine timers, webhook delivery and retention purges. It uses the same image as `web` with a different command. |
+| `postgres` | PostgreSQL 17. Holds cases, policies, the append-only audit log and the job queue. |
+| `caddy` (optional) | Fetches TLS certificates and proxies to `web`. Turned on with `--profile tls`. |
 
-External data providers, LLM gateways and decision models are optional and remain off until configured.
+Evidence files are encrypted with a per-tenant key before they are stored. By default they go to a Docker volume shared by `web` and `worker`. Set the `S3_*` variables to use any S3-compatible store instead.
 
-## Quick start (single host)
+The image includes the face and OCR models, checked against the SHA-256 hashes pinned in `packages/vision/models.json`. The running server downloads nothing.
 
-1. Copy `.env.example` to `.env` and generate strong secrets:
+## Requirements
 
-```sh
-cp .env.example .env
-# Generate 32-byte hex values for BETTER_AUTH_SECRET and OPENKYC_MASTER_KEY:
-openssl rand -hex 32
-openssl rand -hex 32
-```
+- A Linux host, x86-64 or arm64, with Docker and Compose v2.
+- Memory: in the end-to-end suite, the `web` container peaked at about 360 MB with the face models and OCR loaded. The worker loads the same models. A host with 2 GB of memory leaves room for Postgres and spikes.
+- A domain name and ports 80 and 443 if you use the bundled Caddy for TLS.
 
-2. Set `APP_URL` to your canonical public origin (for example `https://verify.example.com` or `http://localhost:3000` for local evaluation). Production boot fails if `APP_URL`, `BETTER_AUTH_SECRET` or `OPENKYC_MASTER_KEY` is missing.
+## Install
+
+1. Copy the example settings and fill in the three secrets:
+
+   ```sh
+   cp .env.example .env
+   openssl rand -hex 32   # BETTER_AUTH_SECRET
+   openssl rand -hex 32   # OPENKYC_MASTER_KEY
+   openssl rand -hex 16   # POSTGRES_PASSWORD
+   ```
+
+   Store `OPENKYC_MASTER_KEY` in a password manager or secrets store as well. Without it, no stored evidence or tenant key can be decrypted.
+
+2. Set `APP_URL` to the address people will use, such as `https://verify.example.com`. Every link OpenKYC sends is built from it, never from request headers. `http://localhost:3000` is accepted for a trial on one machine.
 
 3. Start the stack:
 
+   ```sh
+   # Behind your own reverse proxy, or for a local trial:
+   docker compose up -d --build
+
+   # With TLS from the bundled Caddy:
+   OPENKYC_DOMAIN=verify.example.com APP_URL=https://verify.example.com TRUST_PROXY_HOPS=1 \
+     docker compose --profile tls up -d --build
+   ```
+
+4. Claim the instance. The `web` log prints a one-time setup link: `docker compose logs web`. For an unattended install, set `OPENKYC_SETUP_TOKEN` to at least 24 random characters and open `/setup?token=…`. With `DEPLOYMENT_MODE=self_hosted`, the default, sign-up closes once the first owner exists. Everyone else joins by invitation.
+
+### Behind a reverse proxy
+
+Set `TRUST_PROXY_HOPS` to the number of proxies in front of `web`: 1 for the bundled Caddy, 1 for a single nginx or load balancer. OpenKYC reads the client address from `X-Forwarded-For` only across that many hops. It uses that address for rate limits and the device and IP check. Leave it at 0 when nothing is in front, or anyone could choose the address they appear to come from.
+
+Keep `WEB_BIND` on `127.0.0.1` when a proxy on the same host fronts the app.
+
+## Check the installation
+
 ```sh
-# Local or behind your own reverse proxy:
-docker compose up -d --build
-
-# Or with automatic HTTPS via Caddy:
-OPENKYC_DOMAIN=verify.example.com APP_URL=https://verify.example.com \
-  docker compose --profile tls up -d --build
-```
-
-4. Claim the instance: check `docker compose logs web` for the one-time setup link (`/setup?token=...`) to create the first owner account. In `DEPLOYMENT_MODE=self_hosted`, public registration closes automatically after the first owner claims the instance.
-
-5. Verify deployment health:
-
-```sh
-pnpm doctor
+# The web server and its database connection:
 curl -fsS http://127.0.0.1:3000/api/health
+
+# The models, and the face, MRZ and barcode readers, without network access:
+docker compose exec web bun packages/vision/scripts/self-check.ts
+
+# Settings and database:
+docker compose exec web bun run packages/db/src/doctor.ts
+
+# All three containers should report healthy:
+docker compose ps
 ```
 
-## Self-hosted vs cloud mode
+The worker's health check passes while its job loop has reached the database in the last five minutes.
 
-Both deployments run from the same open-source codebase controlled by `DEPLOYMENT_MODE`:
+## What leaves the server
 
-- `DEPLOYMENT_MODE=self_hosted` (default): single-instance first-owner claim flow (`/setup`), invite-only team members, full local control.
-- `DEPLOYMENT_MODE=cloud`: self-service workspace signup with per-organization tenant isolation, separate tenant encryption keys, API keys and webhooks.
+OpenKYC sends nothing to its authors and runs no analytics. Outbound connections go only where you configure them:
+- the data providers a tenant turns on in Settings (registries, sanctions lists, media search, models)
+- webhook endpoints
+- your SMTP server
+- Google, if you set up Google sign-in
 
-## Key rotation and backups
+ONNX Runtime, which runs the face models, would send usage telemetry to Microsoft unless `ORT_DISABLE_TELEMETRY=1` is set when it loads. The image sets it. Outside Docker, keep it in `.env` and in the environment of any process you start yourself. If it is missing, the face checks stay off rather than load with telemetry, and those checks go to a person. The vision self-check fails when the switch is missing.
 
-- **Master key rotation**: place the previous `OPENKYC_MASTER_KEY` into `OPENKYC_MASTER_KEY_READ_KEYS` (comma-separated) when rotating `OPENKYC_MASTER_KEY`. Existing tenant keys remain readable while new records wrap under the primary key.
-- **Backups**: back up Postgres (`pg_dump`) and your S3 bucket (`S3_BUCKET`) together, and store `OPENKYC_MASTER_KEY` separately in your secrets manager.
-- **Upgrades**: schema migrations (`runMigrations`) run automatically on startup and are idempotent (`IF NOT EXISTS` + additive columns).
+## Upgrades
+
+Database migrations are versioned and run when `web` or `worker` starts, one process at a time under a Postgres advisory lock. To upgrade:
+
+1. Back up first (see below).
+2. Fetch the new version of this repository.
+3. Run `docker compose up -d --build`.
+
+Each migration runs once. A failed migration stops the container from starting; it does not run half-applied.
+
+## Backups and key rotation
+
+- Back up Postgres (`docker compose exec postgres pg_dump -U openkyc openkyc`) and the evidence store together. The store is the `evidence_storage` volume, or your S3 bucket. A database without its files, or files without the database, cannot be restored on their own.
+- Keep `OPENKYC_MASTER_KEY` apart from the backups. It wraps every tenant's key.
+- To rotate the master key:
+  1. Put the current key in `OPENKYC_MASTER_KEY_READ_KEYS`. It takes a comma-separated list.
+  2. Set a new `OPENKYC_MASTER_KEY`.
+  3. Restart.
+
+  Existing tenant keys stay readable, and new ones are wrapped with the new key.
+
+## Building and testing the image yourself
+
+```sh
+docker build -t openkyc:local .
+pnpm test:e2e:image
+```
+
+`pnpm test:e2e:image` tests the image in three steps:
+1. The vision self-check, with networking off.
+2. A boot in production mode.
+3. The full end-to-end suite against the container.
+
+It needs the development Postgres from `docker-compose.dev.yml` and the Playwright browser (`pnpm exec playwright install chromium`). CI runs the same steps on every pull request.
+
+## Self-hosted and cloud mode
+
+`DEPLOYMENT_MODE` chooses how accounts are created; the code is the same:
+
+- `self_hosted` (default): one organisation claims the instance at first boot, then invites its team.
+- `cloud`: anyone can create a workspace. Each workspace is a separate tenant, with its own encryption key, API keys and webhooks.
+
+## Limitations
+
+- **The built-in selfie check is not tested against presentation attacks.** It is a guided head turn checked on the server. A replayed video or a set of photos can pass it. A pass counts towards automatic approval only when a policy sets `autoApprove.trustBuiltInLiveness`, which is off by default. While it is off, every case with a selfie step goes to a reviewer. See [ADR 0011](decisions/0011-verification-results-come-from-the-server.md).
+- These always go to a reviewer:
+  - identity cards read from their barcodes (South African ID cards)
+  - proof of address, which is stored but not read
+  - any photo the server could not read
+- Document authenticity is judged from the MRZ check digits, expiry, specimen markers and image quality. Nothing inspects security features such as holograms or microprint.
+- The applicant page converts photos to JPEG in the browser when the browser can decode them, which includes HEIC in Safari. A HEIC file that reaches the server unconverted is refused with a message asking for JPEG or PNG.

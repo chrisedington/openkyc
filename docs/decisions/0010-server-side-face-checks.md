@@ -39,8 +39,13 @@ that an accredited lab has tested against presentation attacks. A model trained 
 
 ## Consequences
 
-- New runtime dependencies (onnxruntime-node, about 60 MB installed; tesseract.js; zxing-wasm)
-  and about 41 MB of model files in the image.
+- New runtime dependencies (onnxruntime-node; tesseract.js; zxing-wasm) and about 39 MB of model
+  files in the image. onnxruntime-node installs builds for every system, about 300 MB; the image
+  keeps only its own, about 25 MB. It runs on glibc only, so the image is Debian, not Alpine.
+- ONNX Runtime's Linux and macOS builds send usage telemetry to Microsoft unless
+  `ORT_DISABLE_TELEMETRY=1` is set when the library loads. OpenKYC sends nothing it was not
+  configured to, so the switch is required: the image sets it, and without it the face models stay
+  off (see `packages/vision/src/onnx.ts`). The vision self-check fails when it is missing.
 - Verification no longer trusts the browser. Liveness has not been tested against ISO/IEC
   30107-3 by any lab, and the docs say so wherever liveness is described.
 - HEIC uploads are refused, because the prebuilt image library cannot decode HEVC. Browsers
