@@ -31,7 +31,8 @@
     "doctor": "bun run packages/db/src/doctor.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "brand": "node brand/scripts/build.mjs"
+    "brand": "node brand/scripts/build.mjs",
+    "models:fetch": "pnpm --filter @openkyc/vision models:fetch"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
