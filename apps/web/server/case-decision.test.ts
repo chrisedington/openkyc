@@ -108,11 +108,13 @@ describe('reading a case decision and hearing about status changes', () => {
 
     const queued = await withTenant(api.runtime.db, api.tenantA, (tx) =>
       tx
-        .select({ payload: jobs.payload })
+        .select({ payload: jobs.payload, maxAttempts: jobs.maxAttempts })
         .from(jobs)
         .where(and(eq(jobs.caseId, created.id), eq(jobs.type, 'webhook.deliver'))),
     );
     expect(queued).toHaveLength(1);
+    // A receiver that is down for hours still gets the event.
+    expect(queued[0]?.maxAttempts).toBe(30);
     expect(queued[0]?.payload['body']).toMatchObject({
       id: expect.stringMatching(/^evt_/),
       event: 'case.status_changed',
