@@ -8,6 +8,11 @@ export interface MrzValidationResult {
   lastName: string | null;
   firstName: string | null;
   documentNumber: string | null;
+  /**
+   * The optional data fields, where many issuers print a national ID number (a South African
+   * passport's personal number field, for example). Filler removed; empty fields left out.
+   */
+  optionalData: string[];
   nationality: string | null;
   birthDate: string | null;
   expirationDate: string | null;
@@ -52,6 +57,7 @@ export function validateMrz(inputLines: string[] | string, now: Date = new Date(
       lastName: null,
       firstName: null,
       documentNumber: null,
+      optionalData: [],
       nationality: null,
       birthDate: null,
       expirationDate: null,
@@ -112,6 +118,9 @@ export function validateMrz(inputLines: string[] | string, now: Date = new Date(
       lastName: parsed.fields.lastName ?? null,
       firstName: parsed.fields.firstName ?? null,
       documentNumber: parsed.fields.documentNumber ?? null,
+      optionalData: (['personalNumber', 'optional', 'optional1', 'optional2'] as const)
+        .map((field) => (parsed.fields[field] ?? '').replace(/</g, ''))
+        .filter((value) => value.length > 0),
       nationality: nationalityRaw,
       birthDate,
       expirationDate,
@@ -132,6 +141,7 @@ export function validateMrz(inputLines: string[] | string, now: Date = new Date(
       lastName: null,
       firstName: null,
       documentNumber: null,
+      optionalData: [],
       nationality: null,
       birthDate: null,
       expirationDate: null,

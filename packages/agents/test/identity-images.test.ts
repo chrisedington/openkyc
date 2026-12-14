@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KYC_POLICY, ICAO_SPECIMEN_MRZ_TD3, STARTER_KYC_WORKFLOW } from '@openkyc/core';
 import {
+  BuiltinDeviceIpAdapter,
+  DeterministicDecisionAdapter,
+  DeterministicModelAdapter,
+  LocalSanctionsAdapter,
+} from '@openkyc/adapters';
+import {
   EvidenceLedger,
   identityImages,
   livenessFaceCheck,
+  runDocumentSpecialist,
   type CaseInvestigationInput,
   type FaceVerification,
   type SubmittedDocumentInput,
@@ -69,5 +76,45 @@ describe('face check with a portrait from another photo', () => {
 
   it('passes when the portrait is on the verified photo and policy trusts the liveness', () => {
     expect(livenessFaceCheck(input(face(true)), new EvidenceLedger(new Date()))?.status).toBe('passed');
+  });
+});
+
+describe('the ID number given with an application', () => {
+  const adapters = {
+    registries: [],
+    screening: new LocalSanctionsAdapter(async () => []),
+    media: null,
+    decisionModel: new DeterministicDecisionAdapter(),
+    llm: new DeterministicModelAdapter(),
+    deviceIp: new BuiltinDeviceIpAdapter(),
+  };
+  const idCheckFor = async (idNumber: string) => {
+    const { checks } = await runDocumentSpecialist(
+      {
+        caseId: 'case_idnumber',
+        tenantId: 'org_idnumber',
+        subjectType: 'person',
+        person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO', idNumber },
+        documents: [passportPage],
+        policy: DEFAULT_KYC_POLICY,
+        workflow: STARTER_KYC_WORKFLOW,
+        now: new Date('2026-12-14T00:00:00Z'),
+      },
+      adapters,
+      new EvidenceLedger(new Date('2026-12-14T00:00:00Z')),
+    );
+    return checks.find((c) => c.kind === 'id_document');
+  };
+
+  it('matches the document number or a national ID number in the MRZ', async () => {
+    for (const idNumber of ['L898902C3', 'ZE184226B', 'ze 184226b']) {
+      expect((await idCheckFor(idNumber))?.warnings.join(' ')).not.toMatch(/ID number given/);
+    }
+  });
+
+  it('flags a number found nowhere on the document', async () => {
+    const check = await idCheckFor('7408125800083');
+    expect(check?.status).toBe('review');
+    expect(check?.warnings.join(' ')).toMatch(/ID number given matches neither/);
   });
 });
