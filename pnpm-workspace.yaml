@@ -10,6 +10,11 @@ onlyBuiltDependencies:
   - esbuild
   - sharp
 
+# onnxruntime-node ships its CPU binaries in the package; its install script only
+# downloads optional GPU builds, which OpenKYC does not use.
+ignoredBuiltDependencies:
+  - onnxruntime-node
+
 # css-what < 8.1.0 has open advisories; svgo 4.1 (via astro) still asks for ^7.
 # Remove once svgo depends on css-what 8.1 or later.
 overrides:

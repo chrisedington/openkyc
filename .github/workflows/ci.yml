@@ -51,6 +51,13 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: pnpm install --frozen-lockfile
+      - name: Cache vision models
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/vision/models
+          key: vision-models-${{ hashFiles('packages/vision/models.json') }}
+      - name: Fetch vision models (pinned, hash-checked)
+        run: pnpm models:fetch
       - name: Repository checks
         run: pnpm checks
       - name: Tests for the checks
