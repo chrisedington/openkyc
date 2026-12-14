@@ -1,0 +1,97 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/sections/PageHero.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import SplitList from '../components/sections/SplitList.astro';
+import FeatureCard from '../components/sections/FeatureCard.astro';
+import CTA from '../components/sections/CTA.astro';
+import Button from '../components/ui/Button.astro';
+import Icon from '../components/ui/Icon.astro';
+import { selfHostParts, providerFamilies, dataControls } from '../content/pages';
+import { site } from '../config/site';
+---
+
+<Base
+  title="Self-hosting"
+  description="Run OpenKYC on your own infrastructure: Postgres, S3-compatible storage and the app. Choose your region, your keys, your providers and your models."
+>
+  <PageHero
+    badge="Self-hosting"
+    title="Run it on your infrastructure. Keep your data."
+    lead="The core product needs Postgres, S3-compatible storage and the app. No hosted vendor account is required, and every optional service sits behind an adapter you can leave off."
+  >
+    <Button href={site.links.architecture} icon="book-open" size="lg">
+      Read the architecture
+    </Button>
+    <Button href="/roadmap" variant="secondary" size="lg" arrow>
+      See when it ships
+    </Button>
+  </PageHero>
+
+  <div class="container-page">
+    <div
+      class="flex items-start gap-4 rounded-2xl bg-review-soft px-6 py-5 text-review"
+      data-testid="not-yet-notice"
+    >
+      <Icon name="construction" size={22} class="mt-0.5" />
+      <p class="leading-relaxed">
+        <strong class="font-semibold">Not installable yet.</strong> This page describes the deployment OpenKYC
+        is being built for. The install command and the guide arrive with the case engine; watch the
+        repository for the first release.
+      </p>
+    </div>
+  </div>
+
+  <Section id="parts">
+    <SectionIntro label="What you run." title="Four parts, all open source." />
+    <div class="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {selfHostParts.map((p) => (
+        <FeatureCard {...p} />
+      ))}
+    </div>
+  </Section>
+
+  <SplitList
+    id="data"
+    label="Data control."
+    title="Where it lives, how long it stays."
+    lead="Identity data is a liability as well as an asset. These controls are part of the core, not an enterprise add-on."
+    items={dataControls}
+  />
+
+  <Section id="providers">
+    <SectionIntro
+      label="Providers."
+      title="Bring your own data sources."
+      lead="Each family sits behind one interface. Adapters are small, tested offline, and stay off until you configure them."
+    />
+    <div class="mt-12 overflow-hidden rounded-2xl border border-border" data-testid="provider-table">
+      <div
+        class="hidden grid-cols-[1fr_1.4fr_1.2fr] gap-6 bg-surface-2 px-6 py-3.5 text-sm font-medium text-muted-foreground md:grid"
+        aria-hidden="true"
+      >
+        <span>Family</span>
+        <span>Examples</span>
+        <span>Cost and licence</span>
+      </div>
+      <dl class="divide-y divide-border">
+        {providerFamilies.map((p) => (
+          <div class="grid gap-1 px-6 py-4 md:grid-cols-[1fr_1.4fr_1.2fr] md:gap-6">
+            <dt class="font-medium text-ink-950">{p.family}</dt>
+            <dd class="text-ink-700">{p.examples}</dd>
+            <dd class="text-sm text-muted-foreground md:text-base">{p.note}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+    <p class="mt-5 text-sm text-muted-foreground">
+      Names are examples of the kind of source an adapter can wrap, not partnerships or endorsements.
+    </p>
+  </Section>
+
+  <CTA
+    title="Want to run it? Help shape it."
+    lead="Tell us your stack, your region and your providers in a GitHub issue. Deployment targets are chosen from what operators ask for."
+  />
+</Base>

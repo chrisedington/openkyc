@@ -1,0 +1,314 @@
+---
+import Base from '../layouts/Base.astro';
+import Button from '../components/ui/Button.astro';
+import Icon from '../components/ui/Icon.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import FeatureCard from '../components/sections/FeatureCard.astro';
+import Step from '../components/sections/Step.astro';
+import Panel from '../components/sections/Panel.astro';
+import ScaledStage from '../components/sections/ScaledStage.astro';
+import ProviderStrip from '../components/sections/ProviderStrip.astro';
+import RoadmapList from '../components/sections/RoadmapList.astro';
+import Faq from '../components/sections/Faq.astro';
+import IconList from '../components/sections/IconList.astro';
+import MockNote from '../components/sections/MockNote.astro';
+import CTA from '../components/sections/CTA.astro';
+import CaseReviewMock from '../components/mocks/CaseReviewMock.astro';
+import DocumentMock from '../components/mocks/DocumentMock.astro';
+import OwnershipMock from '../components/mocks/OwnershipMock.astro';
+import CollectMock from '../components/mocks/CollectMock.astro';
+import AgentTraceMock from '../components/mocks/AgentTraceMock.astro';
+import DecisionMock from '../components/mocks/DecisionMock.astro';
+import PolicyMock from '../components/mocks/PolicyMock.astro';
+import { site } from '../config/site';
+import { features, principles } from '../content/home';
+import { homeFaq } from '../content/faq';
+
+const guardrails = [
+  { icon: 'user-check', text: 'Declines and sanctions hits always go to a person' },
+  { icon: 'file-lock', text: 'Text inside documents cannot instruct an agent' },
+  { icon: 'key-round', text: 'Each step gets only the tools it needs' },
+  { icon: 'flask-conical', text: 'Evals run before a prompt or model change ships' },
+];
+---
+
+<Base>
+  <!-- Hero -->
+  <section class="relative" data-testid="hero">
+    <div class="container-page pt-14 md:pt-24">
+      <a href="/open-source" class="pill" data-testid="hero-pill">
+        <span class="pill-tag whitespace-nowrap">
+          <Icon name="github" size={12} /> Open source
+        </span>
+        <span>
+          Apache 2.0 · Pre-alpha<span class="hidden sm:inline"> · Building in public</span>
+        </span>
+        <Icon name="arrow-right" size={14} class="text-ink-400" />
+      </a>
+      <h1 class="display mt-7 max-w-[21ch] text-ink-950">
+        Open-source KYC and KYB, run by agents that show their work.
+      </h1>
+      <p class="lead mt-7 max-w-[44rem]">
+        OpenKYC agents investigate every customer: they read documents, query company registries, map owners
+        and screen watchlists, then hand your analysts a recommendation with every source cited. Self-host it,
+        bring your own providers and models, and keep your customers' data where you put it.
+      </p>
+      <div class="mt-9 flex flex-wrap items-center gap-3">
+        <Button href={site.links.github} size="lg" icon="github" testid="hero-star">
+          Star on GitHub
+        </Button>
+        <Button href="/roadmap" size="lg" variant="secondary" arrow testid="hero-roadmap">
+          See the roadmap
+        </Button>
+      </div>
+      <p class="mt-7 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <span>Self-hosted: no per-check markup</span>
+        <span class="text-ink-300">·</span>
+        <span>Any model, hosted or local</span>
+        <span class="text-ink-300">·</span>
+        <span>Your registries, watchlists and ID vendors</span>
+      </p>
+    </div>
+
+    <div class="container-page mt-14 md:mt-20">
+      <Panel tone="verdigris" rosette="96% 4%" class="px-3 pt-8 pb-0 sm:px-8 md:px-14 md:pt-14">
+        <ScaledStage
+          width={1180}
+          label="A KYB case in OpenKYC: checks, cited evidence, an agent recommendation and a possible sanctions match waiting for a reviewer."
+          class="translate-y-px"
+        >
+          <CaseReviewMock />
+        </ScaledStage>
+      </Panel>
+      <MockNote />
+    </div>
+  </section>
+
+  <!-- Everything you need -->
+  <Section id="features">
+    <SectionIntro
+      title="Everything you need to verify a customer."
+      lead="People and businesses, onboarding and ongoing review, in one case file that your team and its agents work in together."
+    />
+    <div class="mt-14 grid gap-5 lg:grid-cols-2">
+      <a href="/kyc" class="group block" data-testid="feature-kyc">
+        <Panel tone="sand" class="flex aspect-[4/3] items-center p-5 sm:aspect-[16/10] sm:p-8">
+          <ScaledStage width={700} label="A specimen passport and the checks run on it." class="w-full">
+            <DocumentMock />
+          </ScaledStage>
+        </Panel>
+        <h3 class="mt-6 flex items-center gap-2 text-2xl font-semibold tracking-tight text-ink-950">
+          KYC{' '}
+          <Icon
+            name="arrow-right"
+            size={20}
+            class="text-ink-300 transition-transform group-hover:translate-x-1 group-hover:text-ink-950"
+          />
+        </h3>
+        <p class="mt-2 max-w-xl leading-relaxed text-muted-foreground">
+          Identity documents, liveness and face match through the vendor you choose, proof of address and
+          screening, with every result on the case.
+        </p>
+      </a>
+      <a href="/kyb" class="group block" data-testid="feature-kyb">
+        <Panel tone="mist" class="flex aspect-[4/3] items-center p-5 sm:aspect-[16/10] sm:p-8">
+          <ScaledStage
+            width={640}
+            label="An ownership graph resolved through a holding company to two beneficial owners."
+            class="w-full"
+          >
+            <OwnershipMock />
+          </ScaledStage>
+        </Panel>
+        <h3 class="mt-6 flex items-center gap-2 text-2xl font-semibold tracking-tight text-ink-950">
+          KYB{' '}
+          <Icon
+            name="arrow-right"
+            size={20}
+            class="text-ink-300 transition-transform group-hover:translate-x-1 group-hover:text-ink-950"
+          />
+        </h3>
+        <p class="mt-2 max-w-xl leading-relaxed text-muted-foreground">
+          Registry lookups, directors, and beneficial owners traced through holding companies, with every
+          person and company screened.
+        </p>
+      </a>
+    </div>
+    <div class="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {features.map((f) => (
+        <FeatureCard {...f} testid={`feature-${f.title.toLowerCase().replace(/\s+/g, '-')}`} />
+      ))}
+    </div>
+  </Section>
+
+  <!-- How it works -->
+  <Section id="how-it-works">
+    <SectionIntro label="How it works." title="Agents do the legwork. People make the call." />
+    <div class="mt-6 divide-y divide-border">
+      <Step
+        n={1}
+        title="Collect"
+        body="A hosted flow, or your own UI through the API, asks the applicant for exactly what your policy needs: an ID and a selfie for a person, a registration number and owners for a business."
+        link={{ label: 'How KYC collection works', href: '/kyc' }}
+      >
+        <Panel tone="sand" class="flex h-[30rem] justify-center px-6 pt-10">
+          <CollectMock />
+        </Panel>
+      </Step>
+      <Step
+        n={2}
+        flip
+        title="Investigate"
+        body="Agents work the case in parallel: they read documents, query registries, resolve owners through holding companies, and screen every name against sanctions and PEP lists."
+        link={{ label: 'What the agents do', href: '/agents' }}
+      >
+        <Panel tone="lilac" class="p-5 sm:p-8">
+          <ScaledStage
+            width={600}
+            label="An agent run: registry lookup, document reading, ownership and screening steps with timings."
+          >
+            <AgentTraceMock compact />
+          </ScaledStage>
+        </Panel>
+      </Step>
+      <Step
+        n={3}
+        title="Apply your policy"
+        body="Policies are versioned files your team reviews like code. They say what each case must prove, which outcomes may be automatic, and when a second approver is needed."
+        link={{ label: 'Read the case lifecycle', href: site.links.caseLifecycle }}
+      >
+        <Panel tone="mist" class="p-5 sm:p-8">
+          <ScaledStage width={560} label="A KYB policy file listing required checks and decision rules.">
+            <PolicyMock />
+          </ScaledStage>
+        </Panel>
+      </Step>
+      <Step
+        n={4}
+        flip
+        title="Decide, with evidence"
+        body="A reviewer approves, declines or asks for more, and writes why. Agent steps and human decisions land in one append-only audit log you can hand to an auditor."
+        link={{ label: 'How decisions are recorded', href: '/security' }}
+      >
+        <Panel tone="verdigris" class="p-5 sm:p-8">
+          <ScaledStage
+            width={560}
+            label="A decision with the reviewer's reason and the audit log entries it created."
+          >
+            <DecisionMock />
+          </ScaledStage>
+        </Panel>
+      </Step>
+    </div>
+  </Section>
+
+  <!-- Agents -->
+  <section class="relative isolate overflow-hidden border-y border-border bg-ink-50/60" data-testid="agents">
+    <div class="bg-dotgrid absolute inset-0 -z-10 opacity-60"></div>
+    <div class="container-page py-20 md:py-28">
+      <SectionIntro
+        align="center"
+        eyebrow="Agents"
+        title="Agents that show their work."
+        lead="Every plan, tool call, source and judgement is recorded on the case. Months later you can replay a decision and see exactly what the agent saw, and why it said what it said."
+      >
+        <a href="/agents" class="link-arrow text-lg !text-ink-950">
+          How the agents work <Icon name="arrow-right" size={18} class="btn-arrow" />
+        </a>
+      </SectionIntro>
+      <div class="mx-auto mt-14 max-w-4xl">
+        <Panel tone="lilac" class="p-4 sm:p-8 md:p-10">
+          <ScaledStage
+            width={820}
+            label="A complete agent run on a KYB case, ending in a handoff to a human reviewer."
+          >
+            <AgentTraceMock />
+          </ScaledStage>
+        </Panel>
+      </div>
+      <ul class="mx-auto mt-10 grid max-w-4xl gap-3 sm:grid-cols-2">
+        {guardrails.map((g) => (
+          <li class="flex items-center gap-3 rounded-xl bg-white px-4 py-3.5 text-ink-800 shadow-sm">
+            <Icon name={g.icon} size={18} class="text-agent" />
+            {g.text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <!-- Open source -->
+  <Section id="open-source">
+    <SectionIntro
+      label="Open source."
+      title="Your customers' data stays where you put it."
+      lead="KYC data is some of the most sensitive data a business holds. OpenKYC runs on your infrastructure, talks to the providers you choose, and keeps its decision logic in code anyone can read."
+    />
+    <div class="mt-14 grid gap-5 md:grid-cols-3">
+      <FeatureCard
+        icon="server"
+        title="Self-host it"
+        body="Postgres, S3-compatible storage and the app. No hosted vendor is required to run the core, and you pick the region."
+        href="/self-hosting"
+      />
+      <FeatureCard
+        icon="plug"
+        title="Bring your own providers"
+        body="Registries, watchlists and ID vendors sit behind adapters. Swap one without touching cases or policies."
+        href="/self-hosting#providers"
+      />
+      <FeatureCard
+        icon="cpu"
+        title="Bring your own model"
+        body="Use a hosted model or run one locally. Run the eval suite against it before you trust it with a queue."
+        href="/agents#models"
+      />
+    </div>
+    <div class="mt-10">
+      <ProviderStrip />
+    </div>
+  </Section>
+
+  <!-- Trust -->
+  <Section id="trust">
+    <div class="grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
+      <div class="lg:sticky lg:top-28 lg:self-start">
+        <SectionIntro
+          label="Trust."
+          title="Built for regulated work."
+          lead="These rules are part of the product definition, not settings you have to find."
+        />
+        <a href="/security" class="link-arrow mt-8 text-lg">
+          Read the security approach <Icon name="arrow-right" size={18} class="btn-arrow" />
+        </a>
+      </div>
+      <IconList items={principles} testid="principles" />
+    </div>
+  </Section>
+
+  <!-- Roadmap -->
+  <Section id="roadmap">
+    <SectionIntro
+      label="Roadmap."
+      title="Building in the open, one layer at a time."
+      lead="The case engine comes first, because every agent needs somewhere honest to put its work."
+    />
+    <div class="mt-14">
+      <RoadmapList compact />
+    </div>
+    <a href="/roadmap" class="link-arrow mt-10 text-lg">
+      The full roadmap <Icon name="arrow-right" size={18} class="btn-arrow" />
+    </a>
+  </Section>
+
+  <!-- FAQ -->
+  <Section id="faq">
+    <div class="grid gap-12 lg:grid-cols-[1fr_1.6fr]">
+      <SectionIntro label="FAQ." title="Plain answers." />
+      <Faq items={homeFaq} />
+    </div>
+  </Section>
+
+  <CTA />
+</Base>

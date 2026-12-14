@@ -1,0 +1,146 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/sections/PageHero.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import SplitList from '../components/sections/SplitList.astro';
+import FeatureCard from '../components/sections/FeatureCard.astro';
+import CTA from '../components/sections/CTA.astro';
+import Button from '../components/ui/Button.astro';
+import Icon from '../components/ui/Icon.astro';
+import { site } from '../config/site';
+import type { Feature } from '../content/home';
+
+const reasons: Feature[] = [
+  {
+    icon: 'eye',
+    title: 'Auditors can read the logic',
+    body: 'How a case was scored and routed is code and policy files, not a vendor’s word.',
+  },
+  {
+    icon: 'map-pin',
+    title: 'Data stays where you put it',
+    body: 'Run it in your own cloud account, in the region your regulator expects.',
+  },
+  {
+    icon: 'shuffle',
+    title: 'No lock-in',
+    body: 'Swap a data provider or a model without migrating your cases, policies or history.',
+  },
+  {
+    icon: 'globe',
+    title: 'Local registries, maintained locally',
+    body: 'People who know a country’s registry can write and maintain its adapter.',
+  },
+];
+
+const howWeWork: Feature[] = [
+  {
+    icon: 'scroll-text',
+    title: 'Decisions are written down',
+    body: 'Architecture and product decisions are short records in <code class="font-mono text-sm">docs/decisions</code>, argued in pull requests.',
+  },
+  {
+    icon: 'git-pull-request',
+    title: 'One change per pull request',
+    body: 'Each PR says what, why, what changed and how it was tested. Commits are signed off under the Developer Certificate of Origin.',
+  },
+  {
+    icon: 'shield-check',
+    title: 'Security reviews are mandatory',
+    body: 'Changes to auth, tenancy, agents, policies or the audit log need a maintainer’s review.',
+  },
+  {
+    icon: 'ban',
+    title: 'No real personal data, ever',
+    body: 'Fixtures, issues, screenshots and tests use invented people and specimen documents only.',
+  },
+];
+---
+
+<Base
+  title="Open source"
+  description="Why OpenKYC is open source, what the Apache 2.0 licence lets you do, how the project is run and how to contribute."
+>
+  <PageHero
+    badge="Open source · Apache 2.0"
+    title="Trust that you can read."
+    lead="Identity verification decides who gets a bank account, a payout or a marketplace listing. The logic behind those decisions should be inspectable, portable and owned by the people who run it."
+  >
+    <Button href={site.links.github} icon="github" size="lg">
+      Star on GitHub
+    </Button>
+    <Button href={site.links.contributing} variant="secondary" size="lg" arrow>
+      Contributing guide
+    </Button>
+  </PageHero>
+
+  <Section id="why">
+    <SectionIntro label="Why open." title="Four reasons KYC should be open source." />
+    <div class="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {reasons.map((r) => (
+        <FeatureCard {...r} />
+      ))}
+    </div>
+  </Section>
+
+  <Section id="license">
+    <div class="grid gap-10 rounded-3xl bg-surface-2 p-8 md:grid-cols-2 md:p-14">
+      <SectionIntro label="Licence." title="Apache 2.0." />
+      <div class="space-y-4 text-lg leading-relaxed text-ink-700">
+        <p>
+          Use it, change it, run it commercially and ship it inside your own product. The licence includes an
+          explicit patent grant from every contributor, which matters to the legal teams of the businesses
+          that run KYC.
+        </p>
+        <p>
+          The licence does not grant use of the OpenKYC name or logo for your own product. Forks are welcome
+          under their own name; the{' '}
+          <a href="/brand" class="text-brand underline underline-offset-4">
+            brand page
+          </a>{' '}
+          covers fair use.
+        </p>
+        <a href={site.links.license} class="link-arrow">
+          Read the licence <Icon name="arrow-up-right" size={16} />
+        </a>
+      </div>
+    </div>
+  </Section>
+
+  <SplitList
+    id="how-we-work"
+    label="How we work."
+    title="Run like the software it is building."
+    items={howWeWork}
+  >
+    <a href={site.links.agents} class="link-arrow text-lg">
+      Read AGENTS.md <Icon name="arrow-up-right" size={16} />
+    </a>
+  </SplitList>
+
+  <Section id="contribute">
+    <SectionIntro
+      label="Contribute."
+      title="Start with an issue."
+      lead="A short, clear issue about a real problem is the most useful contribution right now. Adapters for registries in your country, policy templates and eval cases are especially welcome once the case engine lands."
+    >
+      <Button href={site.links.newIssue} icon="message-square-text">
+        Open an issue
+      </Button>
+      <Button href={site.links.discussions} variant="secondary" icon="messages-square">
+        Join the discussion
+      </Button>
+    </SectionIntro>
+  </Section>
+
+  <Section id="sustainability" compact>
+    <SectionIntro
+      label="Sustainability."
+      title="How the project pays for itself."
+      lead="The plan is an optional managed cloud and support for teams that want them, built from this repository. Self-hosting stays free, and the core product will not depend on any service the project runs."
+    />
+  </Section>
+
+  <CTA />
+</Base>

@@ -1,0 +1,138 @@
+/* OpenKYC design tokens. DESIGN.md names the roles; values live here.
+   brand/scripts/tokens.mjs repeats the few hex values the logo build needs. */
+
+:root {
+  /* Ink: neutrals with a slight verdigris tint. */
+  --ink-950: #0b1517;
+  --ink-900: #121e21;
+  --ink-800: #1d2b2f;
+  --ink-700: #2e3e42;
+  --ink-600: #475a5e;
+  --ink-500: #5c6e72;
+  --ink-400: #8a9a9d;
+  --ink-300: #b9c5c7;
+  --ink-200: #dce4e5;
+  --ink-100: #ecf1f1;
+  --ink-50: #f5f8f8;
+
+  /* Verdigris: the brand colour, the green-blue of weathered copper. */
+  --verdigris-50: #ebf7f4;
+  --verdigris-100: #d2efe8;
+  --verdigris-200: #a6dfd2;
+  --verdigris-300: #4fd8c1;
+  --verdigris-400: #3db39e;
+  --verdigris-500: #169583;
+  --verdigris-600: #0e7a6d;
+  --verdigris-700: #0b6158;
+  --verdigris-800: #0a4d46;
+  --verdigris-900: #083b36;
+
+  /* Paper tones for textured panels. */
+  --sand: #f3ece0;
+  --mist: #e4eef0;
+  --lilac: #e9e5f6;
+
+  /* Roles */
+  --background: #ffffff;
+  --foreground: var(--ink-950);
+  --muted-foreground: var(--ink-500);
+  --faint-foreground: var(--ink-400);
+  --surface: #ffffff;
+  --surface-2: var(--ink-50);
+  --surface-3: var(--ink-100);
+  --border: #e3e9ea;
+  --border-strong: var(--ink-300);
+  --ring: var(--verdigris-500);
+
+  --brand: var(--verdigris-600);
+  --brand-strong: var(--verdigris-700);
+  --brand-soft: var(--verdigris-50);
+  --primary: var(--ink-950);
+  --primary-hover: var(--ink-800);
+  --primary-foreground: #ffffff;
+
+  /* Case outcomes. Each one always pairs its colour with an icon and a word. */
+  --approved: #15803d;
+  --approved-soft: #e3f6e9;
+  --review: #b45309;
+  --review-soft: #fdf1dc;
+  --declined: #b91c1c;
+  --declined-soft: #fde6e6;
+  /* Work an agent did, as opposed to a person. */
+  --agent: #5b47d6;
+  --agent-soft: #eeebfc;
+
+  --radius: 14px;
+
+  --elev-sm: 0 4px 14px -4px rgb(11 21 23 / 0.07), 0 0 0 1px rgb(11 21 23 / 0.05);
+  --elev-md: 0 18px 40px -16px rgb(11 21 23 / 0.12), 0 0 0 1px rgb(11 21 23 / 0.05);
+  --elev-xl:
+    0 32px 70px -12px rgb(14 122 109 / 0.18), 0 18px 36px -16px rgb(11 21 23 / 0.2),
+    0 0 0 1px rgb(11 21 23 / 0.06);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-approved: var(--approved);
+  --color-approved-soft: var(--approved-soft);
+  --color-review: var(--review);
+  --color-review-soft: var(--review-soft);
+  --color-declined: var(--declined);
+  --color-declined-soft: var(--declined-soft);
+  --color-agent: var(--agent);
+  --color-agent-soft: var(--agent-soft);
+  --color-ink-950: var(--ink-950);
+  --color-ink-900: var(--ink-900);
+  --color-ink-800: var(--ink-800);
+  --color-ink-700: var(--ink-700);
+  --color-ink-600: var(--ink-600);
+  --color-ink-500: var(--ink-500);
+  --color-ink-400: var(--ink-400);
+  --color-ink-300: var(--ink-300);
+  --color-ink-200: var(--ink-200);
+  --color-ink-100: var(--ink-100);
+  --color-ink-50: var(--ink-50);
+  --color-verdigris-50: var(--verdigris-50);
+  --color-verdigris-100: var(--verdigris-100);
+  --color-verdigris-200: var(--verdigris-200);
+  --color-verdigris-300: var(--verdigris-300);
+  --color-verdigris-400: var(--verdigris-400);
+  --color-verdigris-500: var(--verdigris-500);
+  --color-verdigris-600: var(--verdigris-600);
+  --color-verdigris-700: var(--verdigris-700);
+  --color-verdigris-800: var(--verdigris-800);
+  --color-verdigris-900: var(--verdigris-900);
+  --color-sand: var(--sand);
+  --color-mist: var(--mist);
+  --color-lilac: var(--lilac);
+
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --shadow-sm: var(--elev-sm);
+  --shadow-md: var(--elev-md);
+  --shadow-xl: var(--elev-xl);
+}

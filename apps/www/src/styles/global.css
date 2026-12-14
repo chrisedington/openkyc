@@ -1,0 +1,292 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import './tokens.css';
+@import './textures.css';
+
+/* Nothing may widen the page. clip (not hidden) keeps sticky positioning working. */
+html,
+body {
+  overflow-x: clip;
+}
+.grid > * {
+  min-width: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 5rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--brand) 22%, transparent);
+}
+
+* {
+  border-color: var(--border);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ---------- Layout ---------- */
+
+@utility container-page {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+  max-width: 90rem;
+  @media (min-width: 768px) {
+    padding-inline: 2.5rem;
+  }
+}
+
+/* The hairline frame either side of the content column. */
+.page-rails {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  display: none;
+}
+@media (min-width: 768px) {
+  .page-rails {
+    display: block;
+  }
+  .page-rails::before,
+  .page-rails::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--border);
+  }
+  .page-rails::before {
+    left: max(1rem, calc((100% - 90rem) / 2 + 1rem));
+  }
+  .page-rails::after {
+    right: max(1rem, calc((100% - 90rem) / 2 + 1rem));
+  }
+}
+
+/* Component classes sit in the components layer so Tailwind utilities can override them. */
+@layer components {
+  /* ---------- Type ---------- */
+
+  .display {
+    font-size: clamp(2.6rem, 6.2vw, 5.25rem);
+    line-height: 1.02;
+    letter-spacing: -0.042em;
+    font-weight: 640;
+    text-wrap: balance;
+  }
+  .h2 {
+    font-size: clamp(2.15rem, 4.6vw, 3.9rem);
+    line-height: 1.04;
+    letter-spacing: -0.036em;
+    font-weight: 630;
+    text-wrap: balance;
+  }
+  .h3 {
+    font-size: clamp(1.6rem, 2.6vw, 2.35rem);
+    line-height: 1.1;
+    letter-spacing: -0.028em;
+    font-weight: 620;
+    text-wrap: balance;
+  }
+  /* "Label. Statement." headings: the label is quieter than the claim. */
+  .lead-in {
+    color: var(--ink-400);
+  }
+  .lead {
+    font-size: clamp(1.075rem, 1.5vw, 1.3rem);
+    line-height: 1.6;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Controls ---------- */
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding-inline: 1.25rem;
+    border-radius: 999px;
+    font-size: 0.975rem;
+    font-weight: 520;
+    white-space: nowrap;
+    transition:
+      background-color 160ms var(--ease-out),
+      border-color 160ms var(--ease-out),
+      transform 120ms var(--ease-out),
+      box-shadow 160ms var(--ease-out);
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-lg {
+    height: 3.25rem;
+    padding-inline: 1.5rem;
+    font-size: 1.05rem;
+  }
+  .btn-sm {
+    height: 2.25rem;
+    padding-inline: 1rem;
+    font-size: 0.9rem;
+  }
+  .btn-primary {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .btn-primary:hover {
+    background: var(--primary-hover);
+  }
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .btn-secondary:hover {
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+  .btn .btn-arrow {
+    transition: transform 180ms var(--ease-out);
+  }
+  .btn:hover .btn-arrow,
+  .link-arrow:hover .btn-arrow {
+    transform: translateX(3px);
+  }
+
+  .link-arrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    color: var(--brand);
+    font-weight: 520;
+  }
+  .link-arrow:hover {
+    color: var(--brand-strong);
+  }
+
+  /* Pill badge, as used above the hero headline. */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    border-radius: 999px;
+    padding: 0.25rem 0.875rem 0.25rem 0.25rem;
+    font-size: 0.875rem;
+    color: var(--ink-700);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--border);
+    transition: box-shadow 160ms var(--ease-out);
+  }
+  a.pill:hover {
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+  .pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 560;
+    background: var(--ink-950);
+    color: #fff;
+  }
+
+  /* ---------- Surfaces ---------- */
+
+  .card {
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+    box-shadow: var(--elev-sm);
+  }
+  .card-hover {
+    transition:
+      box-shadow 200ms var(--ease-out),
+      transform 200ms var(--ease-out);
+  }
+  .card-hover:hover {
+    box-shadow: var(--elev-md);
+    transform: translateY(-2px);
+  }
+
+  .bg-dotgrid {
+    background-image: radial-gradient(
+      circle,
+      color-mix(in oklab, var(--ink-950) 11%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 22px 22px;
+  }
+
+  .hairline-top {
+    border-top: 1px solid var(--border);
+  }
+
+  /* Decorative MRZ line: the machine-readable zone of a passport. */
+  .mrz {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    letter-spacing: 0.32em;
+    color: var(--ink-300);
+    white-space: nowrap;
+    overflow: hidden;
+    user-select: none;
+  }
+}
+
+/* Disclosure markers for FAQ items. */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .faq-chevron {
+  transform: rotate(45deg);
+}

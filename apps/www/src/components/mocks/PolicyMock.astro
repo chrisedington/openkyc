@@ -1,0 +1,40 @@
+---
+// Policy as code: what a case must prove, and who may decide it. Illustrative syntax.
+import Icon from '../ui/Icon.astro';
+
+type Tok = [string, string?];
+const lines: Tok[][] = [
+  [['# policies/kyb-standard.yaml', 'c']],
+  [['policy', 'k'], [': kyb-standard']],
+  [['version', 'k'], [': '], ['7', 'n']],
+  [['require', 'k'], [':']],
+  [['  - registry_match']],
+  [['  - directors_identified']],
+  [['  - beneficial_owners', 'k'], [': { threshold: '], ['25%', 'n'], [' }']],
+  [['  - screening', 'k'], [': [sanctions, pep, adverse_media]']],
+  [['decide', 'k'], [':']],
+  [['  auto_approve', 'k'], [': '], ['risk == "low" and no_hits', 's']],
+  [['  second_approval', 'k'], [': '], ['risk == "high"', 's']],
+  [['  any_sanctions_hit', 'k'], [': '], ['human_review', 's']],
+  [['retain', 'k'], [': { images: '], ['90d', 'n'], [', case: '], ['5y', 'n'], [' }']],
+];
+const COLOR: Record<string, string> = {
+  c: 'text-ink-400',
+  k: 'text-verdigris-300',
+  n: 'text-[#f2c37b]',
+  s: 'text-[#c3b6ff]',
+};
+---
+
+<div class="overflow-hidden rounded-2xl bg-ink-950 text-[12.5px] shadow-xl">
+  <div class="flex items-center gap-2 border-b border-white/10 px-4 py-2.5 text-ink-300">
+    <Icon name="scroll-text" size={14} />
+    <span class="font-mono text-[11.5px]">kyb-standard.yaml</span>
+    <span class="ml-auto rounded-full bg-white/10 px-2 py-0.5 text-[11px]">v7 · reviewed by 2</span>
+  </div>
+  <pre class="overflow-hidden px-4 py-4 font-mono leading-[1.75] text-ink-100"><code>{
+    lines.map((line, i) => (
+      <span class="block"><span class="mr-4 inline-block w-4 text-right text-ink-600 select-none">{i + 1}</span>{line.map(([t, c]) => <span class={c ? COLOR[c] : ''}>{t}</span>)}</span>
+    ))
+  }</code></pre>
+</div>

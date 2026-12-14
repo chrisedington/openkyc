@@ -1,0 +1,83 @@
+---
+import Logo from '../ui/Logo.astro';
+import Icon from '../ui/Icon.astro';
+import { footerNav, site, isExternal } from '../../config/site';
+
+const year = new Date().getFullYear();
+---
+
+<footer class="relative mt-24 border-t border-border bg-white" data-testid="site-footer">
+  <div class="container-page grid gap-12 py-16 lg:grid-cols-[1.3fr_2fr]">
+    <div class="max-w-sm">
+      <a href="/" class="inline-flex rounded-md" aria-label="OpenKYC home">
+        <Logo class="h-7 w-auto" />
+      </a>
+      <p class="mt-5 text-[0.95rem] leading-relaxed text-muted-foreground">
+        The open-source agentic KYC and KYB platform. Agents investigate, cite every source and hand the
+        decision to your team.
+      </p>
+      <a
+        href="/roadmap"
+        class="mt-5 inline-flex items-center gap-2 rounded-full bg-review-soft px-3 py-1 text-xs font-medium text-review"
+        data-testid="footer-status"
+      >
+        <span class="size-1.5 rounded-full bg-review"></span>
+        {site.status}: building in the open
+      </a>
+    </div>
+
+    <nav class="grid grid-cols-2 gap-8 sm:grid-cols-4" aria-label="Footer">
+      {footerNav.map((col) => (
+        <div>
+          <p class="eyebrow">{col.title}</p>
+          <ul class="mt-4 space-y-3 text-[0.95rem]">
+            {col.links.map((l) => (
+              <li>
+                <a
+                  href={l.href}
+                  class="text-ink-700 transition-colors hover:text-ink-950"
+                  target={isExternal(l.href) ? '_blank' : undefined}
+                  rel={isExternal(l.href) ? 'noopener' : undefined}
+                >
+                  {isExternal(l.href) ? (
+                    <>
+                      {l.label.split(' ').slice(0, -1).join(' ')}{' '}
+                      <span class="whitespace-nowrap">
+                        {l.label.split(' ').at(-1)}
+                        <Icon name="arrow-up-right" size={12} class="ml-1 inline align-[-1px] text-ink-400" />
+                      </span>
+                    </>
+                  ) : (
+                    l.label
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  </div>
+
+  <div class="container-page">
+    <p class="mrz border-t border-border pt-6" aria-hidden="true">
+      P&lt;OKYC&lt;&lt;KNOW&lt;YOUR&lt;CUSTOMER&lt;&lt;SHOW&lt;YOUR&lt;WORK&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;
+    </p>
+    <div class="flex flex-col gap-3 py-8 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
+      <p>
+        © {year} OpenKYC contributors. Released under the{' '}
+        <a
+          href={site.links.license}
+          class="underline decoration-border-strong underline-offset-4 hover:text-ink-950"
+        >
+          Apache License 2.0
+        </a>
+        .
+      </p>
+      <p class="max-w-xl md:text-right">
+        OpenKYC is software, not a regulated service. Your compliance programme, not a tool, decides whether
+        you meet your obligations.
+      </p>
+    </div>
+  </div>
+</footer>

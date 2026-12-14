@@ -1,0 +1,189 @@
+---
+import Logo from '../ui/Logo.astro';
+import Icon from '../ui/Icon.astro';
+import Button from '../ui/Button.astro';
+import { mainNav, productNav, site, isExternal } from '../../config/site';
+
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const isActive = (href: string) => !isExternal(href) && (href === '/' ? path === '/' : path.startsWith(href));
+const productActive = productNav.some((l) => isActive(l.href));
+---
+
+<header
+  class="sticky top-0 z-50 border-b border-border bg-white/85 backdrop-blur-md supports-[backdrop-filter]:bg-white/75"
+  data-testid="site-header"
+>
+  <div class="container-page flex h-16 items-center gap-8">
+    <a
+      href="/"
+      class="flex shrink-0 items-center rounded-md"
+      aria-label="OpenKYC home"
+      data-testid="header-logo"
+    >
+      <Logo class="h-7 w-auto" />
+    </a>
+
+    <nav class="hidden items-center gap-1 text-[0.95rem] text-ink-600 lg:flex" aria-label="Main">
+      <div class="group relative" data-dropdown>
+        <button
+          type="button"
+          class:list={[
+            'flex items-center gap-1 rounded-full px-3 py-2 transition-colors hover:text-ink-950',
+            productActive && 'text-ink-950',
+          ]}
+          aria-expanded="false"
+          aria-haspopup="true"
+          data-dropdown-trigger
+          data-testid="nav-product"
+        >
+          Product <Icon name="chevron-down" size={14} class="transition-transform group-hover:rotate-180" />
+        </button>
+        <div
+          class="invisible absolute top-full left-0 w-[22rem] translate-y-1 pt-2 opacity-0 transition-all duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 data-[open]:visible data-[open]:opacity-100"
+          data-dropdown-panel
+        >
+          <div class="card p-2 shadow-md">
+            {productNav.map((item) => (
+              <a
+                href={item.href}
+                class="flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-surface-2"
+                data-testid={`nav-product-${item.label.toLowerCase()}`}
+              >
+                <span class="mt-0.5 flex size-8 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                  <Icon name={item.icon ?? 'circle'} size={17} />
+                </span>
+                <span>
+                  <span class="block font-medium text-ink-950">{item.label}</span>
+                  <span class="block text-sm text-muted-foreground">{item.description}</span>
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+      {mainNav.map((item) => (
+        <a
+          href={item.href}
+          class:list={[
+            'flex items-center gap-1 rounded-full px-3 py-2 transition-colors hover:text-ink-950',
+            isActive(item.href) && 'text-ink-950',
+          ]}
+          target={isExternal(item.href) ? '_blank' : undefined}
+          rel={isExternal(item.href) ? 'noopener' : undefined}
+          aria-current={isActive(item.href) ? 'page' : undefined}
+          data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, '-')}`}
+        >
+          {item.label}
+          {isExternal(item.href) && <Icon name="arrow-up-right" size={13} class="text-ink-400" />}
+        </a>
+      ))}
+    </nav>
+
+    <div class="ml-auto flex items-center gap-2">
+      <a
+        href={site.links.github}
+        target="_blank"
+        rel="noopener"
+        class="hidden items-center gap-2 rounded-full px-3 py-2 text-[0.95rem] text-ink-600 transition-colors hover:text-ink-950 sm:flex"
+        data-testid="header-github"
+      >
+        <Icon name="github" size={18} />
+        <span>GitHub</span>
+      </a>
+      <Button
+        href={site.links.github}
+        size="sm"
+        icon="star"
+        class="hidden sm:inline-flex"
+        testid="header-star"
+      >
+        Star the repo
+      </Button>
+      <button
+        type="button"
+        class="flex size-10 items-center justify-center rounded-full text-ink-700 hover:bg-surface-2 lg:hidden"
+        aria-label="Open menu"
+        aria-expanded="false"
+        aria-controls="mobile-menu"
+        data-mobile-toggle
+        data-testid="mobile-menu-toggle"
+      >
+        <Icon name="menu" size={20} class="[[aria-expanded=true]>&]:hidden" />
+        <Icon name="x" size={20} class="hidden [[aria-expanded=true]>&]:block" />
+      </button>
+    </div>
+  </div>
+
+  <div
+    id="mobile-menu"
+    class="hidden border-t border-border bg-white lg:hidden"
+    data-mobile-menu
+    data-testid="mobile-menu"
+  >
+    <nav class="container-page flex flex-col gap-1 py-4" aria-label="Mobile">
+      <p class="eyebrow px-3 pt-2 pb-1">Product</p>
+      {productNav.map((item) => (
+        <a
+          href={item.href}
+          class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-ink-800 hover:bg-surface-2"
+        >
+          <Icon name={item.icon ?? 'circle'} size={18} class="text-brand" />
+          {item.label}
+        </a>
+      ))}
+      <p class="eyebrow px-3 pt-4 pb-1">Project</p>
+      {mainNav.map((item) => (
+        <a
+          href={item.href}
+          class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-ink-800 hover:bg-surface-2"
+          target={isExternal(item.href) ? '_blank' : undefined}
+          rel={isExternal(item.href) ? 'noopener' : undefined}
+        >
+          {item.label}
+          {isExternal(item.href) && <Icon name="arrow-up-right" size={14} class="text-ink-400" />}
+        </a>
+      ))}
+      <div class="mt-4 px-3">
+        <Button href={site.links.github} icon="github" class="w-full">
+          Star OpenKYC on GitHub
+        </Button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<script>
+  const toggle = document.querySelector<HTMLButtonElement>('[data-mobile-toggle]');
+  const menu = document.querySelector<HTMLElement>('[data-mobile-menu]');
+  const setMenu = (open: boolean) => {
+    toggle?.setAttribute('aria-expanded', String(open));
+    toggle?.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    menu?.classList.toggle('hidden', !open);
+  };
+  toggle?.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || toggle?.getAttribute('aria-expanded') !== 'true') return;
+    setMenu(false);
+    toggle.focus();
+  });
+
+  // Touch and keyboard users open the product menu by click; hover covers the rest.
+  document.querySelectorAll<HTMLElement>('[data-dropdown]').forEach((dropdown) => {
+    const trigger = dropdown.querySelector<HTMLButtonElement>('[data-dropdown-trigger]');
+    const panel = dropdown.querySelector<HTMLElement>('[data-dropdown-panel]');
+    const set = (open: boolean) => {
+      trigger?.setAttribute('aria-expanded', String(open));
+      panel?.toggleAttribute('data-open', open);
+    };
+    trigger?.addEventListener('click', () => set(trigger.getAttribute('aria-expanded') !== 'true'));
+    document.addEventListener('click', (e) => {
+      if (!dropdown.contains(e.target as Node)) set(false);
+    });
+    dropdown.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        set(false);
+        trigger?.focus();
+      }
+    });
+  });
+</script>

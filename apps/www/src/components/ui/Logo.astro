@@ -1,0 +1,31 @@
+---
+// The OpenKYC mark and wordmark, drawn from brand/geometry.json so the site and the
+// SVG files in brand/logo can never drift apart. Colours follow CSS variables.
+import g from '../../../../../brand/geometry.json';
+
+interface Props {
+  variant?: 'lockup' | 'mark';
+  tone?: 'light' | 'dark';
+  class?: string;
+  title?: string;
+}
+const { variant = 'lockup', tone = 'light', class: className, title = 'OpenKYC' } = Astro.props;
+const ring = tone === 'dark' ? '#ffffff' : 'var(--ink-950)';
+const check = tone === 'dark' ? 'var(--verdigris-300)' : 'var(--verdigris-600)';
+const text = tone === 'dark' ? '#ffffff' : 'var(--ink-950)';
+const viewBox = variant === 'mark' ? g.viewBox.mark : g.viewBox.lockup;
+---
+
+<svg viewBox={viewBox} fill="none" role="img" aria-label={title} class={className}>
+  <path d={g.ring} stroke={ring} stroke-width={g.strokeWidth} stroke-linecap="round"></path>
+  <path
+    d={g.check}
+    stroke={check}
+    stroke-width={g.strokeWidth}
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  ></path>
+  {variant === 'lockup' && (
+    <path transform={`translate(${g.wordmark.x} ${g.wordmark.baseline})`} fill={text} d={g.wordmark.d} />
+  )}
+</svg>

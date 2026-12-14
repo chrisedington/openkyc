@@ -1,0 +1,76 @@
+---
+// An agent's run on a case: every plan, tool call and judgement, with timings.
+import Icon from '../ui/Icon.astro';
+import { trace, sampleCase } from '../../content/sample-case';
+
+interface Props {
+  compact?: boolean;
+}
+const { compact = false } = Astro.props;
+const steps = compact ? trace.slice(1, 6) : trace;
+const KIND = {
+  plan: { icon: 'list-tree', label: 'Plan' },
+  tool: { icon: 'terminal', label: 'Tool' },
+  reason: { icon: 'sparkles', label: 'Reasoning' },
+  handoff: { icon: 'user-check', label: 'Handoff' },
+} as const;
+---
+
+<div class="overflow-hidden rounded-2xl bg-white text-[13px] text-ink-700 shadow-xl">
+  <div class="flex items-center gap-3 border-b border-border px-5 py-3.5">
+    <span class="flex size-7 items-center justify-center rounded-lg bg-agent-soft text-agent">
+      <Icon name="sparkles" size={15} />
+    </span>
+    <div>
+      <p class="font-semibold text-ink-950">Case agent run</p>
+      <p class="text-[12px] text-ink-400">
+        {sampleCase.id} · {sampleCase.company} · model and tools pinned per run
+      </p>
+    </div>
+    <span class="ml-auto flex items-center gap-1.5 rounded-full bg-approved-soft px-2.5 py-1 text-[12px] font-medium text-approved">
+      <Icon name="circle-check" size={13} strokeWidth={2.25} /> Completed in 4m 12s
+    </span>
+  </div>
+  <ol class="relative px-5 py-4">
+    <span class="absolute top-6 bottom-6 left-[2.05rem] w-px bg-border" aria-hidden="true"></span>
+    {steps.map((s) => (
+      <li class="relative flex gap-4 py-2.5">
+        <span
+          class:list={[
+            'relative z-10 mt-0.5 flex size-[1.65rem] shrink-0 items-center justify-center rounded-full border bg-white',
+            s.kind === 'reason'
+              ? 'border-agent/30 text-agent'
+              : s.kind === 'handoff'
+                ? 'border-brand/30 text-brand'
+                : 'border-border text-ink-500',
+          ]}
+        >
+          <Icon name={KIND[s.kind].icon} size={13} />
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <span class="font-medium text-ink-950">{s.title}</span>
+            <span class="font-mono text-[10.5px] text-ink-400">{s.time}</span>
+            {s.ms && <span class="ml-auto font-mono text-[10.5px] text-ink-400">{s.ms}</span>}
+          </div>
+          {s.call && (
+            <code class="mt-1.5 block truncate rounded-md bg-ink-50 px-2.5 py-1.5 font-mono text-[11.5px] text-ink-700">
+              {s.call}
+            </code>
+          )}
+          <p class="mt-1.5 flex items-start gap-1.5 leading-relaxed text-ink-600">
+            {s.tone && (
+              <Icon
+                name={s.tone === 'approved' ? 'circle-check' : 'eye'}
+                size={14}
+                strokeWidth={2}
+                class={s.tone === 'approved' ? 'mt-0.5 text-approved' : 'mt-0.5 text-review'}
+              />
+            )}
+            <span>{s.result}</span>
+          </p>
+        </div>
+      </li>
+    ))}
+  </ol>
+</div>

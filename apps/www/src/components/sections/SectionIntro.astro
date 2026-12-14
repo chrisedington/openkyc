@@ -1,0 +1,27 @@
+---
+// "Label. Statement." headings: a quiet lead-in, then the claim.
+interface Props {
+  label?: string;
+  title: string;
+  lead?: string;
+  eyebrow?: string;
+  align?: 'left' | 'center';
+  as?: 'h1' | 'h2';
+  class?: string;
+}
+const { label, title, lead, eyebrow, align = 'left', as: Tag = 'h2', class: className } = Astro.props;
+---
+
+<div class:list={[align === 'center' ? 'mx-auto max-w-3xl text-center' : 'max-w-4xl', className]}>
+  {eyebrow && <p class="eyebrow mb-5">{eyebrow}</p>}
+  <Tag class:list={[Tag === 'h1' ? 'display' : 'h2', 'text-ink-950']}>
+    {label && <span class="lead-in">{label} </span>}
+    {title}
+  </Tag>
+  {lead && <p class:list={['lead mt-6', align === 'center' ? 'mx-auto max-w-2xl' : 'max-w-2xl']}>{lead}</p>}
+  {Astro.slots.has('default') && (
+    <div class:list={['mt-8 flex flex-wrap gap-3', align === 'center' && 'justify-center']}>
+      <slot />
+    </div>
+  )}
+</div>

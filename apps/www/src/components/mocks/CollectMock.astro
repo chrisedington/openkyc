@@ -1,0 +1,88 @@
+---
+// The applicant's side: a hosted flow, branded as the operator's own product.
+import Icon from '../ui/Icon.astro';
+
+interface Props {
+  variant?: 'kyb' | 'kyc';
+}
+const { variant = 'kyb' } = Astro.props;
+
+const FLOWS = {
+  kyb: {
+    step: 3,
+    progress: '62%',
+    steps: ['Company details', 'Directors', 'Who owns the company', 'Documents'],
+    title: 'Who owns Kestrelmoor Trading?',
+    body: 'We found two owners in the company registry. Check they are right, or add anyone we missed.',
+    cta: 'Looks right',
+  },
+  kyc: {
+    step: 2,
+    progress: '45%',
+    steps: ['Your ID', 'A quick selfie', 'Your address', 'Review'],
+    title: 'Now a quick selfie',
+    body: 'We compare it with the photo on your ID, then delete the image on the schedule Acme Pay sets.',
+    cta: 'Take selfie',
+  },
+} as const;
+const flow = FLOWS[variant];
+---
+
+<div class="mx-auto w-[300px] rounded-[2.4rem] border-[7px] border-ink-950 bg-white text-[13px] text-ink-700 shadow-xl">
+  <div class="flex justify-center pt-2">
+    <span class="h-1.5 w-16 rounded-full bg-ink-950"></span>
+  </div>
+  <div class="px-5 pt-5 pb-6">
+    <div class="flex items-center gap-2">
+      <span class="flex size-6 items-center justify-center rounded-md bg-ink-950 text-[11px] font-semibold text-white">
+        A
+      </span>
+      <span class="font-semibold text-ink-950">Acme Pay</span>
+      <span class="ml-auto text-[11px] text-ink-400">Step {flow.step} of 4</span>
+    </div>
+    <div class="mt-3 h-1 rounded-full bg-ink-100">
+      <div class="h-1 rounded-full bg-brand" style={`width:${flow.progress}`}></div>
+    </div>
+    <p class="mt-5 text-[17px] leading-snug font-semibold tracking-tight text-ink-950">{flow.title}</p>
+    <p class="mt-1.5 leading-relaxed text-ink-500">{flow.body}</p>
+    {variant === 'kyb' ? (
+      <div class="mt-4 space-y-2">
+        {[
+          ['Amara Okafor', '52%'],
+          ['Vossmeer Holdings B.V.', '30%'],
+        ].map(([n, p]) => (
+          <div class="flex items-center gap-2.5 rounded-xl border border-border px-3 py-2.5">
+            <Icon name="circle-check" size={16} strokeWidth={2} class="text-brand" />
+            <span class="font-medium text-ink-900">{n}</span>
+            <span class="ml-auto text-ink-500 tabular">{p}</span>
+          </div>
+        ))}
+        <div class="flex items-center gap-2.5 rounded-xl border border-dashed border-border-strong px-3 py-2.5 text-ink-500">
+          <Icon name="plus" size={16} /> Add an owner
+        </div>
+      </div>
+    ) : (
+      <div class="mt-4 flex h-44 items-center justify-center rounded-2xl bg-gradient-to-b from-ink-100 to-ink-200">
+        <div class="flex h-32 w-24 items-end justify-center overflow-hidden rounded-[50%] border-2 border-dashed border-brand bg-white/60">
+          <Icon name="user-round" size={78} strokeWidth={1} class="-mb-2 text-ink-300" />
+        </div>
+      </div>
+    )}
+    <div class="mt-5 rounded-xl bg-ink-950 py-2.5 text-center font-medium text-white">{flow.cta}</div>
+    <ul class="mt-5 space-y-1.5 border-t border-border pt-4 text-[12px]">
+      {flow.steps.map((label, i) => {
+        const state = i + 1 < flow.step ? 'done' : i + 1 === flow.step ? 'current' : 'todo';
+        return (
+          <li class="flex items-center gap-2">
+            <Icon
+              name={state === 'done' ? 'circle-check' : state === 'current' ? 'circle-dot' : 'circle'}
+              size={13}
+              class={state === 'todo' ? 'text-ink-300' : 'text-brand'}
+            />
+            <span class={state === 'todo' ? 'text-ink-400' : 'text-ink-700'}>{label}</span>
+          </li>
+        );
+      })}
+    </ul>
+  </div>
+</div>

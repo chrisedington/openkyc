@@ -1,0 +1,98 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/sections/PageHero.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import SplitList from '../components/sections/SplitList.astro';
+import Panel from '../components/sections/Panel.astro';
+import ScaledStage from '../components/sections/ScaledStage.astro';
+import Faq from '../components/sections/Faq.astro';
+import CTA from '../components/sections/CTA.astro';
+import MockNote from '../components/sections/MockNote.astro';
+import Button from '../components/ui/Button.astro';
+import CaseReviewMock from '../components/mocks/CaseReviewMock.astro';
+import OwnershipMock from '../components/mocks/OwnershipMock.astro';
+import CollectMock from '../components/mocks/CollectMock.astro';
+import { kybChecks, kybFaq } from '../content/pages';
+import { site } from '../config/site';
+---
+
+<Base
+  title="KYB: verify businesses"
+  description="Business verification with OpenKYC: registry lookups, directors, beneficial owners traced through holding companies, documents and screening, researched by agents that cite every source."
+>
+  <PageHero
+    badge="KYB · business verification"
+    title="From a registration number to the people behind it."
+    lead="Business verification is where manual work piles up: registry extracts, ownership charts, director checks and documents in five formats. OpenKYC's agents do that research and cite their sources, so your analysts review instead of digging."
+  >
+    <Button href={site.links.github} icon="github" size="lg">
+      Star on GitHub
+    </Button>
+    <Button href="/agents" variant="secondary" size="lg" arrow>
+      How the agents work
+    </Button>
+  </PageHero>
+
+  <div class="container-page">
+    <Panel tone="verdigris" rosette="96% 4%" class="px-3 pt-8 sm:px-8 md:px-14 md:pt-14">
+      <ScaledStage
+        width={1180}
+        label="A KYB case with checks, cited evidence and an agent recommendation waiting for review."
+      >
+        <CaseReviewMock />
+      </ScaledStage>
+    </Panel>
+    <MockNote />
+  </div>
+
+  <SplitList
+    id="checks"
+    label="What the KYB agent checks."
+    title="The research an analyst would do, written down."
+    lead="Each finding is stored with the record it came from, so a reviewer can check the source in one click."
+    items={kybChecks}
+  />
+
+  <Section id="ownership">
+    <div class="grid items-center gap-12 lg:grid-cols-2">
+      <SectionIntro
+        label="Ownership."
+        title="Through the holding companies, to the people."
+        lead="Owners are resolved to natural persons above your threshold. When a chain runs into a jurisdiction without public data, the case says so and asks the applicant for the missing documents."
+      />
+      <Panel tone="mist" class="p-5 sm:p-8">
+        <ScaledStage
+          width={640}
+          label="An ownership graph resolved through a Dutch holding company to two beneficial owners."
+        >
+          <OwnershipMock />
+        </ScaledStage>
+      </Panel>
+    </div>
+  </Section>
+
+  <Section id="applicant">
+    <div class="grid items-center gap-12 lg:grid-cols-2">
+      <Panel tone="sand" class="flex h-[32rem] justify-center px-6 pt-10 lg:order-1">
+        <CollectMock />
+      </Panel>
+      <div class="lg:order-2">
+        <SectionIntro
+          label="Less to fill in."
+          title="Applicants confirm, instead of retyping."
+          lead="What the registry already knows is shown back to the applicant to confirm. They only add what is missing, which is faster for them and gives you a cleaner record."
+        />
+      </div>
+    </div>
+  </Section>
+
+  <Section id="faq">
+    <div class="grid gap-12 lg:grid-cols-[1fr_1.6fr]">
+      <SectionIntro label="KYB." title="Questions." />
+      <Faq items={kybFaq} />
+    </div>
+  </Section>
+
+  <CTA />
+</Base>

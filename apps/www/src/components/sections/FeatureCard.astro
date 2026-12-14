@@ -1,0 +1,26 @@
+---
+import Icon from '../ui/Icon.astro';
+
+interface Props {
+  icon: string;
+  title: string;
+  body: string;
+  href?: string;
+  testid?: string;
+}
+const { icon, title, body, href, testid } = Astro.props;
+const Tag = href ? 'a' : 'div';
+---
+
+<Tag href={href} class:list={['card group flex flex-col p-6', href && 'card-hover']} data-testid={testid}>
+  <span class="flex size-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
+    <Icon name={icon} size={20} />
+  </span>
+  <h3 class="mt-5 text-lg font-semibold tracking-tight text-ink-950">{title}</h3>
+  <p class="mt-2 leading-relaxed text-muted-foreground">{body}</p>
+  {href && (
+    <span class="link-arrow mt-auto pt-5 text-sm">
+      Learn more <Icon name="arrow-right" size={14} class="btn-arrow" />
+    </span>
+  )}
+</Tag>

@@ -1,0 +1,70 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/sections/PageHero.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import SplitList from '../components/sections/SplitList.astro';
+import CTA from '../components/sections/CTA.astro';
+import Button from '../components/ui/Button.astro';
+import Icon from '../components/ui/Icon.astro';
+import { principles } from '../content/home';
+import { threats } from '../content/pages';
+import { site } from '../config/site';
+---
+
+<Base
+  title="Security"
+  description="The rules OpenKYC is designed around, the threats it is designed against, and how to report a vulnerability."
+>
+  <PageHero
+    badge="Security and trust"
+    title="Written down, so you can check it."
+    lead="A KYC system holds identity documents and the reasons you accepted or refused a customer. These are the rules OpenKYC is designed around and the threats it is designed against. The code will be measured against them in public."
+  >
+    <Button href={site.links.threatModel} icon="book-open" size="lg">
+      Read the threat model
+    </Button>
+    <Button href={site.links.securityReport} variant="secondary" size="lg" arrow testid="report-vuln">
+      Report a vulnerability
+    </Button>
+  </PageHero>
+
+  <SplitList id="principles" label="Principles." title="Rules the product keeps." items={principles} />
+
+  <SplitList
+    id="threats"
+    label="Threats."
+    title="What we design against."
+    lead="The full threat model, with trust boundaries and what is out of scope, lives in the repository."
+    items={threats}
+  >
+    <a href={site.links.threatModel} class="link-arrow text-lg">
+      docs/threat-model.md <Icon name="arrow-up-right" size={16} />
+    </a>
+  </SplitList>
+
+  <Section id="disclosure">
+    <div class="grid gap-10 rounded-3xl bg-surface-2 p-8 md:grid-cols-2 md:p-14">
+      <SectionIntro label="Disclosure." title="Found a vulnerability?" />
+      <div class="space-y-5 text-lg leading-relaxed text-ink-700">
+        <p>
+          Report it privately through GitHub's security advisory form. Please don't open a public issue.
+          You'll get an acknowledgement, a fix you can review, and credit unless you'd rather not.
+        </p>
+        <Button href={site.links.securityReport} icon="shield-check">
+          Report privately on GitHub
+        </Button>
+      </div>
+    </div>
+  </Section>
+
+  <Section id="claims" compact>
+    <SectionIntro
+      label="What we won't claim."
+      title="No badges we haven't earned."
+      lead="OpenKYC holds no certifications today, and no software makes a business compliant on its own. If a managed service earns an audit report later, this page will name it, its scope and its date."
+    />
+  </Section>
+
+  <CTA />
+</Base>

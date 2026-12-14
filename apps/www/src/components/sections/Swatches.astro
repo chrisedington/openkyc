@@ -1,0 +1,30 @@
+---
+import type { Swatch } from '../../content/brand';
+
+interface Props {
+  title: string;
+  items: Swatch[];
+}
+const { title, items } = Astro.props;
+---
+
+<div>
+  <p class="eyebrow">{title}</p>
+  <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+    {items.map((c) => (
+      <div class="overflow-hidden rounded-2xl border border-border bg-white" data-testid="swatch">
+        <div
+          class:list={['flex h-24 items-end p-4 text-sm font-medium', c.dark ? 'text-white' : 'text-ink-950']}
+          style={`background:${c.hex}`}
+        >
+          {c.name}
+        </div>
+        <div class="space-y-1 p-4 text-sm">
+          <p class="font-mono text-ink-950">{c.hex}</p>
+          <p class="font-mono text-xs text-ink-400">{c.token}</p>
+          <p class="pt-1 leading-snug text-muted-foreground">{c.use}</p>
+        </div>
+      </div>
+    ))}
+  </div>
+</div>

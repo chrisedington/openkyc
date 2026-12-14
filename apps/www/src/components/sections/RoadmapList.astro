@@ -1,0 +1,55 @@
+---
+import Icon from '../ui/Icon.astro';
+import { phases, type PhaseStatus } from '../../content/roadmap';
+
+interface Props {
+  compact?: boolean;
+}
+const { compact = false } = Astro.props;
+const LABEL: Record<PhaseStatus, string> = { done: 'Done', now: 'In progress', next: 'Next', later: 'Later' };
+const TONE: Record<PhaseStatus, string> = {
+  done: 'bg-approved-soft text-approved',
+  now: 'bg-ink-950 text-white',
+  next: 'bg-brand-soft text-brand',
+  later: 'bg-surface-3 text-ink-500',
+};
+---
+
+<ol
+  class:list={['grid gap-4', compact ? 'md:grid-cols-2 xl:grid-cols-5' : 'lg:grid-cols-2']}
+  data-testid="roadmap"
+>
+  {phases.map((p) => (
+    <li
+      class:list={['card flex flex-col p-6', p.status === 'now' && 'outline-2 outline-ink-950']}
+      data-testid={`phase-${p.id}`}
+    >
+      <div class="flex items-center justify-between">
+        <span class="font-mono text-sm text-ink-400">Phase {p.id}</span>
+        <span class:list={['rounded-full px-2.5 py-0.5 text-xs font-medium', TONE[p.status]]}>
+          {LABEL[p.status]}
+        </span>
+      </div>
+      <h3 class="mt-4 text-xl font-semibold tracking-tight text-ink-950">{p.title}</h3>
+      <p class="mt-2 leading-relaxed text-muted-foreground">{p.summary}</p>
+      {!compact && (
+        <ul class="mt-5 space-y-2.5 border-t border-border pt-5">
+          {p.items.map((item) => {
+            const text = typeof item === 'string' ? item : item.text;
+            const done = p.status === 'done' || typeof item !== 'string';
+            return (
+              <li class="flex gap-2.5 text-ink-700" data-testid={done ? 'roadmap-item-done' : 'roadmap-item'}>
+                <Icon
+                  name={done ? 'circle-check' : 'circle'}
+                  size={16}
+                  class:list={['mt-1 shrink-0', done ? 'text-brand' : 'text-ink-300']}
+                />
+                <span class:list={[done && 'text-ink-500']}>{text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  ))}
+</ol>

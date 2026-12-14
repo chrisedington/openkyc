@@ -1,0 +1,213 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/sections/PageHero.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import Panel from '../components/sections/Panel.astro';
+import Swatches from '../components/sections/Swatches.astro';
+import Button from '../components/ui/Button.astro';
+import Icon from '../components/ui/Icon.astro';
+import Logo from '../components/ui/Logo.astro';
+import {
+  coreColors,
+  paperColors,
+  statusColors,
+  voice,
+  doDont,
+  avoidWords,
+  downloads,
+} from '../content/brand';
+import { site } from '../config/site';
+---
+
+<Base
+  title="Brand"
+  description="The OpenKYC brand: logo, mark, colour, type, texture and voice, with files to download."
+>
+  <PageHero
+    badge="Brand guidelines"
+    title="Know your customer. Show your work."
+    lead="OpenKYC looks like a document made to be checked: calm ink on paper, one green-blue for verification, and fine security-print line-work. The rules below keep it that way."
+  >
+    <Button href={site.links.brandFolder} icon="download" size="lg">
+      All brand files
+    </Button>
+    <Button href="#voice" variant="secondary" size="lg" arrow>
+      Voice and tone
+    </Button>
+  </PageHero>
+
+  <!-- Logo -->
+  <Section id="logo" compact>
+    <SectionIntro
+      label="Logo."
+      title="An open ring, and a check that leaves it."
+      lead="The ring is the O of Open. The check passes through the gap: verification that is not locked inside a black box. The wordmark is Inter Display SemiBold, outlined and lightly tightened."
+    />
+    <div class="mt-12 grid gap-5 md:grid-cols-2">
+      <div class="flex aspect-[16/9] items-center justify-center rounded-3xl border border-border bg-white">
+        <Logo class="h-14 w-auto sm:h-16" />
+      </div>
+      <Panel tone="ink" class="flex aspect-[16/9] items-center justify-center">
+        <Logo tone="dark" class="h-14 w-auto sm:h-16" />
+      </Panel>
+      <div class="flex aspect-[16/9] items-center justify-center gap-10 rounded-3xl bg-surface-2">
+        <Logo variant="mark" class="size-24" />
+        <Logo variant="mark" class="size-12" />
+        <Logo variant="mark" class="size-6" />
+      </div>
+      <div class="flex aspect-[16/9] items-center justify-center rounded-3xl bg-surface-2">
+        <img
+          src="/brand/app-icon.svg"
+          alt="The OpenKYC app icon"
+          class="size-28 rounded-[1.6rem] shadow-md"
+          width="112"
+          height="112"
+        />
+      </div>
+    </div>
+    <div class="mt-10 grid gap-8 text-[0.975rem] leading-relaxed text-ink-700 md:grid-cols-3">
+      <div>
+        <h3 class="font-semibold text-ink-950">Clear space</h3>
+        <p class="mt-2">
+          Keep a quarter of the mark's height clear on every side. Nothing touches the check's tip.
+        </p>
+      </div>
+      <div>
+        <h3 class="font-semibold text-ink-950">Minimum size</h3>
+        <p class="mt-2">
+          The mark works down to 16 px. Below 96 px wide, use the mark alone instead of the full logo.
+        </p>
+      </div>
+      <div>
+        <h3 class="font-semibold text-ink-950">Don't</h3>
+        <p class="mt-2">
+          Recolour the check outside the palette, close the ring, rotate the mark, add effects or retype the
+          wordmark.
+        </p>
+      </div>
+    </div>
+    <ul class="mt-10 flex flex-wrap gap-2" data-testid="brand-downloads">
+      {downloads.map((d) => (
+        <li>
+          <a href={d.file} download class="pill !pl-3 text-sm">
+            <Icon name="download" size={14} class="text-brand" /> {d.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </Section>
+
+  <!-- Name -->
+  <Section id="name" compact>
+    <SectionIntro
+      label="Name."
+      title="OpenKYC, one word."
+      lead="Capital O, capital KYC, no space. Not Open KYC, Openkyc or OKYC. In a sentence it is “OpenKYC”, never “the OpenKYC”. KYC and KYB are written in capitals and spelled out on first use for a new reader: know your customer, know your business."
+    />
+  </Section>
+
+  <!-- Colour -->
+  <Section id="colour" compact>
+    <SectionIntro
+      label="Colour."
+      title="Ink, verdigris, and paper."
+      lead="Verdigris is the green-blue of weathered copper: steady and a little official. It marks verification and links, and stays rare. Status colours always come with an icon and a word, never colour alone."
+    />
+    <div class="mt-12 space-y-10">
+      <Swatches title="Core" items={coreColors} />
+      <Swatches title="Paper, for textured panels" items={paperColors} />
+      <Swatches title="Case outcomes" items={statusColors} />
+    </div>
+  </Section>
+
+  <!-- Type -->
+  <Section id="type" compact>
+    <SectionIntro
+      label="Type."
+      title="Inter for words, JetBrains Mono for evidence."
+      lead="Headlines are Inter at display size, weight 640, tracked tight. Body copy is Inter at 400 and 500. Anything a machine produced or a reviewer might cite (tool calls, IDs, MRZ lines, labels) is set in JetBrains Mono."
+    />
+    <div class="mt-12 divide-y divide-border rounded-3xl border border-border">
+      <div class="p-8">
+        <p class="eyebrow">Display · Inter 640 · −0.04em</p>
+        <p class="display mt-3 text-ink-950">Show your work.</p>
+      </div>
+      <div class="p-8">
+        <p class="eyebrow">Heading · Inter 630 · −0.036em</p>
+        <p class="h2 mt-3">
+          <span class="lead-in">Label.</span> Then the claim.
+        </p>
+      </div>
+      <div class="p-8">
+        <p class="eyebrow">Body · Inter 400</p>
+        <p class="lead mt-3 max-w-2xl">
+          Agents read documents, query registries and screen names, then hand a person a recommendation with
+          every source cited.
+        </p>
+      </div>
+      <div class="p-8">
+        <p class="eyebrow">Evidence · JetBrains Mono 400</p>
+        <code class="mt-3 block font-mono text-ink-800">
+          registry.lookup(&#123; jurisdiction: "GB", number: "99481736" &#125;)
+        </code>
+      </div>
+    </div>
+  </Section>
+
+  <!-- Texture -->
+  <Section id="texture" compact>
+    <div class="grid items-center gap-12 lg:grid-cols-2">
+      <SectionIntro
+        label="Texture."
+        title="Security print, generated."
+        lead="Guilloche is the fine interlaced line-work on passports and banknotes, made to be hard to fake and easy to check. OpenKYC's rosettes and waves are generated from code in brand/scripts, used as masks over soft paper gradients, and never traced from a real document."
+      />
+      <Panel tone="verdigris" class="aspect-[4/3]" rosette="50% 50%">
+        <span class="sr-only">A guilloche rosette on a verdigris gradient.</span>
+      </Panel>
+    </div>
+    <p class="mt-10 max-w-2xl text-muted-foreground">
+      The footer carries a line in the style of a passport's machine-readable zone. It appears once per page,
+      never as decoration elsewhere.
+    </p>
+  </Section>
+
+  <!-- Voice -->
+  <Section id="voice" compact>
+    <SectionIntro label="Voice." title="Say it like a careful analyst would." />
+    <div class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+      {voice.map((v) => (
+        <div class="card p-6">
+          <h3 class="font-semibold text-ink-950">{v.title}</h3>
+          <p class="mt-2 text-[0.95rem] leading-relaxed text-muted-foreground">{v.body}</p>
+        </div>
+      ))}
+    </div>
+    <div class="mt-10 overflow-hidden rounded-3xl border border-border" data-testid="voice-examples">
+      {doDont.map((row) => (
+        <div class="grid border-b border-border last:border-0 md:grid-cols-2">
+          <p class="flex items-start gap-3 p-5 text-ink-900">
+            <Icon name="check" size={18} class="mt-0.5 text-approved" strokeWidth={2.25} />
+            {row.do}
+          </p>
+          <p class="flex items-start gap-3 border-t border-border bg-surface-2 p-5 text-ink-500 md:border-t-0 md:border-l">
+            <Icon name="x" size={18} class="mt-0.5 text-declined" strokeWidth={2.25} />
+            {row.dont}
+          </p>
+        </div>
+      ))}
+    </div>
+    <p class="mt-8 text-ink-700">
+      Words we avoid:
+      {avoidWords.map((w, i) => (
+        <>
+          <span class="rounded bg-declined-soft px-1.5 py-0.5 text-declined line-through decoration-1">
+            {w}
+          </span>
+          {i < avoidWords.length - 1 ? ' ' : ''}
+        </>
+      ))}
+    </p>
+  </Section>
+</Base>

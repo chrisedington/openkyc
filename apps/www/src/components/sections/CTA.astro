@@ -1,0 +1,40 @@
+---
+import Button from '../ui/Button.astro';
+import { site } from '../../config/site';
+
+interface Props {
+  title?: string;
+  lead?: string;
+}
+const {
+  title = 'Know your customer. Show your work.',
+  lead = 'OpenKYC is early. Star the repository to follow the build, or open an issue and tell us what your team needs from KYC and KYB.',
+} = Astro.props;
+---
+
+<section class="container-page py-16 md:py-24" data-testid="cta">
+  <div class="panel panel-ink px-6 py-14 sm:px-12 md:px-16 md:py-20" style="--rosette-pos: 105% 50%">
+    <h2 class="h2 max-w-3xl">{title}</h2>
+    <p class="mt-5 max-w-xl text-lg leading-relaxed text-ink-300">{lead}</p>
+    <div class="mt-9 flex flex-wrap gap-3">
+      <Button
+        href={site.links.github}
+        size="lg"
+        icon="github"
+        class="!bg-white !text-ink-950 hover:!bg-ink-100"
+        testid="cta-star"
+      >
+        Star on GitHub
+      </Button>
+      <Button
+        href={site.links.newIssue}
+        size="lg"
+        variant="secondary"
+        class="!bg-white/5 !text-white !shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)] hover:!bg-white/10"
+        testid="cta-issue"
+      >
+        Tell us what you need
+      </Button>
+    </div>
+  </div>
+</section>

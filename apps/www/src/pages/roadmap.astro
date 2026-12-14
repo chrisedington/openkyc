@@ -1,0 +1,42 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/sections/PageHero.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import RoadmapList from '../components/sections/RoadmapList.astro';
+import CTA from '../components/sections/CTA.astro';
+import Button from '../components/ui/Button.astro';
+import { site } from '../config/site';
+---
+
+<Base
+  title="Roadmap"
+  description="What OpenKYC is building, in what order, and why the case engine comes first."
+>
+  <PageHero
+    badge="Roadmap"
+    title="One layer at a time, in the open."
+    lead="OpenKYC is pre-alpha. The case engine comes first because it is useful without any agent: queues, policies, decisions and an audit log. Agents arrive next, starting with KYB, where manual research costs the most."
+  >
+    <Button href={site.links.releases} icon="github" size="lg">
+      Watch releases
+    </Button>
+    <Button href={site.links.newIssue} variant="secondary" size="lg" arrow>
+      Ask for something
+    </Button>
+  </PageHero>
+
+  <Section id="phases" class="!pt-0">
+    <RoadmapList />
+  </Section>
+
+  <Section id="how-we-prioritise" compact>
+    <SectionIntro
+      label="How we choose."
+      title="Real problems first."
+      lead="Work is ordered by what operators and reviewers hit in practice. An issue that describes a real case, with fictional data, moves things faster than a feature list. Dates are not promised; the order is."
+    />
+  </Section>
+
+  <CTA />
+</Base>

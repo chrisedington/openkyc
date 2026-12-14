@@ -1,0 +1,71 @@
+---
+// An ICAO specimen passport ("Utopia", code UTO, Doc 9303 specimen data) and what was read from it.
+import Icon from '../ui/Icon.astro';
+
+const fields = [
+  ['Surname', 'ERIKSSON'],
+  ['Given names', 'ANNA MARIA'],
+  ['Nationality', 'UTO'],
+  ['Date of birth', '12 AUG 1974'],
+  ['Document no.', 'L898902C3'],
+  ['Expires', '15 APR 2034'],
+];
+// Check digits are real (ICAO 9303, weights 7-3-1), recomputed for the 2034 expiry.
+const mrz = ['P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<', 'L898902C36UTO7408122F3404159ZE184226B<<<<<16'];
+const results = [
+  { label: 'MRZ check digits', detail: 'All 5 valid' },
+  { label: 'Data matches MRZ', detail: '6 of 6 fields' },
+  { label: 'Document not expired', detail: 'Valid until 2034' },
+  { label: 'Liveness', detail: 'Passed · your vendor' },
+  { label: 'Face match', detail: 'Match · your vendor' },
+];
+---
+
+<div class="grid grid-cols-[1.15fr_1fr] gap-5 text-[13px] text-ink-700">
+  <div class="relative overflow-hidden rounded-2xl border border-[#d9cfbd] bg-[#f6f0e4] p-5 shadow-xl">
+    <div
+      class="pointer-events-none absolute inset-0 opacity-[0.14]"
+      style="background: var(--verdigris-700); -webkit-mask: url('/textures/rosette.svg') 120% 50% / 560px no-repeat; mask: url('/textures/rosette.svg') 120% 50% / 560px no-repeat;"
+    ></div>
+    <div class="relative flex items-center justify-between font-mono text-[10px] tracking-widest text-[#7a6a4f] uppercase">
+      <span>Passport · Utopia</span>
+      <span>Specimen</span>
+    </div>
+    <div class="relative mt-4 flex gap-4">
+      <div class="flex h-32 w-24 shrink-0 items-end justify-center overflow-hidden rounded-md bg-gradient-to-b from-[#ddd3c2] to-[#cbbfa9]">
+        <Icon name="user-round" size={86} strokeWidth={1} class="-mb-3 text-[#a3957c]" />
+      </div>
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-2">
+        {fields.map(([k, v]) => (
+          <div>
+            <dt class="text-[9.5px] tracking-wide text-[#8c7c60] uppercase">{k}</dt>
+            <dd class="font-medium text-ink-900">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+    <div class="relative mt-4 space-y-0.5 rounded bg-white/50 px-2 py-1.5 font-mono text-[10px] tracking-[0.04em] text-ink-800">
+      <p>{mrz[0]}</p>
+      <p>{mrz[1]}</p>
+    </div>
+  </div>
+
+  <div class="rounded-2xl bg-white p-4 shadow-xl">
+    <div class="flex items-center gap-2">
+      <Icon name="id-card" size={16} class="text-brand" />
+      <span class="font-semibold text-ink-950">Document checks</span>
+    </div>
+    <ul class="mt-3 space-y-1">
+      {results.map((r) => (
+        <li class="flex items-center gap-2.5 rounded-lg px-2 py-2 odd:bg-ink-50/70">
+          <Icon name="circle-check" size={15} strokeWidth={2} class="text-approved" />
+          <span class="font-medium text-ink-900">{r.label}</span>
+          <span class="ml-auto text-[12px] text-ink-400">{r.detail}</span>
+        </li>
+      ))}
+    </ul>
+    <p class="mt-3 border-t border-border pt-3 text-[12px] leading-relaxed text-ink-500">
+      Images are encrypted at rest and deleted on your retention schedule. Extracted fields stay on the case.
+    </p>
+  </div>
+</div>

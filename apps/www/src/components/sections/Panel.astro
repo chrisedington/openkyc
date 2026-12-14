@@ -1,0 +1,16 @@
+---
+// A textured backdrop for product mocks: paper gradient, guilloche line-work, grain.
+interface Props {
+  tone?: 'verdigris' | 'sand' | 'mist' | 'lilac' | 'ink';
+  class?: string;
+  rosette?: string;
+}
+const { tone = 'verdigris', class: className, rosette } = Astro.props;
+---
+
+<div
+  class:list={['panel', `panel-${tone}`, className]}
+  style={rosette ? `--rosette-pos:${rosette}` : undefined}
+>
+  <slot />
+</div>

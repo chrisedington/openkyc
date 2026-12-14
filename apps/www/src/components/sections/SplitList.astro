@@ -1,0 +1,31 @@
+---
+// A section with a sticky intro on the left and a ruled icon list on the right.
+import Section from './Section.astro';
+import SectionIntro from './SectionIntro.astro';
+import IconList from './IconList.astro';
+import type { Feature } from '../../content/home';
+
+interface Props {
+  id?: string;
+  label?: string;
+  title: string;
+  lead?: string;
+  items: Feature[];
+  tone?: 'ink' | 'soft' | 'agent';
+}
+const { id, label, title, lead, items, tone } = Astro.props;
+---
+
+<Section id={id}>
+  <div class="grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
+    <div class="lg:sticky lg:top-28 lg:self-start">
+      <SectionIntro label={label} title={title} lead={lead} />
+      {Astro.slots.has('default') && (
+        <div class="mt-8">
+          <slot />
+        </div>
+      )}
+    </div>
+    <IconList items={items} tone={tone} testid={id ? `${id}-list` : undefined} />
+  </div>
+</Section>

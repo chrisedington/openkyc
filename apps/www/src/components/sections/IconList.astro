@@ -1,0 +1,31 @@
+---
+// A ruled list of icon, title and body. Used for principles, checks and rules.
+import Icon from '../ui/Icon.astro';
+import type { Feature } from '../../content/home';
+
+interface Props {
+  items: Feature[];
+  tone?: 'ink' | 'soft' | 'agent';
+  testid?: string;
+}
+const { items, tone = 'ink', testid } = Astro.props;
+const TILE = {
+  ink: 'bg-ink-950 text-verdigris-300',
+  soft: 'bg-brand-soft text-brand',
+  agent: 'bg-agent-soft text-agent',
+};
+---
+
+<ul class="divide-y divide-border border-y border-border" data-testid={testid}>
+  {items.map((item) => (
+    <li class="flex gap-5 py-7">
+      <span class:list={['flex size-11 shrink-0 items-center justify-center rounded-xl', TILE[tone]]}>
+        <Icon name={item.icon} size={20} />
+      </span>
+      <div>
+        <h3 class="text-xl font-semibold tracking-tight text-ink-950">{item.title}</h3>
+        <p class="mt-1.5 max-w-xl leading-relaxed text-muted-foreground" set:html={item.body} />
+      </div>
+    </li>
+  ))}
+</ul>

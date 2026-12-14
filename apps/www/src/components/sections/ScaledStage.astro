@@ -1,0 +1,44 @@
+---
+// Renders a fixed-width mock and zooms it down to fit narrow screens, so the
+// mock keeps its desktop layout everywhere. Mocks are illustrations: hidden from
+// assistive tech, described by `label` instead.
+interface Props {
+  width: number;
+  label: string;
+  class?: string;
+}
+const { width, label, class: className } = Astro.props;
+---
+
+<figure class:list={['m-0', className]}>
+  <div class="scaled-stage" style={`--stage-w:${width}px`} data-stage>
+    <div class="scaled-stage-inner" aria-hidden="true">
+      <slot />
+    </div>
+  </div>
+  <figcaption class="sr-only">{label}</figcaption>
+</figure>
+
+<style>
+  .scaled-stage {
+    width: 100%;
+    overflow: hidden;
+  }
+  .scaled-stage-inner {
+    width: var(--stage-w);
+    zoom: var(--s, 1);
+  }
+</style>
+
+<script>
+  const fit = (stage: HTMLElement) => {
+    const w = parseFloat(getComputedStyle(stage).getPropertyValue('--stage-w'));
+    stage.style.setProperty('--s', String(Math.min(1, stage.clientWidth / w)));
+  };
+  const stages = document.querySelectorAll<HTMLElement>('[data-stage]');
+  const ro = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target as HTMLElement)));
+  stages.forEach((s) => {
+    fit(s);
+    ro.observe(s);
+  });
+</script>

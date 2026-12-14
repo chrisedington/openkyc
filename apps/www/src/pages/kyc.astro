@@ -1,0 +1,95 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/sections/PageHero.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import SplitList from '../components/sections/SplitList.astro';
+import Panel from '../components/sections/Panel.astro';
+import ScaledStage from '../components/sections/ScaledStage.astro';
+import Faq from '../components/sections/Faq.astro';
+import CTA from '../components/sections/CTA.astro';
+import MockNote from '../components/sections/MockNote.astro';
+import Button from '../components/ui/Button.astro';
+import DocumentMock from '../components/mocks/DocumentMock.astro';
+import CollectMock from '../components/mocks/CollectMock.astro';
+import DecisionMock from '../components/mocks/DecisionMock.astro';
+import { kycChecks, kycFaq } from '../content/pages';
+import { site } from '../config/site';
+---
+
+<Base
+  title="KYC: verify people"
+  description="Identity verification with OpenKYC: documents, liveness and face match through your vendor, proof of address and screening, every result recorded with its source."
+>
+  <PageHero
+    badge="KYC · identity verification"
+    title="Verify people, and keep the proof."
+    lead="OpenKYC checks identity through the document and liveness vendor you choose, screens every applicant, and records each result on the case with its source. Reviewers get one clear file. Applicants get one short flow."
+  >
+    <Button href={site.links.github} icon="github" size="lg">
+      Star on GitHub
+    </Button>
+    <Button href="/kyb" variant="secondary" size="lg" arrow>
+      See KYB
+    </Button>
+  </PageHero>
+
+  <div class="container-page">
+    <Panel tone="sand" class="px-4 py-8 sm:px-10 md:px-16 md:py-14">
+      <ScaledStage width={1000} label="A specimen passport and the document checks OpenKYC runs on it.">
+        <DocumentMock />
+      </ScaledStage>
+    </Panel>
+    <MockNote />
+  </div>
+
+  <SplitList
+    id="checks"
+    label="What gets checked."
+    title="Five checks, one case file."
+    lead="Your policy decides which checks run for which customers. Each result lands on the case with a link to its evidence."
+    items={kycChecks}
+  />
+
+  <Section id="applicant">
+    <div class="grid items-center gap-12 lg:grid-cols-2">
+      <SectionIntro
+        label="The applicant's side."
+        title="Short, branded, and only what you need."
+        lead="The hosted flow carries your name and colours, asks only for what your policy requires, works on any phone, and lets people finish later. Or build your own screens on the API."
+      />
+      <Panel tone="mist" class="flex h-[32rem] justify-center px-6 pt-10">
+        <CollectMock variant="kyc" />
+      </Panel>
+    </div>
+  </Section>
+
+  <Section id="reviewer">
+    <div class="grid items-center gap-12 lg:grid-cols-2">
+      <Panel tone="verdigris" class="p-5 sm:p-8 lg:order-1">
+        <ScaledStage
+          width={560}
+          label="A decision with the reviewer's written reason and the audit entries it created."
+        >
+          <DecisionMock />
+        </ScaledStage>
+      </Panel>
+      <div class="lg:order-2">
+        <SectionIntro
+          label="The reviewer's side."
+          title="Decide with the evidence in front of you."
+          lead="Every check, image and match sits on one case, next to the agent's recommendation and its sources. Reviewers write why they decided, and that reason is kept with the decision."
+        />
+      </div>
+    </div>
+  </Section>
+
+  <Section id="faq">
+    <div class="grid gap-12 lg:grid-cols-[1fr_1.6fr]">
+      <SectionIntro label="KYC." title="Questions." />
+      <Faq items={kycFaq} />
+    </div>
+  </Section>
+
+  <CTA />
+</Base>

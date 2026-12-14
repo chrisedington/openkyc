@@ -1,0 +1,17 @@
+---
+import { providers } from '../../content/home';
+interface Props {
+  label?: string;
+}
+const { label = 'Where data can come from' } = Astro.props;
+---
+
+<div class="flex flex-wrap items-center gap-3" data-testid="provider-strip">
+  <span class="mr-1 text-[0.95rem] text-muted-foreground">{label}:</span>
+  {providers.map((p) => (
+    <span class="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[0.95rem] text-ink-800 shadow-[inset_0_0_0_1px_var(--border)]">
+      {p.name}
+      <span class="text-xs text-ink-400">{p.note}</span>
+    </span>
+  ))}
+</div>

@@ -1,0 +1,28 @@
+---
+import Icon from './Icon.astro';
+import { isExternal } from '../../config/site';
+
+interface Props {
+  href: string;
+  variant?: 'primary' | 'secondary';
+  size?: 'sm' | 'md' | 'lg';
+  icon?: string;
+  arrow?: boolean;
+  testid?: string;
+  class?: string;
+}
+const { href, variant = 'primary', size = 'md', icon, arrow = false, testid, class: className } = Astro.props;
+const external = isExternal(href);
+---
+
+<a
+  href={href}
+  class:list={['btn', `btn-${variant}`, size !== 'md' && `btn-${size}`, className]}
+  data-testid={testid}
+  target={external ? '_blank' : undefined}
+  rel={external ? 'noopener' : undefined}
+>
+  {icon && <Icon name={icon} size={size === 'lg' ? 19 : 17} />}
+  <slot />
+  {arrow && <Icon name="arrow-right" size={16} class="btn-arrow" />}
+</a>

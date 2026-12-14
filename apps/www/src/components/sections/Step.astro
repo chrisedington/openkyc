@@ -1,0 +1,29 @@
+---
+// One numbered "How it works" step: copy on one side, a mock on the other.
+import Icon from '../ui/Icon.astro';
+
+interface Props {
+  n: number;
+  title: string;
+  body: string;
+  link?: { label: string; href: string };
+  flip?: boolean;
+}
+const { n, title, body, link, flip = false } = Astro.props;
+---
+
+<div class="grid items-center gap-10 py-12 md:py-16 lg:grid-cols-2 lg:gap-16" data-testid={`step-${n}`}>
+  <div class:list={['max-w-xl', flip && 'lg:order-2']}>
+    <p class="text-5xl font-light tracking-tight text-ink-300 tabular">{String(n).padStart(2, '0')}</p>
+    <h3 class="h3 mt-4 text-ink-950">{title}</h3>
+    <p class="lead mt-4">{body}</p>
+    {link && (
+      <a href={link.href} class="link-arrow mt-6 text-lg">
+        {link.label} <Icon name="chevron-right" size={18} class="btn-arrow" />
+      </a>
+    )}
+  </div>
+  <div class:list={[flip && 'lg:order-1']}>
+    <slot />
+  </div>
+</div>

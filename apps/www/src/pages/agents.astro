@@ -1,0 +1,101 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/sections/PageHero.astro';
+import Section from '../components/sections/Section.astro';
+import SectionIntro from '../components/sections/SectionIntro.astro';
+import SplitList from '../components/sections/SplitList.astro';
+import FeatureCard from '../components/sections/FeatureCard.astro';
+import Panel from '../components/sections/Panel.astro';
+import ScaledStage from '../components/sections/ScaledStage.astro';
+import CTA from '../components/sections/CTA.astro';
+import MockNote from '../components/sections/MockNote.astro';
+import Button from '../components/ui/Button.astro';
+import AgentTraceMock from '../components/mocks/AgentTraceMock.astro';
+import { agentRoles, agentLimits } from '../content/pages';
+import { site } from '../config/site';
+---
+
+<Base
+  title="Agents"
+  description="How OpenKYC's agents investigate a case, what they are not allowed to do, how every step is recorded, and how to choose and evaluate the model they run on."
+>
+  <PageHero
+    badge="Agents"
+    title="Agents that do the legwork and show their work."
+    lead="A case agent plans the investigation against your policy and hands each step to a specialist with a narrow set of tools. Every plan, call, source and judgement is written to the case, and the case ends with a person."
+  >
+    <Button href={site.links.github} icon="github" size="lg">
+      Star on GitHub
+    </Button>
+    <Button href={site.links.threatModel} variant="secondary" size="lg" arrow>
+      Read the threat model
+    </Button>
+  </PageHero>
+
+  <div class="container-page">
+    <Panel tone="lilac" class="px-4 py-8 sm:px-10 md:px-20 md:py-14">
+      <ScaledStage
+        width={820}
+        label="A complete agent run on a KYB case, ending in a handoff to a reviewer."
+        class="mx-auto max-w-[820px]"
+      >
+        <AgentTraceMock />
+      </ScaledStage>
+    </Panel>
+    <MockNote />
+  </div>
+
+  <Section id="roles">
+    <SectionIntro
+      label="Who does what."
+      title="One planner, several specialists."
+      lead="Small agents with narrow jobs are easier to test, easier to trust and easier to replace than one agent that does everything."
+    />
+    <div class="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+      {agentRoles.map((r) => (
+        <FeatureCard {...r} />
+      ))}
+    </div>
+  </Section>
+
+  <SplitList
+    id="limits"
+    label="Guardrails."
+    title="What an agent may not do."
+    lead="These limits are enforced by the system around the model, not by asking the model nicely."
+    items={agentLimits}
+    tone="agent"
+  />
+
+  <Section id="models">
+    <div class="grid gap-5 lg:grid-cols-3">
+      <div class="lg:col-span-1">
+        <SectionIntro label="Models." title="Your choice, measured." />
+      </div>
+      <div class="grid gap-5 sm:grid-cols-2 lg:col-span-2">
+        <FeatureCard
+          icon="cpu"
+          title="Any provider"
+          body="Agents talk to a provider-neutral model interface. Use a hosted API or a model you run yourself, set per tenant."
+        />
+        <FeatureCard
+          icon="pin"
+          title="Pinned per run"
+          body="The model, prompt version and tool versions are recorded on every trace, so a decision can be replayed later."
+        />
+        <FeatureCard
+          icon="flask-conical"
+          title="Public evals"
+          body="A suite of fictional cases (synthetic documents, fake registries) measures accuracy, citation faithfulness and match handling."
+        />
+        <FeatureCard
+          icon="plug"
+          title="MCP server"
+          body="Your own agents can open cases and read decisions through MCP, with tokens scoped to what they may do."
+        />
+      </div>
+    </div>
+  </Section>
+
+  <CTA />
+</Base>

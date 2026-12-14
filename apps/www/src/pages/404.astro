@@ -1,0 +1,25 @@
+---
+import Base from '../layouts/Base.astro';
+import Button from '../components/ui/Button.astro';
+---
+
+<Base title="Page not found" noindex>
+  <section class="container-page py-28 md:py-40" data-testid="not-found">
+    <p class="eyebrow">Error 404</p>
+    <h1 class="display mt-5 max-w-3xl text-ink-950">
+      <span class="lead-in">Not found.</span> This page failed its check.
+    </h1>
+    <p class="lead mt-6 max-w-xl">
+      The link may be old, or the page may not exist yet. OpenKYC is pre-alpha, so some pages are still on the
+      roadmap.
+    </p>
+    <div class="mt-9 flex flex-wrap gap-3">
+      <Button href="/" arrow>
+        Go home
+      </Button>
+      <Button href="/roadmap" variant="secondary">
+        See the roadmap
+      </Button>
+    </div>
+  </section>
+</Base>

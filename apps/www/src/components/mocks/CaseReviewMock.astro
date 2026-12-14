@@ -1,0 +1,148 @@
+---
+// Hero mock: a KYB case waiting for a person to decide. Fictional data from content/sample-case.ts.
+import AppFrame from './AppFrame.astro';
+import Icon from '../ui/Icon.astro';
+import StatusChip from '../ui/StatusChip.astro';
+import { checks, sampleCase, sources } from '../../content/sample-case';
+
+const ICON = { approved: 'circle-check', review: 'eye', declined: 'circle-x' } as const;
+const COLOR = { approved: 'text-approved', review: 'text-review', declined: 'text-declined' } as const;
+---
+
+<AppFrame active="Cases" crumbs={['Cases', sampleCase.id]}>
+  <div class="border-b border-border px-6 pt-5 pb-4">
+    <div class="flex items-start gap-4">
+      <span class="flex size-10 items-center justify-center rounded-xl bg-ink-100 text-ink-700">
+        <Icon name="building" size={20} />
+      </span>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h3 class="text-[17px] font-semibold tracking-tight text-ink-950">{sampleCase.company}</h3>
+          <StatusChip tone="neutral" icon="building">
+            KYB
+          </StatusChip>
+          <StatusChip tone="review">Needs review</StatusChip>
+        </div>
+        <p class="mt-1 text-ink-500">
+          Company no. <span class="tabular">{sampleCase.number}</span> · {sampleCase.jurisdiction} · Opened 4
+          min ago · <span class="font-mono text-[12px]">{sampleCase.policy}</span>
+        </p>
+      </div>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <span class="rounded-lg border border-border px-3 py-1.5 font-medium text-ink-700">Request info</span>
+        <span class="rounded-lg border border-border px-3 py-1.5 font-medium text-declined">Decline</span>
+        <span class="flex items-center gap-1.5 rounded-lg bg-ink-950 px-3 py-1.5 font-medium text-white">
+          <Icon name="check" size={14} strokeWidth={2.25} /> Approve
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-[1.35fr_1fr] gap-5 bg-ink-50/40 p-5">
+    <div class="space-y-5">
+      <div class="rounded-xl border border-agent/20 bg-white p-4 shadow-sm">
+        <div class="flex items-center gap-2">
+          <span class="flex size-6 items-center justify-center rounded-md bg-agent-soft text-agent">
+            <Icon name="sparkles" size={14} />
+          </span>
+          <span class="font-medium text-ink-950">Agent recommendation</span>
+          <span class="ml-auto text-[12px] text-ink-400">Case agent · 4m 12s · 31 tool calls</span>
+        </div>
+        <p class="mt-3 text-[15px] font-semibold text-ink-950">
+          Approve, with the sanctions hit confirmed as a false positive
+        </p>
+        <ul class="mt-2.5 space-y-1.5 leading-relaxed text-ink-600">
+          <li class="flex gap-2">
+            <span class="text-ink-300">–</span>
+            <span>
+              Registry, certificate and directors agree.{' '}
+              <sup class="text-[10px] font-medium text-brand">[1][2]</sup>
+            </span>
+          </li>
+          <li class="flex gap-2">
+            <span class="text-ink-300">–</span>
+            <span>
+              Two beneficial owners over 25%, both identified and screened.{' '}
+              <sup class="text-[10px] font-medium text-brand">[3][4]</sup>
+            </span>
+          </li>
+          <li class="flex gap-2">
+            <span class="text-ink-300">–</span>
+            <span>
+              One possible sanctions match on director D. Reyes: birth year and nationality differ.{' '}
+              <sup class="text-[10px] font-medium text-brand">[5]</sup>
+            </span>
+          </li>
+        </ul>
+        <div class="mt-3.5 flex items-center gap-2 border-t border-border pt-3 text-[12px] text-ink-500">
+          <Icon name="scale" size={13} /> Risk <span class="font-medium text-review">Medium</span>
+          <span class="text-ink-300">·</span> Your policy requires a person to confirm any sanctions hit
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-border bg-white shadow-sm">
+        <p class="border-b border-border px-4 py-2.5 font-mono text-[10px] tracking-wider text-ink-400 uppercase">
+          Checks · 5 of 6 passed
+        </p>
+        {checks.map((c) => (
+          <div class="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0">
+            <Icon name={ICON[c.tone]} size={16} class={COLOR[c.tone]} strokeWidth={2} />
+            <span class="w-40 font-medium text-ink-900">{c.label}</span>
+            <span class="text-ink-500">{c.detail}</span>
+            <span class="ml-auto text-[11px] font-medium text-brand">
+              {c.cite?.map((n) => `[${n}]`).join('')}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="space-y-5">
+      <div class="rounded-xl border border-review/25 bg-white p-4 shadow-sm">
+        <div class="flex items-center gap-2">
+          <StatusChip tone="review" icon="triangle-exclamation-point">
+            Possible match
+          </StatusChip>
+          <span class="text-[12px] text-ink-400">Sanctions list · score 0.91</span>
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-3 text-[12px]">
+          <div class="rounded-lg bg-ink-50 p-2.5">
+            <p class="text-ink-400">Director</p>
+            <p class="mt-0.5 font-medium text-ink-900">Daniel Reyes</p>
+            <p class="text-ink-500">b. 1979 · Spanish</p>
+          </div>
+          <div class="rounded-lg bg-ink-50 p-2.5">
+            <p class="text-ink-400">List entry</p>
+            <p class="mt-0.5 font-medium text-ink-900">Daniel Reyes Mora</p>
+            <p class="text-ink-500">b. 1961 · other nationality</p>
+          </div>
+        </div>
+        <div class="mt-3 flex gap-2">
+          <span class="rounded-lg bg-ink-950 px-2.5 py-1.5 text-[12px] font-medium text-white">
+            Confirm false positive
+          </span>
+          <span class="rounded-lg border border-border px-2.5 py-1.5 text-[12px] font-medium text-ink-700">
+            Escalate
+          </span>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-border bg-white shadow-sm">
+        <p class="border-b border-border px-4 py-2.5 font-mono text-[10px] tracking-wider text-ink-400 uppercase">
+          Evidence · 6 sources
+        </p>
+        {sources.map((s) => (
+          <div class="flex items-start gap-3 border-b border-border px-4 py-2.5 last:border-0">
+            <span class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded bg-brand-soft text-[10px] font-semibold text-brand">
+              {s.n}
+            </span>
+            <span class="min-w-0">
+              <span class="block truncate font-medium text-ink-900">{s.title}</span>
+              <span class="block text-[12px] text-ink-400">{s.meta}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+</AppFrame>

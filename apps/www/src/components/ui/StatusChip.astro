@@ -1,0 +1,41 @@
+---
+// Case outcome chips. Colour is never the only signal: each tone has an icon and a word.
+import Icon from './Icon.astro';
+
+export type Tone = 'approved' | 'review' | 'declined' | 'agent' | 'brand' | 'neutral';
+interface Props {
+  tone: Tone;
+  icon?: string;
+  size?: 'xs' | 'sm';
+  class?: string;
+}
+const DEFAULT_ICON: Record<Tone, string> = {
+  approved: 'circle-check',
+  review: 'eye',
+  declined: 'circle-x',
+  agent: 'sparkles',
+  brand: 'shield-check',
+  neutral: 'circle-dashed',
+};
+const TONE: Record<Tone, string> = {
+  approved: 'bg-approved-soft text-approved',
+  review: 'bg-review-soft text-review',
+  declined: 'bg-declined-soft text-declined',
+  agent: 'bg-agent-soft text-agent',
+  brand: 'bg-brand-soft text-brand',
+  neutral: 'bg-surface-3 text-ink-600',
+};
+const { tone, icon = DEFAULT_ICON[tone], size = 'sm', class: className } = Astro.props;
+---
+
+<span
+  class:list={[
+    'inline-flex items-center gap-1 rounded-full font-medium whitespace-nowrap',
+    size === 'xs' ? 'px-1.5 py-0.5 text-[10.5px]' : 'px-2 py-0.5 text-xs',
+    TONE[tone],
+    className,
+  ]}
+>
+  <Icon name={icon} size={size === 'xs' ? 11 : 12} strokeWidth={2.25} />
+  <slot />
+</span>

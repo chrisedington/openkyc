@@ -1,0 +1,116 @@
+---
+// The product's app chrome: top bar and sidebar. Illustrative only.
+import Logo from '../ui/Logo.astro';
+import Icon from '../ui/Icon.astro';
+
+interface Props {
+  active?: string;
+  crumbs?: string[];
+}
+const { active = 'Cases', crumbs = ['Cases'] } = Astro.props;
+
+const queues = [
+  { label: 'Needs review', count: 12, tone: 'text-review' },
+  { label: 'Assigned to me', count: 4 },
+  { label: 'Waiting on applicant', count: 7 },
+  { label: 'Monitoring alerts', count: 2, tone: 'text-declined' },
+];
+const groups = [
+  {
+    title: 'Verify',
+    items: [
+      ['Cases', 'folder-open'],
+      ['People', 'user-round'],
+      ['Businesses', 'building'],
+      ['Screening', 'list-checks'],
+    ],
+  },
+  {
+    title: 'Configure',
+    items: [
+      ['Policies', 'scroll-text'],
+      ['Flows', 'route'],
+      ['Agents', 'sparkles'],
+      ['Providers', 'plug'],
+    ],
+  },
+  {
+    title: 'Trust',
+    items: [
+      ['Audit log', 'file-clock'],
+      ['Data retention', 'timer'],
+    ],
+  },
+];
+---
+
+<div class="overflow-hidden rounded-2xl bg-white text-[13px] text-ink-700 shadow-xl">
+  <div class="flex h-12 items-center gap-4 border-b border-border px-4">
+    <Logo class="h-[22px] w-auto" />
+    <span class="ml-6 flex items-center gap-2 rounded-lg px-2 py-1 font-medium text-ink-900">
+      <span class="flex size-5 items-center justify-center rounded-md bg-ink-950 text-[10px] font-semibold text-white">
+        A
+      </span>
+      Acme Pay <Icon name="chevrons-up-down" size={13} class="text-ink-400" />
+    </span>
+    <span class="flex items-center gap-1.5 text-ink-500">
+      {crumbs.map((c, i) => (
+        <>
+          <Icon name="chevron-right" size={13} class="text-ink-300" />
+          <span class={i === crumbs.length - 1 ? 'font-medium text-ink-900' : ''}>{c}</span>
+        </>
+      ))}
+    </span>
+    <span class="ml-auto flex items-center gap-1.5 rounded-full bg-agent-soft px-2.5 py-1 text-[12px] font-medium text-agent">
+      <span class="relative flex size-1.5">
+        <span class="absolute inline-flex size-full animate-ping rounded-full bg-agent opacity-60"></span>
+        <span class="relative size-1.5 rounded-full bg-agent"></span>
+      </span>
+      3 agents working
+    </span>
+    <span class="flex items-center gap-2 rounded-lg border border-border px-2.5 py-1 text-ink-400">
+      <Icon name="search" size={13} /> Search cases <kbd class="font-mono text-[10px]">⌘K</kbd>
+    </span>
+    <span class="flex -space-x-1.5">
+      {['MO', 'JT'].map((i) => (
+        <span class="flex size-6 items-center justify-center rounded-full border-2 border-white bg-verdigris-100 text-[9.5px] font-semibold text-verdigris-800">
+          {i}
+        </span>
+      ))}
+    </span>
+  </div>
+  <div class="flex">
+    <aside class="w-[212px] shrink-0 border-r border-border bg-ink-50/60 px-3 py-4">
+      <p class="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-400 uppercase">Queues</p>
+      {queues.map((q) => (
+        <div class="flex items-center justify-between rounded-md px-2 py-1.5">
+          <span>{q.label}</span>
+          <span class:list={['tabular text-[12px] font-medium', q.tone ?? 'text-ink-400']}>{q.count}</span>
+        </div>
+      ))}
+      {groups.map((g) => (
+        <>
+          <p class="px-2 pt-5 pb-2 font-mono text-[10px] tracking-wider text-ink-400 uppercase">{g.title}</p>
+          {g.items.map(([label, icon]) => (
+            <div
+              class:list={[
+                'flex items-center gap-2.5 rounded-md px-2 py-1.5',
+                label === active ? 'bg-white font-medium text-ink-950 shadow-sm' : '',
+              ]}
+            >
+              <Icon
+                name={icon ?? 'circle'}
+                size={15}
+                class={label === active ? 'text-brand' : 'text-ink-400'}
+              />
+              {label}
+            </div>
+          ))}
+        </>
+      ))}
+    </aside>
+    <div class="min-w-0 flex-1 bg-white">
+      <slot />
+    </div>
+  </div>
+</div>

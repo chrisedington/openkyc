@@ -1,0 +1,11 @@
+---
+// The caption under product mocks, so no page presents unbuilt UI as shipped.
+interface Props {
+  class?: string;
+}
+const { class: className } = Astro.props;
+---
+
+<p class:list={['mt-3 text-center text-xs text-ink-400', className]} data-testid="mock-note">
+  Illustrative interface with fictional data. OpenKYC is in development.
+</p>

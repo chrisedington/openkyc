@@ -1,0 +1,46 @@
+---
+// A person's decision and the audit entries it writes. Agents and people are told apart.
+import Icon from '../ui/Icon.astro';
+
+const log = [
+  { who: 'Case agent', agent: true, what: 'Recommended approve, 6 sources cited', when: '10:45' },
+  { who: 'Maya Osei', agent: false, what: 'Confirmed D. Reyes is a false positive', when: '11:02' },
+  { who: 'Maya Osei', agent: false, what: 'Approved, enhanced monitoring for 12 months', when: '11:03' },
+  { who: 'Policy', agent: false, what: 'Second approval not required: risk medium', when: '11:03' },
+];
+---
+
+<div class="rounded-2xl bg-white p-5 text-[13px] text-ink-700 shadow-xl">
+  <div class="flex items-center gap-2">
+    <Icon name="gavel" size={16} class="text-ink-500" />
+    <span class="font-semibold text-ink-950">Decision</span>
+    <span class="ml-auto rounded-full bg-approved-soft px-2.5 py-1 text-[12px] font-medium text-approved">
+      Approved
+    </span>
+  </div>
+  <div class="mt-4 rounded-xl border border-border bg-ink-50/60 p-3.5">
+    <p class="text-[12px] text-ink-400">Reason, written by the reviewer</p>
+    <p class="mt-1 leading-relaxed text-ink-800">
+      Possible match is a different person (born 1961, other nationality). Ownership and directors verified.
+      Approve with enhanced monitoring.
+    </p>
+  </div>
+  <p class="mt-5 font-mono text-[10px] tracking-wider text-ink-400 uppercase">Audit log · append-only</p>
+  <ul class="mt-2 divide-y divide-border">
+    {log.map((e) => (
+      <li class="flex items-center gap-3 py-2.5">
+        <span
+          class:list={[
+            'flex size-6 shrink-0 items-center justify-center rounded-full',
+            e.agent ? 'bg-agent-soft text-agent' : 'bg-ink-100 text-ink-600',
+          ]}
+        >
+          <Icon name={e.agent ? 'sparkles' : e.who === 'Policy' ? 'scroll-text' : 'user-round'} size={12} />
+        </span>
+        <span class="w-24 shrink-0 font-medium text-ink-900">{e.who}</span>
+        <span class="min-w-0 truncate text-ink-600">{e.what}</span>
+        <span class="ml-auto font-mono text-[11px] text-ink-400">{e.when}</span>
+      </li>
+    ))}
+  </ul>
+</div>
