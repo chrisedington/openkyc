@@ -8,6 +8,36 @@ export type UploadSlot = 'id_front' | 'id_back' | 'proof_of_address' | 'corporat
 interface Feedback {
   readable: boolean;
   problems: string[];
+  /** What the server found on an identity document photo; null when it did not look. */
+  found: { mrz: boolean; barcode: boolean; portrait: boolean } | null;
+}
+
+/** What a photo must show for this side of this document to be checkable. */
+export type DocumentExpectation = 'mrz' | 'portrait' | 'code';
+
+const MISSING_COPY: Record<DocumentExpectation, string> = {
+  mrz: 'We couldn’t read the two lines of code at the bottom of the page. Make sure they are in view and sharp.',
+  portrait: 'We couldn’t find your photo on the card. Make sure the front of the card is in view.',
+  code: 'We couldn’t read the barcode or the lines of code. Make sure they are in view and sharp.',
+};
+
+/** The advice for a photo, or none when it can be checked. */
+function adviceFor(feedback: Feedback, expects: DocumentExpectation | undefined): string[] {
+  const problems = feedback.problems.map((p) => PROBLEM_COPY[p] ?? p);
+  const found = feedback.found;
+  const missing =
+    expects && found
+      ? expects === 'mrz'
+        ? !found.mrz
+        : expects === 'portrait'
+          ? !found.portrait
+          : !found.mrz && !found.barcode
+      : false;
+  if (missing && expects) return [...problems, MISSING_COPY[expects]];
+  if (problems.length > 0) return problems;
+  return feedback.readable
+    ? []
+    : ['We could not find the document in this photo. Make sure all of it is in view, flat and in focus.'];
 }
 
 type Phase =
@@ -45,6 +75,8 @@ export function DocumentCapture(props: {
   description: string;
   illustration: ReactNode;
   acceptPdf?: boolean;
+  /** What the photo must show; without it, any readable photo is accepted. */
+  expects?: DocumentExpectation;
   /** The server already has an upload for this slot, e.g. after a page reload. */
   alreadyUploaded: boolean;
   onUploaded: () => void;
@@ -76,7 +108,12 @@ export function DocumentCapture(props: {
         form,
         (p) => setPhase((current) => (current.kind === 'sending' ? { ...current, progress: p } : current)),
       );
-      setPhase({ kind: 'done', preview: nextPreview, feedback: res.feedback, kept: res.feedback.readable });
+      setPhase({
+        kind: 'done',
+        preview: nextPreview,
+        feedback: res.feedback,
+        kept: adviceFor(res.feedback, props.expects).length === 0,
+      });
       props.onUploaded();
     } catch (error) {
       setPhase({
@@ -187,7 +224,10 @@ export function DocumentCapture(props: {
             className="capture-pop absolute top-3 right-3 flex items-center gap-1.5 rounded-full bg-approved px-2.5 py-1 text-[12px] font-medium text-white shadow-lg"
             data-testid={`capture-${props.slot}-done`}
           >
-            <Check size={13} strokeWidth={2.5} /> {phase.feedback ? 'Looks good' : 'Uploaded'}
+            <Check size={13} strokeWidth={2.5} />{' '}
+            {phase.feedback && adviceFor(phase.feedback, props.expects).length === 0
+              ? 'Looks good'
+              : 'Uploaded'}
           </span>
         )}
       </div>
@@ -201,12 +241,7 @@ export function DocumentCapture(props: {
             <AlertTriangle size={14} /> This photo may be hard to check
           </p>
           <ul className="mt-1.5 space-y-0.5 text-[12.5px] leading-relaxed text-ink-700">
-            {(phase.feedback?.problems.length
-              ? phase.feedback.problems.map((p) => PROBLEM_COPY[p] ?? p)
-              : [
-                  'We could not find the document in this photo. Make sure all of it is in view, flat and in focus.',
-                ]
-            ).map((line) => (
+            {(phase.feedback ? adviceFor(phase.feedback, props.expects) : []).map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>

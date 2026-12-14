@@ -164,6 +164,7 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
           token={props.token}
           slot="id_front"
           title="Your passport photo page"
+          expects="mrz"
           description="Lay it flat with the two lines of code at the bottom in view."
           illustration={<PassportArt />}
           alreadyUploaded={props.uploads.id_front > 0}
@@ -176,6 +177,7 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
             token={props.token}
             slot="id_front"
             title="Front of your ID card"
+            expects="portrait"
             description="The side with your photo. Fit all four corners in the frame."
             illustration={<CardArt side="front" />}
             alreadyUploaded={props.uploads.id_front > 0}
@@ -186,6 +188,7 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
             token={props.token}
             slot="id_back"
             title="Back of your ID card"
+            expects="code"
             description="Include any barcode or lines of code."
             illustration={<CardArt side="back" />}
             alreadyUploaded={props.uploads.id_back > 0}
