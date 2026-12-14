@@ -25,6 +25,7 @@ import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
+import { registerCaseDecisionRoutes } from './routes-case-decision.ts';
 import { createCase, CreateCaseSchema } from './case-create.ts';
 
 export function registerCaseRoutes(
@@ -315,4 +316,5 @@ export function registerCaseRoutes(
   });
 
   registerCaseActionRoutes(app, runtime, auth, config);
+  registerCaseDecisionRoutes(app, runtime, auth);
 }

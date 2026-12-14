@@ -14,9 +14,11 @@ export const fixturePhoto = (name: string): Buffer =>
 export interface ApiFixture {
   runtime: DbRuntime;
   server: OpenKycServer;
-  /** API keys with every scope for two separate tenants. */
+  /** API keys with every scope for two separate tenants, and those tenants' IDs. */
   keyA: string;
   keyB: string;
+  tenantA: string;
+  tenantB: string;
   /** Sends a JSON request with an API key. */
   call(key: string, method: string, path: string, body?: unknown): Promise<Response>;
   /** Creates a KYC case for an invented person and returns its id and applicant token. */
@@ -27,7 +29,7 @@ export interface ApiFixture {
   drop(): Promise<void>;
 }
 
-async function tenantWithKey(runtime: DbRuntime, name: string): Promise<string> {
+async function tenantWithKey(runtime: DbRuntime, name: string): Promise<{ key: string; tenantId: string }> {
   const userId = `usr_${randomUUID().slice(0, 10)}`;
   await runtime.db
     .insert(users)
@@ -48,7 +50,7 @@ async function tenantWithKey(runtime: DbRuntime, name: string): Promise<string> 
       scopes: ['*'],
     }),
   );
-  return key.plaintext;
+  return { key: key.plaintext, tenantId };
 }
 
 /** A server on a fresh database with two tenants, investigating inline. Call `drop` in `afterAll`. */
@@ -62,8 +64,10 @@ export async function createApiFixture(): Promise<ApiFixture> {
     INLINE_WORKER: 'true',
   });
   const server = await createServer({ config, runtime, skipMigrations: true });
-  const keyA = await tenantWithKey(runtime, 'Alpha FinTech');
-  const keyB = await tenantWithKey(runtime, 'Beta Commerce');
+  const alpha = await tenantWithKey(runtime, 'Alpha FinTech');
+  const beta = await tenantWithKey(runtime, 'Beta Commerce');
+  const keyA = alpha.key;
+  const keyB = beta.key;
   const call = async (key: string, method: string, path: string, body?: unknown): Promise<Response> =>
     server.app.request(path, {
       method,
@@ -76,6 +80,8 @@ export async function createApiFixture(): Promise<ApiFixture> {
     server,
     keyA,
     keyB,
+    tenantA: alpha.tenantId,
+    tenantB: beta.tenantId,
     call,
     async createKycCase(key, extra = {}) {
       const res = await call(key, 'POST', '/api/v1/cases', {
