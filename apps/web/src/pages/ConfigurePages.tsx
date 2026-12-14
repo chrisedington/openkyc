@@ -13,6 +13,37 @@ interface PolicyRow {
   config: PolicyConfig;
 }
 
+/** One switch in a policy: what it does in a line, and the rule a reviewer needs to know. */
+function PolicyToggle(props: {
+  title: string;
+  help: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+  testId: string;
+}) {
+  return (
+    <label
+      className={`flex items-start justify-between gap-4 rounded-xl border border-border p-3.5 transition-colors ${
+        props.disabled ? 'opacity-50' : 'cursor-pointer hover:bg-ink-50/60'
+      }`}
+    >
+      <span>
+        <span className="block font-medium text-ink-950">{props.title}</span>
+        <span className="mt-0.5 block text-[12px] leading-relaxed text-ink-500">{props.help}</span>
+      </span>
+      <input
+        type="checkbox"
+        className="mt-1 size-4 shrink-0 accent-[var(--ink-950)]"
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={(e) => props.onChange(e.target.checked)}
+        data-testid={props.testId}
+      />
+    </label>
+  );
+}
+
 export function PoliciesPage() {
   const [list, setList] = useState<PolicyRow[]>([]);
   const [selected, setSelected] = useState<PolicyConfig | null>(null);
@@ -104,41 +135,61 @@ export function PoliciesPage() {
             )}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="flex items-center justify-between rounded-xl border border-border p-3.5">
-                <div>
-                  <p className="font-medium text-ink-950">Allow automatic approval</p>
-                  <p className="text-[12px] text-ink-500">
-                    Only when low risk, all checks pass, and zero matches
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={selected.autoApprove.enabled}
-                  onChange={(e) =>
-                    setSelected({
-                      ...selected,
-                      autoApprove: { ...selected.autoApprove, enabled: e.target.checked },
-                    })
-                  }
-                />
-              </label>
-
-              <label className="flex items-center justify-between rounded-xl border border-border p-3.5">
-                <div>
-                  <p className="font-medium text-ink-950">Second approval on high risk</p>
-                  <p className="text-[12px] text-ink-500">Requires a different senior reviewer (four-eyes)</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={selected.secondApproval.requiredOnHighRisk}
-                  onChange={(e) =>
-                    setSelected({
-                      ...selected,
-                      secondApproval: { ...selected.secondApproval, requiredOnHighRisk: e.target.checked },
-                    })
-                  }
-                />
-              </label>
+              <PolicyToggle
+                title="Allow automatic approval"
+                help="Only when low risk, every check passed and there are no possible matches."
+                checked={selected.autoApprove.enabled}
+                onChange={(enabled) =>
+                  setSelected({ ...selected, autoApprove: { ...selected.autoApprove, enabled } })
+                }
+                testId="policy-auto-approve"
+              />
+              <PolicyToggle
+                title="Count the built-in selfie check as a pass"
+                help="Off, a person confirms every selfie. The head-turn check is not tested against spoofing."
+                checked={selected.autoApprove.trustBuiltInLiveness}
+                onChange={(trustBuiltInLiveness) =>
+                  setSelected({ ...selected, autoApprove: { ...selected.autoApprove, trustBuiltInLiveness } })
+                }
+                testId="policy-trust-liveness"
+              />
+              <PolicyToggle
+                title="Second approval on high risk"
+                help="A different senior reviewer confirms the decision."
+                checked={selected.secondApproval.requiredOnHighRisk}
+                onChange={(requiredOnHighRisk) =>
+                  setSelected({
+                    ...selected,
+                    secondApproval: { ...selected.secondApproval, requiredOnHighRisk },
+                  })
+                }
+                testId="policy-second-approval-high-risk"
+              />
+              <PolicyToggle
+                title="Accept declines through the API"
+                help="Your own system can decline a case waiting for review, naming the person who decided."
+                checked={selected.apiDecisions?.enabled ?? false}
+                onChange={(enabled) =>
+                  setSelected({
+                    ...selected,
+                    apiDecisions: {
+                      enabled,
+                      allowApprove: enabled && (selected.apiDecisions?.allowApprove ?? false),
+                    },
+                  })
+                }
+                testId="policy-api-decisions"
+              />
+              <PolicyToggle
+                title="Accept approvals through the API too"
+                help="Never over a sanctions match or an unresolved screening match."
+                checked={selected.apiDecisions?.allowApprove ?? false}
+                disabled={!selected.apiDecisions?.enabled}
+                onChange={(allowApprove) =>
+                  setSelected({ ...selected, apiDecisions: { enabled: true, allowApprove } })
+                }
+                testId="policy-api-approvals"
+              />
 
               <div className="rounded-xl border border-border p-3.5">
                 <label className="block text-[12px] font-medium text-ink-700">

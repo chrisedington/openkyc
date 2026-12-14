@@ -172,9 +172,14 @@ export async function applyCaseTransition(
     };
   }
 
-  if (event.type === 'decided' || event.type === 'confirmed' || event.type === 'disagreed') {
+  if (
+    event.type === 'decided' ||
+    event.type === 'api_decided' ||
+    event.type === 'confirmed' ||
+    event.type === 'disagreed'
+  ) {
     const outcome =
-      event.type === 'decided'
+      event.type === 'decided' || event.type === 'api_decided'
         ? event.outcome
         : event.type === 'confirmed'
           ? (current.pendingOutcome ?? result.state)
@@ -184,7 +189,7 @@ export async function applyCaseTransition(
       tenantId,
       caseId,
       outcome,
-      stage: event.type === 'decided' ? 'primary' : 'second_approval',
+      stage: event.type === 'decided' || event.type === 'api_decided' ? 'primary' : 'second_approval',
       reason:
         ('reason' in event && event.reason ? event.reason.trim() : null) ?? `Second approval ${event.type}`,
       actorUserId: actor.userId ?? null,

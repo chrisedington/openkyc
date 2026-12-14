@@ -1,5 +1,6 @@
 import { FINAL_CASE_STATES, type CaseState, type TenantRole } from './types.ts';
 import { canAutoApprove, hasText, makeSuccess, needsSecondApproval } from './state-machine-effects.ts';
+import { decideThroughApi } from './api-decision.ts';
 import type { CaseEvent, CaseSnapshot, TransitionActor, TransitionResult } from './state-machine-table.ts';
 
 export * from './state-machine-table.ts';
@@ -132,6 +133,7 @@ export function transition(
     }
 
     case 'ready_for_review': {
+      if (event.type === 'api_decided') return decideThroughApi(current, event, actor, now);
       if (event.type === 'claimed') {
         if (actor.kind !== 'reviewer' || !actor.userId || !actor.role || !REVIEWER_ROLES.has(actor.role)) {
           return {
@@ -146,6 +148,14 @@ export function transition(
     }
 
     case 'in_review': {
+      if (event.type === 'api_decided') {
+        return {
+          ok: false,
+          code: 'claimed_by_reviewer',
+          message:
+            'A reviewer has this case open in the console. It is theirs to decide until they release it.',
+        };
+      }
       if (event.type === 'released') {
         if (actor.kind !== 'reviewer') {
           return { ok: false, code: 'unauthorized_actor', message: 'Only a reviewer may release a claim.' };
