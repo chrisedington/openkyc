@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { E2E_SETUP_TOKEN } from '../playwright.config.ts';
+import { E2E_SETUP_TOKEN } from './settings.ts';
 
 const SCREENSHOT_DIR = process.env['E2E_SCREENSHOT_DIR'] ?? '';
 const fixture = (name: string) =>
