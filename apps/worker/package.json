@@ -5,8 +5,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "dev": "bun --watch src/index.ts",
-    "start": "bun run src/index.ts",
+    "dev": "ORT_DISABLE_TELEMETRY=1 bun --watch src/index.ts",
+    "start": "ORT_DISABLE_TELEMETRY=1 bun run src/index.ts",
     "check": "tsc --noEmit",
     "build": "tsc --noEmit"
   },

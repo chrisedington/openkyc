@@ -13,7 +13,8 @@
   "scripts": {
     "check": "tsc --noEmit",
     "build": "tsc --noEmit",
-    "models:fetch": "bun scripts/fetch-models.ts"
+    "models:fetch": "bun scripts/fetch-models.ts",
+    "self-check": "ORT_DISABLE_TELEMETRY=1 bun scripts/self-check.ts"
   },
   "dependencies": {
     "@openkyc/core": "workspace:*",
