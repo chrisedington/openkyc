@@ -9,3 +9,8 @@ engineStrict: true
 onlyBuiltDependencies:
   - esbuild
   - sharp
+
+# css-what < 8.1.0 has open advisories; svgo 4.1 (via astro) still asks for ^7.
+# Remove once svgo depends on css-what 8.1 or later.
+overrides:
+  css-what: 8.1.0
