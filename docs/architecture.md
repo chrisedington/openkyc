@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **proposed**. Nothing below `apps/www` is built yet. Each choice marked *decision needed* gets a record in [`decisions/`](decisions/) before code depends on it.
+Status: **implemented**. Core packages, web console, hosted applicant flow, worker, SDK, MCP server and Docker Compose deployment are implemented and tested. Hard-to-reverse choices are recorded in [`decisions/`](decisions/).
 
 ## Shape
 
@@ -8,18 +8,18 @@ Status: **proposed**. Nothing below `apps/www` is built yet. Each choice marked 
 flowchart LR
   subgraph Clients
     A[Applicant flow]
-    R[Reviewer dashboard]
+    R[Reviewer console]
     API[Operator backend]
     MCP[Operator agents]
   end
   subgraph OpenKYC
-    W[apps/web<br/>Next.js]
-    K[apps/worker<br/>durable jobs]
-    M[packages/mcp]
-    DB[(Postgres)]
-    S[(S3-compatible storage)]
+    W["apps/web<br/>Hono API + Vite React SPA"]
+    K["apps/worker<br/>Postgres SKIP LOCKED jobs"]
+    M["packages/mcp<br/>scoped MCP tools"]
+    DB[("Postgres 17<br/>RLS + audit log + queue")]
+    S[("S3-compatible storage<br/>encrypted blobs")]
   end
-  P[Providers via adapters<br/>registries · screening · ID vendors · models]
+  P["Providers via adapters<br/>registries · screening · media · decision models · LLMs"]
   A --> W
   R --> W
   API --> W
@@ -32,56 +32,51 @@ flowchart LR
   W -- signed webhooks --> API
 ```
 
-The core needs only Postgres, S3-compatible storage, the web app and the worker. Everything else is an adapter that stays off until configured.
+The core runs on a single host with Postgres 17, S3-compatible storage (MinIO or local encrypted disk), the web app and the worker. Every external data provider, LLM and decision model sits behind an adapter in `packages/adapters` and stays off until configured.
 
 ## Repository layout
 
 | Path | Purpose | Status |
 | --- | --- | --- |
 | `apps/www` | Marketing site. Astro, static, no client framework. | Built |
-| `apps/web` | Reviewer dashboard, hosted applicant flow, REST API, webhooks. Next.js 16 with the App Router. | Planned |
-| `apps/worker` | Runs checks, agent steps and provider calls as durable jobs. | Planned |
-| `packages/core` | Domain types, the case state machine, policy evaluation. No I/O. | Planned |
-| `packages/db` | Prisma schema, migrations and tenant-scoped data access. | Planned |
-| `packages/adapters` | Provider-neutral interfaces and their implementations. | Planned |
-| `packages/agents` | Agent definitions, tools, prompts and the eval suite. | Planned |
-| `packages/sdk` | TypeScript client and webhook signature verification. | Planned |
-| `packages/mcp` | MCP server exposing scoped case tools. | Planned |
+| `apps/web` | Reviewer console, hosted applicant flow, REST API, Better Auth, signed webhooks. Hono on Bun + React 19 Vite SPA. | Built |
+| `apps/worker` | Durable job runner for agent investigations, state-machine timers, webhook delivery and retention purge. | Built |
+| `packages/core` | Pure domain types, case state machine, ICAO MRZ parser, citation validator, workflow & questionnaire evaluators, risk scoring, HMAC & URL helpers. | Built |
+| `packages/db` | Drizzle ORM schema, migrations, tenant-scoped `withTenant()` RLS wrapper, AES-256-GCM envelope encryption, append-only audit log and `SKIP LOCKED` job queue. | Built |
+| `packages/adapters` | Provider-neutral interfaces and implementations: UK Companies House, GLEIF, France Annuaire, EU VIES, local sanctions index, OpenSanctions, GDELT, TypeSafe Jev decision models, OpenRouter / Vercel AI Gateway / Ollama LLMs, S3/local storage, SMTP, device & IP intelligence. | Built |
+| `packages/agents` | Case agent, document/registry/ownership/screening specialists, evidence ledger, citation enforcement and offline eval suite. | Built |
+| `packages/sdk` | TypeScript REST client and webhook signature verification. | Built |
+| `packages/mcp` | Scoped MCP server exposing read, note, investigation and audit-verification tools. | Built |
 | `brand` | Logo sources, generator scripts and brand rules. | Built |
-| `docs` | Architecture, lifecycle, threat model, data handling, decisions. | In progress |
+| `docs` | Architecture, lifecycle, threat model, data handling, decisions. | Active |
 
-## Web app
+## Web app and authentication
 
-- Next.js 16. Request gating (session, tenant resolution) lives in `proxy.ts`; Next 16 replaced `middleware.ts` with it.
-- Tenant comes from the server-side session. The Host header may route a tenant's custom domain to its flow, and is never used to build a URL.
-- All absolute URLs that leave the server go through one `appUrl()` helper reading `APP_URL`. Startup fails if it is unset in production.
-- Auth: email sign-in and SSO (OIDC, later SAML) for reviewers; API keys scoped per tenant and per permission. *Decision needed: auth library.*
+- Hono HTTP server running on Bun (with Node fallback) serving both `/api/*` and the compiled Vite React 19 SPA from one container. See [ADR 0005](decisions/0005-runtime-and-app-stack.md).
+- Better Auth handles authentication: passwordless 6-digit email OTP codes, WebAuthn passkeys, Google OAuth, TOTP MFA with encrypted recovery codes, active session inventory, 5-minute step-up verification for sensitive settings, and multi-tenant organizations. See [ADR 0006](decisions/0006-authentication-and-tenancy.md).
+- `DEPLOYMENT_MODE=self_hosted` enforces a one-time first-owner claim flow (`/setup`) and closes public signup once claimed. `DEPLOYMENT_MODE=cloud` enables self-service multi-tenant workspaces on the exact same codebase.
+- Tenant isolation is enforced on the server from the verified session or SHA-256 hashed API key; client-supplied tenant IDs are never trusted.
+- All absolute URLs that leave the server go through `appUrl()` reading `APP_URL`. Startup fails in production if `APP_URL`, `BETTER_AUTH_SECRET` or `OPENKYC_MASTER_KEY` is missing or weak.
 
-## Data
+## Data and security
 
-- Postgres with Prisma. Every tenant-owned table has `tenant_id`; data access goes through helpers that require a tenant context. Postgres row-level security as a second layer. *Decision needed: RLS from day one or after the first release.*
-- Files in S3-compatible storage (MinIO locally). Documents and sensitive fields use envelope encryption: a data key per tenant, wrapped by a master key from a local keyfile or the operator's KMS.
-- The audit log is an append-only table; each entry stores a hash of the previous one per case, so tampering is detectable on export.
-- Migrations keep working with the previous release's code, so upgrades can roll.
+- Postgres 17 with Drizzle ORM. All 21 tenant-owned tables enforce PostgreSQL Row-Level Security (`SET LOCAL app.current_tenant_id`) inside every `withTenant()` transaction. See [ADR 0007](decisions/0007-postgres-jobs-and-rls.md).
+- Sensitive subject profiles, evidence payloads and provider credentials use AES-256-GCM envelope encryption with per-tenant data keys wrapped by `OPENKYC_MASTER_KEY`, with tenant-bound additional authenticated data (AAD) and zero-downtime key rotation via `OPENKYC_MASTER_KEY_READ_KEYS`.
+- `audit_events` is enforced append-only by a PostgreSQL trigger (`audit_events_no_update`) rejecting `UPDATE` and `DELETE`, with per-case SHA-256 hash chaining verifiable via `/api/v1/audit/verify?caseId=...`.
+- Outbound fetches and webhook deliveries pass through `safeFetch()` SSRF guards that block loopback, private, link-local and cloud metadata targets across redirects.
 
-## Jobs
+## Jobs and lifecycle
 
-- A Postgres-backed job queue, so self-hosting needs no extra service. *Decision needed: Graphile Worker or pg-boss.*
-- Delivery is at least once; every job is idempotent, keyed by case and step.
-- State-machine timers (see [`case-lifecycle.md`](case-lifecycle.md)) are jobs set in the same transaction as the transition.
+- Postgres-backed durable job queue using `FOR UPDATE SKIP LOCKED` with exponential backoff and idempotency keys.
+- All case state transitions go through `applyCaseTransition()` backed by the pure state machine in `packages/core/src/state-machine.ts`. State-machine timers (`docs/case-lifecycle.md`) and audit events are committed in the same transaction.
 
-## Agents
+## Agents and decision models
 
-- A **case agent** plans the work against the policy and hands steps to **specialists** (document, registry, ownership, screening). Each specialist is a job with a fixed tool list and access to one case in one tenant.
-- Untrusted content (documents, pages, registry text) reaches a model as labelled data, never in the instruction position. Tools are scoped so that a hijacked step has little to misuse.
-- Outputs are structured. Every finding must cite evidence IDs that exist on the case; the worker rejects findings whose citations do not resolve.
-- Models sit behind a provider-neutral interface. The model, prompt version and tool versions are pinned per run and stored on the trace, so a run can be replayed.
-- Prompts live in versioned files. A prompt or model change runs the eval suite (synthetic cases, fictional data) and reports the comparison in the PR.
-
-## Adapters
-
-Families: `registry`, `screening`, `identity` (document and liveness vendors), `media`, `storage`, `kms`, `model`. Each adapter declares its capabilities, takes configuration from tenant settings, and is tested offline against recorded fixtures. See [ADR 0004](decisions/0004-provider-neutral-adapters.md).
+- A **case agent** orchestrates narrow specialists (`document`, `registry/ownership`, `screening/media`) with a shared per-case `EvidenceLedger`.
+- Structured classification steps (sanctions false-positive triage, adverse media relevance, business-activity alignment, document risk) use calibrated System One decision models (`TypeSafeJevAdapter`) with deterministic offline fallbacks. See [ADR 0008](decisions/0008-workflows-questionnaires-and-decision-models.md).
+- Synthesis and planning use provider-neutral LLM adapters (OpenRouter, Vercel AI Gateway or local Ollama) with deterministic offline synthesis when no LLM is configured.
+- Every recommendation claim is validated in code against stored evidence IDs (`validateRecommendationCitations`); uncited claims are dropped before persistence. Untrusted document and web text is isolated as labelled data, never as instructions.
 
 ## Observability
 
-Structured logs with case and tenant IDs, never names or document contents. Metrics for queue depth, timer firings, provider latency and error rate, and agent cost per case.
+Structured JSON logs include tenant, case, job and event IDs — never personal names, email addresses or document contents. Run `pnpm doctor` to verify environment, database, RLS and audit trigger health.

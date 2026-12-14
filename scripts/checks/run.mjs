@@ -6,7 +6,17 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.astro', '.git', '.playwright-mcp', 'public']);
+const SKIP_DIRS = new Set([
+  'node_modules',
+  'dist',
+  '.astro',
+  '.git',
+  '.playwright-mcp',
+  'public',
+  'coverage',
+  'test-results',
+  'playwright-report',
+]);
 const TEXT_EXT = new Set(['.md', '.astro', '.ts', '.tsx', '.mjs', '.js', '.yml', '.yaml', '.txt']);
 const CODE_EXT = new Set(['.astro', '.ts', '.tsx', '.mjs', '.js']);
 

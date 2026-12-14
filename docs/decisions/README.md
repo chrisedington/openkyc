@@ -27,6 +27,10 @@ What becomes easier, what becomes harder, what we give up.
 | # | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-apache-2-license.md) | License under Apache 2.0 | Accepted |
-| [0002](0002-monorepo-and-stack.md) | One pnpm monorepo; Astro for the site, Next.js for the app | Accepted |
+| [0002](0002-monorepo-and-stack.md) | One pnpm monorepo; Astro for the site, Next.js for the app | Superseded by 0005 |
 | [0003](0003-agents-recommend-people-decide.md) | Agents recommend; people decide | Accepted |
 | [0004](0004-provider-neutral-adapters.md) | Provider-neutral adapters for every outside service | Accepted |
+| [0005](0005-runtime-and-app-stack.md) | Bun runtime, Hono API, Vite React app, Drizzle ORM, and oxlint | Accepted |
+| [0006](0006-authentication-and-tenancy.md) | Authentication, multi-tenancy, and deployment modes | Accepted |
+| [0007](0007-postgres-jobs-and-rls.md) | PostgreSQL durable jobs, row-level security, and envelope encryption | Accepted |
+| [0008](0008-workflows-questionnaires-and-decision-models.md) | Workflows, questionnaires, and hybrid decision-model agents | Accepted |

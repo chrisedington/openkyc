@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: openkyc-postgres-dev
+    environment:
+      POSTGRES_USER: openkyc
+      POSTGRES_PASSWORD: openkyc_dev_password
+      POSTGRES_DB: openkyc
+    ports:
+      - '127.0.0.1:5439:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U openkyc -d openkyc']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  minio:
+    image: minio/minio:latest
+    container_name: openkyc-minio-dev
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: openkyc_minio
+      MINIO_ROOT_PASSWORD: openkyc_minio_dev_password
+    ports:
+      - '127.0.0.1:9100:9000'
+      - '127.0.0.1:9101:9001'

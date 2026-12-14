@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+**/node_modules
+apps/web/dist
+apps/www/dist
+apps/www/.astro
+coverage
+test-results
+playwright-report
+.playwright-mcp
+data
+.env
+.env.*
+!.env.example
+*.log

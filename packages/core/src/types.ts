@@ -1,0 +1,255 @@
+import { z } from 'zod';
+
+export const CASE_STATES = [
+  'awaiting_applicant',
+  'investigating',
+  'ready_for_review',
+  'in_review',
+  'awaiting_second_approval',
+  'approved',
+  'declined',
+  'expired',
+  'withdrawn',
+] as const;
+
+export type CaseState = (typeof CASE_STATES)[number];
+
+export const FINAL_CASE_STATES: ReadonlySet<CaseState> = new Set([
+  'approved',
+  'declined',
+  'expired',
+  'withdrawn',
+]);
+
+export const SUBJECT_TYPES = ['person', 'business'] as const;
+export type SubjectType = (typeof SUBJECT_TYPES)[number];
+
+export const RISK_LEVELS = ['low', 'medium', 'high'] as const;
+export type RiskLevel = (typeof RISK_LEVELS)[number];
+
+export const CHECK_STATUSES = ['pending', 'passed', 'review', 'failed', 'skipped'] as const;
+export type CheckStatus = (typeof CHECK_STATUSES)[number];
+
+export const CHECK_KINDS = [
+  'id_document',
+  'liveness_face',
+  'proof_of_address',
+  'questionnaire',
+  'company_registry',
+  'ownership_ubo',
+  'directors',
+  'corporate_documents',
+  'business_activity',
+  'sanctions_pep',
+  'adverse_media',
+  'device_ip',
+] as const;
+export type CheckKind = (typeof CHECK_KINDS)[number];
+
+export const TENANT_ROLES = ['owner', 'admin', 'reviewer', 'senior_reviewer', 'viewer'] as const;
+export type TenantRole = (typeof TENANT_ROLES)[number];
+
+export const DEPLOYMENT_MODES = ['self_hosted', 'cloud'] as const;
+export type DeploymentMode = (typeof DEPLOYMENT_MODES)[number];
+
+export const EVIDENCE_KINDS = [
+  'document',
+  'selfie',
+  'proof_of_address',
+  'corporate_document',
+  'registry_record',
+  'screening_result',
+  'media_result',
+  'questionnaire_submission',
+  'device_ip_snapshot',
+  'vendor_result',
+  'website_snapshot',
+] as const;
+export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
+
+export const SCREENING_MATCH_STATUSES = [
+  'pending',
+  'confirmed_match',
+  'false_positive',
+  'escalated',
+] as const;
+export type ScreeningMatchStatus = (typeof SCREENING_MATCH_STATUSES)[number];
+
+export const PersonProfileSchema = z.object({
+  fullName: z.string().min(1).max(200),
+  dateOfBirth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  nationality: z.string().min(2).max(3).optional(),
+  email: z.email().optional(),
+  phone: z.string().max(40).optional(),
+  address: z
+    .object({
+      line1: z.string().min(1).max(200),
+      line2: z.string().max(200).optional(),
+      city: z.string().min(1).max(120),
+      region: z.string().max(120).optional(),
+      postalCode: z.string().max(32).optional(),
+      country: z.string().min(2).max(3),
+    })
+    .optional(),
+});
+export type PersonProfile = z.infer<typeof PersonProfileSchema>;
+
+export const BusinessProfileSchema = z.object({
+  legalName: z.string().min(1).max(240),
+  registrationNumber: z.string().min(1).max(80).optional(),
+  jurisdiction: z.string().min(2).max(12),
+  lei: z.string().length(20).optional(),
+  vatNumber: z.string().max(32).optional(),
+  website: z.string().url().optional(),
+  declaredActivity: z.string().max(1000).optional(),
+  registeredAddress: z.string().max(400).optional(),
+  incorporationDate: z.string().max(32).optional(),
+  contactEmail: z.email().optional(),
+});
+export type BusinessProfile = z.infer<typeof BusinessProfileSchema>;
+
+export const OwnershipNodeSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(['person', 'company']),
+  jurisdiction: z.string().optional(),
+  registrationNumber: z.string().optional(),
+  ownershipPercent: z.number().min(0).max(100).optional(),
+  controlRoles: z.array(z.string()).default([]),
+  isUbo: z.boolean().default(false),
+  screened: z.boolean().default(false),
+  linkedCaseId: z.string().optional(),
+  parentId: z.string().nullable().default(null),
+  sourceEvidenceId: z.string().optional(),
+});
+export type OwnershipNode = z.infer<typeof OwnershipNodeSchema>;
+
+export const PolicyConfigSchema = z.object({
+  id: z.string().min(1),
+  slug: z.string().min(1).max(80),
+  version: z.number().int().positive(),
+  name: z.string().min(1).max(160),
+  subjectType: z.enum(SUBJECT_TYPES),
+  requiredChecks: z.array(z.enum(CHECK_KINDS)).min(1),
+  uboThresholdPercent: z.number().min(1).max(100).default(25),
+  proofOfAddressMaxAgeDays: z.number().int().min(30).max(365).default(90),
+  autoApprove: z.object({
+    enabled: z.boolean().default(false),
+    maxRiskLevel: z.enum(['low', 'medium']).default('low'),
+  }),
+  secondApproval: z.object({
+    requiredOnHighRisk: z.boolean().default(true),
+    requiredOnDecline: z.boolean().default(false),
+    requiredOnConfirmedSanctions: z.boolean().default(true),
+  }),
+  allowAutomaticRfi: z.boolean().default(false),
+  timeouts: z.object({
+    applicantHours: z.number().int().positive().default(336),
+    investigationMinutes: z.number().int().positive().default(60),
+    claimLeaseMinutes: z.number().int().positive().default(30),
+    reviewSlaHours: z.number().int().positive().default(24),
+    secondApprovalSlaHours: z.number().int().positive().default(24),
+  }),
+  retention: z.object({
+    documentImagesDays: z.number().int().min(1).max(3650).default(90),
+    extractedDataDays: z.number().int().min(30).max(3650).default(1825),
+    caseRecordDays: z.number().int().min(365).max(3650).default(2555),
+  }),
+  highRiskCountries: z.array(z.string()).default([]),
+});
+export type PolicyConfig = z.infer<typeof PolicyConfigSchema>;
+
+export const EvidenceSummarySchema = z.object({
+  id: z.string().min(1),
+  citationNumber: z.number().int().positive(),
+  kind: z.enum(EVIDENCE_KINDS),
+  title: z.string().min(1),
+  source: z.string().min(1),
+  fetchedAt: z.string(),
+  summary: z.string().optional(),
+  metadata: z.record(z.string(), z.unknown()).default({}),
+});
+export type EvidenceSummary = z.infer<typeof EvidenceSummarySchema>;
+
+export const CheckResultSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(CHECK_KINDS),
+  label: z.string().min(1),
+  status: z.enum(CHECK_STATUSES),
+  detail: z.string(),
+  evidenceIds: z.array(z.string()).default([]),
+  riskPoints: z.number().min(0).max(100).default(0),
+  warnings: z.array(z.string()).default([]),
+  data: z.record(z.string(), z.unknown()).default({}),
+});
+export type CheckResult = z.infer<typeof CheckResultSchema>;
+
+export const RecommendationClaimSchema = z.object({
+  text: z.string().min(1),
+  evidenceIds: z.array(z.string()).min(1),
+  tone: z.enum(['positive', 'warning', 'neutral']).default('neutral'),
+});
+export type RecommendationClaim = z.infer<typeof RecommendationClaimSchema>;
+
+export const AgentRecommendationSchema = z.object({
+  proposedAction: z.enum(['approve', 'review', 'request_info', 'decline']),
+  headline: z.string().min(1),
+  riskLevel: z.enum(RISK_LEVELS),
+  riskScore: z.number().min(0).max(100),
+  claims: z.array(RecommendationClaimSchema),
+  policyNotes: z.array(z.string()).default([]),
+  modelId: z.string(),
+  promptVersion: z.string(),
+});
+export type AgentRecommendation = z.infer<typeof AgentRecommendationSchema>;
+
+export const ScreeningMatchRecordSchema = z.object({
+  id: z.string().min(1),
+  subjectName: z.string().min(1),
+  subjectBirthYear: z.number().int().optional(),
+  subjectNationality: z.string().optional(),
+  subjectRole: z.string().optional(),
+  listName: z.string().min(1),
+  listCategory: z.enum(['sanctions', 'pep', 'adverse_media', 'watchlist']),
+  matchedName: z.string().min(1),
+  matchedBirthYear: z.number().int().optional(),
+  matchedNationality: z.string().optional(),
+  matchScore: z.number().min(0).max(1),
+  riskScore: z.number().min(0).max(1),
+  jevFalsePositiveProb: z.number().min(0).max(1).optional(),
+  status: z.enum(SCREENING_MATCH_STATUSES).default('pending'),
+  resolutionReason: z.string().optional(),
+  evidenceId: z.string().min(1),
+  sourceUrl: z.string().optional(),
+  details: z.record(z.string(), z.unknown()).default({}),
+});
+export type ScreeningMatchRecord = z.infer<typeof ScreeningMatchRecordSchema>;
+
+export const TraceStepSchema = z.object({
+  id: z.string().min(1),
+  sequence: z.number().int().nonnegative(),
+  kind: z.enum(['plan', 'tool', 'decision_model', 'reason', 'handoff']),
+  specialist: z.string().min(1),
+  title: z.string().min(1),
+  toolCall: z.string().optional(),
+  resultSummary: z.string(),
+  tone: z.enum(['approved', 'review', 'declined', 'neutral']).default('neutral'),
+  durationMs: z.number().int().nonnegative(),
+  timestamp: z.string(),
+  evidenceIds: z.array(z.string()).default([]),
+  decisionProbabilities: z.record(z.string(), z.unknown()).optional(),
+});
+export type TraceStep = z.infer<typeof TraceStepSchema>;
+
+export interface ApiKeyPermissions {
+  casesRead: boolean;
+  casesWrite: boolean;
+  casesDecide: boolean;
+  workflowsManage: boolean;
+  webhooksManage: boolean;
+  auditRead: boolean;
+  mcpRead: boolean;
+}

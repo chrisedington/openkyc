@@ -1,0 +1,253 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+
+const SCREENSHOT_DIR = process.env['E2E_SCREENSHOT_DIR'] ?? '';
+
+async function maybeShot(page: import('@playwright/test').Page, name: string): Promise<void> {
+  if (!SCREENSHOT_DIR) return;
+  mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  await page.screenshot({ path: join(SCREENSHOT_DIR, name), fullPage: true });
+}
+
+test.describe.serial('OpenKYC full end-to-end platform journey', () => {
+  test('1. First-owner setup claim -> sanctions CSV import -> KYB hosted flow -> recursive UBO & sanctions review -> approval -> audit chain', async ({
+    page,
+    browser,
+  }) => {
+    // Redirects unclaimed instance to /setup
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/setup/);
+    await maybeShot(page, '01-setup-desktop.png');
+
+    await page.getByTestId('setup-workspace-input').fill('Acme Pay');
+    await page.getByTestId('setup-name-input').fill('Maya Osei');
+    await page.getByTestId('setup-email-input').fill('maya@example.com');
+    await page.getByTestId('setup-password-input').fill('OpenKycPassphrase2026!');
+    await page.getByTestId('setup-submit-button').click();
+
+    await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
+    await expect(page.getByTestId('app-shell')).toBeVisible();
+
+    // Import fictional specimen sanctions CSV into the local Postgres watchlist via authenticated API
+    const importRes = await page.request.post('/api/v1/sanctions/import', {
+      data: {
+        sourceList: 'EU Consolidated Sanctions (Fixture)',
+        csv: 'id,name,type,program,nationality,birth_year\n1001,Daniel Reyes,individual,EU-FIXTURE-LIST,CO,1961\n',
+      },
+    });
+    expect(importRes.ok()).toBe(true);
+
+    // Create a KYB case for Kestrelmoor Trading Ltd (fixture 99481736 -> Vossmeer Holdings B.V.)
+    await page.getByTestId('new-case-button').click();
+    await expect(page.getByTestId('new-case-modal')).toBeVisible();
+    await page.getByTestId('choose-kyb').click();
+    await page.getByTestId('new-case-business-name').fill('Kestrelmoor Trading Ltd');
+    await page.getByTestId('new-case-business-reg').fill('99481736');
+    await page.getByTestId('new-case-business-jurisdiction').fill('GB');
+    await page.getByTestId('submit-new-case-button').click();
+
+    const applicantUrlEl = page.getByTestId('created-applicant-url');
+    await expect(applicantUrlEl).toBeVisible();
+    const kybApplicantUrl = (await applicantUrlEl.textContent())?.trim() ?? '';
+    expect(kybApplicantUrl).toContain('/verify/');
+
+    // Open hosted KYB applicant flow in a completely unauthenticated browser context
+    const applicantCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const applicantPage = await applicantCtx.newPage();
+    await applicantPage.goto(kybApplicantUrl);
+    await expect(applicantPage.getByTestId('applicant-flow-page')).toBeVisible();
+    await expect(applicantPage.getByTestId('step-company-details')).toBeVisible();
+
+    // Registry prefill lookup
+    await applicantPage.getByTestId('applicant-registry-lookup').click();
+    await applicantPage.getByTestId('applicant-next-button').click();
+
+    // Ownership step
+    await expect(applicantPage.getByTestId('step-ownership')).toBeVisible();
+    await expect(applicantPage.getByText('Amara Okafor')).toBeVisible();
+    await applicantPage.getByTestId('applicant-next-button').click();
+
+    // Corporate document upload
+    await expect(applicantPage.getByTestId('step-corp-docs')).toBeVisible();
+    await applicantPage.getByTestId('upload-corp-doc-button').click();
+    await expect(applicantPage.getByText('Certificate uploaded')).toBeVisible();
+    await applicantPage.getByTestId('applicant-next-button').click();
+
+    // KYB Questionnaire step
+    await expect(applicantPage.getByTestId('step-questionnaire')).toBeVisible();
+    await applicantPage.getByTestId('q-field-industry').selectOption('logistics');
+    await applicantPage.getByTestId('q-field-operating_countries').fill('GB, NL, DE');
+    await applicantPage.getByTestId('q-field-expected_annual_volume_usd').fill('250000');
+    await applicantPage.getByTestId('q-bool-regulated_entity-false').click();
+    await applicantPage.getByTestId('applicant-next-button').click();
+
+    // Wait for completion screen
+    await expect(applicantPage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 20_000 });
+    await applicantCtx.close();
+
+    // Back to reviewer console -> open Kestrelmoor case
+    await page.getByTestId('open-created-case').click();
+    await expect(page.getByTestId('case-detail-page')).toBeVisible();
+    await expect(page.getByTestId('case-subject-name')).toHaveText('Kestrelmoor Trading Ltd');
+    await expect(page.getByTestId('agent-recommendation-card')).toBeVisible();
+    await maybeShot(page, '02-kyb-case-overview-desktop.png');
+
+    // Click first inline citation -> verify evidence drawer opens with decrypted payload and audit notice
+    await page.locator('[data-testid^="citation-"]').first().click();
+    await expect(page.getByTestId('evidence-drawer')).toBeVisible();
+    await expect(page.getByTestId('evidence-drawer')).toContainText('Viewed event recorded in audit log');
+    await expect(page.getByTestId('evidence-drawer')).toContainText('99481736');
+    await maybeShot(page, '03-evidence-drawer.png');
+    await page.keyboard.press('Escape');
+    // Close drawer via close button inside drawer
+    const drawerClose = page.getByTestId('evidence-drawer').locator('button').first();
+    if (await drawerClose.isVisible()) await drawerClose.click();
+
+    // Inspect Ownership Tree tab (must show Vossmeer Holdings B.V. & Lotte de Vries resolved recursively!)
+    await page.getByTestId('case-tab-ownership').click();
+    await expect(page.getByTestId('ownership-tree-panel')).toBeVisible();
+    await expect(page.getByTestId('ownership-tree-panel')).toContainText('Vossmeer Holdings B.V.');
+    await expect(page.getByTestId('ownership-tree-panel')).toContainText('Lotte de Vries');
+    await maybeShot(page, '04-ownership-tree.png');
+
+    // Inspect Device & IP tab
+    await page.getByTestId('case-tab-device').click();
+    await expect(page.getByTestId('device-ip-panel')).toBeVisible();
+    await maybeShot(page, '05-device-ip.png');
+
+    // Inspect Agent Trace tab
+    await page.getByTestId('case-tab-trace').click();
+    await expect(page.getByTestId('agent-trace-panel')).toBeVisible();
+    await maybeShot(page, '06-agent-trace.png');
+
+    // Return to Overview, dismiss possible sanctions match on Daniel Reyes, and Approve with written reason
+    await page.getByTestId('case-tab-overview').click();
+    const dismissBtn = page.locator('[data-testid^="dismiss-match-"]').first();
+    await expect(dismissBtn).toBeVisible();
+    await dismissBtn.click();
+    await expect(dismissBtn).toBeHidden({ timeout: 10_000 });
+
+    await page.getByTestId('approve-case-button').click();
+    await expect(page.getByTestId('decision-modal')).toBeVisible();
+    await page
+      .getByTestId('decision-reason-input')
+      .fill('Registry filing, recursive UBO ownership, and dismissed sanctions false positive verified.');
+    await page.getByTestId('confirm-decision-button').click();
+    await expect(page.getByTestId('decision-modal')).toBeHidden();
+    await expect(page.getByTestId('case-detail-page')).toContainText('Approved');
+
+    // Notes & Audit -> add reviewer note -> verify cryptographic audit hash chain
+    await page.getByTestId('case-tab-audit').click();
+    await page
+      .getByTestId('case-note-input')
+      .fill('Confirmed Dutch holding company UBO Lotte de Vries at 30%.');
+    await page.getByTestId('add-note-button').click();
+    await expect(page.getByText('Confirmed Dutch holding company UBO Lotte de Vries at 30%.')).toBeVisible();
+    await page.getByTestId('verify-case-chain-button').click();
+    await expect(page.getByTestId('chain-verification-result')).toContainText('chain intact');
+
+    // Mobile screenshot of case detail
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId('case-tab-overview').click();
+    await maybeShot(page, '07-case-detail-mobile.png');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  test('2. KYC applicant flow (ICAO specimen MRZ, selfie, conditional questionnaire) + Flows + Settings security', async ({
+    page,
+    browser,
+  }) => {
+    // Sign in as Maya Osei via password tab
+    await page.goto('/login');
+    await maybeShot(page, '08-login-desktop.png');
+    await page.getByTestId('tab-password').click();
+    await page.getByTestId('login-email-input').fill('maya@example.com');
+    await page.getByTestId('login-password-input').fill('OpenKycPassphrase2026!');
+    await page.getByTestId('login-password-submit').click();
+    await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
+    await maybeShot(page, '09-cases-list-desktop.png');
+
+    // Create KYC case for Anna Maria Eriksson (ICAO specimen person)
+    await page.getByTestId('new-case-button').click();
+    await page.getByTestId('choose-kyc').click();
+    await page.getByTestId('new-case-person-name').fill('Anna Maria Eriksson');
+    await page.getByTestId('new-case-person-email').fill('anna.eriksson@example.com');
+    await page.getByTestId('new-case-person-nationality').fill('UTO');
+    await page.getByTestId('submit-new-case-button').click();
+
+    const kycUrl = (await page.getByTestId('created-applicant-url').textContent())?.trim() ?? '';
+    expect(kycUrl).toContain('/verify/');
+
+    // Complete KYC applicant flow at mobile viewport (390x844) to test mobile responsiveness too!
+    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobilePage = await mobileCtx.newPage();
+    await mobilePage.goto(kycUrl);
+    await expect(mobilePage.getByTestId('step-id-document')).toBeVisible();
+    await mobilePage.getByTestId('fill-specimen-mrz').click();
+    await maybeShot(mobilePage, '10-applicant-kyc-mobile.png');
+    await mobilePage.getByTestId('upload-id-button').click();
+    await expect(mobilePage.getByText('Document uploaded')).toBeVisible();
+    await mobilePage.getByTestId('applicant-next-button').click();
+
+    // Selfie step
+    await expect(mobilePage.getByTestId('step-selfie')).toBeVisible();
+    await mobilePage.getByTestId('capture-selfie-button').click();
+    await expect(mobilePage.getByText('Selfie captured')).toBeVisible();
+    await mobilePage.getByTestId('applicant-next-button').click();
+
+    // Proof of address step
+    await expect(mobilePage.getByTestId('step-poa')).toBeVisible();
+    await mobilePage.getByTestId('upload-poa-button').click();
+    await expect(mobilePage.getByText('Proof of address uploaded')).toBeVisible();
+    await mobilePage.getByTestId('applicant-next-button').click();
+
+    // Dynamic conditional questionnaire: selecting 'crypto' must reveal conditional 'crypto_details' field!
+    await expect(mobilePage.getByTestId('step-questionnaire')).toBeVisible();
+    await mobilePage.getByTestId('q-field-employment_status').selectOption('employed');
+    await mobilePage.getByTestId('q-opt-source_of_funds-crypto').click();
+    await expect(mobilePage.getByTestId('q-field-crypto_details')).toBeVisible();
+    await mobilePage.getByTestId('q-field-crypto_details').fill('ETH and USDC held on a regulated exchange');
+    await mobilePage.getByTestId('q-field-expected_monthly_volume_usd').fill('15000');
+    await mobilePage.getByTestId('q-bool-is_pep-false').click();
+    await mobilePage.getByTestId('q-bool-us_tax_person-false').click();
+    await mobilePage.getByTestId('applicant-next-button').click();
+
+    await expect(mobilePage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 20_000 });
+    await mobileCtx.close();
+
+    // Verify Flows & Questionnaires Builder
+    await page.goto('/flows');
+    await expect(page.getByTestId('flows-page')).toBeVisible();
+    await page.getByTestId('workflow-mode-advanced').click();
+    await expect(page.getByTestId('workflow-advanced-graph')).toBeVisible();
+    await page.getByTestId('add-workflow-branch').click();
+    await page.getByTestId('publish-workflow-button').click();
+    await expect(page.getByTestId('workflow-saved-banner')).toBeVisible();
+    await maybeShot(page, '11-flows-builder-desktop.png');
+
+    await page.getByTestId('flows-tab-questionnaires').click();
+    await expect(page.getByTestId('questionnaire-builder')).toBeVisible();
+    await maybeShot(page, '12-questionnaire-builder-desktop.png');
+
+    // Settings: Step-up confirmation -> create API key -> SSRF webhook guard
+    await page.goto('/settings');
+    await expect(page.getByTestId('settings-page')).toBeVisible();
+    await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
+    await page.getByTestId('step-up-confirm-button').click();
+    await expect(page.getByText('Identity confirmed for the next 5 minutes.')).toBeVisible();
+    await maybeShot(page, '13-settings-security-desktop.png');
+
+    await page.getByTestId('settings-tab-api_keys').click();
+    await page.getByTestId('new-api-key-name').fill('CI Integration Key');
+    await page.getByTestId('create-api-key-button').click();
+    await expect(page.getByTestId('created-api-key-secret')).toBeVisible();
+    await expect(page.getByTestId('created-api-key-secret')).toContainText('okyc_live_');
+
+    // Webhooks tab: attempting AWS metadata SSRF URL must be rejected
+    await page.getByTestId('settings-tab-webhooks').click();
+    await page.getByTestId('new-webhook-url').fill('http://169.254.169.254/latest/meta-data');
+    await page.getByTestId('create-webhook-button').click();
+    await expect(page.getByText(/Blocked|private|loopback/i)).toBeVisible();
+  });
+});

@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+import { AppShell, type MePayload } from './components/AppShell.tsx';
+import { apiFetch } from './lib/api.ts';
+import { ApplicantFlowPage } from './pages/ApplicantFlowPage.tsx';
+import { LoginPage, SetupPage } from './pages/AuthPages.tsx';
+import { CaseDetailPage } from './pages/CaseDetailPage.tsx';
+import { CasesPage } from './pages/CasesPage.tsx';
+import { PoliciesPage, ProvidersPage } from './pages/ConfigurePages.tsx';
+import { FlowsPage } from './pages/FlowsPage.tsx';
+import { SettingsPage } from './pages/SettingsPage.tsx';
+import {
+  AgentsPage,
+  AuditLogPage,
+  RetentionPage,
+  ScreeningQueuePage,
+  SubjectsDirectoryPage,
+} from './pages/WorkspacePages.tsx';
+
+const ROUTE_LABELS: Record<string, string> = {
+  cases: 'Cases',
+  people: 'People',
+  businesses: 'Businesses',
+  screening: 'Screening',
+  policies: 'Policies',
+  flows: 'Flows',
+  agents: 'Agents',
+  providers: 'Providers',
+  audit: 'Audit log',
+  retention: 'Data retention',
+  settings: 'Settings',
+};
+
+function ProtectedApp() {
+  const location = useLocation();
+  const [me, setMe] = useState<MePayload | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [claimed, setClaimed] = useState(true);
+  const [caseCrumbs, setCaseCrumbs] = useState<string[] | null>(null);
+
+  const refreshMe = useCallback(async () => {
+    try {
+      const data = await apiFetch<MePayload>('/api/security/me');
+      setMe(data);
+    } catch {
+      setMe(null);
+      const status = await apiFetch<{ claimed: boolean }>('/api/setup/status').catch(() => ({
+        claimed: true,
+      }));
+      setClaimed(status.claimed);
+    } finally {
+      setChecked(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<MePayload>('/api/security/me')
+      .then((data) => {
+        if (active) setMe(data);
+      })
+      .catch(async () => {
+        if (!active) return;
+        setMe(null);
+        const status = await apiFetch<{ claimed: boolean }>('/api/setup/status').catch(() => ({
+          claimed: true,
+        }));
+        if (active) setClaimed(status.claimed);
+      })
+      .finally(() => {
+        if (active) setChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const seg = location.pathname.split('/').find(Boolean) ?? 'cases';
+  const crumbs =
+    location.pathname.startsWith('/cases/') && caseCrumbs ? caseCrumbs : [ROUTE_LABELS[seg] ?? 'Cases'];
+
+  if (!checked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ink-50 text-[13px] text-ink-500">
+        Loading workspace…
+      </div>
+    );
+  }
+
+  if (!me) {
+    return <Navigate to={claimed ? '/login' : '/setup'} replace />;
+  }
+
+  return (
+    <AppShell me={me} crumbs={crumbs} onWorkspaceSwitched={refreshMe}>
+      <Routes>
+        <Route path="/" element={<Navigate to="/cases" replace />} />
+        <Route path="/cases" element={<CasesPage />} />
+        <Route path="/cases/:id" element={<CaseDetailPage onCrumbs={setCaseCrumbs} />} />
+        <Route path="/people" element={<SubjectsDirectoryPage kind="person" />} />
+        <Route path="/businesses" element={<SubjectsDirectoryPage kind="business" />} />
+        <Route path="/screening" element={<ScreeningQueuePage />} />
+        <Route path="/policies" element={<PoliciesPage />} />
+        <Route path="/flows" element={<FlowsPage />} />
+        <Route path="/agents" element={<AgentsPage />} />
+        <Route path="/providers" element={<ProvidersPage />} />
+        <Route path="/audit" element={<AuditLogPage />} />
+        <Route path="/retention" element={<RetentionPage />} />
+        <Route path="/settings" element={<SettingsPage me={me} onRefreshMe={refreshMe} />} />
+        <Route path="*" element={<Navigate to="/cases" replace />} />
+      </Routes>
+    </AppShell>
+  );
+}
+
+export function App() {
+  const [authKey, setAuthKey] = useState(0);
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/setup" element={<SetupPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
+        <Route path="/login" element={<LoginPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
+        <Route path="/verify/:token" element={<ApplicantFlowPage />} />
+        <Route path="/*" element={<ProtectedApp key={authKey} />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
