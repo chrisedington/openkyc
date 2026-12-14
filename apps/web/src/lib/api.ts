@@ -20,7 +20,8 @@ export class ApiError extends Error {
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has('Content-Type')) {
+  // FormData sets its own multipart boundary; only JSON strings need the header.
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   const res = await fetch(path, {
@@ -28,14 +29,54 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers,
     credentials: 'include',
   });
-  const text = await res.text();
-  const data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-  if (!res.ok) {
+  return parseResponse<T>(res.status, await res.text());
+}
+
+function parseResponse<T>(status: number, text: string): T {
+  let data: Record<string, unknown> = {};
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    data = {};
+  }
+  if (status < 200 || status >= 300) {
     throw new ApiError(
-      res.status,
+      status,
       typeof data['error'] === 'string' ? data['error'] : 'request_failed',
-      typeof data['message'] === 'string' ? data['message'] : `Request failed (${res.status})`,
+      typeof data['message'] === 'string' ? data['message'] : `Request failed (${status})`,
     );
   }
   return data as T;
+}
+
+/**
+ * Posts a form and reports upload progress, which `fetch` cannot. Large photos on a phone
+ * connection take seconds to send; a moving bar tells the person it is working.
+ */
+export function uploadForm<T>(
+  path: string,
+  form: FormData,
+  onProgress?: (fraction: number) => void,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', path);
+    xhr.withCredentials = true;
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable) onProgress?.(e.loaded / e.total);
+    });
+    xhr.addEventListener('load', () => {
+      try {
+        resolve(parseResponse<T>(xhr.status, xhr.responseText));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    xhr.addEventListener('error', () =>
+      reject(
+        new ApiError(0, 'network_error', 'The upload did not reach us. Check your connection and try again.'),
+      ),
+    );
+    xhr.send(form);
+  });
 }

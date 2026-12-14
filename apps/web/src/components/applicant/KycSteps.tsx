@@ -1,114 +1,223 @@
-import { Camera, CheckCircle2, FileUp, UserRound } from 'lucide-react';
-import { ICAO_SPECIMEN_MRZ_TD3 } from '@openkyc/core/browser';
+import { BookOpen, CreditCard } from 'lucide-react';
+import { useState } from 'react';
+import { DocumentCapture } from './DocumentCapture.tsx';
+import { LivenessCapture } from './LivenessCapture.tsx';
 
-export function IdDocumentStep(props: {
-  mrzLine1: string;
-  mrzLine2: string;
-  busy: boolean;
-  uploaded: boolean;
-  onChangeMrz: (line1: string, line2: string) => void;
-  onUpload: () => void;
-}) {
+export interface UploadCounts {
+  id_front: number;
+  id_back: number;
+  proof_of_address: number;
+  corporate_document: number;
+}
+
+type DocumentType = 'passport' | 'id_card';
+
+/** Line drawings of the side to photograph; the highlighted part is what the server reads. */
+function PassportArt() {
   return (
-    <div className="space-y-3" data-testid="step-id-document">
-      <div className="flex items-center justify-between">
-        <span className="text-[12px] font-medium text-ink-700">Machine-readable zone (MRZ)</span>
-        <button
-          type="button"
-          data-testid="fill-specimen-mrz"
-          onClick={() => props.onChangeMrz(ICAO_SPECIMEN_MRZ_TD3[0], ICAO_SPECIMEN_MRZ_TD3[1])}
-          className="text-[11.5px] font-medium text-brand hover:underline"
-        >
-          Fill ICAO specimen
-        </button>
-      </div>
-      <input
-        value={props.mrzLine1}
-        onChange={(e) => props.onChangeMrz(e.target.value, props.mrzLine2)}
-        placeholder="P<UTOERIKSSON<<ANNA<MARIA..."
-        data-testid="mrz-line-1"
-        className="w-full rounded-xl border border-border px-3 py-2 font-mono text-[11.5px]"
+    <svg width="96" height="64" viewBox="0 0 96 64" fill="none" aria-hidden>
+      <rect
+        x="1"
+        y="1"
+        width="94"
+        height="62"
+        rx="6"
+        className="fill-white stroke-ink-300"
+        strokeWidth="1.5"
       />
-      <input
-        value={props.mrzLine2}
-        onChange={(e) => props.onChangeMrz(props.mrzLine1, e.target.value)}
-        placeholder="L898902C36UTO7408122F3004157..."
-        data-testid="mrz-line-2"
-        className="w-full rounded-xl border border-border px-3 py-2 font-mono text-[11.5px]"
+      <rect x="9" y="10" width="22" height="28" rx="3" className="fill-ink-100" />
+      <rect x="38" y="12" width="40" height="4" rx="2" className="fill-ink-200" />
+      <rect x="38" y="21" width="30" height="4" rx="2" className="fill-ink-200" />
+      <rect x="38" y="30" width="34" height="4" rx="2" className="fill-ink-200" />
+      <rect
+        x="7"
+        y="44"
+        width="82"
+        height="13"
+        rx="3"
+        className="fill-brand-soft stroke-brand"
+        strokeDasharray="3 2"
       />
-      <button
-        type="button"
-        disabled={props.busy}
-        data-testid="upload-id-button"
-        onClick={props.onUpload}
-        className="btn-press flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border-strong bg-ink-50/70 py-3.5 text-[13px] font-medium text-ink-800 hover:bg-ink-100/70"
-      >
-        {props.uploaded ? <CheckCircle2 size={16} className="text-approved" /> : <FileUp size={16} />}
-        {props.uploaded ? 'Identity document uploaded' : 'Upload identity document'}
-      </button>
+    </svg>
+  );
+}
+
+function CardArt(props: { side: 'front' | 'back' }) {
+  return (
+    <svg width="96" height="62" viewBox="0 0 96 62" fill="none" aria-hidden>
+      <rect
+        x="1"
+        y="1"
+        width="94"
+        height="60"
+        rx="7"
+        className="fill-white stroke-ink-300"
+        strokeWidth="1.5"
+      />
+      {props.side === 'front' ? (
+        <>
+          <rect
+            x="9"
+            y="12"
+            width="24"
+            height="32"
+            rx="4"
+            className="fill-brand-soft stroke-brand"
+            strokeDasharray="3 2"
+          />
+          <rect x="40" y="14" width="44" height="4" rx="2" className="fill-ink-200" />
+          <rect x="40" y="23" width="34" height="4" rx="2" className="fill-ink-200" />
+          <rect x="40" y="32" width="38" height="4" rx="2" className="fill-ink-200" />
+        </>
+      ) : (
+        <>
+          <rect
+            x="9"
+            y="10"
+            width="78"
+            height="22"
+            rx="3"
+            className="fill-brand-soft stroke-brand"
+            strokeDasharray="3 2"
+          />
+          <rect x="9" y="38" width="50" height="12" rx="2" className="fill-ink-200" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function StatementArt() {
+  return (
+    <svg width="64" height="76" viewBox="0 0 64 76" fill="none" aria-hidden>
+      <rect
+        x="1"
+        y="1"
+        width="62"
+        height="74"
+        rx="6"
+        className="fill-white stroke-ink-300"
+        strokeWidth="1.5"
+      />
+      <rect x="8" y="9" width="22" height="5" rx="2" className="fill-ink-200" />
+      <rect
+        x="8"
+        y="20"
+        width="30"
+        height="14"
+        rx="3"
+        className="fill-brand-soft stroke-brand"
+        strokeDasharray="3 2"
+      />
+      <rect x="8" y="42" width="48" height="3" rx="1.5" className="fill-ink-100" />
+      <rect x="8" y="50" width="44" height="3" rx="1.5" className="fill-ink-100" />
+      <rect x="8" y="58" width="40" height="3" rx="1.5" className="fill-ink-100" />
+    </svg>
+  );
+}
+
+function DocumentTypeChoice(props: { value: DocumentType; onChange: (v: DocumentType) => void }) {
+  const options: Array<{ value: DocumentType; label: string; sub: string; icon: typeof BookOpen }> = [
+    { value: 'passport', label: 'Passport', sub: 'Photo page', icon: BookOpen },
+    { value: 'id_card', label: 'ID card', sub: 'Front and back', icon: CreditCard },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Document type">
+      {options.map((o) => {
+        const active = props.value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => props.onChange(o.value)}
+            data-testid={`document-type-${o.value}`}
+            className={`btn-press flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left ${
+              active
+                ? 'border-ink-950 bg-ink-950 text-white'
+                : 'border-border bg-white text-ink-800 hover:border-ink-300'
+            }`}
+          >
+            <o.icon size={17} className={active ? 'text-verdigris-300' : 'text-ink-400'} />
+            <span>
+              <span className="block text-[13px] font-semibold">{o.label}</span>
+              <span className={`block text-[11.5px] ${active ? 'text-white/60' : 'text-ink-500'}`}>
+                {o.sub}
+              </span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-export function SelfieStep(props: { busy: boolean; captured: boolean; onCapture: () => void }) {
+export function IdDocumentStep(props: { token: string; uploads: UploadCounts; onUploaded: () => void }) {
+  const [type, setType] = useState<DocumentType>(props.uploads.id_back > 0 ? 'id_card' : 'passport');
   return (
-    <div className="space-y-3" data-testid="step-selfie">
-      <div className="flex h-44 items-center justify-center rounded-2xl bg-gradient-to-b from-ink-100 to-ink-200">
-        <div className="flex h-32 w-24 items-end justify-center overflow-hidden rounded-[50%] border-2 border-dashed border-brand bg-white/70">
-          <UserRound size={74} strokeWidth={1} className="-mb-2 text-ink-300" />
-        </div>
-      </div>
-      <button
-        type="button"
-        disabled={props.busy}
-        data-testid="capture-selfie-button"
-        onClick={props.onCapture}
-        className="btn-press flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-white py-2.5 text-[13px] font-medium text-ink-900 hover:bg-ink-50"
-      >
-        {props.captured ? <CheckCircle2 size={16} className="text-approved" /> : <Camera size={16} />}
-        {props.captured ? 'Selfie captured & checked' : 'Capture quick selfie'}
-      </button>
-    </div>
-  );
-}
-
-export function ProofOfAddressStep(props: {
-  issueDate: string;
-  text: string;
-  busy: boolean;
-  uploaded: boolean;
-  onChangeDate: (v: string) => void;
-  onChangeText: (v: string) => void;
-  onUpload: () => void;
-}) {
-  return (
-    <div className="space-y-3" data-testid="step-poa">
-      <div>
-        <label className="block text-[12px] font-medium text-ink-700">Document issue date</label>
-        <input
-          type="date"
-          value={props.issueDate}
-          onChange={(e) => props.onChangeDate(e.target.value)}
-          className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-[13px]"
+    <div className="space-y-4" data-testid="step-id-document">
+      <DocumentTypeChoice value={type} onChange={setType} />
+      {type === 'passport' ? (
+        <DocumentCapture
+          key="passport"
+          token={props.token}
+          slot="id_front"
+          title="Your passport photo page"
+          description="Lay it flat with the two lines of code at the bottom in view."
+          illustration={<PassportArt />}
+          alreadyUploaded={props.uploads.id_front > 0}
+          onUploaded={props.onUploaded}
         />
-      </div>
-      <textarea
-        rows={2}
-        value={props.text}
-        onChange={(e) => props.onChangeText(e.target.value)}
-        placeholder="Optional extracted statement text (e.g. Issuer: Example Power Co, Address: 14 Oak Rd)"
-        className="w-full rounded-xl border border-border p-2.5 text-[12.5px]"
+      ) : (
+        <>
+          <DocumentCapture
+            key="card-front"
+            token={props.token}
+            slot="id_front"
+            title="Front of your ID card"
+            description="The side with your photo. Fit all four corners in the frame."
+            illustration={<CardArt side="front" />}
+            alreadyUploaded={props.uploads.id_front > 0}
+            onUploaded={props.onUploaded}
+          />
+          <DocumentCapture
+            key="card-back"
+            token={props.token}
+            slot="id_back"
+            title="Back of your ID card"
+            description="Include any barcode or lines of code."
+            illustration={<CardArt side="back" />}
+            alreadyUploaded={props.uploads.id_back > 0}
+            onUploaded={props.onUploaded}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function SelfieStep(props: { token: string; done: boolean; onDone: () => void }) {
+  return (
+    <div data-testid="step-selfie">
+      <LivenessCapture token={props.token} alreadyDone={props.done} onDone={props.onDone} />
+    </div>
+  );
+}
+
+export function ProofOfAddressStep(props: { token: string; uploads: UploadCounts; onUploaded: () => void }) {
+  return (
+    <div data-testid="step-poa">
+      <DocumentCapture
+        token={props.token}
+        slot="proof_of_address"
+        title="A recent bill or bank statement"
+        description="From the last three months, showing your name and address. A photo or a PDF."
+        illustration={<StatementArt />}
+        acceptPdf
+        alreadyUploaded={props.uploads.proof_of_address > 0}
+        onUploaded={props.onUploaded}
       />
-      <button
-        type="button"
-        disabled={props.busy}
-        data-testid="upload-poa-button"
-        onClick={props.onUpload}
-        className="btn-press flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border-strong bg-ink-50 py-3 text-[13px] font-medium text-ink-800"
-      >
-        {props.uploaded ? <CheckCircle2 size={16} className="text-approved" /> : <FileUp size={16} />}
-        {props.uploaded ? 'Proof of address uploaded' : 'Upload utility bill or bank statement'}
-      </button>
     </div>
   );
 }
