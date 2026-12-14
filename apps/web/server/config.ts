@@ -6,7 +6,7 @@ import {
   type MailAdapter,
   type StorageAdapter,
 } from '@openkyc/adapters';
-import type { PipelineOptions } from '@openkyc/pipeline';
+import { pipelineOptionsFromEnv, type PipelineOptions } from '@openkyc/pipeline';
 
 const DEV_AUTH_SECRET = 'openkyc-dev-insecure-auth-secret-do-not-use-in-production-0001';
 
@@ -137,6 +137,6 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     trustProxyHops,
     embedAllowedOrigins: list(env['EMBED_ALLOWED_ORIGINS']),
     setupToken,
-    pipeline: { allowFixtures: appEnv !== 'production' },
+    pipeline: pipelineOptionsFromEnv(env),
   };
 }

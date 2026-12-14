@@ -56,10 +56,9 @@ export async function investigateCase(
       },
       { kind: 'worker' },
     );
-    return {
-      status: 'completed',
-      state: moved.ok ? moved.state : 'investigating',
-      riskLevel: output.riskLevel,
-    } as const;
+    // Throwing rolls back the findings too, so the job fails visibly and is retried rather than
+    // leaving the case in `investigating` with results nobody can act on.
+    if (!moved.ok) throw new Error(`Investigation finished but the case could not move on: ${moved.code}`);
+    return { status: 'completed', state: moved.state, riskLevel: output.riskLevel } as const;
   });
 }

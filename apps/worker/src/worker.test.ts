@@ -228,4 +228,74 @@ describe('@openkyc/worker job handlers', () => {
     // The stored file is gone too, not just the reference to it.
     await expect(deps.storage.getObject(`${tenantId}/${caseId}/${evId}.enc`)).rejects.toThrow();
   });
+  it('purges what it can when one stored file cannot be deleted, and keeps the rest for the next run', async () => {
+    const subId = `sub_ret_${randomUUID().slice(0, 8)}`;
+    const caseId = `case_ret_${randomUUID().slice(0, 8)}`;
+    const [okId, stuckId] = [`ev_ok_${randomUUID().slice(0, 8)}`, `ev_stuck_${randomUUID().slice(0, 8)}`];
+    const key = (id: string) => `${tenantId}/${caseId}/${id}.enc`;
+
+    await withTenant(runtime.db, tenantId, async (tx) => {
+      const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
+      await tx.insert(subjects).values({
+        id: subId,
+        tenantId,
+        kind: 'person',
+        displayName: 'Retention Subject Two',
+        jurisdiction: 'GB',
+        encryptedProfile: runtime.crypto.encryptJson(dek, tenantId, { fullName: 'Retention Subject Two' }),
+      });
+      await tx.insert(cases).values({
+        id: caseId,
+        tenantId,
+        referenceCode: `KYC-${randomUUID().slice(0, 4).toUpperCase()}`,
+        subjectId: subId,
+        subjectType: 'person',
+        policyId,
+        policySnapshot: DEFAULT_KYC_POLICY,
+        workflowSnapshot: STARTER_KYC_WORKFLOW,
+        state: 'approved',
+      });
+      for (const [n, id] of [okId, stuckId].entries()) {
+        await tx.insert(evidence).values({
+          id,
+          tenantId,
+          caseId,
+          citationNumber: n + 1,
+          kind: 'document',
+          title: 'Expired scan',
+          source: 'applicant_upload',
+          storageKey: key(id),
+          expiresAt: new Date(Date.now() - 60_000),
+        });
+      }
+    });
+
+    const failing: WorkerDeps = {
+      ...deps,
+      storage: {
+        descriptor: deps.storage.descriptor,
+        putObject: (k, data, type) => deps.storage.putObject(k, data, type),
+        getObject: (k) => deps.storage.getObject(k),
+        deleteObject: async (k) => {
+          if (k === key(stuckId)) throw new Error('storage unavailable');
+          await deps.storage.deleteObject(k);
+        },
+      },
+    };
+    await expect(handleJob(failing, makeJob({ type: 'retention.purge', tenantId }))).rejects.toThrow(
+      /next run/,
+    );
+
+    await withTenant(runtime.db, tenantId, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(evidence)
+        .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)));
+      const ok = rows.find((r) => r.id === okId);
+      const stuck = rows.find((r) => r.id === stuckId);
+      expect(ok?.storageKey).toBeNull();
+      expect(stuck?.storageKey).toBe(key(stuckId));
+      expect(stuck?.expiresAt).not.toBeNull();
+    });
+  });
 });
