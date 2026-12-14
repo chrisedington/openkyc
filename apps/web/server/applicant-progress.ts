@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import type { LivenessState } from '@openkyc/core';
 import { evidence, livenessSessions, questionnaireResponses, type TenantTx } from '@openkyc/db';
+import { isUploadSlot } from '@openkyc/pipeline';
 import type { ApplicantCase } from './applicant-case.ts';
 
 export interface ApplicantProgress {
@@ -9,10 +10,6 @@ export interface ApplicantProgress {
   liveness: LivenessState | null;
   questionnaire: boolean;
 }
-
-const UPLOAD_SLOTS = ['id_front', 'id_back', 'proof_of_address', 'corporate_document'] as const;
-const isSlot = (v: unknown): v is (typeof UPLOAD_SLOTS)[number] =>
-  typeof v === 'string' && (UPLOAD_SLOTS as readonly string[]).includes(v);
 
 export async function applicantProgress(tx: TenantTx, found: ApplicantCase): Promise<ApplicantProgress> {
   const scope = (table: typeof evidence | typeof livenessSessions | typeof questionnaireResponses) =>
@@ -34,7 +31,7 @@ export async function applicantProgress(tx: TenantTx, found: ApplicantCase): Pro
   const uploads = { id_front: 0, id_back: 0, proof_of_address: 0, corporate_document: 0 };
   for (const row of rows) {
     const slot = row.metadata['slot'];
-    if (isSlot(slot)) uploads[slot] += 1;
+    if (isUploadSlot(slot)) uploads[slot] += 1;
   }
   return { uploads, liveness: session?.state ?? null, questionnaire: Boolean(answers) };
 }

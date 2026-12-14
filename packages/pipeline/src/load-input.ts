@@ -13,7 +13,7 @@ import {
   type TenantTx,
 } from '@openkyc/db';
 import type { FaceInputs } from './face-verification.ts';
-import { parseReading } from './read-document.ts';
+import { isUploadSlot, parseReading, type UploadSlot } from './read-document.ts';
 
 export interface LoadedCase {
   input: CaseInvestigationInput;
@@ -26,27 +26,33 @@ export interface LoadedCase {
 
 type EvidenceRow = typeof evidence.$inferSelect;
 
+const SLOT_KINDS: Record<UploadSlot, SubmittedDocumentInput['kind']> = {
+  id_front: 'id_document',
+  id_back: 'id_document',
+  proof_of_address: 'proof_of_address',
+  corporate_document: 'corporate_document',
+};
+
 /**
- * The files the agents see: the newest upload for each slot (ID front, ID back, proof of
- * address), so a retake replaces the photo it retakes. Corporate documents are all kept.
+ * The files the agents see: applicant uploads only, recognised by the slot the upload route
+ * records (agents write evidence of the same kinds, which must never stand in for an upload).
+ * The newest upload for each slot counts, so a retake replaces the photo it retakes; company
+ * documents are all kept.
  */
 function latestDocuments(rows: EvidenceRow[]): SubmittedDocumentInput[] {
-  const bySlot = new Map<string, SubmittedDocumentInput>();
+  const bySlot = new Map<UploadSlot, SubmittedDocumentInput>();
   const corporate: SubmittedDocumentInput[] = [];
   for (const row of rows) {
-    const reading = parseReading(row.metadata['reading']);
-    if (row.kind === 'document') {
-      bySlot.set(`id_${reading?.side ?? 'front'}`, {
-        id: row.id,
-        kind: 'id_document',
-        filename: row.title,
-        reading,
-      });
-    } else if (row.kind === 'proof_of_address') {
-      bySlot.set('poa', { id: row.id, kind: 'proof_of_address', filename: row.title, reading });
-    } else if (row.kind === 'corporate_document') {
-      corporate.push({ id: row.id, kind: 'corporate_document', filename: row.title, reading });
-    }
+    const slot = row.metadata['slot'];
+    if (!isUploadSlot(slot) || !row.storageKey) continue;
+    const document: SubmittedDocumentInput = {
+      id: row.id,
+      kind: SLOT_KINDS[slot],
+      filename: row.title,
+      reading: parseReading(row.metadata['reading']),
+    };
+    if (slot === 'corporate_document') corporate.push(document);
+    else bySlot.set(slot, document);
   }
   return [...bySlot.values(), ...corporate];
 }
