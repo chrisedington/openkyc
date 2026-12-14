@@ -18,7 +18,7 @@ export function siteUrl() {
   const fromEnv = process.env.PUBLIC_SITE_URL?.trim();
   if (fromEnv) return fromEnv.replace(/\/+$/, '');
   if (process.env.CI) {
-    throw new Error('PUBLIC_SITE_URL is not set. Set it to the site origin, e.g. https://example.org');
+    throw new Error('PUBLIC_SITE_URL is not set. Set it to the site origin, e.g. https://openkyc.dev');
   }
   return DEV_ORIGIN;
 }

@@ -60,16 +60,16 @@ export const RULES = [
   {
     id: 'domains',
     appliesTo: () => true,
-    patterns: [/\bopenkyc\.(com|org|net|io|ai|dev|cloud|app|co)\b/i],
-    fix: 'The project owns no domain yet. Link to the GitHub repository, or read the site origin from PUBLIC_SITE_URL.',
+    patterns: [/\bopenkyc\.(com|org|net|io|ai|cloud|app|co)\b/i],
+    fix: "OpenKYC's domain is openkyc.dev. Other openkyc.* domains are not ours (openkyc.org is another project): do not link them.",
   },
   {
     id: 'emails',
     appliesTo: () => true,
     patterns: [
-      /[A-Z0-9._%+-]+@(?!example\.(com|org|net)\b|users\.noreply\.github\.com\b|github\.com\b)[A-Z0-9-]+(\.[A-Z0-9-]+)*\.[A-Z]{2,}\b/i,
+      /[A-Z0-9._%+-]+@(?!example\.(com|org|net)\b|openkyc\.dev\b|users\.noreply\.github\.com\b|github\.com\b)[A-Z0-9-]+(\.[A-Z0-9-]+)*\.[A-Z]{2,}\b/i,
     ],
-    fix: 'Do not commit email addresses. Use name@example.com in examples and GitHub links for contacts.',
+    fix: 'Do not commit personal email addresses. Use name@example.com in examples and an @openkyc.dev role address for contacts.',
   },
   {
     id: 'request-urls',

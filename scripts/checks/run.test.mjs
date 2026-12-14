@@ -24,11 +24,14 @@ test('allows forbidden claims only in the file that lists them as examples', () 
 
 test('flags project domains the project does not own', () => {
   assert.deepEqual(rules('README.md', 'See https://openkyc.com/docs'), ['domains']);
+  assert.deepEqual(rules('README.md', 'Not us: https://openkyc.org'), ['domains']);
+  assert.deepEqual(rules('README.md', 'See https://openkyc.dev/kyb'), []);
   assert.deepEqual(rules('README.md', 'https://github.com/chrisedington/openkyc.git'), []);
 });
 
 test('flags email addresses except reserved examples', () => {
   assert.deepEqual(rules('README.md', 'Write to someone@company.io'), ['emails']);
+  assert.deepEqual(rules('CODE_OF_CONDUCT.md', 'Email conduct@openkyc.dev'), []);
   assert.deepEqual(rules('README.md', 'Use name@example.com'), []);
   assert.deepEqual(rules('README.md', 'git@github.com:org/repo.git'), []);
   assert.deepEqual(rules('README.md', 'import x from "@astrojs/sitemap"'), []);
