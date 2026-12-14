@@ -17,6 +17,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
+import { refusalResponse } from './api-refusal.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { createGuard, type AppVariables } from './middleware.ts';
 
@@ -46,23 +47,6 @@ const DecisionBody = z.object({
   /** Your ID for the person who decided. Recorded with the decision; not shown to the applicant. */
   decidedBy: z.string().trim().min(1).max(120),
 });
-
-/** How each refusal reads to an API client: a status and a code it can branch on. */
-const REFUSALS: Partial<Record<string, { status: 400 | 403 | 409; error: string }>> = {
-  same_status: { status: 409, error: 'same_status' },
-  already_decided: { status: 409, error: 'already_decided' },
-  api_decisions_off: { status: 403, error: 'api_decisions_off' },
-  api_approvals_off: { status: 403, error: 'api_approvals_off' },
-  claimed_by_reviewer: { status: 409, error: 'claimed_by_reviewer' },
-  confirmed_sanctions: { status: 409, error: 'confirmed_sanctions' },
-  screening_unresolved: { status: 409, error: 'screening_unresolved' },
-  investigation_incomplete: { status: 409, error: 'investigation_incomplete' },
-  screening_not_finished: { status: 409, error: 'screening_not_finished' },
-  invalid_transition: { status: 409, error: 'not_ready_for_decision' },
-  conflict: { status: 409, error: 'conflict' },
-  missing_decider: { status: 400, error: 'validation_error' },
-  missing_reason: { status: 400, error: 'validation_error' },
-};
 
 export function registerCaseDecisionRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -174,11 +158,7 @@ export function registerCaseDecisionRoutes(
       );
     });
 
-    if (!res.ok) {
-      if (res.code === 'not_found') return c.json({ error: 'not_found', message: res.message }, 404);
-      const refusal = REFUSALS[res.code];
-      return c.json({ error: refusal?.error ?? res.code, message: res.message }, refusal?.status ?? 409);
-    }
+    if (!res.ok) return refusalResponse(c, res, { invalid_transition: 'not_ready_for_decision' });
     return c.json({
       status: publicCaseStatus(res.state),
       state: res.state,

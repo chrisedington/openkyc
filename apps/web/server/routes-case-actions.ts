@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { REVIEWER_ROLES, verifyAuditChain } from '@openkyc/core';
+import { publicCaseStatus, REVIEWER_ROLES, verifyAuditChain } from '@openkyc/core';
 import {
   appendAuditEvent,
   applyCaseTransition,
@@ -17,6 +17,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
+import { refusalResponse } from './api-refusal.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { investigateCase } from '@openkyc/pipeline';
 import type { ServerConfig } from './config.ts';
@@ -176,9 +177,9 @@ export function registerCaseActionRoutes(
       const authCtx = c.get('auth');
       const caseId = c.req.param('id');
       const parsed = z
-        .object({ reason: z.string().min(3).max(500) })
+        .object({ reason: z.string().trim().min(3).max(500) })
         .safeParse(await c.req.json().catch(() => null));
-      if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+      if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
       const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
         applyCaseTransition(
@@ -189,7 +190,8 @@ export function registerCaseActionRoutes(
           operatorActorOf(authCtx),
         ),
       );
-      return res.ok ? c.json(res) : c.json(res, 400);
+      if (!res.ok) return refusalResponse(c, res);
+      return c.json({ status: publicCaseStatus(res.state), state: res.state });
     },
   );
 
