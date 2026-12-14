@@ -28,6 +28,29 @@ export interface ServerConfig {
   mail: MailAdapter;
   inlineWorkerEnabled: boolean;
   trustedOrigins: string[];
+  /** How many reverse proxies (Caddy, a load balancer) sit in front of the app. */
+  trustProxyHops: number;
+  /** Origins allowed to embed the hosted applicant flow in an iframe. */
+  embedAllowedOrigins: string[];
+  /** Fixed first-owner setup token for unattended installs; otherwise one is generated. */
+  setupToken?: string;
+}
+
+/** Plain-http APP_URLs accepted in production, for evaluating a local install. */
+function isLoopbackUrl(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1');
+  } catch {
+    return false;
+  }
+}
+
+function list(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -46,25 +69,24 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     /\/$/,
     '',
   );
-  const authSecret =
-    env['AUTH_SECRET'] ?? env['BETTER_AUTH_SECRET'] ?? (appEnv === 'production' ? '' : DEV_AUTH_SECRET);
+  const authSecret = env['BETTER_AUTH_SECRET'] ?? (appEnv === 'production' ? '' : DEV_AUTH_SECRET);
   const databaseUrl = env['DATABASE_URL'] ?? 'postgres://openkyc:openkyc_dev_password@127.0.0.1:5439/openkyc';
 
-  const masterKey = env['OPENKYC_MASTER_KEY'] ?? env['KMS_LOCAL_MASTER_KEY'] ?? '';
+  const masterKey = env['OPENKYC_MASTER_KEY'] ?? '';
 
   if (appEnv === 'production') {
-    if (!appUrl || !appUrl.startsWith('https://')) {
-      throw new Error('APP_URL must be set to an https:// URL in production.');
+    if (!appUrl || !(appUrl.startsWith('https://') || isLoopbackUrl(appUrl))) {
+      throw new Error(
+        'APP_URL must be set to the https:// address of this server in production (http://localhost is accepted for a local trial).',
+      );
     }
     if (!authSecret || authSecret === DEV_AUTH_SECRET || authSecret.length < 32) {
       throw new Error(
-        'BETTER_AUTH_SECRET (or AUTH_SECRET, min 32 chars) must be set to a unique secret in production.',
+        'BETTER_AUTH_SECRET (at least 32 characters) must be set to a unique secret in production.',
       );
     }
     if (!masterKey || masterKey.length < 32) {
-      throw new Error(
-        'OPENKYC_MASTER_KEY (or KMS_LOCAL_MASTER_KEY, min 32 chars) must be set in production.',
-      );
+      throw new Error('OPENKYC_MASTER_KEY (at least 32 characters) must be set in production.');
     }
   }
 
@@ -77,25 +99,24 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
           accessKeyId: env['S3_ACCESS_KEY_ID'],
           secretAccessKey: env['S3_SECRET_ACCESS_KEY'],
         })
-      : new LocalEncryptedStorageAdapter(
-          resolve(env['OPENKYC_STORAGE_DIR'] ?? env['STORAGE_DIR'] ?? './data/storage'),
-        );
+      : new LocalEncryptedStorageAdapter(resolve(env['OPENKYC_STORAGE_DIR'] ?? './data/storage'));
 
-  const mail: MailAdapter =
-    env['SMTP_HOST'] && env['MAIL_TRANSPORT'] !== 'log'
-      ? new SmtpMailAdapter({
-          host: env['SMTP_HOST'],
-          port: Number.parseInt(env['SMTP_PORT'] ?? '587', 10),
-          user: env['SMTP_USER'],
-          pass: env['SMTP_PASS'],
-          from: env['SMTP_FROM'] ?? env['MAIL_FROM'] ?? 'OpenKYC <no-reply@example.com>',
-        })
-      : new LogMailAdapter();
+  const mail: MailAdapter = env['SMTP_HOST']
+    ? new SmtpMailAdapter({
+        host: env['SMTP_HOST'],
+        port: Number.parseInt(env['SMTP_PORT'] ?? '587', 10),
+        user: env['SMTP_USER'],
+        pass: env['SMTP_PASS'],
+        from: env['SMTP_FROM'] ?? 'OpenKYC <no-reply@example.com>',
+      })
+    : new LogMailAdapter();
 
-  const extraOrigins = (env['TRUSTED_ORIGINS'] ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const extraOrigins = list(env['TRUSTED_ORIGINS']);
+  const trustProxyHops = Math.max(0, Number.parseInt(env['TRUST_PROXY_HOPS'] ?? '0', 10) || 0);
+  const setupToken = env['OPENKYC_SETUP_TOKEN']?.trim() || undefined;
+  if (setupToken && setupToken.length < 24) {
+    throw new Error('OPENKYC_SETUP_TOKEN must be at least 24 random characters.');
+  }
 
   const trustedOrigins = [
     ...new Set([
@@ -122,5 +143,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     mail,
     inlineWorkerEnabled: env['INLINE_WORKER'] !== 'false',
     trustedOrigins,
+    trustProxyHops,
+    embedAllowedOrigins: list(env['EMBED_ALLOWED_ORIGINS']),
+    setupToken,
   };
 }

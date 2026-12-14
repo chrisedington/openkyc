@@ -12,8 +12,8 @@ async function runDoctor(): Promise<void> {
   const results: CheckResult[] = [];
   const appEnv = process.env['APP_ENV'] ?? process.env['NODE_ENV'] ?? 'development';
   const appUrl = process.env['APP_URL'] ?? '';
-  const authSecret = process.env['BETTER_AUTH_SECRET'] ?? process.env['AUTH_SECRET'] ?? '';
-  const masterKey = process.env['OPENKYC_MASTER_KEY'] ?? process.env['KMS_LOCAL_MASTER_KEY'] ?? '';
+  const authSecret = process.env['BETTER_AUTH_SECRET'] ?? '';
+  const masterKey = process.env['OPENKYC_MASTER_KEY'] ?? '';
   const dbUrl = process.env['DATABASE_URL'] ?? '';
 
   results.push({

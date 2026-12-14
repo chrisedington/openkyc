@@ -1,0 +1,49 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { and, eq, gt } from 'drizzle-orm';
+import { invitations, type OpenKycDb } from '@openkyc/db';
+import type { RegistrationMode } from './config.ts';
+
+const setupClaimGrant = new AsyncLocalStorage<true>();
+
+/** Runs `fn` with permission to create the first owner account, after the setup token was used. */
+export function withSetupClaimGrant<T>(fn: () => Promise<T>): Promise<T> {
+  return setupClaimGrant.run(true, fn);
+}
+
+export class SignUpRefused extends Error {
+  constructor(readonly code: 'registration_invite_only' | 'registration_closed') {
+    super(
+      code === 'registration_invite_only'
+        ? 'This server is invite only. Ask an administrator to invite you.'
+        : 'This server is not accepting new accounts.',
+    );
+  }
+}
+
+/**
+ * Decides whether a new account may be created, whatever the sign-in method (password, email
+ * code, Google or passkey): the first-owner claim, open registration, or a pending invitation
+ * for that email address.
+ */
+export async function assertSignUpAllowed(
+  db: OpenKycDb,
+  registrationMode: RegistrationMode,
+  email: string,
+): Promise<void> {
+  if (setupClaimGrant.getStore()) return;
+  if (registrationMode === 'false') return;
+  if (registrationMode === 'true') throw new SignUpRefused('registration_closed');
+
+  const [invite] = await db
+    .select({ id: invitations.id })
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.email, email.trim().toLowerCase()),
+        eq(invitations.status, 'pending'),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  if (!invite) throw new SignUpRefused('registration_invite_only');
+}

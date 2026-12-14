@@ -16,9 +16,9 @@ Reviewers handle sensitive identity documents, screening matches, and irreversib
 - Prevent locking out accounts by refusing to remove the user's last remaining sign-in method.
 - Issue tenant-scoped API keys (`okyc_live_...` / `okyc_test_...`) with 256 bits of entropy, storing only the SHA-256 hash and a non-secret display prefix, scoped to explicit permissions.
 - Support `DEPLOYMENT_MODE=self_hosted` (default) and `DEPLOYMENT_MODE=cloud`:
-  - `self_hosted` defaults to `DISABLE_REGISTRATION=invite_only`. When the users table is empty, the server generates a single-use setup claim link (stored only as a SHA-256 hash, 24-hour TTL) or honours unattended bootstrap variables, and defaults email delivery to `MAIL_TRANSPORT=log` until SMTP is configured.
+  - `self_hosted` defaults to `DISABLE_REGISTRATION=invite_only`. Until the first owner exists, the server prints a single-use setup claim link (stored only as a SHA-256 hash, 24-hour TTL; `OPENKYC_SETUP_TOKEN` fixes the token for unattended installs), and email is written to the log until SMTP is configured. Every sign-in method creates accounts through one policy: the setup claim, an invitation, or open registration.
   - `cloud` enables self-service signup, email verification, multi-tenant workspace provisioning, and optional usage metering hooks while keeping the core independent of any external billing service.
-- Fail fast on startup in `APP_ENV=production` if `APP_URL`, `AUTH_SECRET`, or `KMS_LOCAL_MASTER_KEY` is missing or set to a development default.
+- Fail fast on startup in `APP_ENV=production` if `APP_URL`, `BETTER_AUTH_SECRET`, or `OPENKYC_MASTER_KEY` is missing or set to a development default.
 
 ## Consequences
 

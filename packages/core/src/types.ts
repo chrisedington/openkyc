@@ -49,6 +49,26 @@ export type CheckKind = (typeof CHECK_KINDS)[number];
 export const TENANT_ROLES = ['owner', 'admin', 'reviewer', 'senior_reviewer', 'viewer'] as const;
 export type TenantRole = (typeof TENANT_ROLES)[number];
 
+/** Session roles that may act on cases (claim, request information, decide). */
+export const REVIEWER_ROLES = ['owner', 'admin', 'reviewer', 'senior_reviewer'] as const;
+/** Session roles that may change workspace configuration. */
+export const ADMIN_ROLES = ['owner', 'admin'] as const;
+
+/**
+ * What an API key may do. A key carries only the scopes it was created with; `*` grants all of
+ * them. Keys, members, webhooks, providers and sign-in security are managed only by a signed-in
+ * person, never with a key.
+ */
+export const API_SCOPES = [
+  'cases:read',
+  'cases:write',
+  'cases:decide',
+  'workflows:manage',
+  'audit:read',
+  '*',
+] as const;
+export type ApiScope = (typeof API_SCOPES)[number];
+
 export const DEPLOYMENT_MODES = ['self_hosted', 'cloud'] as const;
 export type DeploymentMode = (typeof DEPLOYMENT_MODES)[number];
 
