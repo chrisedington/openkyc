@@ -18,6 +18,8 @@ coverage/
 .vercel/
 .wrangler/
 .playwright-mcp/
+.claude/worktrees/
+.claude/settings.local.json
 playwright-report/
 test-results/
 
