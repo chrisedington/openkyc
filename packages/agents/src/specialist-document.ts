@@ -3,7 +3,9 @@ import {
   crossCheckMrzAgainstProfile,
   parseZaIdNumber,
   validateMrz,
+  type CheckReasonCode,
   type CheckResult,
+  type MrzProfileField,
   type RecommendationClaim,
 } from '@openkyc/core';
 import { identityImages } from './identity-images.ts';
@@ -17,9 +19,10 @@ import type {
   SubmittedDocumentInput,
 } from './types.ts';
 
-type Outcome = Pick<CheckResult, 'status' | 'detail' | 'warnings' | 'riskPoints' | 'data'>;
+type Outcome = Pick<CheckResult, 'status' | 'detail' | 'warnings' | 'riskPoints' | 'reasonCodes' | 'data'>;
 
 const review = (
+  reasonCodes: CheckReasonCode[],
   detail: string,
   warnings: string[],
   data: Record<string, unknown>,
@@ -29,8 +32,17 @@ const review = (
   detail,
   warnings,
   riskPoints,
+  reasonCodes,
   data,
 });
+
+const MISMATCH_CODES: Record<MrzProfileField, CheckReasonCode> = {
+  fullName: 'NAME_MISMATCH',
+  dateOfBirth: 'DATE_OF_BIRTH_MISMATCH',
+  nationality: 'NATIONALITY_MISMATCH',
+  idCountry: 'ISSUING_COUNTRY_MISMATCH',
+  idNumber: 'ID_NUMBER_MISMATCH',
+};
 
 /** A passport or ID card with an MRZ: passes only on valid check digits, in date, matching the application. */
 async function fromMrz(
@@ -43,24 +55,12 @@ async function fromMrz(
   const mrz = validateMrz(reading.mrzLines, now);
   const person = input.person;
   const cross = person
-    ? crossCheckMrzAgainstProfile(mrz, {
-        fullName: person.fullName,
-        dateOfBirth: person.dateOfBirth,
-        nationality: person.nationality,
-      })
-    : { matched: false, mismatches: ['There are no application details to compare the document with.'] };
-  // The number given may be the document's own number or a national ID number in its optional data.
-  const declaredNumber = person?.idNumber?.replace(/[\s-]/g, '').toUpperCase();
-  if (
-    declaredNumber &&
-    mrz.documentNumber &&
-    ![mrz.documentNumber, ...mrz.optionalData].includes(declaredNumber)
-  ) {
-    cross.matched = false;
-    cross.mismatches.push(
-      'The ID number given matches neither the document number nor any number in its MRZ.',
-    );
-  }
+    ? crossCheckMrzAgainstProfile(mrz, person)
+    : {
+        matched: false,
+        mismatches: ['There are no application details to compare the document with.'],
+        mismatchedFields: [],
+      };
   const judgment = await adapters.decisionModel.judgeDocumentQuality({
     documentType: mrz.format,
     mrzValid: mrz.checkDigitsValid && !mrz.isExpired,
@@ -71,10 +71,25 @@ async function fromMrz(
   });
   const data = { source: 'mrz', mrz, corrections: reading.mrzCorrections ?? 0, judgment, qualityProblems };
   const country = mrz.issuingState ?? undefined;
+  const tampered = judgment.tamperRiskProbability >= 0.6;
+  // Every finding, whichever one sets the detail. Fields read from an MRZ whose check digits fail
+  // may be misread, so mismatches against them are left out. The tamper judgment is given the
+  // other MRZ findings, so it counts as its own finding only when there were none.
+  const reasonCodes: CheckReasonCode[] = [];
+  if (!mrz.checkDigitsValid) reasonCodes.push('MRZ_CHECK_DIGITS_INVALID');
+  if (mrz.isExpired) reasonCodes.push('DOCUMENT_EXPIRED');
+  if (mrz.isSpecimen) reasonCodes.push('DOCUMENT_SPECIMEN');
+  if (mrz.checkDigitsValid && !person) reasonCodes.push('APPLICANT_DETAILS_MISSING');
+  if (mrz.checkDigitsValid) reasonCodes.push(...cross.mismatchedFields.map((f) => MISMATCH_CODES[f]));
+  if (qualityProblems.length > 0) reasonCodes.push('DOCUMENT_PHOTO_QUALITY_POOR');
+  if (tampered && mrz.checkDigitsValid && !mrz.isExpired && cross.matched) {
+    reasonCodes.push('DOCUMENT_TAMPERING_SUSPECTED');
+  }
 
   if (!mrz.checkDigitsValid) {
     return {
       ...review(
+        reasonCodes,
         'The MRZ check digits do not add up; it may have been misread or altered.',
         mrz.warnings,
         data,
@@ -89,6 +104,7 @@ async function fromMrz(
       detail: `The document expired on ${mrz.expirationDate}.`,
       warnings: mrz.warnings,
       riskPoints: 30,
+      reasonCodes,
       data,
       country,
     };
@@ -96,6 +112,7 @@ async function fromMrz(
   if (mrz.isSpecimen) {
     return {
       ...review(
+        reasonCodes,
         'This is an ICAO specimen document, not a real one.',
         ['Specimen document (Utopia).', ...cross.mismatches],
         data,
@@ -104,18 +121,24 @@ async function fromMrz(
       country,
     };
   }
-  if (!cross.matched) return { ...review(cross.mismatches[0]!, cross.mismatches, data), country };
-  if (qualityProblems.length > 0) {
-    return { ...review(`The photo is hard to read (${qualityProblems.join(', ')}).`, [], data, 8), country };
+  if (!cross.matched) {
+    return { ...review(reasonCodes, cross.mismatches[0]!, cross.mismatches, data), country };
   }
-  if (judgment.tamperRiskProbability >= 0.6) {
-    return { ...review('The document shows signs of tampering.', [], data, 25), country };
+  if (qualityProblems.length > 0) {
+    return {
+      ...review(reasonCodes, `The photo is hard to read (${qualityProblems.join(', ')}).`, [], data, 8),
+      country,
+    };
+  }
+  if (tampered) {
+    return { ...review(reasonCodes, 'The document shows signs of tampering.', [], data, 25), country };
   }
   return {
     status: 'passed',
     detail: `MRZ (${mrz.format}) check digits valid, in date, and matches the application`,
     warnings: [],
     riskPoints: 0,
+    reasonCodes: [],
     data,
     country,
   };
@@ -137,27 +160,51 @@ function fromZaBarcode(
   const za = parseZaIdNumber(idNumber, now);
   const pdf417 = barcodes.find((b) => b.format === 'PDF417')?.text ?? null;
   const person = input.person;
-  const findings = [
-    ...za.problems,
+  const findings: Array<{ code: CheckReasonCode; message: string }> = [
+    ...za.problems.map((message) => ({ code: 'ID_NUMBER_INVALID' as const, message })),
     ...(person?.dateOfBirth && za.dateOfBirth && person.dateOfBirth !== za.dateOfBirth
-      ? [`Declared date of birth (${person.dateOfBirth}) differs from the ID number (${za.dateOfBirth}).`]
+      ? [
+          {
+            code: 'DATE_OF_BIRTH_MISMATCH' as const,
+            message: `Declared date of birth (${person.dateOfBirth}) differs from the ID number (${za.dateOfBirth}).`,
+          },
+        ]
       : []),
     ...(person?.idNumber && person.idNumber.replace(/\s/g, '') !== idNumber
-      ? ['Declared ID number differs from the barcode.']
+      ? [{ code: 'ID_NUMBER_MISMATCH' as const, message: 'Declared ID number differs from the barcode.' }]
       : []),
     ...(pdf417 !== null && !pdf417.includes(idNumber)
-      ? ['The two barcodes carry different ID numbers.']
+      ? [{ code: 'ID_BARCODES_DISAGREE' as const, message: 'The two barcodes carry different ID numbers.' }]
       : []),
   ];
   const data = { source: 'za_id_barcode', idNumber, za, pdf417Text: pdf417 };
+  const messages = findings.map((f) => f.message);
   return findings.length > 0
-    ? review(findings[0]!, findings, data, 20)
+    ? review([...new Set(findings.map((f) => f.code))], messages[0]!, messages, data, 20)
     : review(
+        ['ID_CARD_FRONT_NOT_VERIFIED'],
         'The ID number on the back is valid and matches the application. A person must check the card front and portrait.',
         [],
         data,
         5,
       );
+}
+
+/** Neither an MRZ nor an ID barcode was read: say whether the server read the photo at all. */
+function unreadDocument(readings: DocumentReading[], qualityProblems: string[]): Outcome {
+  const [code, warning]: [CheckReasonCode, string] =
+    readings.length === 0
+      ? ['DOCUMENT_NOT_READ', 'The server has not read this document.']
+      : readings.every((r) => r.notRead === 'vision_unavailable')
+        ? ['DOCUMENT_READER_UNAVAILABLE', 'The document reading models are not available on this server.']
+        : ['DOCUMENT_DATA_NOT_FOUND', 'No MRZ or ID barcode was found.'];
+  const poorPhoto = qualityProblems.length > 0;
+  return review(
+    poorPhoto ? [code, 'DOCUMENT_PHOTO_QUALITY_POOR'] : [code],
+    'The document could not be read automatically. A person must check it.',
+    [warning, ...(poorPhoto ? [`Photo quality: ${qualityProblems.join(', ')}.`] : [])],
+    { source: 'none', qualityProblems },
+  );
 }
 
 function idDocumentCheck(
@@ -177,17 +224,7 @@ function idDocumentCheck(
 
     const outcome: Outcome & { country?: string } = withMrz
       ? await fromMrz(input, adapters, withMrz, qualityProblems, now)
-      : (fromZaBarcode(input, readings, now) ??
-        review(
-          'The document could not be read automatically. A person must check it.',
-          [
-            readings.length === 0
-              ? 'The server has not read this document.'
-              : 'No MRZ or ID barcode was found.',
-            ...(qualityProblems.length > 0 ? [`Photo quality: ${qualityProblems.join(', ')}.`] : []),
-          ],
-          { source: 'none', qualityProblems },
-        ));
+      : (fromZaBarcode(input, readings, now) ?? unreadDocument(readings, qualityProblems));
 
     const ev = ledger.addEvidence({
       kind: 'document',

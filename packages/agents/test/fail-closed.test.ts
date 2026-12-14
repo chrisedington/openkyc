@@ -15,6 +15,7 @@ import {
   type PolicyConfig,
 } from '@openkyc/core';
 import { runCaseInvestigation, type AgentAdapters, type CaseInvestigationOutput } from '../src/index.ts';
+import { codesOf, expectEveryNonPassCoded } from './reason-code-assertions.ts';
 
 // Nothing configured: no registry, no media source, an empty sanctions list, no model.
 const nothingConfigured = (): AgentAdapters => ({
@@ -63,6 +64,8 @@ describe('a required check with nothing to check never passes', () => {
     const passed = KYC_KINDS.filter((k) => statusOf(output, k) === 'passed');
     expect(passed).toEqual([]);
     expect(output.allChecksPassed).toBe(false);
+    expectEveryNonPassCoded(output.checks);
+    expect(codesOf(output.checks, 'sanctions_pep')).toEqual(['PROVIDER_NOT_CONFIGURED']);
   });
 
   it('for a person whose uploads the server could not read', async () => {
@@ -86,6 +89,10 @@ describe('a required check with nothing to check never passes', () => {
       expect([kind, statusOf(output, kind)]).not.toEqual([kind, 'passed']);
     }
     expect(output.allChecksPassed).toBe(false);
+    expectEveryNonPassCoded(output.checks);
+    expect(codesOf(output.checks, 'id_document')).toEqual(['DOCUMENT_NOT_READ']);
+    expect(codesOf(output.checks, 'liveness_face')).toEqual(['SELFIE_NOT_VERIFIED']);
+    expect(codesOf(output.checks, 'proof_of_address')).toEqual(['PROOF_OF_ADDRESS_NOT_READ']);
   });
 
   it('for a company no registry could look up', async () => {
@@ -108,6 +115,8 @@ describe('a required check with nothing to check never passes', () => {
     const passed = KYB_KINDS.filter((k) => statusOf(output, k) === 'passed');
     expect(passed).toEqual([]);
     expect(output.allChecksPassed).toBe(false);
+    expectEveryNonPassCoded(output.checks);
+    expect(codesOf(output.checks, 'company_registry')).toEqual(['PROVIDER_NOT_CONFIGURED']);
   });
 
   it('reports adverse media as not run when no source is configured', async () => {
@@ -124,6 +133,8 @@ describe('a required check with nothing to check never passes', () => {
       nothingConfigured(),
     );
     expect(statusOf(output, 'adverse_media')).toBe('review');
+    expectEveryNonPassCoded(output.checks);
+    expect(codesOf(output.checks, 'adverse_media')).toEqual(['PROVIDER_NOT_CONFIGURED']);
   });
 });
 
@@ -154,6 +165,8 @@ describe('a screening lookup that fails', () => {
     const said = output.recommendation.claims.map((c) => c.text).join(' ');
     expect(said).not.toMatch(/screening clear/i);
     expect(said).toMatch(/could not run/i);
+    expectEveryNonPassCoded(output.checks);
+    expect(codesOf(output.checks, 'sanctions_pep')).toEqual(['PROVIDER_UNREACHABLE']);
   });
 });
 
@@ -225,5 +238,9 @@ describe('when every provider fails', () => {
     }
     expect(output.checks.find((c) => c.kind === 'company_registry')?.detail).toMatch(/could not be reached/);
     expect(output.allChecksPassed).toBe(false);
+    expectEveryNonPassCoded(output.checks);
+    for (const kind of ['company_registry', 'sanctions_pep', 'adverse_media'] as const) {
+      expect([kind, codesOf(output.checks, kind)]).toEqual([kind, ['PROVIDER_UNREACHABLE']]);
+    }
   });
 });

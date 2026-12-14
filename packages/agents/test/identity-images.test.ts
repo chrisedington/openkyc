@@ -72,10 +72,13 @@ describe('face check with a portrait from another photo', () => {
     const check = livenessFaceCheck(input(face(false)), new EvidenceLedger(new Date()));
     expect(check?.status).toBe('review');
     expect(check?.detail).toMatch(/different photos/);
+    expect(check?.reasonCodes).toEqual(['PORTRAIT_NOT_ON_VERIFIED_PHOTO']);
   });
 
   it('passes when the portrait is on the verified photo and policy trusts the liveness', () => {
-    expect(livenessFaceCheck(input(face(true)), new EvidenceLedger(new Date()))?.status).toBe('passed');
+    const check = livenessFaceCheck(input(face(true)), new EvidenceLedger(new Date()));
+    expect(check?.status).toBe('passed');
+    expect(check?.reasonCodes).toEqual([]);
   });
 });
 
@@ -108,7 +111,10 @@ describe('the ID number given with an application', () => {
 
   it('matches the document number or a national ID number in the MRZ', async () => {
     for (const idNumber of ['L898902C3', 'ZE184226B', 'ze 184226b']) {
-      expect((await idCheckFor(idNumber))?.warnings.join(' ')).not.toMatch(/ID number given/);
+      const check = await idCheckFor(idNumber);
+      expect(check?.warnings.join(' ')).not.toMatch(/ID number given/);
+      // The specimen still goes to a person, for being a specimen only.
+      expect(check?.reasonCodes).toEqual(['DOCUMENT_SPECIMEN']);
     }
   });
 
@@ -116,5 +122,6 @@ describe('the ID number given with an application', () => {
     const check = await idCheckFor('7408125800083');
     expect(check?.status).toBe('review');
     expect(check?.warnings.join(' ')).toMatch(/ID number given matches neither/);
+    expect(check?.reasonCodes).toEqual(['DOCUMENT_SPECIMEN', 'ID_NUMBER_MISMATCH']);
   });
 });

@@ -81,6 +81,7 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
           evidenceIds: ['e1'],
           riskPoints: 0,
           warnings: [],
+          reasonCodes: [],
           data: {},
         },
         {
@@ -92,6 +93,7 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
           evidenceIds: ['e2'],
           riskPoints: 0,
           warnings: [],
+          reasonCodes: [],
           data: {},
         },
         {
@@ -103,6 +105,7 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
           evidenceIds: ['e3'],
           riskPoints: 0,
           warnings: [],
+          reasonCodes: [],
           data: {},
         },
         {
@@ -114,6 +117,7 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
           evidenceIds: ['e4'],
           riskPoints: 0,
           warnings: [],
+          reasonCodes: [],
           data: {},
         },
         {
@@ -125,6 +129,7 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
           evidenceIds: ['e5'],
           riskPoints: 0,
           warnings: [],
+          reasonCodes: [],
           data: {},
         },
       ],

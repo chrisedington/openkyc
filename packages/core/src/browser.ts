@@ -1,4 +1,5 @@
 export * from './types.ts';
+export * from './reason-codes.ts';
 export * from './state-machine.ts';
 export * from './mrz.ts';
 export * from './citations.ts';

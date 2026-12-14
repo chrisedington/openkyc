@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CheckReasonCode } from './reason-codes.ts';
 
 export const DeviceIpSnapshotSchema = z.object({
   ipAddress: z.string(),
@@ -24,6 +25,8 @@ export const DeviceIpSnapshotSchema = z.object({
   distanceToAddressKm: z.number().nullable().default(null),
   duplicateFingerprintCaseIds: z.array(z.string()).default([]),
   duplicateIpCaseIds: z.array(z.string()).default([]),
+  /** A configured IP lookup service did not answer, so VPN and location checks did not run. */
+  ipLookupFailed: z.boolean().optional(),
   riskPoints: z.number().min(0).max(100).default(0),
   warnings: z.array(z.string()).default([]),
   capturedAt: z.string(),
@@ -132,46 +135,83 @@ export function countryCentroid(code: string | undefined): { lat: number; lon: n
   return COUNTRY_CENTROIDS[code.toUpperCase()] ?? null;
 }
 
-export function evaluateDeviceIpRisk(
-  snapshot: Omit<DeviceIpSnapshot, 'riskPoints' | 'warnings'>,
-): DeviceIpSnapshot {
-  const warnings: string[] = [];
-  let riskPoints = 0;
+type DeviceIpSignals = Omit<DeviceIpSnapshot, 'riskPoints' | 'warnings'>;
 
-  if (snapshot.isVpnOrTor) {
-    riskPoints += 20;
-    warnings.push('Connection originates from a VPN, proxy, or Tor exit node.');
-  }
-  if (snapshot.isDataCenter) {
-    riskPoints += 15;
-    warnings.push('IP address belongs to a cloud hosting or data centre ASN.');
-  }
-  if (snapshot.isEmulatorOrHeadless) {
-    riskPoints += 25;
-    warnings.push('Automated or headless browser runtime detected.');
-  }
-  if (snapshot.distanceToDocumentKm !== null && snapshot.distanceToDocumentKm > 3000) {
-    riskPoints += 10;
-    warnings.push(`IP location is ~${snapshot.distanceToDocumentKm} km from document issuing country.`);
-  }
-  if (snapshot.distanceToAddressKm !== null && snapshot.distanceToAddressKm > 1500) {
-    riskPoints += 12;
-    warnings.push(`IP location is ~${snapshot.distanceToAddressKm} km from declared residential address.`);
-  }
-  if (snapshot.duplicateFingerprintCaseIds.length > 0) {
-    riskPoints += 18;
-    warnings.push(
-      `Device fingerprint seen on ${snapshot.duplicateFingerprintCaseIds.length} other case(s) in this tenant.`,
-    );
-  }
-  if (!snapshot.isPrivateIp && snapshot.duplicateIpCaseIds.length >= 3) {
-    riskPoints += 10;
-    warnings.push(`Public IP seen across ${snapshot.duplicateIpCaseIds.length} other cases.`);
-  }
+/** Every device and IP finding: what it costs, what a person reads, and what an API client reads. */
+const DEVICE_IP_RULES: ReadonlyArray<{
+  code: CheckReasonCode;
+  riskPoints: number;
+  applies: (s: DeviceIpSignals) => boolean;
+  warning: (s: DeviceIpSignals) => string;
+}> = [
+  {
+    code: 'IP_VPN_OR_PROXY',
+    riskPoints: 20,
+    applies: (s) => s.isVpnOrTor,
+    warning: () => 'Connection originates from a VPN, proxy, or Tor exit node.',
+  },
+  {
+    code: 'IP_DATA_CENTER',
+    riskPoints: 15,
+    applies: (s) => s.isDataCenter,
+    warning: () => 'IP address belongs to a cloud hosting or data centre ASN.',
+  },
+  {
+    code: 'AUTOMATED_BROWSER',
+    riskPoints: 25,
+    applies: (s) => s.isEmulatorOrHeadless,
+    warning: () => 'Automated or headless browser runtime detected.',
+  },
+  {
+    code: 'IP_FAR_FROM_DOCUMENT_COUNTRY',
+    riskPoints: 10,
+    applies: (s) => s.distanceToDocumentKm !== null && s.distanceToDocumentKm > 3000,
+    warning: (s) => `IP location is ~${s.distanceToDocumentKm} km from document issuing country.`,
+  },
+  {
+    code: 'IP_FAR_FROM_ADDRESS',
+    riskPoints: 12,
+    applies: (s) => s.distanceToAddressKm !== null && s.distanceToAddressKm > 1500,
+    warning: (s) => `IP location is ~${s.distanceToAddressKm} km from declared residential address.`,
+  },
+  {
+    code: 'DEVICE_SEEN_ON_OTHER_CASES',
+    riskPoints: 18,
+    applies: (s) => s.duplicateFingerprintCaseIds.length > 0,
+    warning: (s) =>
+      `Device fingerprint seen on ${s.duplicateFingerprintCaseIds.length} other case(s) in this tenant.`,
+  },
+  {
+    code: 'IP_SEEN_ON_OTHER_CASES',
+    riskPoints: 10,
+    applies: (s) => !s.isPrivateIp && s.duplicateIpCaseIds.length >= 3,
+    warning: (s) => `Public IP seen across ${s.duplicateIpCaseIds.length} other cases.`,
+  },
+  {
+    code: 'PROVIDER_UNREACHABLE',
+    riskPoints: 0,
+    applies: (s) => s.ipLookupFailed === true,
+    warning: () => 'The IP lookup service did not answer, so VPN and location checks did not run.',
+  },
+];
 
+export function evaluateDeviceIpRisk(snapshot: DeviceIpSignals): DeviceIpSnapshot {
+  const found = DEVICE_IP_RULES.filter((rule) => rule.applies(snapshot));
   return {
     ...snapshot,
-    riskPoints: Math.min(100, riskPoints),
-    warnings,
+    riskPoints: Math.min(
+      100,
+      found.reduce((sum, rule) => sum + rule.riskPoints, 0),
+    ),
+    warnings: found.map((rule) => rule.warning(snapshot)),
   };
+}
+
+/**
+ * The reason codes for a device and IP report. A report from another adapter may carry warnings
+ * no rule here explains; those still get a code, so a flagged report never has none.
+ */
+export function deviceIpReasonCodes(report: DeviceIpSnapshot): CheckReasonCode[] {
+  const codes = DEVICE_IP_RULES.filter((rule) => rule.applies(report)).map((rule) => rule.code);
+  return codes.length === 0 && report.warnings.length > 0 ? ['DEVICE_IP_SIGNAL_FLAGGED'] : codes;
 }

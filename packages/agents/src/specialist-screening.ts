@@ -1,9 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { MediaArticle } from '@openkyc/adapters';
-import type { CheckResult, RecommendationClaim, ScreeningMatchRecord } from '@openkyc/core';
+import type { CheckReasonCode, CheckResult, RecommendationClaim, ScreeningMatchRecord } from '@openkyc/core';
 import type { EvidenceLedger } from './ledger.ts';
 import type { ScreeningTarget } from './specialist-registry.ts';
 import type { AgentAdapters } from './types.ts';
+
+const MATCH_CODES: Record<ScreeningMatchRecord['listCategory'], CheckReasonCode> = {
+  sanctions: 'POSSIBLE_SANCTIONS_MATCH',
+  pep: 'POSSIBLE_PEP_MATCH',
+  watchlist: 'POSSIBLE_WATCHLIST_MATCH',
+  adverse_media: 'ADVERSE_MEDIA_FOUND',
+};
 
 export async function runScreeningAndMediaSpecialist(
   targets: ScreeningTarget[],
@@ -47,6 +54,7 @@ export async function runScreeningAndMediaSpecialist(
       evidenceIds: [screenEv.id],
       riskPoints: 0,
       warnings: ['Sanctions screening did not run. Import a list under Settings → Providers.'],
+      reasonCodes: [coverage.ready ? 'NO_NAME_TO_SCREEN' : 'PROVIDER_NOT_CONFIGURED'],
       data: { notRun: coverage.ready ? 'no_names' : 'list_not_loaded', screenedCount: 0, matchCount: 0 },
     });
   } else {
@@ -115,6 +123,10 @@ export async function runScreeningAndMediaSpecialist(
       warnings: [
         ...(failedNames.length > 0 ? ['Screening failed for some names; run it again before deciding.'] : []),
         ...(matches.length > 0 ? ['A person must confirm or dismiss every possible match.'] : []),
+      ],
+      reasonCodes: [
+        ...(failedNames.length > 0 ? ['PROVIDER_UNREACHABLE' as const] : []),
+        ...new Set(matches.map((m) => MATCH_CODES[m.listCategory])),
       ],
       data: {
         screenedCount: uniqueTargets.length - failedNames.length,
@@ -193,6 +205,7 @@ function mediaNotRun(reason: 'provider_not_configured' | 'search_failed'): Check
         ? 'Adverse media was not searched. Configure a media source under Settings → Providers.'
         : 'Adverse media was not searched. Run the investigation again before deciding.',
     ],
+    reasonCodes: [reason === 'provider_not_configured' ? 'PROVIDER_NOT_CONFIGURED' : 'PROVIDER_UNREACHABLE'],
     data: { notRun: reason },
   };
 }
@@ -238,6 +251,7 @@ async function judgeMedia(
     evidenceIds: [mediaEv.id],
     riskPoints: relevant.length > 0 ? 18 : 0,
     warnings: relevant.map((r) => `Adverse media (${r.severity}): ${r.title}`),
+    reasonCodes: relevant.length === 0 ? [] : ['ADVERSE_MEDIA_FOUND'],
     data: { articlesChecked: articles.length, relevant },
   };
 }
