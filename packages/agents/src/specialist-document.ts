@@ -49,9 +49,17 @@ async function fromMrz(
         nationality: person.nationality,
       })
     : { matched: false, mismatches: ['There are no application details to compare the document with.'] };
-  if (person?.idNumber && mrz.documentNumber && person.idNumber.replace(/\s/g, '') !== mrz.documentNumber) {
+  // The number given may be the document's own number or a national ID number in its optional data.
+  const declaredNumber = person?.idNumber?.replace(/[\s-]/g, '').toUpperCase();
+  if (
+    declaredNumber &&
+    mrz.documentNumber &&
+    ![mrz.documentNumber, ...mrz.optionalData].includes(declaredNumber)
+  ) {
     cross.matched = false;
-    cross.mismatches.push(`Declared document number differs from the document (${mrz.documentNumber}).`);
+    cross.mismatches.push(
+      'The ID number given matches neither the document number nor any number in its MRZ.',
+    );
   }
   const judgment = await adapters.decisionModel.judgeDocumentQuality({
     documentType: mrz.format,
@@ -89,7 +97,7 @@ async function fromMrz(
     return {
       ...review(
         'This is an ICAO specimen document, not a real one.',
-        ['Specimen document (Utopia).'],
+        ['Specimen document (Utopia).', ...cross.mismatches],
         data,
         30,
       ),
