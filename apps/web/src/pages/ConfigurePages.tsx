@@ -76,7 +76,9 @@ export function PoliciesPage() {
       body: JSON.stringify(selected),
     });
     setSelected(res.policy.config);
-    setSavedMsg(`Published ${res.policy.slug} v${res.policy.version}`);
+    setSavedMsg(
+      `Published ${res.policy.slug} v${res.policy.version}. New cases use it; open cases keep the version they started with.`,
+    );
     await load();
   };
 

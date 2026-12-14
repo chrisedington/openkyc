@@ -23,6 +23,7 @@ Until now, only a signed-in reviewer could decide, from the console. Checks that
   - A decided case stays decided. `same_status` and `already_decided` tell the two apart.
 - An approval is refused while a possible screening match is unresolved, and always when a sanctions match is confirmed.
 - An approval is also refused when the investigation did not finish, or when sanctions screening did not run for every name. No matches means nothing when the list was not loaded or the provider was down. Declines are not limited this way: declining is always the cautious direction.
+- Like every policy setting, the switches are read from the version a case was opened under. Turning them on applies to cases opened afterwards; a case already in the queue keeps answering `api_decisions_off`.
 - The policy's second-approval rules apply as they do in the console. A decision that needs a second approver waits for one in the console, and the status stays `in_review`.
 
 ## Consequences

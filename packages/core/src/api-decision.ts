@@ -63,13 +63,13 @@ export function decideThroughApi(
   if (!allowed?.enabled) {
     return refuse(
       'api_decisions_off',
-      'This case’s policy does not accept decisions through the API. An admin can allow them in the policy.',
+      'This case was opened under a policy version that does not accept decisions through the API. Allowing them applies to cases opened afterwards.',
     );
   }
   if (event.outcome === 'approved' && !allowed.allowApprove) {
     return refuse(
       'api_approvals_off',
-      'This case’s policy accepts declines through the API, not approvals. Approve it in the console.',
+      'This case was opened under a policy version that accepts declines through the API, not approvals. Approve it in the console.',
     );
   }
   if (event.decidedBy.trim().length === 0) {
