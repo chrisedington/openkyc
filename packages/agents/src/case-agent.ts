@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  deviceIpReasonCodes,
   evaluatePolicy,
   evaluateQuestionnaire,
   evaluateWorkflowBranches,
@@ -97,6 +98,10 @@ export async function runCaseInvestigation(
       evidenceIds: [qEv.id],
       riskPoints: 0,
       warnings: qEval.triggeredRules.map((r) => r.reason),
+      reasonCodes: [
+        ...(qEval.valid ? [] : ['QUESTIONNAIRE_INCOMPLETE' as const]),
+        ...(qEval.triggeredRules.length > 0 ? ['QUESTIONNAIRE_RULE_TRIGGERED' as const] : []),
+      ],
       data: { triggeredRules: qEval.triggeredRules },
     });
 
@@ -142,6 +147,7 @@ export async function runCaseInvestigation(
       evidenceIds: [devEv.id],
       riskPoints: deviceIpReport.riskPoints,
       warnings: deviceIpReport.warnings,
+      reasonCodes: deviceIpReasonCodes(deviceIpReport),
       data: { report: deviceIpReport },
     });
     ledger.addTrace({

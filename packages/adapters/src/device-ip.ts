@@ -90,7 +90,7 @@ export class BuiltinDeviceIpAdapter implements DeviceIpAdapter {
     const distanceToDocumentKm = ipCoords && docCoords ? haversineDistanceKm(ipCoords, docCoords) : null;
     const distanceToAddressKm = ipCoords && addrCoords ? haversineDistanceKm(ipCoords, addrCoords) : null;
 
-    const report = evaluateDeviceIpRisk({
+    return evaluateDeviceIpRisk({
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
       browser: ua.browser,
@@ -114,17 +114,8 @@ export class BuiltinDeviceIpAdapter implements DeviceIpAdapter {
       distanceToAddressKm,
       duplicateFingerprintCaseIds: input.duplicateFingerprintCaseIds ?? [],
       duplicateIpCaseIds: input.duplicateIpCaseIds ?? [],
+      ipLookupFailed: lookupFailed,
       capturedAt: new Date().toISOString(),
     });
-    // A configured lookup that did not answer means VPN and location checks did not run.
-    return lookupFailed
-      ? {
-          ...report,
-          warnings: [
-            ...report.warnings,
-            'The IP lookup service did not answer, so VPN and location checks did not run.',
-          ],
-        }
-      : report;
   }
 }

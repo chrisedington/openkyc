@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { CheckResult } from '@openkyc/core';
+import type { CheckReasonCode, CheckResult } from '@openkyc/core';
 import type { EvidenceLedger } from './ledger.ts';
 import type { CaseInvestigationInput } from './types.ts';
 
@@ -24,6 +24,7 @@ export function livenessFaceCheck(input: CaseInvestigationInput, ledger: Evidenc
       evidenceIds: [],
       riskPoints: 15,
       warnings: ['Liveness and face match did not run.'],
+      reasonCodes: ['SELFIE_NOT_VERIFIED'],
       data: { notRun: 'not_verified' },
     };
   }
@@ -37,9 +38,22 @@ export function livenessFaceCheck(input: CaseInvestigationInput, ledger: Evidenc
   const { similarity, threshold, reviewBelow } = face.match;
   const trusted =
     input.policy.autoApprove.trustBuiltInLiveness || !face.liveness.method.startsWith('builtin');
+  const livenessPassed = face.liveness.status === 'passed';
+  // Every finding, whichever one sets the detail below.
+  const reasonCodes: CheckReasonCode[] = [];
+  if (!livenessPassed) {
+    reasonCodes.push(face.liveness.status === 'failed' ? 'LIVENESS_FAILED' : 'LIVENESS_NOT_RUN');
+  }
+  if (similarity === null) reasonCodes.push('FACE_NOT_COMPARED');
+  else if (similarity < threshold) reasonCodes.push('FACE_MISMATCH');
+  else if (similarity < reviewBelow) reasonCodes.push('FACE_MATCH_UNCERTAIN');
+  if (similarity !== null && !face.match.portraitOnMrzImage) {
+    reasonCodes.push('PORTRAIT_NOT_ON_VERIFIED_PHOTO');
+  }
+  if (livenessPassed && !trusted) reasonCodes.push('LIVENESS_METHOD_NOT_ACCEPTED');
 
   const outcome = ((): Pick<CheckResult, 'status' | 'detail' | 'warnings' | 'riskPoints'> => {
-    if (face.liveness.status !== 'passed') {
+    if (!livenessPassed) {
       return {
         status: 'review',
         detail: `Liveness ${face.liveness.status === 'failed' ? 'failed' : 'did not run'}: ${face.liveness.detail}`,
@@ -101,6 +115,7 @@ export function livenessFaceCheck(input: CaseInvestigationInput, ledger: Evidenc
     kind: 'liveness_face',
     label: 'Liveness & face match',
     ...outcome,
+    reasonCodes,
     evidenceIds: [ev.id, ...face.evidenceIds],
     data: { liveness: face.liveness, match: face.match, policyTrustsLiveness: trusted },
   };

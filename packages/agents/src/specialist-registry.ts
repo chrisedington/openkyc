@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { safeFetch, type RegistryAdapter } from '@openkyc/adapters';
-import type { CheckResult, OwnershipNode, RecommendationClaim } from '@openkyc/core';
+import type { CheckReasonCode, CheckResult, OwnershipNode, RecommendationClaim } from '@openkyc/core';
 import type { EvidenceLedger } from './ledger.ts';
 import type { AgentAdapters, CaseInvestigationInput } from './types.ts';
 
@@ -85,6 +85,7 @@ export async function runRegistryAndOwnershipSpecialist(
       metadata: { found: false, jurisdiction: business.jurisdiction, unreachable: [...unreachable] },
     });
     const outage = unreachable.size > 0 ? ` ${[...unreachable].join(', ')} could not be reached.` : '';
+    const configured = adapters.registries.some((r) => r.supportsJurisdiction(business.jurisdiction));
     checks.push({
       id: `chk_reg_${randomUUID().slice(0, 8)}`,
       kind: 'company_registry',
@@ -93,11 +94,24 @@ export async function runRegistryAndOwnershipSpecialist(
       detail:
         unreachable.size > 0
           ? `The registry lookup did not complete.${outage} Verify the company manually.`
-          : 'Company not found in configured registries; manual verification required',
+          : configured
+            ? 'Company not found in configured registries; manual verification required'
+            : `No registry is configured for ${business.jurisdiction}; manual verification required`,
       evidenceIds: [ev.id],
       riskPoints: 18,
       warnings: [
-        unreachable.size > 0 ? `Registry unavailable.${outage}` : 'No matching active registry record found.',
+        unreachable.size > 0
+          ? `Registry unavailable.${outage}`
+          : configured
+            ? 'No matching active registry record found.'
+            : 'No registry is configured for this jurisdiction.',
+      ],
+      reasonCodes: [
+        unreachable.size > 0
+          ? 'PROVIDER_UNREACHABLE'
+          : configured
+            ? 'COMPANY_NOT_FOUND'
+            : 'PROVIDER_NOT_CONFIGURED',
       ],
       data: { found: false, unreachable: [...unreachable] },
     });
@@ -137,6 +151,7 @@ export async function runRegistryAndOwnershipSpecialist(
     evidenceIds: [rootEv.id],
     riskPoints: isActive ? 0 : 35,
     warnings: isActive ? [] : [`Registry status is ${rootRecord.status}`],
+    reasonCodes: isActive ? [] : ['COMPANY_NOT_ACTIVE'],
     data: { record: rootRecord },
   });
 
@@ -188,6 +203,7 @@ export async function runRegistryAndOwnershipSpecialist(
     evidenceIds: [rootEv.id],
     riskPoints: rootRecord.officers.length > 0 ? 0 : 10,
     warnings: [],
+    reasonCodes: rootRecord.officers.length > 0 ? [] : ['NO_DIRECTORS_LISTED'],
     data: { officers: rootRecord.officers },
   });
 
@@ -295,6 +311,7 @@ export async function runRegistryAndOwnershipSpecialist(
     evidenceIds: [...uboEvidenceIds],
     riskPoints: ubos.length > 0 ? 0 : 12,
     warnings: ubos.length > 0 ? [] : ['Ownership chain incomplete; collect shareholder register.'],
+    reasonCodes: ubos.length > 0 ? [] : ['BENEFICIAL_OWNER_NOT_RESOLVED'],
     data: { uboCount: ubos.length, threshold },
   });
 
@@ -337,8 +354,11 @@ export async function runRegistryAndOwnershipSpecialist(
       websiteExcerpt: websiteExcerpt || 'No website text retrieved.',
     });
 
-    const aligned =
-      activity.matchesDeclaredActivityProbability >= 0.55 && activity.prohibitedRiskProbability < 0.5;
+    const prohibited = activity.prohibitedRiskProbability >= 0.5;
+    const aligned = activity.matchesDeclaredActivityProbability >= 0.55 && !prohibited;
+    const reasonCodes: CheckReasonCode[] = [];
+    if (!aligned) reasonCodes.push(websiteExcerpt ? 'BUSINESS_ACTIVITY_MISMATCH' : 'WEBSITE_NOT_RETRIEVED');
+    if (prohibited) reasonCodes.push('PROHIBITED_ACTIVITY_SUSPECTED');
     checks.push({
       id: `chk_act_${randomUUID().slice(0, 8)}`,
       kind: 'business_activity',
@@ -348,8 +368,9 @@ export async function runRegistryAndOwnershipSpecialist(
         ? `Website aligns with declared activity (${Math.round(activity.matchesDeclaredActivityProbability * 100)}%)`
         : 'Website text does not clearly match declared activity',
       evidenceIds: [ev.id],
-      riskPoints: activity.prohibitedRiskProbability >= 0.5 ? 30 : aligned ? 0 : 12,
+      riskPoints: prohibited ? 30 : aligned ? 0 : 12,
       warnings: aligned ? [] : ['Review declared activity against public website.'],
+      reasonCodes,
       data: { activity },
     });
   }
