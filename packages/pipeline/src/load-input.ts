@@ -1,6 +1,6 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { identityImages, type CaseInvestigationInput, type SubmittedDocumentInput } from '@openkyc/agents';
-import type { BusinessProfile, PersonProfile } from '@openkyc/core';
+import { livenessStateAt, type BusinessProfile, type LivenessState, type PersonProfile } from '@openkyc/core';
 import {
   cases,
   deviceIpReports,
@@ -64,36 +64,43 @@ async function loadFaceInputs(
   rows: EvidenceRow[],
   documents: SubmittedDocumentInput[],
 ): Promise<FaceInputs | undefined> {
-  const [session] = await tx
+  const sessions = await tx
     .select()
     .from(livenessSessions)
     .where(and(eq(livenessSessions.caseId, caseId), eq(livenessSessions.tenantId, tenantId)))
-    .orderBy(desc(livenessSessions.createdAt))
-    .limit(1);
-  if (!session) return undefined;
+    .orderBy(desc(livenessSessions.createdAt));
+  const latest = sessions[0];
+  if (!latest) return undefined;
+  // The passed attempt if there is one; otherwise the newest, which is what the applicant ended on.
+  const session = sessions.find((row) => row.state === 'passed') ?? latest;
+  const state = livenessStateAt({ state: session.state, expiresAt: session.progress.expiresAt }, Date.now());
 
   const stored = (id: string | undefined) => {
     const row = rows.find((r) => r.id === id);
     return row?.storageKey ? { evidenceId: row.id, storageKey: row.storageKey } : null;
   };
-  const center = session.keptFrames.find((f) => f.pose === 'center');
+  // A straight-on frame for the reviewer even when no attempt finished: the newest one kept.
+  const center = [session, ...sessions].flatMap((row) => row.keptFrames).find((f) => f.pose === 'center');
   const images = identityImages(documents);
-  const detail =
-    session.state === 'passed'
-      ? 'Looked at the camera and turned to both sides as asked, in one unbroken run.'
-      : session.state === 'failed'
-        ? (session.progress.failureReason ?? 'The challenge failed.')
-        : 'The applicant did not finish the challenge.';
+  const detail: Record<LivenessState, string> = {
+    passed: 'Looked at the camera and turned to both sides as asked, in one unbroken run.',
+    failed: session.progress.failureReason ?? 'The challenge failed.',
+    unavailable: session.progress.failureReason ?? 'Face checks could not run on this server.',
+    expired: `The applicant did not finish the challenge (${sessions.length} attempt(s)).`,
+    active: 'The applicant did not finish the challenge.',
+  };
   return {
     portrait: stored(images.portrait?.id),
     portraitOnMrzImage: images.portraitOnMrzImage,
     selfie: stored(center?.evidenceId),
     liveness: {
-      status: session.state === 'passed' ? 'passed' : session.state === 'failed' ? 'failed' : 'not_run',
+      status: state === 'passed' ? 'passed' : state === 'failed' ? 'failed' : 'not_run',
       method: 'builtin_head_turn',
-      detail,
+      detail: detail[state],
     },
-    frameEvidenceIds: session.keptFrames.map((f) => f.evidenceId),
+    frameEvidenceIds: [
+      ...new Set([...session.keptFrames.map((f) => f.evidenceId), ...(center ? [center.evidenceId] : [])]),
+    ],
   };
 }
 

@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, RotateCcw, ScanFace, VideoOff } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, RotateCcw, ScanFace, UserCheck, VideoOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LivenessHint, LivenessPose, LivenessState } from '@openkyc/core/browser';
 import { apiFetch, ApiError } from '../../lib/api.ts';
@@ -16,6 +16,8 @@ type Phase =
   | { kind: 'starting' }
   | { kind: 'running'; steps: LivenessPose[]; stepIndex: number; hint: LivenessHint }
   | { kind: 'passed' }
+  /** The step is settled without a pass: the applicant moves on and a person looks instead. */
+  | { kind: 'handed_off' }
   | { kind: 'retry'; reason: string }
   | { kind: 'camera_error'; reason: string };
 
@@ -53,13 +55,29 @@ function cameraProblem(error: unknown): string {
  * The selfie step: a short guided head turn checked frame by frame on the server. The preview is
  * mirrored like a mirror; the frames sent are not, which is what the server expects.
  */
-export function LivenessCapture(props: { token: string; alreadyDone: boolean; onDone: () => void }) {
+export interface LivenessProgress {
+  state: LivenessState | null;
+  attemptsLeft: number;
+  settled: boolean;
+}
+
+function initialPhase(progress: LivenessProgress): Phase {
+  if (progress.state === 'passed') return { kind: 'passed' };
+  if (progress.settled) return { kind: 'handed_off' };
+  if (progress.state === 'expired') return { kind: 'retry', reason: RETRY_REASON };
+  return { kind: 'intro' };
+}
+
+const RETRY_REASON = 'That took a little too long. It only needs a few seconds, so let’s try again.';
+
+export function LivenessCapture(props: { token: string; progress: LivenessProgress; onChange: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const runRef = useRef(0);
-  const [phase, setPhase] = useState<Phase>(props.alreadyDone ? { kind: 'passed' } : { kind: 'intro' });
+  const [phase, setPhase] = useState<Phase>(() => initialPhase(props.progress));
   const [flash, setFlash] = useState(false);
-  const { onDone, token } = props;
+  const { onChange, token } = props;
+  const attemptsLeft = props.progress.attemptsLeft;
 
   const stopCamera = useCallback(() => {
     runRef.current += 1;
@@ -117,21 +135,18 @@ export function LivenessCapture(props: { token: string; alreadyDone: boolean; on
         setFlash(true);
         setTimeout(() => setFlash(false), 450);
       }
-      if (answer.state === 'passed') {
-        stopCamera();
-        setPhase({ kind: 'passed' });
-        onDone();
-        return;
-      }
       if (answer.state !== 'active') {
         stopCamera();
-        setPhase({
-          kind: 'retry',
-          reason:
-            answer.state === 'expired'
-              ? 'That took a little too long. It only needs a few seconds — let’s try again.'
-              : 'We couldn’t keep track of your face the whole time. Keep your face in the oval and try again.',
-        });
+        // Passed, or settled for a person to look at; an expired attempt can be tried again
+        // while attempts remain. The server's progress decides which, so refresh it.
+        setPhase(
+          answer.state === 'passed'
+            ? { kind: 'passed' }
+            : answer.state === 'expired'
+              ? { kind: 'retry', reason: RETRY_REASON }
+              : { kind: 'handed_off' },
+        );
+        onChange();
         return;
       }
       setPhase({ kind: 'running', steps: answer.steps, stepIndex: answer.stepIndex, hint: answer.hint });
@@ -154,16 +169,25 @@ export function LivenessCapture(props: { token: string; alreadyDone: boolean; on
         return;
       }
       streamRef.current = stream;
-      const challenge = await apiFetch<{ id: string; steps: LivenessPose[] }>(
+      const challenge = await apiFetch<{ id: string; state: LivenessState; steps: LivenessPose[] }>(
         `/api/applicant/${token}/liveness`,
-        {
-          method: 'POST',
-        },
+        { method: 'POST' },
       );
+      onChange();
+      if (challenge.state !== 'active') {
+        stopCamera();
+        setPhase({ kind: 'handed_off' });
+        return;
+      }
       setPhase({ kind: 'running', steps: challenge.steps, stepIndex: 0, hint: 'hold_still' });
       void sendFrames(run, challenge.id);
     } catch (error) {
       stopCamera();
+      if (error instanceof ApiError && error.code === 'attempts_exhausted') {
+        setPhase({ kind: 'handed_off' });
+        onChange();
+        return;
+      }
       setPhase(
         error instanceof ApiError
           ? { kind: 'retry', reason: error.message }
@@ -183,6 +207,25 @@ export function LivenessCapture(props: { token: string; alreadyDone: boolean; on
         </span>
         <p className="mt-4 text-[15px] font-semibold text-ink-950">Selfie done</p>
         <p className="mt-1 text-[12.5px] text-ink-600">Thanks — that’s all we need from the camera.</p>
+      </div>
+    );
+  }
+
+  // Out of attempts after an expiry: the server has settled the step.
+  if (phase.kind === 'handed_off' || (phase.kind === 'retry' && props.progress.settled)) {
+    return (
+      <div
+        className="fade-in flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-8 text-center"
+        data-testid="liveness-handed-off"
+      >
+        <span className="capture-pop flex size-14 items-center justify-center rounded-full bg-white text-brand shadow-sm">
+          <UserCheck size={26} />
+        </span>
+        <p className="mt-4 text-[15px] font-semibold text-ink-950">You can carry on</p>
+        <p className="body-pretty mt-1 max-w-[30ch] text-[12.5px] leading-relaxed text-ink-600">
+          We couldn’t finish the video selfie this time. A person will compare your photos instead, which can
+          take a little longer.
+        </p>
       </div>
     );
   }
@@ -316,6 +359,11 @@ export function LivenessCapture(props: { token: string; alreadyDone: boolean; on
             ? 'Start camera'
             : 'Try again'}
       </button>
+      {phase.kind === 'retry' && attemptsLeft > 0 && (
+        <p className="text-center text-[12px] text-ink-500" data-testid="liveness-attempts-left">
+          {attemptsLeft === 1 ? 'Last try' : `${attemptsLeft} tries left`}
+        </p>
+      )}
       <p className="text-center text-[11.5px] text-ink-400">
         Your camera is used only for this step. We keep three still frames, not a video.
       </p>

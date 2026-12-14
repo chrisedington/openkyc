@@ -8,7 +8,11 @@
  * Policy decides whether a pass counts without a person (`trustBuiltInLiveness`, off by default).
  */
 
-export const LIVENESS_STATES = ['active', 'passed', 'failed', 'expired'] as const;
+/**
+ * `active` until the challenge ends: `passed`; `failed` (the face changed); `expired` (out of
+ * time or frames, retryable); `unavailable` (the server cannot measure faces, so it never ran).
+ */
+export const LIVENESS_STATES = ['active', 'passed', 'failed', 'expired', 'unavailable'] as const;
 export type LivenessState = (typeof LIVENESS_STATES)[number];
 
 /** Poses in the person's own terms: `left` means they turn their head to their left. */
@@ -25,7 +29,8 @@ export type LivenessHint =
   | 'step_done'
   | 'done'
   | 'failed'
-  | 'expired';
+  | 'expired'
+  | 'unavailable';
 
 /** What the server measured on one frame. `yaw` follows `headYaw`: positive is the person's left. */
 export interface LivenessFrame {
@@ -65,6 +70,8 @@ export const LIVENESS_LIMITS = {
   /** Movement back against the asked direction beyond this restarts the turn. */
   reversalTolerance: 0.06,
   minTurnFrames: 3,
+  /** Challenges per case. After these the step is settled and a person looks at the selfie. */
+  maxAttempts: 3,
 } as const;
 
 /** Center first, then both sides in a random order, so a recording made for one order fails the other. */
@@ -154,7 +161,41 @@ function complete(p: LivenessProgress, pose: LivenessPose): LivenessStepResult {
 
 /** Ends an active challenge as failed, e.g. when the faces in the kept frames are different people. */
 export function failLiveness(progress: LivenessProgress, reason: string): LivenessProgress {
-  return progress.state === 'active'
-    ? { ...progress, state: 'failed', trail: [], failureReason: reason }
-    : progress;
+  return endLiveness(progress, 'failed', reason);
+}
+
+/** Ends an active challenge that the server cannot run, e.g. because the face models are missing. */
+export function markLivenessUnavailable(progress: LivenessProgress, reason: string): LivenessProgress {
+  return endLiveness(progress, 'unavailable', reason);
+}
+
+function endLiveness(
+  progress: LivenessProgress,
+  state: 'failed' | 'unavailable',
+  reason: string,
+): LivenessProgress {
+  return progress.state === 'active' ? { ...progress, state, trail: [], failureReason: reason } : progress;
+}
+
+/** A stored challenge's state as of `now`: one left active past its deadline was abandoned. */
+export function livenessStateAt(
+  attempt: { state: LivenessState; expiresAt: number },
+  now: number,
+): LivenessState {
+  return attempt.state === 'active' && now > attempt.expiresAt ? 'expired' : attempt.state;
+}
+
+/**
+ * Whether the selfie step lets the applicant move on. It does once a challenge passed, once one
+ * ended in a way only a person can resolve (failed, or the server could not run it), or once
+ * every attempt is used up. No ending traps the applicant; anything but a pass goes to a person.
+ */
+export function livenessStepSettled(
+  attempts: ReadonlyArray<{ state: LivenessState; expiresAt: number }>,
+  now: number,
+): boolean {
+  const states = attempts.map((a) => livenessStateAt(a, now));
+  const last = states.at(-1);
+  if (states.includes('passed') || last === 'failed' || last === 'unavailable') return true;
+  return states.length >= LIVENESS_LIMITS.maxAttempts && last !== 'active';
 }

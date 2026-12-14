@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import {
   advanceLiveness,
   failLiveness,
+  LIVENESS_LIMITS,
+  markLivenessUnavailable,
   startLiveness,
   type LivenessFrame,
+  type LivenessHint,
   type LivenessPose,
   type LivenessProgress,
 } from '@openkyc/core';
@@ -30,6 +33,8 @@ import {
   headYaw,
   ImageRejected,
   normaliseUpload,
+  VisionUnavailable,
+  warmUpFaceModels,
   type Face,
   type NormalisedImage,
   type RgbImage,
@@ -98,6 +103,32 @@ async function sameAsCenter(
   return faceSimilarity(a, b) >= FACE_MATCH_THRESHOLD;
 }
 
+/** Stores a challenge's new progress, records when it ends, and builds the answer for the browser. */
+async function saveProgress(
+  tx: TenantTx,
+  row: SessionRow,
+  progress: LivenessProgress,
+  kept: LivenessKeptFrame[],
+  hint: LivenessHint,
+  acceptedPose?: LivenessPose,
+) {
+  const { state, ...stored } = progress;
+  await tx
+    .update(livenessSessions)
+    .set({ state, progress: stored, keptFrames: kept, updatedAt: new Date() })
+    .where(and(eq(livenessSessions.id, row.id), eq(livenessSessions.tenantId, row.tenantId)));
+  if (state !== row.state) {
+    await appendAuditEvent(tx, {
+      tenantId: row.tenantId,
+      caseId: row.caseId,
+      action: 'applicant.liveness_finished',
+      actorKind: 'applicant',
+      metadata: { livenessSessionId: row.id, state, keptFrames: kept.length },
+    });
+  }
+  return { state, hint, acceptedPose, steps: progress.steps, stepIndex: progress.stepIndex };
+}
+
 /**
  * The built-in liveness challenge. The browser asks for a challenge, then posts camera frames
  * one at a time; the server measures each frame and answers with what to do next. Only the frame
@@ -108,16 +139,49 @@ export function registerApplicantLivenessRoutes(
   runtime: DbRuntime,
   config: ServerConfig,
 ): void {
-  const limiter = createRateLimiter(config)({ name: 'applicant-liveness', max: 300, windowMs: 60_000 });
+  const limit = createRateLimiter(config);
+  const startLimiter = limit({ name: 'applicant-liveness-start', max: 20, windowMs: 60_000 });
+  // Per link, not per address: several applicants can share one address, and each challenge
+  // sends about three frames a second.
+  const frameLimiter = limit({
+    name: 'applicant-liveness-frames',
+    max: 240,
+    windowMs: 60_000,
+    keyOf: (c) =>
+      `link:${createHash('sha256')
+        .update(c.req.param('token') ?? '')
+        .digest('hex')
+        .slice(0, 32)}`,
+  });
 
-  app.post('/api/applicant/:token/liveness', limiter, async (c) => {
+  app.post('/api/applicant/:token/liveness', startLimiter, async (c) => {
     const found = await resolveApplicantCase(runtime, c.req.param('token'));
     if (!found || found.state !== 'awaiting_applicant') {
       return c.json({ error: 'invalid_state', message: 'This verification is not accepting a selfie.' }, 400);
     }
-    const { state, ...progress } = startLiveness(Date.now());
+    // Without the face models nothing can be measured: end the challenge at once rather than
+    // asking the applicant to perform for a camera nobody is watching.
+    const modelsReady = await warmUpFaceModels().then(
+      () => true,
+      (error: unknown) => {
+        if (error instanceof VisionUnavailable) return false;
+        throw error;
+      },
+    );
+    const started = startLiveness(Date.now());
+    const { state, ...progress } = modelsReady
+      ? started
+      : markLivenessUnavailable(started, 'Face checks are not installed on this server.');
     const id = `lv_${randomUUID().slice(0, 12)}`;
-    await withTenant(runtime.db, found.tenantId, async (tx) => {
+    const attemptsLeft = await withTenant(runtime.db, found.tenantId, async (tx): Promise<number | null> => {
+      // Serialise starts per case so two tabs cannot both take the last attempt.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`liveness:${found.id}`}))`);
+      const [used] = await tx
+        .select({ n: count() })
+        .from(livenessSessions)
+        .where(and(eq(livenessSessions.caseId, found.id), eq(livenessSessions.tenantId, found.tenantId)));
+      const left = LIVENESS_LIMITS.maxAttempts - Number(used?.n ?? 0);
+      if (left <= 0) return null;
       await tx
         .insert(livenessSessions)
         .values({ id, tenantId: found.tenantId, caseId: found.id, state, progress });
@@ -126,15 +190,27 @@ export function registerApplicantLivenessRoutes(
         caseId: found.id,
         action: 'applicant.liveness_started',
         actorKind: 'applicant',
-        metadata: { livenessSessionId: id },
+        metadata: { livenessSessionId: id, state },
       });
+      return left - 1;
     });
+    if (attemptsLeft === null) {
+      return c.json(
+        {
+          error: 'attempts_exhausted',
+          message:
+            'The selfie step has been tried the most times allowed. A person will check your photos instead.',
+        },
+        409,
+      );
+    }
     return c.json(
       {
         id,
         state,
         steps: progress.steps,
         stepIndex: 0,
+        attemptsLeft,
         expiresAt: new Date(progress.expiresAt).toISOString(),
       },
       201,
@@ -143,7 +219,7 @@ export function registerApplicantLivenessRoutes(
 
   app.post(
     '/api/applicant/:token/liveness/:sessionId/frames',
-    limiter,
+    frameLimiter,
     bodyLimit({ maxSize: MAX_FRAME_BYTES + 16 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }),
     async (c) => {
       const at = Date.now();
@@ -161,7 +237,10 @@ export function registerApplicantLivenessRoutes(
         if (error instanceof ImageRejected) return c.json({ error: error.code, message: error.message }, 422);
         throw error;
       }
-      const measured = await measureFrame(jpeg, at);
+      const measured = await measureFrame(jpeg, at).catch((error: unknown) => {
+        if (error instanceof VisionUnavailable) return null;
+        throw error;
+      });
 
       const result = await withTenant(runtime.db, found.tenantId, async (tx) => {
         const [row] = await tx
@@ -177,6 +256,13 @@ export function registerApplicantLivenessRoutes(
           .for('update');
         if (!row) return null;
 
+        if (!measured) {
+          const ended = markLivenessUnavailable(
+            progressOf(row),
+            'Face checks stopped working on this server.',
+          );
+          return saveProgress(tx, row, ended, row.keptFrames, 'unavailable');
+        }
         let { progress, hint, acceptedPose } = advanceLiveness(progressOf(row), measured.frame);
         let kept = row.keptFrames;
         if (acceptedPose && measured.face) {
@@ -207,21 +293,7 @@ export function registerApplicantLivenessRoutes(
           }
         }
 
-        const { state, ...stored } = progress;
-        await tx
-          .update(livenessSessions)
-          .set({ state, progress: stored, keptFrames: kept, updatedAt: new Date() })
-          .where(and(eq(livenessSessions.id, row.id), eq(livenessSessions.tenantId, found.tenantId)));
-        if (state !== row.state) {
-          await appendAuditEvent(tx, {
-            tenantId: found.tenantId,
-            caseId: found.id,
-            action: 'applicant.liveness_finished',
-            actorKind: 'applicant',
-            metadata: { livenessSessionId: row.id, state, keptFrames: kept.length },
-          });
-        }
-        return { state, hint, acceptedPose, steps: progress.steps, stepIndex: progress.stepIndex };
+        return saveProgress(tx, row, progress, kept, hint, acceptedPose);
       });
       if (!result) return c.json({ error: 'not_found' }, 404);
       return c.json(result);
