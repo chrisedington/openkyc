@@ -7,6 +7,14 @@ export interface RgbImage {
   height: number;
 }
 
+declare const normalised: unique symbol;
+/**
+ * A JPEG that `normaliseUpload` produced: checked, upright, at most 2400 pixels on a side, with
+ * metadata and trailing bytes removed. The decoders that read documents accept only this type,
+ * so untrusted bytes never reach them directly.
+ */
+export type NormalisedImage = Buffer & { readonly [normalised]: true };
+
 export class ImageRejected extends Error {
   constructor(
     readonly code: 'unsupported_type' | 'too_large' | 'too_small' | 'undecodable',
@@ -42,7 +50,7 @@ export function sniffImageType(bytes: Uint8Array): 'jpeg' | 'png' | 'webp' | nul
 export async function normaliseUpload(
   bytes: Uint8Array,
   options: { maxSide?: number } = {},
-): Promise<{ jpeg: Buffer; width: number; height: number }> {
+): Promise<{ jpeg: NormalisedImage; width: number; height: number }> {
   if (!sniffImageType(bytes)) {
     throw new ImageRejected('unsupported_type', 'Upload a photo in JPEG, PNG or WebP format.');
   }
@@ -59,7 +67,7 @@ export async function normaliseUpload(
         'That photo is too small to read. Try again closer to the document.',
       );
     }
-    return { jpeg: data, width: info.width, height: info.height };
+    return { jpeg: data as NormalisedImage, width: info.width, height: info.height };
   } catch (error) {
     if (error instanceof ImageRejected) throw error;
     const message = error instanceof Error ? error.message : '';
@@ -71,7 +79,7 @@ export async function normaliseUpload(
 }
 
 export async function decodeRgb(bytes: Uint8Array): Promise<RgbImage> {
-  const { data, info } = await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS })
+  const { data, info } = await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error' })
     .rotate()
     .removeAlpha()
     .toColourspace('srgb')
