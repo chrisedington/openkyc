@@ -9,7 +9,7 @@
   <p>The open-source agentic KYC and KYB platform.</p>
 
   <p>
-    <a href="#status"><img src="https://img.shields.io/badge/status-pre--alpha-B45309?style=flat-square" alt="Status: pre-alpha" /></a>
+    <a href="#status"><img src="https://img.shields.io/badge/status-alpha-0E7A6D?style=flat-square" alt="Status: alpha" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-0E7A6D?style=flat-square" alt="License: Apache 2.0" /></a>
     <a href="https://github.com/chrisedington/openkyc/discussions"><img src="https://img.shields.io/badge/discussions-join-0B1517?style=flat-square&logo=github" alt="GitHub Discussions" /></a>
   </p>
@@ -17,10 +17,10 @@
   <p>
     <a href="#what-it-does">What it does</a> ·
     <a href="#how-it-works">How it works</a> ·
+    <a href="#quick-start">Quick start</a> ·
     <a href="#principles">Principles</a> ·
     <a href="#documentation">Docs</a> ·
     <a href="#roadmap">Roadmap</a> ·
-    <a href="#contributing">Contributing</a> ·
     <a href="#security">Security</a>
   </p>
 </div>
@@ -29,29 +29,28 @@
 
 OpenKYC verifies people and businesses with agents that do the legwork and show their work. They read documents, query company registries, trace owners through holding companies and screen every name, then hand a reviewer a recommendation with every source cited. A person makes the call.
 
-It runs on your infrastructure, with your data providers and your choice of model, and the decision logic is code and policy files anyone can read.
+It runs on a single host with Postgres, with your data providers and your choice of model, and the decision logic is code and policy files anyone can read.
 
 <p align="center">
-  <img src="docs/assets/case-review-concept.png" alt="Design concept of the OpenKYC case review screen, showing an agent recommendation with cited sources, a list of checks and a possible sanctions match waiting for a reviewer" width="100%" />
+  <img src="docs/assets/case-review-concept.png" alt="OpenKYC case review screen showing an agent recommendation with cited sources, verification checks, and a possible sanctions match waiting for a reviewer" width="100%" />
   <br />
-  <sub>Design concept with fictional data. The product is not built yet.</sub>
+  <sub>Fictional sample case (Kestrelmoor Trading Ltd).</sub>
 </p>
 
 ## Status
 
-**Pre-alpha. There is nothing to install yet.** This repository holds the product definition, architecture, threat model, brand, website and contribution framework. The case engine is next; see the [roadmap](ROADMAP.md). Star or watch the repository to follow along, and [open an issue](https://github.com/chrisedington/openkyc/issues/new/choose) to tell us what your team needs.
+**Alpha — runnable and self-hostable.** Core KYC/KYB verification, the reviewer console, the hosted applicant flow, the agentic investigation engine, visual workflow and questionnaire builders, Better Auth (email OTP, passkeys, Google OAuth, TOTP MFA), PostgreSQL Row-Level Security, the TypeScript SDK, the scoped MCP server and single-host Docker Compose deployment are implemented and tested.
 
 ## What it does
 
-The design, as specified in [`PRODUCT.md`](PRODUCT.md):
-
-- **KYC**: identity documents with machine-readable zone validation, liveness and face match through the vendor you choose, proof of address, and screening.
-- **KYB**: registry lookups, directors, beneficial owners resolved through holding companies, document cross-checks, and screening of every person and company on the case.
-- **Screening**: sanctions, PEP and adverse media, with each possible match laid out for a person to confirm or dismiss.
-- **Policies as code**: versioned files that say what a case must prove, what may be automatic, and when a second approver is needed.
-- **Case management**: queues, assignment, second approvals and requests for information.
-- **Audit trail**: an append-only record of every agent step and every human decision.
-- **API, webhooks and MCP**: open cases from your own product or your own agents.
+- **KYC**: identity documents with ICAO machine-readable zone (MRZ) validation, selfie/liveness step, proof of address, dynamic conditional questionnaires, device & IP intelligence and screening.
+- **KYB**: free global registry adapters (UK Companies House, GLEIF, France Annuaire des Entreprises, EU VIES VAT), recursive beneficial ownership resolution through holding companies, website activity checks and screening of every officer and owner.
+- **Screening**: local Postgres sanctions index (OFAC, UN, EU, UK OFSI) plus optional OpenSanctions / self-hosted `yente` and GDELT adverse media, with each possible match laid out for a person to confirm or dismiss.
+- **Agentic investigation**: hybrid System One decision models (TypeSafe Jev) for calibrated triage plus provider-neutral LLMs (OpenRouter, Vercel AI Gateway or local Ollama) with deterministic offline fallbacks and code-enforced evidence citations.
+- **Workflows, questionnaires and policies as code**: Simple and Advanced branching workflow builder, dynamic conditional questionnaires with custom risk/status rules, and versioned JSON policies.
+- **Case management**: queues, reviewer assignment, second approvals (4-eyes), requests for information (RFI) and replayable agent traces.
+- **Security & audit trail**: PostgreSQL RLS across all 21 tenant tables, AES-256-GCM envelope encryption, append-only hash-chained audit log, SSRF-safe outbound requests and signed webhooks.
+- **API, SDK and MCP**: open cases from your product with `@openkyc/sdk` or inspect cases safely from your own agents via `@openkyc/mcp`.
 
 ## How it works
 
@@ -68,38 +67,73 @@ flowchart LR
   OK --> L
 ```
 
-1. **Collect.** A hosted flow, or your own screens on the API, asks the applicant for what your policy requires.
-2. **Investigate.** A case agent plans the work and hands steps to specialists with narrow tools. Every call and source is recorded.
-3. **Apply your policy.** Your versioned policy decides what can be automatic and what needs a person.
-4. **Decide, with evidence.** A reviewer approves, declines or asks for more, and the reason is kept with the decision.
+1. **Collect.** A hosted applicant flow (`/verify/:token` with mobile QR handoff), or your own screens via `/api/v1/cases`, collects what the workflow requires.
+2. **Investigate.** The case agent orchestrates narrow specialists with calibrated decision models and records every source in an encrypted evidence ledger.
+3. **Apply your policy.** Your versioned policy decides what can be automatic and what requires a reviewer (or two reviewers).
+4. **Decide, with evidence.** A reviewer clicks any inline `[n]` citation to inspect the underlying source, resolves screening matches, and approves, declines or requests more information with a written reason.
 
-The case lifecycle is an explicit state machine with an exit and a timeout for every state: [`docs/case-lifecycle.md`](docs/case-lifecycle.md).
+The case lifecycle is an explicit state machine with an exit and a timeout for every non-final state: [`docs/case-lifecycle.md`](docs/case-lifecycle.md).
+
+## Quick start
+
+### Single-host Docker Compose
+
+```sh
+cp .env.example .env
+# Fill in BETTER_AUTH_SECRET and OPENKYC_MASTER_KEY (openssl rand -hex 32)
+docker compose up -d --build
+```
+
+Check `docker compose logs web` for your one-time first-owner setup link, or see [`docs/self-hosting.md`](docs/self-hosting.md) for Caddy HTTPS and cloud vs self-hosted mode.
+
+### Local development
+
+Requires Node 22+, Bun 1.3+, pnpm 10 and PostgreSQL 17.
+
+```sh
+pnpm install
+cp .env.example .env
+pnpm db:migrate
+pnpm db:seed       # Fictional demo data (Acme Pay, Kestrelmoor Trading Ltd, Utopia specimen)
+pnpm dev           # Reviewer console + API (http://localhost:3000 + Vite HMR)
+pnpm dev:worker    # Durable background job worker
+pnpm dev:www       # Marketing site (http://localhost:4321)
+```
+
+Verification commands:
+
+```sh
+pnpm check         # Repository checks, oxlint and workspace typechecks
+pnpm test          # Unit, DB RLS, adapter, agent eval, SDK, MCP and API tests
+pnpm test:e2e      # Playwright end-to-end browser suite
+pnpm doctor        # Environment, Postgres, RLS and audit trigger health check
+```
 
 ## Principles
 
 - **Agents recommend; people decide.** Declines and sanctions matches always reach a person.
-- **No citation, no claim.** A finding that cannot point to its evidence is not shown as one.
+- **No citation, no claim.** A finding that cannot point to its evidence is dropped in code before storage.
 - **Documents are data.** Text in an upload or a web page cannot instruct an agent.
 - **Your infrastructure.** No hosted vendor is required to run the core.
 - **Keep less, for less time.** Retention is part of every policy.
-- **Tenants never mix.** Every read and write is scoped on the server.
+- **Tenants never mix.** Every read and write is scoped on the server and enforced by Postgres RLS.
 
 ## Repository layout
 
 ```
 apps/
-  www/          Marketing site (Astro)                          built
-  web/          Dashboard, applicant flow, API (Next.js)        planned
-  worker/       Durable jobs: checks, agents, providers         planned
+  web/          Reviewer console, applicant flow, REST API, Better Auth (Bun + Hono + Vite React)
+  worker/       Durable jobs: agents, timers, signed webhooks, retention purge
+  www/          Marketing site (Astro, static)
 packages/
-  core/         Domain types, case state machine, policies      planned
-  db/           Prisma schema and tenant-scoped data access     planned
-  adapters/     Registries, screening, ID vendors, models       planned
-  agents/       Agent definitions, tools, prompts, evals        planned
-  sdk/          TypeScript client and webhook verification      planned
-  mcp/          MCP server for operators' agents                planned
+  core/         Domain types, case state machine, MRZ, workflows, questionnaires, citations
+  db/           Drizzle schema, Postgres RLS, envelope encryption, audit log, job queue
+  adapters/     Registries, sanctions/PEP, adverse media, Jev decision models, LLMs, storage, mail
+  agents/       Case agent, specialists, evidence ledger, public eval suite
+  sdk/          TypeScript API client and HMAC webhook verification
+  mcp/          Scoped MCP server for operators' agents
 brand/          Logo, generator scripts and brand rules
-docs/           Architecture, lifecycle, threat model, decisions
+docs/           Architecture, lifecycle, threat model, self-hosting, decisions
 scripts/checks/ Repository checks run in CI
 ```
 
@@ -110,6 +144,7 @@ scripts/checks/ Repository checks run in CI
 | [Vision](VISION.md) | Why OpenKYC exists, who it is for, what it is not |
 | [Product definition](PRODUCT.md) | Concepts, checks, surfaces, the case lifecycle |
 | [Architecture](docs/architecture.md) | Components, data, jobs, agents, adapters |
+| [Self-hosting](docs/self-hosting.md) | Docker Compose, Caddy TLS, key rotation, backups |
 | [Case lifecycle](docs/case-lifecycle.md) | States, transitions, timeouts |
 | [Threat model](docs/threat-model.md) | What we protect, from whom, and how |
 | [Data handling](docs/data-handling.md) | Rules for contributors and for the product |
@@ -121,38 +156,13 @@ scripts/checks/ Repository checks run in CI
 
 | Phase | Focus | Status |
 | --- | --- | --- |
-| 0 | Foundations: product, architecture, threat model, brand | In progress |
-| 1 | Case engine: tenants, cases, policies, audit log, API | Next |
-| 2 | KYB agent: registries, ownership, screening, evals | Later |
-| 3 | KYC: applicant flow, ID and liveness adapters, MRZ | Later |
-| 4 | Operate: monitoring, one-command self-hosting, MCP | Later |
+| 0 | Foundations: product, architecture, threat model, decisions, brand | Done |
+| 1 | Case engine: tenants, auth, cases, policies, audit log, API, SDK | Done |
+| 2 | KYB agent: registries, ownership, screening, decision models, evals | Done |
+| 3 | KYC: applicant flow, MRZ, questionnaires, workflow builder, device & IP | Done |
+| 4 | Operate: Docker self-hosting, MCP, cloud mode, ongoing monitoring | In progress |
 
 Details in [`ROADMAP.md`](ROADMAP.md).
-
-## Development
-
-The marketing site is the only runnable code today.
-
-```sh
-corepack enable
-pnpm install
-pnpm dev        # http://localhost:4321
-pnpm check      # repository checks and type checks
-pnpm build
-```
-
-Node 24 and pnpm 10. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full workflow.
-
-## Contributing
-
-Issues about real verification problems are the most useful contribution right now. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`AGENTS.md`](AGENTS.md), open an issue before large changes, and sign off your commits (`git commit -s`). Never include real personal data, anywhere.
-
-## Community
-
-- [GitHub Discussions](https://github.com/chrisedington/openkyc/discussions) for questions and ideas
-- [GitHub Issues](https://github.com/chrisedington/openkyc/issues) for bugs and feature requests
-- [Code of Conduct](CODE_OF_CONDUCT.md) for everyone, everywhere
-- [Governance](GOVERNANCE.md) for how decisions are made
 
 ## Security
 

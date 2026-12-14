@@ -1,6 +1,6 @@
 # 0002. One pnpm monorepo; Astro for the site, Next.js for the app
 
-Status: accepted
+Status: superseded by 0005
 Date: 2026-12-14
 
 ## Context

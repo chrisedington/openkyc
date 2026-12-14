@@ -1,0 +1,184 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+/* OpenKYC design tokens — shared 1:1 with apps/www/src/styles/tokens.css */
+:root {
+  --ink-950: #0b1517;
+  --ink-900: #121e21;
+  --ink-800: #1d2b2f;
+  --ink-700: #2e3e42;
+  --ink-600: #475a5e;
+  --ink-500: #5c6e72;
+  --ink-400: #8a9a9d;
+  --ink-300: #b9c5c7;
+  --ink-200: #dce4e5;
+  --ink-100: #ecf1f1;
+  --ink-50: #f5f8f8;
+
+  --verdigris-50: #ebf7f4;
+  --verdigris-100: #d2efe8;
+  --verdigris-200: #a6dfd2;
+  --verdigris-300: #4fd8c1;
+  --verdigris-400: #3db39e;
+  --verdigris-500: #169583;
+  --verdigris-600: #0e7a6d;
+  --verdigris-700: #0b6158;
+  --verdigris-800: #0a4d46;
+  --verdigris-900: #083b36;
+
+  --sand: #f3ece0;
+  --mist: #e4eef0;
+  --lilac: #e9e5f6;
+
+  --background: #ffffff;
+  --foreground: var(--ink-950);
+  --muted-foreground: var(--ink-500);
+  --faint-foreground: var(--ink-400);
+  --surface: #ffffff;
+  --surface-2: var(--ink-50);
+  --surface-3: var(--ink-100);
+  --border: #e3e9ea;
+  --border-strong: var(--ink-300);
+  --ring: var(--verdigris-500);
+
+  --brand: var(--verdigris-600);
+  --brand-strong: var(--verdigris-700);
+  --brand-soft: var(--verdigris-50);
+  --primary: var(--ink-950);
+  --primary-hover: var(--ink-800);
+  --primary-foreground: #ffffff;
+
+  --approved: #15803d;
+  --approved-soft: #e3f6e9;
+  --review: #b45309;
+  --review-soft: #fdf1dc;
+  --declined: #b91c1c;
+  --declined-soft: #fde6e6;
+  --agent: #5b47d6;
+  --agent-soft: #eeebfc;
+
+  --radius: 14px;
+  --elev-sm: 0 4px 14px -4px rgb(11 21 23 / 0.06), 0 0 0 1px rgb(11 21 23 / 0.05);
+  --elev-md: 0 18px 40px -16px rgb(11 21 23 / 0.12), 0 0 0 1px rgb(11 21 23 / 0.06);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-approved: var(--approved);
+  --color-approved-soft: var(--approved-soft);
+  --color-review: var(--review);
+  --color-review-soft: var(--review-soft);
+  --color-declined: var(--declined);
+  --color-declined-soft: var(--declined-soft);
+  --color-agent: var(--agent);
+  --color-agent-soft: var(--agent-soft);
+  --color-ink-950: var(--ink-950);
+  --color-ink-900: var(--ink-900);
+  --color-ink-800: var(--ink-800);
+  --color-ink-700: var(--ink-700);
+  --color-ink-600: var(--ink-600);
+  --color-ink-500: var(--ink-500);
+  --color-ink-400: var(--ink-400);
+  --color-ink-300: var(--ink-300);
+  --color-ink-200: var(--ink-200);
+  --color-ink-100: var(--ink-100);
+  --color-ink-50: var(--ink-50);
+  --color-verdigris-50: var(--verdigris-50);
+  --color-verdigris-100: var(--verdigris-100);
+  --color-verdigris-200: var(--verdigris-200);
+  --color-verdigris-300: var(--verdigris-300);
+  --color-verdigris-400: var(--verdigris-400);
+  --color-verdigris-500: var(--verdigris-500);
+  --color-verdigris-600: var(--verdigris-600);
+  --color-verdigris-700: var(--verdigris-700);
+  --color-verdigris-800: var(--verdigris-800);
+  --color-verdigris-900: var(--verdigris-900);
+  --color-sand: var(--sand);
+  --color-mist: var(--mist);
+  --color-lilac: var(--lilac);
+
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+* {
+  border-color: var(--border);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.heading-balance {
+  text-wrap: balance;
+}
+
+.body-pretty {
+  text-wrap: pretty;
+}
+
+.btn-press {
+  transition-property: background-color, border-color, color, box-shadow, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+}
+
+.btn-press:active {
+  transform: scale(0.96);
+}
+
+.surface-card {
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--elev-sm);
+}
+
+.surface-float {
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--elev-md);
+}

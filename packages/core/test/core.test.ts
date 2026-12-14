@@ -1,0 +1,315 @@
+import { describe, expect, it } from 'vitest';
+import {
+  crossCheckMrzAgainstProfile,
+  DEFAULT_KYB_POLICY,
+  DEFAULT_KYC_POLICY,
+  FINAL_CASE_STATES,
+  ICAO_SPECIMEN_MRZ_TD3,
+  transition,
+  validateMrz,
+  validateRecommendationCitations,
+  type CaseSnapshot,
+} from '../src/index.ts';
+
+function makeCase(overrides: Partial<CaseSnapshot> = {}): CaseSnapshot {
+  return {
+    id: 'case-1',
+    tenantId: 'tenant-1',
+    state: 'awaiting_applicant',
+    claimedByUserId: null,
+    firstReviewerUserId: null,
+    pendingOutcome: null,
+    incomplete: false,
+    policy: DEFAULT_KYC_POLICY,
+    ...overrides,
+  };
+}
+
+describe('Case lifecycle state machine', () => {
+  const now = new Date('2026-12-14T12:00:00.000Z');
+
+  it('moves awaiting_applicant -> investigating on applicant submission with required inputs', () => {
+    const res = transition(
+      makeCase(),
+      { type: 'applicant_submitted', requiredInputsPresent: true },
+      { kind: 'applicant' },
+      now,
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.state).toBe('investigating');
+    expect(res.effects.some((e) => e.type === 'enqueue_job' && e.jobType === 'case.investigate')).toBe(true);
+    expect(res.effects.some((e) => e.type === 'schedule_timer' && e.timer === 'investigation_timeout')).toBe(
+      true,
+    );
+    expect(res.effects.some((e) => e.type === 'append_audit')).toBe(true);
+  });
+
+  it('refuses submission when required inputs are missing', () => {
+    const res = transition(
+      makeCase(),
+      { type: 'applicant_submitted', requiredInputsPresent: false },
+      { kind: 'applicant' },
+      now,
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe('guard_failed');
+  });
+
+  it('expires awaiting_applicant on applicant_timed_out by scheduler', () => {
+    const res = transition(makeCase(), { type: 'applicant_timed_out' }, { kind: 'scheduler' }, now);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.state).toBe('expired');
+  });
+
+  it('auto-approves only when policy permits, risk is low, all checks passed, and zero matches exist', () => {
+    const okRes = transition(
+      makeCase({ state: 'investigating', policy: DEFAULT_KYC_POLICY }),
+      {
+        type: 'investigation_completed',
+        allChecksPassed: true,
+        riskLevel: 'low',
+        possibleMatchCount: 0,
+        confirmedSanctionsCount: 0,
+      },
+      { kind: 'worker' },
+      now,
+    );
+    expect(okRes.ok && okRes.state).toBe('approved');
+
+    const withMatch = transition(
+      makeCase({ state: 'investigating', policy: DEFAULT_KYC_POLICY }),
+      {
+        type: 'investigation_completed',
+        allChecksPassed: true,
+        riskLevel: 'low',
+        possibleMatchCount: 1,
+        confirmedSanctionsCount: 0,
+      },
+      { kind: 'worker' },
+      now,
+    );
+    expect(withMatch.ok && withMatch.state).toBe('ready_for_review');
+
+    const kybNoAuto = transition(
+      makeCase({ state: 'investigating', policy: DEFAULT_KYB_POLICY }),
+      {
+        type: 'investigation_completed',
+        allChecksPassed: true,
+        riskLevel: 'low',
+        possibleMatchCount: 0,
+        confirmedSanctionsCount: 0,
+      },
+      { kind: 'worker' },
+      now,
+    );
+    expect(kybNoAuto.ok && kybNoAuto.state).toBe('ready_for_review');
+  });
+
+  it('flags incomplete and alerts queue owner on investigation_timed_out', () => {
+    const res = transition(
+      makeCase({ state: 'investigating' }),
+      { type: 'investigation_timed_out' },
+      { kind: 'scheduler' },
+      now,
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.state).toBe('ready_for_review');
+    expect(res.incomplete).toBe(true);
+    expect(res.effects.some((e) => e.type === 'alert_queue_owner')).toBe(true);
+  });
+
+  it('handles claim, release, claim expiry, RFI, and human decisions with written reasons', () => {
+    const claimed = transition(
+      makeCase({ state: 'ready_for_review' }),
+      { type: 'claimed' },
+      { kind: 'reviewer', userId: 'u-1', role: 'reviewer' },
+      now,
+    );
+    expect(claimed.ok && claimed.state).toBe('in_review');
+
+    const viewerClaim = transition(
+      makeCase({ state: 'ready_for_review' }),
+      { type: 'claimed' },
+      { kind: 'reviewer', userId: 'u-v', role: 'viewer' },
+      now,
+    );
+    expect(viewerClaim.ok).toBe(false);
+
+    const noReason = transition(
+      makeCase({ state: 'in_review', claimedByUserId: 'u-1' }),
+      { type: 'decided', outcome: 'declined', reason: '' },
+      { kind: 'reviewer', userId: 'u-1', role: 'reviewer' },
+      now,
+    );
+    expect(noReason.ok).toBe(false);
+    if (!noReason.ok) expect(noReason.code).toBe('missing_reason');
+
+    const lowRiskApprove = transition(
+      makeCase({ state: 'in_review', claimedByUserId: 'u-1' }),
+      {
+        type: 'decided',
+        outcome: 'approved',
+        reason: 'All documents and checks verified cleanly.',
+        riskLevel: 'low',
+      },
+      { kind: 'reviewer', userId: 'u-1', role: 'reviewer' },
+      now,
+    );
+    expect(lowRiskApprove.ok && lowRiskApprove.state).toBe('approved');
+
+    const rfi = transition(
+      makeCase({ state: 'in_review', claimedByUserId: 'u-1' }),
+      {
+        type: 'information_requested',
+        reason: 'Utility bill is older than 90 days.',
+        requestedSteps: ['proof_of_address'],
+      },
+      { kind: 'reviewer', userId: 'u-1', role: 'reviewer' },
+      now,
+    );
+    expect(rfi.ok && rfi.state).toBe('awaiting_applicant');
+  });
+
+  it('enforces four-eyes second approval by a different senior reviewer', () => {
+    const first = transition(
+      makeCase({ state: 'in_review', claimedByUserId: 'u-1' }),
+      {
+        type: 'decided',
+        outcome: 'declined',
+        reason: 'Confirmed sanctions match on applicant.',
+        riskLevel: 'high',
+        hasConfirmedSanctions: true,
+      },
+      { kind: 'reviewer', userId: 'u-1', role: 'senior_reviewer' },
+      now,
+    );
+    expect(first.ok && first.state).toBe('awaiting_second_approval');
+    if (!first.ok) return;
+
+    const samePerson = transition(
+      makeCase({
+        state: 'awaiting_second_approval',
+        firstReviewerUserId: 'u-1',
+        pendingOutcome: 'declined',
+      }),
+      { type: 'confirmed' },
+      { kind: 'reviewer', userId: 'u-1', role: 'senior_reviewer' },
+      now,
+    );
+    expect(samePerson.ok).toBe(false);
+    if (!samePerson.ok) expect(samePerson.code).toBe('same_reviewer');
+
+    const disagreed = transition(
+      makeCase({
+        state: 'awaiting_second_approval',
+        firstReviewerUserId: 'u-1',
+        pendingOutcome: 'declined',
+      }),
+      { type: 'disagreed', reason: 'Birth year mismatch suggests false positive; re-verify passport.' },
+      { kind: 'reviewer', userId: 'u-2', role: 'admin' },
+      now,
+    );
+    expect(disagreed.ok && disagreed.state).toBe('in_review');
+
+    const confirmed = transition(
+      makeCase({
+        state: 'awaiting_second_approval',
+        firstReviewerUserId: 'u-1',
+        pendingOutcome: 'declined',
+      }),
+      { type: 'confirmed', reason: 'Verified secondary identifier match.' },
+      { kind: 'reviewer', userId: 'u-2', role: 'senior_reviewer' },
+      now,
+    );
+    expect(confirmed.ok && confirmed.state).toBe('declined');
+  });
+
+  it('refuses any transition out of final states and allows withdrawal from any non-final state', () => {
+    for (const finalState of FINAL_CASE_STATES) {
+      const res = transition(
+        makeCase({ state: finalState }),
+        { type: 'withdrawn', reason: 'Attempt to modify final state' },
+        { kind: 'operator', userId: 'u-1', role: 'owner' },
+        now,
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.code).toBe('final_state');
+    }
+
+    const withdrawn = transition(
+      makeCase({ state: 'investigating' }),
+      { type: 'withdrawn', reason: 'Duplicate onboarding request cancelled by operator.' },
+      { kind: 'operator', userId: 'u-1', role: 'admin' },
+      now,
+    );
+    expect(withdrawn.ok && withdrawn.state).toBe('withdrawn');
+  });
+});
+
+describe('ICAO 9303 MRZ validation', () => {
+  it('validates the ICAO specimen passport (Utopia, Eriksson Anna Maria)', () => {
+    const res = validateMrz([...ICAO_SPECIMEN_MRZ_TD3], new Date('2026-12-14T00:00:00Z'));
+    expect(res.format).toBe('TD3');
+    expect(res.issuingState).toBe('UTO');
+    expect(res.lastName).toBe('ERIKSSON');
+    expect(res.firstName).toBe('ANNA MARIA');
+    expect(res.birthDate).toBe('1974-08-12');
+    expect(res.expirationDate).toBe('2030-04-15');
+    expect(res.isExpired).toBe(false);
+
+    const cross = crossCheckMrzAgainstProfile(res, {
+      fullName: 'Anna Maria Eriksson',
+      dateOfBirth: '1974-08-12',
+      nationality: 'UTO',
+    });
+    expect(cross.matched).toBe(true);
+  });
+
+  it('flags corrupted check digits and profile mismatches', () => {
+    const corrupted = [
+      ICAO_SPECIMEN_MRZ_TD3[0],
+      ICAO_SPECIMEN_MRZ_TD3[1].replace('L898902C36', 'L898902C39'),
+    ];
+    const res = validateMrz(corrupted, new Date('2026-12-14T00:00:00Z'));
+    expect(res.valid).toBe(false);
+    expect(res.warnings.length).toBeGreaterThan(0);
+
+    const mismatch = crossCheckMrzAgainstProfile(res, {
+      fullName: 'Different Person',
+      dateOfBirth: '1990-01-01',
+    });
+    expect(mismatch.matched).toBe(false);
+    expect(mismatch.mismatches.length).toBe(2);
+  });
+});
+
+describe('Citations validator', () => {
+  it('accepts claims backed by stored evidence and strips unresolved claims', () => {
+    const result = validateRecommendationCitations(
+      {
+        proposedAction: 'approve',
+        headline: 'Approve after review',
+        riskLevel: 'low',
+        riskScore: 10,
+        claims: [
+          {
+            text: 'Registry active and matches certificate.',
+            evidenceIds: ['ev-1', 'ev-2'],
+            tone: 'positive',
+          },
+          { text: 'Unsupported speculation without source.', evidenceIds: ['ev-999'], tone: 'warning' },
+        ],
+        policyNotes: [],
+        modelId: 'deterministic',
+        promptVersion: 'v1',
+      },
+      [{ id: 'ev-1' }, { id: 'ev-2' }],
+    );
+
+    expect(result.valid).toBe(false);
+    expect(result.recommendation.claims).toHaveLength(1);
+    expect(result.rejectedClaims).toHaveLength(1);
+  });
+});

@@ -1,0 +1,316 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import type {
+  DeviceIpSnapshot,
+  PolicyConfig,
+  QuestionnaireAnswers,
+  QuestionnaireTemplate,
+  WorkflowDefinition,
+} from '@openkyc/core';
+import { organizations, users } from './schema-auth.ts';
+
+export const policies = pgTable(
+  'policies',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    version: integer('version').notNull(),
+    name: text('name').notNull(),
+    subjectType: text('subject_type').notNull(),
+    status: text('status').notNull().default('active'),
+    config: jsonb('config').$type<PolicyConfig>().notNull(),
+    createdByUserId: text('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('policies_tenant_slug_ver_uidx').on(t.tenantId, t.slug, t.version),
+    index('policies_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export const questionnaires = pgTable(
+  'questionnaires',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    version: integer('version').notNull().default(1),
+    name: text('name').notNull(),
+    subjectType: text('subject_type').notNull(),
+    definition: jsonb('definition').$type<QuestionnaireTemplate>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('questionnaires_tenant_slug_ver_uidx').on(t.tenantId, t.slug, t.version),
+    index('questionnaires_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export const workflows = pgTable(
+  'workflows',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    version: integer('version').notNull().default(1),
+    name: text('name').notNull(),
+    subjectType: text('subject_type').notNull(),
+    mode: text('mode').notNull().default('simple'),
+    policyId: text('policy_id').references(() => policies.id, { onDelete: 'set null' }),
+    definition: jsonb('definition').$type<WorkflowDefinition>().notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('workflows_tenant_slug_ver_uidx').on(t.tenantId, t.slug, t.version),
+    index('workflows_tenant_idx').on(t.tenantId),
+  ],
+);
+
+export const subjects = pgTable(
+  'subjects',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    displayName: text('display_name').notNull(),
+    jurisdiction: text('jurisdiction'),
+    registrationNumber: text('registration_number'),
+    lei: text('lei'),
+    encryptedProfile: text('encrypted_profile').notNull(),
+    externalRef: text('external_ref'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('subjects_tenant_idx').on(t.tenantId), index('subjects_kind_idx').on(t.tenantId, t.kind)],
+);
+
+export const cases = pgTable(
+  'cases',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    referenceCode: text('reference_code').notNull(),
+    subjectId: text('subject_id')
+      .notNull()
+      .references(() => subjects.id, { onDelete: 'cascade' }),
+    subjectType: text('subject_type').notNull(),
+    state: text('state').notNull().default('awaiting_applicant'),
+    riskLevel: text('risk_level').notNull().default('low'),
+    riskScore: integer('risk_score').notNull().default(0),
+    incomplete: boolean('incomplete').notNull().default(false),
+    policyId: text('policy_id').references(() => policies.id, { onDelete: 'set null' }),
+    policySnapshot: jsonb('policy_snapshot').$type<PolicyConfig>().notNull(),
+    workflowId: text('workflow_id').references(() => workflows.id, { onDelete: 'set null' }),
+    workflowSnapshot: jsonb('workflow_snapshot').$type<WorkflowDefinition>().notNull(),
+    applicantTokenHash: text('applicant_token_hash').unique(),
+    requestedSteps: jsonb('requested_steps').$type<string[]>().notNull().default([]),
+    rfiMessage: text('rfi_message'),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    claimedByUserId: text('claimed_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    firstReviewerUserId: text('first_reviewer_user_id').references(() => users.id, { onDelete: 'set null' }),
+    pendingOutcome: text('pending_outcome'),
+    parentCaseId: text('parent_case_id'),
+    monitoringEnabled: boolean('monitoring_enabled').notNull().default(false),
+    monitoringAlertCount: integer('monitoring_alert_count').notNull().default(0),
+    lastScreenedAt: timestamp('last_screened_at', { withTimezone: true }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('cases_tenant_ref_uidx').on(t.tenantId, t.referenceCode),
+    index('cases_tenant_state_idx').on(t.tenantId, t.state),
+    index('cases_claimed_by_idx').on(t.tenantId, t.claimedByUserId),
+  ],
+);
+
+export const ownershipNodes = pgTable(
+  'ownership_nodes',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    parentId: text('parent_id'),
+    name: text('name').notNull(),
+    kind: text('kind').notNull(),
+    jurisdiction: text('jurisdiction'),
+    registrationNumber: text('registration_number'),
+    ownershipPercent: real('ownership_percent'),
+    controlRoles: jsonb('control_roles').$type<string[]>().notNull().default([]),
+    isUbo: boolean('is_ubo').notNull().default(false),
+    screened: boolean('screened').notNull().default(false),
+    linkedCaseId: text('linked_case_id'),
+    sourceEvidenceId: text('source_evidence_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ownership_case_idx').on(t.tenantId, t.caseId)],
+);
+
+export const evidence = pgTable(
+  'evidence',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    citationNumber: integer('citation_number').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    source: text('source').notNull(),
+    mimeType: text('mime_type'),
+    storageKey: text('storage_key'),
+    sha256: text('sha256'),
+    encryptedPayload: text('encrypted_payload'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('evidence_case_citation_uidx').on(t.caseId, t.citationNumber),
+    index('evidence_tenant_case_idx').on(t.tenantId, t.caseId),
+  ],
+);
+
+export const checks = pgTable(
+  'checks',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    label: text('label').notNull(),
+    status: text('status').notNull().default('pending'),
+    detail: text('detail').notNull().default(''),
+    evidenceIds: jsonb('evidence_ids').$type<string[]>().notNull().default([]),
+    riskPoints: integer('risk_points').notNull().default(0),
+    warnings: jsonb('warnings').$type<string[]>().notNull().default([]),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('checks_tenant_case_idx').on(t.tenantId, t.caseId)],
+);
+
+export const screeningMatches = pgTable(
+  'screening_matches',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    subjectName: text('subject_name').notNull(),
+    subjectBirthYear: integer('subject_birth_year'),
+    subjectNationality: text('subject_nationality'),
+    subjectRole: text('subject_role'),
+    listName: text('list_name').notNull(),
+    listCategory: text('list_category').notNull(),
+    matchedName: text('matched_name').notNull(),
+    matchedBirthYear: integer('matched_birth_year'),
+    matchedNationality: text('matched_nationality'),
+    matchScore: real('match_score').notNull(),
+    riskScore: real('risk_score').notNull(),
+    jevFalsePositiveProb: real('jev_false_positive_prob'),
+    status: text('status').notNull().default('pending'),
+    resolutionReason: text('resolution_reason'),
+    resolvedByUserId: text('resolved_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    evidenceId: text('evidence_id')
+      .notNull()
+      .references(() => evidence.id, { onDelete: 'cascade' }),
+    sourceUrl: text('source_url'),
+    details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('screening_tenant_case_idx').on(t.tenantId, t.caseId),
+    index('screening_tenant_status_idx').on(t.tenantId, t.status),
+  ],
+);
+
+export const questionnaireResponses = pgTable(
+  'questionnaire_responses',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    questionnaireId: text('questionnaire_id').references(() => questionnaires.id, { onDelete: 'set null' }),
+    templateSnapshot: jsonb('template_snapshot').$type<QuestionnaireTemplate>().notNull(),
+    answers: jsonb('answers').$type<QuestionnaireAnswers>().notNull(),
+    triggeredRules: jsonb('triggered_rules')
+      .$type<Array<{ ruleId: string; name: string; effect: string; reason: string }>>()
+      .notNull()
+      .default([]),
+    riskPoints: integer('risk_points').notNull().default(0),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('q_responses_tenant_case_idx').on(t.tenantId, t.caseId)],
+);
+
+export const deviceIpReports = pgTable(
+  'device_ip_reports',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    ipAddress: text('ip_address').notNull(),
+    fingerprintHash: text('fingerprint_hash'),
+    isVpnOrTor: boolean('is_vpn_or_tor').notNull().default(false),
+    isDataCenter: boolean('is_data_center').notNull().default(false),
+    riskPoints: integer('risk_points').notNull().default(0),
+    report: jsonb('report').$type<DeviceIpSnapshot>().notNull(),
+    capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('device_ip_tenant_case_idx').on(t.tenantId, t.caseId),
+    index('device_ip_fingerprint_idx').on(t.tenantId, t.fingerprintHash),
+    index('device_ip_addr_idx').on(t.tenantId, t.ipAddress),
+  ],
+);

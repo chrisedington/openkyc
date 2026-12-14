@@ -1,0 +1,193 @@
+import { parse } from 'mrz';
+
+export interface MrzValidationResult {
+  valid: boolean;
+  format: string;
+  documentCode: string | null;
+  issuingState: string | null;
+  lastName: string | null;
+  firstName: string | null;
+  documentNumber: string | null;
+  nationality: string | null;
+  birthDate: string | null;
+  expirationDate: string | null;
+  sex: string | null;
+  isExpired: boolean;
+  isSpecimen: boolean;
+  checkDigitsValid: boolean;
+  warnings: string[];
+  rawLines: string[];
+}
+
+function expandMrzDate(
+  yymmdd: string | null | undefined,
+  kind: 'birth' | 'expiry',
+  now: Date,
+): string | null {
+  if (!yymmdd || !/^\d{6}$/.test(yymmdd)) return null;
+  const yy = Number.parseInt(yymmdd.slice(0, 2), 10);
+  const mm = yymmdd.slice(2, 4);
+  const dd = yymmdd.slice(4, 6);
+  const currentTwoDigitYear = now.getUTCFullYear() % 100;
+  let fullYear: number;
+  if (kind === 'birth') {
+    fullYear = yy <= currentTwoDigitYear ? 2000 + yy : 1900 + yy;
+  } else {
+    fullYear = yy <= currentTwoDigitYear + 20 ? 2000 + yy : 1900 + yy;
+  }
+  return `${fullYear}-${mm}-${dd}`;
+}
+
+export function validateMrz(inputLines: string[] | string, now: Date = new Date()): MrzValidationResult {
+  const rawLines = (Array.isArray(inputLines) ? inputLines : inputLines.split(/\r?\n/))
+    .map((line) => line.trim().toUpperCase().replace(/\s+/g, ''))
+    .filter((line) => line.length > 0);
+
+  if (rawLines.length < 2 || rawLines.length > 3) {
+    return {
+      valid: false,
+      format: 'unknown',
+      documentCode: null,
+      issuingState: null,
+      lastName: null,
+      firstName: null,
+      documentNumber: null,
+      nationality: null,
+      birthDate: null,
+      expirationDate: null,
+      sex: null,
+      isExpired: false,
+      isSpecimen: false,
+      checkDigitsValid: false,
+      warnings: [`Expected 2 or 3 MRZ lines, received ${rawLines.length}`],
+      rawLines,
+    };
+  }
+
+  try {
+    const parsed = parse(rawLines, { autocorrect: false });
+    const rawDetailValue = (field: string): string | null => {
+      const range = parsed.details.find((d) => d.field === field)?.ranges[0];
+      if (!range) return null;
+      const slice = rawLines[range.line]?.slice(range.start, range.end) ?? '';
+      const cleaned = slice.replace(/</g, '');
+      return cleaned.length > 0 ? cleaned : null;
+    };
+
+    const issuingRaw = parsed.fields.issuingState ?? rawDetailValue('issuingState');
+    const nationalityRaw = parsed.fields.nationality ?? rawDetailValue('nationality');
+    const isSpecimen = issuingRaw === 'UTO' || nationalityRaw === 'UTO';
+
+    const warnings: string[] = [];
+    const failedChecks = parsed.details.filter((d) => {
+      if (d.valid) return false;
+      if (isSpecimen && (d.field === 'issuingState' || d.field === 'nationality')) {
+        const range = d.ranges[0];
+        if (range && rawLines[range.line]?.slice(range.start, range.end) === 'UTO') {
+          return false;
+        }
+      }
+      return true;
+    });
+    for (const detail of failedChecks) {
+      warnings.push(detail.error ?? `Invalid MRZ field: ${detail.label}`);
+    }
+
+    const birthDate = expandMrzDate(parsed.fields.birthDate, 'birth', now);
+    const expirationDate = expandMrzDate(parsed.fields.expirationDate, 'expiry', now);
+    const todayIso = now.toISOString().slice(0, 10);
+    const isExpired = expirationDate !== null && expirationDate < todayIso;
+    if (isExpired) {
+      warnings.push(`Document expired on ${expirationDate}`);
+    }
+
+    const checkDigitErrors = failedChecks.filter((d) => d.field?.includes('CheckDigit'));
+    const checkDigitsValid = checkDigitErrors.length === 0 && failedChecks.length === 0;
+
+    return {
+      valid: failedChecks.length === 0 && !isExpired,
+      format: parsed.format,
+      documentCode: parsed.fields.documentCode ?? null,
+      issuingState: issuingRaw,
+      lastName: parsed.fields.lastName ?? null,
+      firstName: parsed.fields.firstName ?? null,
+      documentNumber: parsed.fields.documentNumber ?? null,
+      nationality: nationalityRaw,
+      birthDate,
+      expirationDate,
+      sex: parsed.fields.sex ?? null,
+      isExpired,
+      isSpecimen,
+      checkDigitsValid,
+      warnings,
+      rawLines,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to parse MRZ lines';
+    return {
+      valid: false,
+      format: 'unknown',
+      documentCode: null,
+      issuingState: null,
+      lastName: null,
+      firstName: null,
+      documentNumber: null,
+      nationality: null,
+      birthDate: null,
+      expirationDate: null,
+      sex: null,
+      isExpired: false,
+      isSpecimen: false,
+      checkDigitsValid: false,
+      warnings: [message],
+      rawLines,
+    };
+  }
+}
+
+export const ICAO_SPECIMEN_MRZ_TD3 = [
+  'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<',
+  'L898902C36UTO7408122F3004157ZE184226B<<<<<16',
+] as const;
+
+function normalizeMrzName(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim();
+}
+
+export function crossCheckMrzAgainstProfile(
+  mrzResult: MrzValidationResult,
+  declared: { fullName?: string; dateOfBirth?: string; nationality?: string },
+): { matched: boolean; mismatches: string[] } {
+  const mismatches: string[] = [];
+
+  if (declared.fullName && (mrzResult.firstName || mrzResult.lastName)) {
+    const declaredTokens = new Set(normalizeMrzName(declared.fullName).split(' ').filter(Boolean));
+    const mrzName = normalizeMrzName(`${mrzResult.firstName ?? ''} ${mrzResult.lastName ?? ''}`);
+    const mrzTokens = mrzName.split(' ').filter(Boolean);
+    const matchedTokens = mrzTokens.filter((token) => declaredTokens.has(token));
+    if (mrzTokens.length > 0 && matchedTokens.length < Math.min(2, mrzTokens.length)) {
+      mismatches.push(`Declared name does not match MRZ name (${mrzName})`);
+    }
+  }
+
+  if (declared.dateOfBirth && mrzResult.birthDate && declared.dateOfBirth !== mrzResult.birthDate) {
+    mismatches.push(
+      `Declared date of birth (${declared.dateOfBirth}) differs from MRZ (${mrzResult.birthDate})`,
+    );
+  }
+
+  if (declared.nationality && mrzResult.nationality) {
+    const a = declared.nationality.toUpperCase();
+    const b = mrzResult.nationality.toUpperCase();
+    if (a !== b && !(a.length === 2 && b.startsWith(a))) {
+      mismatches.push(`Declared nationality (${a}) differs from MRZ (${b})`);
+    }
+  }
+
+  return { matched: mismatches.length === 0, mismatches };
+}

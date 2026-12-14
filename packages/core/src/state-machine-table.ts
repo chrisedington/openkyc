@@ -1,0 +1,217 @@
+import type { CaseState, PolicyConfig, RiskLevel, TenantRole } from './types.ts';
+
+export type CaseEvent =
+  | { type: 'applicant_submitted'; requiredInputsPresent: boolean }
+  | { type: 'applicant_timed_out' }
+  | {
+      type: 'investigation_completed';
+      allChecksPassed: boolean;
+      riskLevel: RiskLevel;
+      possibleMatchCount: number;
+      confirmedSanctionsCount: number;
+    }
+  | { type: 'information_needed'; requestedSteps?: string[]; message?: string }
+  | { type: 'investigation_timed_out' }
+  | { type: 'claimed' }
+  | { type: 'released' }
+  | { type: 'claim_expired' }
+  | { type: 'information_requested'; reason: string; requestedSteps?: string[] }
+  | {
+      type: 'decided';
+      outcome: 'approved' | 'declined';
+      reason: string;
+      hasConfirmedSanctions?: boolean;
+      riskLevel?: RiskLevel;
+    }
+  | { type: 'confirmed'; reason?: string }
+  | { type: 'disagreed'; reason: string }
+  | { type: 'withdrawn'; reason: string };
+
+export type CaseEventType = CaseEvent['type'];
+
+export type ActorKind = 'applicant' | 'api' | 'worker' | 'scheduler' | 'reviewer' | 'operator';
+
+export interface TransitionActor {
+  kind: ActorKind;
+  userId?: string;
+  role?: TenantRole;
+}
+
+export interface CaseSnapshot {
+  id: string;
+  tenantId: string;
+  state: CaseState;
+  claimedByUserId: string | null;
+  firstReviewerUserId: string | null;
+  pendingOutcome: 'approved' | 'declined' | null;
+  incomplete: boolean;
+  policy: PolicyConfig;
+}
+
+export type TimerKind =
+  'applicant_timeout' | 'investigation_timeout' | 'review_sla' | 'claim_lease' | 'second_approval_sla';
+
+export type TransitionEffect =
+  | { type: 'cancel_timers'; state: CaseState }
+  | { type: 'schedule_timer'; timer: TimerKind; runAtIso: string }
+  | { type: 'enqueue_job'; jobType: 'case.investigate'; caseId: string }
+  | {
+      type: 'emit_webhook';
+      event: 'case.state_changed';
+      previousState: CaseState;
+      newState: CaseState;
+      trigger: CaseEventType;
+    }
+  | {
+      type: 'alert_queue_owner';
+      caseId: string;
+      reason: string;
+    }
+  | {
+      type: 'append_audit';
+      action: string;
+      previousState: CaseState;
+      newState: CaseState;
+      actorKind: ActorKind;
+      actorUserId?: string;
+      reason?: string;
+      metadata?: Record<string, unknown>;
+    };
+
+export interface TransitionRow {
+  from: CaseState | 'any_non_final';
+  event: CaseEventType;
+  to: CaseState | 'approved_or_declined';
+  allowedActors: readonly ActorKind[];
+  description: string;
+}
+
+export type TransitionResult =
+  | {
+      ok: true;
+      state: CaseState;
+      claimedByUserId: string | null;
+      firstReviewerUserId: string | null;
+      pendingOutcome: 'approved' | 'declined' | null;
+      incomplete: boolean;
+      effects: TransitionEffect[];
+    }
+  | {
+      ok: false;
+      code:
+        | 'final_state'
+        | 'invalid_transition'
+        | 'unauthorized_actor'
+        | 'guard_failed'
+        | 'missing_reason'
+        | 'same_reviewer';
+      message: string;
+    };
+
+export const TRANSITION_TABLE: readonly TransitionRow[] = [
+  {
+    from: 'awaiting_applicant',
+    event: 'applicant_submitted',
+    to: 'investigating',
+    allowedActors: ['applicant', 'api'],
+    description: 'Applicant or API submits required inputs',
+  },
+  {
+    from: 'awaiting_applicant',
+    event: 'applicant_timed_out',
+    to: 'expired',
+    allowedActors: ['scheduler'],
+    description: 'Applicant did not complete before applicant_timeout',
+  },
+  {
+    from: 'investigating',
+    event: 'investigation_completed',
+    to: 'ready_for_review',
+    allowedActors: ['worker'],
+    description: 'Investigation completed; handed to a reviewer',
+  },
+  {
+    from: 'investigating',
+    event: 'investigation_completed',
+    to: 'approved',
+    allowedActors: ['worker'],
+    description: 'Policy permits auto-approval, all checks passed, zero matches',
+  },
+  {
+    from: 'investigating',
+    event: 'information_needed',
+    to: 'awaiting_applicant',
+    allowedActors: ['worker'],
+    description: 'Worker requests additional information when policy allows automatic RFI',
+  },
+  {
+    from: 'investigating',
+    event: 'investigation_timed_out',
+    to: 'ready_for_review',
+    allowedActors: ['scheduler'],
+    description: 'Investigation timed out; flagged incomplete and routed to review',
+  },
+  {
+    from: 'ready_for_review',
+    event: 'claimed',
+    to: 'in_review',
+    allowedActors: ['reviewer'],
+    description: 'Reviewer claims case for review',
+  },
+  {
+    from: 'in_review',
+    event: 'released',
+    to: 'ready_for_review',
+    allowedActors: ['reviewer'],
+    description: 'Reviewer releases claim back to queue',
+  },
+  {
+    from: 'in_review',
+    event: 'claim_expired',
+    to: 'ready_for_review',
+    allowedActors: ['scheduler'],
+    description: 'Idle claim lease expired',
+  },
+  {
+    from: 'in_review',
+    event: 'information_requested',
+    to: 'awaiting_applicant',
+    allowedActors: ['reviewer'],
+    description: 'Reviewer requests more information with written reason',
+  },
+  {
+    from: 'in_review',
+    event: 'decided',
+    to: 'approved_or_declined',
+    allowedActors: ['reviewer'],
+    description: 'Reviewer decides with written reason; no second approval needed',
+  },
+  {
+    from: 'in_review',
+    event: 'decided',
+    to: 'awaiting_second_approval',
+    allowedActors: ['reviewer'],
+    description: 'Reviewer decides with written reason; policy requires a second approver',
+  },
+  {
+    from: 'awaiting_second_approval',
+    event: 'confirmed',
+    to: 'approved_or_declined',
+    allowedActors: ['reviewer'],
+    description: 'Second approver (different person) confirms proposed decision',
+  },
+  {
+    from: 'awaiting_second_approval',
+    event: 'disagreed',
+    to: 'in_review',
+    allowedActors: ['reviewer'],
+    description: 'Second approver disagrees with written reason; returned to first reviewer',
+  },
+  {
+    from: 'any_non_final',
+    event: 'withdrawn',
+    to: 'withdrawn',
+    allowedActors: ['operator', 'api'],
+    description: 'Operator cancels case with written reason',
+  },
+] as const;

@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest';
+import {
+  appUrl,
+  assertSafeOutboundUrl,
+  compileWorkflowToPolicySnapshot,
+  computeAuditHash,
+  DEFAULT_KYC_POLICY,
+  evaluateDeviceIpRisk,
+  evaluatePolicy,
+  evaluateQuestionnaire,
+  evaluateWorkflowBranches,
+  generateApiKey,
+  haversineDistanceKm,
+  isPrivateOrLoopbackIp,
+  jaroWinklerSimilarity,
+  parseUserAgent,
+  sanitizeLogContext,
+  scoreWatchlistCandidate,
+  signWebhookPayload,
+  STARTER_KYC_QUESTIONNAIRE,
+  STARTER_KYC_WORKFLOW,
+  validatePasswordStrength,
+  validatePlainTextName,
+  verifyAuditChain,
+  verifyWebhookSignature,
+} from '../src/index.ts';
+
+describe('Questionnaires, workflows, and policy evaluation', () => {
+  it('evaluates conditional visibility and compliance routing rules', () => {
+    const lowRisk = evaluateQuestionnaire(STARTER_KYC_QUESTIONNAIRE, {
+      employment_status: 'employed',
+      source_of_funds: ['salary'],
+      expected_monthly_volume_usd: 3000,
+      is_pep: false,
+      us_tax_person: false,
+    });
+    expect(lowRisk.valid).toBe(true);
+    expect(lowRisk.visibleFieldIds).not.toContain('crypto_details');
+    expect(lowRisk.requiresReview).toBe(false);
+
+    const cryptoPep = evaluateQuestionnaire(STARTER_KYC_QUESTIONNAIRE, {
+      employment_status: 'self_employed',
+      source_of_funds: ['crypto'],
+      expected_monthly_volume_usd: 75000,
+      is_pep: true,
+      us_tax_person: false,
+    });
+    expect(cryptoPep.valid).toBe(false);
+    expect(cryptoPep.missingRequiredFieldIds).toContain('crypto_details');
+    expect(cryptoPep.missingRequiredFieldIds).toContain('pep_role');
+    expect(cryptoPep.requiresEdd).toBe(true);
+    expect(cryptoPep.requiresSecondApproval).toBe(true);
+  });
+
+  it('compiles workflows to policies and evaluates branch rules', () => {
+    const compiled = compileWorkflowToPolicySnapshot(STARTER_KYC_WORKFLOW, DEFAULT_KYC_POLICY);
+    expect(compiled.requiredChecks).toContain('id_document');
+    expect(compiled.requiredChecks).toContain('device_ip');
+
+    const branchOut = evaluateWorkflowBranches(STARTER_KYC_WORKFLOW, {
+      country: 'GB',
+      riskScore: 40,
+      questionnaireFlags: { review: true, edd: true, secondApproval: true },
+      checkStatuses: { id_document: 'passed' },
+      possibleMatchCount: 1,
+      deviceIsVpnOrTor: true,
+    });
+    expect(branchOut.forceReviewReasons.length).toBeGreaterThanOrEqual(2);
+    expect(branchOut.forceSecondApprovalReasons.length).toBe(1);
+
+    const evalOut = evaluatePolicy({
+      policy: DEFAULT_KYC_POLICY,
+      checks: [
+        {
+          id: 'c1',
+          kind: 'id_document',
+          label: 'ID',
+          status: 'passed',
+          detail: 'OK',
+          evidenceIds: ['e1'],
+          riskPoints: 0,
+          warnings: [],
+          data: {},
+        },
+        {
+          id: 'c2',
+          kind: 'liveness_face',
+          label: 'Selfie',
+          status: 'passed',
+          detail: 'OK',
+          evidenceIds: ['e2'],
+          riskPoints: 0,
+          warnings: [],
+          data: {},
+        },
+        {
+          id: 'c3',
+          kind: 'questionnaire',
+          label: 'Q',
+          status: 'passed',
+          detail: 'OK',
+          evidenceIds: ['e3'],
+          riskPoints: 0,
+          warnings: [],
+          data: {},
+        },
+        {
+          id: 'c4',
+          kind: 'sanctions_pep',
+          label: 'AML',
+          status: 'passed',
+          detail: 'Clear',
+          evidenceIds: ['e4'],
+          riskPoints: 0,
+          warnings: [],
+          data: {},
+        },
+        {
+          id: 'c5',
+          kind: 'device_ip',
+          label: 'IP',
+          status: 'passed',
+          detail: 'Clean',
+          evidenceIds: ['e5'],
+          riskPoints: 0,
+          warnings: [],
+          data: {},
+        },
+      ],
+      matches: [],
+      subjectCountry: 'GB',
+    });
+    expect(evalOut.eligibleForAutoApprove).toBe(true);
+    expect(evalOut.riskLevel).toBe('low');
+  });
+});
+
+describe('Matching, device/IP, and security controls', () => {
+  it('scores fuzzy watchlist candidates with diacritics and birth year deltas', () => {
+    expect(jaroWinklerSimilarity('Daniel Reyes', 'Daniel Reyes Mora')).toBeGreaterThan(0.88);
+    const match = scoreWatchlistCandidate(
+      { name: 'Daniel Reyes', birthYear: 1979, nationality: 'ES' },
+      { name: 'Daniel Reyes Mora', birthYear: 1961, nationality: 'VE' },
+    );
+    expect(match.score).toBeGreaterThan(0.75);
+    expect(match.birthYearDelta).toBe(18);
+    expect(match.nationalityMatch).toBe(false);
+  });
+
+  it('parses user agents, calculates distance, and flags risky sessions', () => {
+    const ua = parseUserAgent(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36',
+    );
+    expect(ua.browser).toBe('Chrome');
+    expect(ua.os).toBe('macOS');
+    expect(ua.deviceType).toBe('desktop');
+    expect(isPrivateOrLoopbackIp('192.168.1.5')).toBe(true);
+    expect(isPrivateOrLoopbackIp('169.254.169.254')).toBe(true);
+    expect(isPrivateOrLoopbackIp('8.8.8.8')).toBe(false);
+    expect(haversineDistanceKm({ lat: 51.5, lon: -0.12 }, { lat: 40.71, lon: -74.0 })).toBeGreaterThan(5500);
+
+    const report = evaluateDeviceIpRisk({
+      ipAddress: '198.51.100.42',
+      userAgent: 'HeadlessChrome/128.0',
+      browser: 'Chrome',
+      os: 'Linux',
+      deviceType: 'bot',
+      isPrivateIp: false,
+      isVpnOrTor: true,
+      isDataCenter: true,
+      isEmulatorOrHeadless: true,
+      distanceToDocumentKm: 5600,
+      distanceToAddressKm: 2000,
+      duplicateFingerprintCaseIds: ['case-old'],
+      duplicateIpCaseIds: [],
+      capturedAt: '2026-12-14T12:00:00Z',
+    });
+    expect(report.riskPoints).toBeGreaterThan(70);
+    expect(report.warnings.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('enforces SSRF URL blocks, audit hash chain integrity, HMAC webhooks, and safe logging', () => {
+    expect(appUrl('/verify/abc', 'https://verify.openkyc.dev')).toBe('https://verify.openkyc.dev/verify/abc');
+    expect(() => assertSafeOutboundUrl('http://169.254.169.254/latest/meta-data')).toThrow();
+    expect(() => assertSafeOutboundUrl('http://127.0.0.1:8080/internal')).toThrow();
+    expect(() => assertSafeOutboundUrl('http://localhost/admin')).toThrow();
+    expect(() => assertSafeOutboundUrl('file:///etc/passwd')).toThrow();
+    expect(assertSafeOutboundUrl('https://api.gleif.org/api/v1/lei-records').hostname).toBe('api.gleif.org');
+
+    const p1 = { action: 'case.created', caseId: 'c1' };
+    const h1 = computeAuditHash('GENESIS', p1);
+    const p2 = { action: 'case.claimed', caseId: 'c1' };
+    const h2 = computeAuditHash(h1, p2);
+    expect(
+      verifyAuditChain([
+        { id: '1', prevHash: 'GENESIS', entryHash: h1, payload: p1 },
+        { id: '2', prevHash: h1, entryHash: h2, payload: p2 },
+      ]).valid,
+    ).toBe(true);
+    expect(
+      verifyAuditChain([
+        { id: '1', prevHash: 'GENESIS', entryHash: h1, payload: { action: 'tampered' } },
+        { id: '2', prevHash: h1, entryHash: h2, payload: p2 },
+      ]).valid,
+    ).toBe(false);
+
+    const body = JSON.stringify({ event: 'case.state_changed', caseId: 'c1' });
+    const sig = signWebhookPayload('whsec_test_123', 1_700_000_000, body);
+    expect(verifyWebhookSignature('whsec_test_123', sig, body, { nowMs: 1_700_000_010_000 }).valid).toBe(
+      true,
+    );
+    expect(verifyWebhookSignature('whsec_test_123', sig, body, { nowMs: 1_700_001_000_000 }).valid).toBe(
+      false,
+    );
+    expect(verifyWebhookSignature('wrong_secret', sig, body, { nowMs: 1_700_000_010_000 }).valid).toBe(false);
+
+    const key = generateApiKey('live');
+    expect(key.plaintext.startsWith('okyc_live_')).toBe(true);
+    expect(key.hash).toHaveLength(64);
+
+    expect(validatePasswordStrength('password123').valid).toBe(false);
+    expect(validatePasswordStrength('correct horse battery staple').valid).toBe(true);
+    expect(validatePlainTextName('Click https://evil.example').valid).toBe(false);
+    expect(validatePlainTextName('Amara Okafor').valid).toBe(true);
+
+    const safe = sanitizeLogContext({
+      caseId: 'c1',
+      fullName: 'Anna Eriksson',
+      nested: { documentNumber: 'L898902C3' },
+    });
+    expect(safe['caseId']).toBe('c1');
+    expect(safe['fullName']).toBe('[REDACTED]');
+    expect((safe['nested'] as Record<string, unknown>)['documentNumber']).toBe('[REDACTED]');
+  });
+});

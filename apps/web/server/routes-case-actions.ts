@@ -1,0 +1,444 @@
+import { randomUUID } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { verifyAuditChain } from '@openkyc/core';
+import {
+  appendAuditEvent,
+  applyCaseTransition,
+  auditEvents,
+  caseNotes,
+  cases,
+  checks,
+  decisions,
+  evidence,
+  getOrCreateTenantDek,
+  screeningMatches,
+  withTenant,
+  type DbRuntime,
+} from '@openkyc/db';
+import type { OpenKycAuth } from './auth.ts';
+import type { ServerConfig } from './config.ts';
+import { runInlineCaseInvestigation } from './investigator.ts';
+import { requireRole, requireTenantAuth, type AppVariables } from './middleware.ts';
+
+export function registerCaseActionRoutes(
+  app: Hono<{ Variables: AppVariables }>,
+  runtime: DbRuntime,
+  auth: OpenKycAuth,
+  config: ServerConfig,
+): void {
+  const authed = requireTenantAuth(runtime, auth);
+
+  app.post('/api/v1/cases/:id/claim', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      applyCaseTransition(
+        tx,
+        authCtx.tenantId,
+        caseId,
+        { type: 'claimed' },
+        { kind: 'reviewer', userId: authCtx.userId, role: authCtx.role },
+      ),
+    );
+    return res.ok ? c.json(res) : c.json(res, res.code === 'not_found' ? 404 : 400);
+  });
+
+  app.post('/api/v1/cases/:id/release', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      applyCaseTransition(
+        tx,
+        authCtx.tenantId,
+        caseId,
+        { type: 'released' },
+        { kind: 'reviewer', userId: authCtx.userId, role: authCtx.role },
+      ),
+    );
+    return res.ok ? c.json(res) : c.json(res, 400);
+  });
+
+  app.post('/api/v1/cases/:id/request-info', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const parsed = z
+      .object({ reason: z.string().min(3).max(1000), requestedSteps: z.array(z.string()).default([]) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
+
+    const res = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+      const [caseRow] = await tx
+        .select({ state: cases.state })
+        .from(cases)
+        .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
+        .limit(1);
+      if (caseRow?.state === 'ready_for_review') {
+        await applyCaseTransition(
+          tx,
+          authCtx.tenantId,
+          caseId,
+          { type: 'claimed' },
+          { kind: 'reviewer', userId: authCtx.userId, role: authCtx.role },
+        );
+      }
+      return applyCaseTransition(
+        tx,
+        authCtx.tenantId,
+        caseId,
+        {
+          type: 'information_requested',
+          reason: parsed.data.reason,
+          requestedSteps: parsed.data.requestedSteps,
+        },
+        { kind: 'reviewer', userId: authCtx.userId, role: authCtx.role },
+      );
+    });
+    return res.ok ? c.json(res) : c.json(res, 400);
+  });
+
+  app.post('/api/v1/cases/:id/decide', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const parsed = z
+      .object({ outcome: z.enum(['approved', 'declined']), reason: z.string().min(3).max(1000) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
+
+    const res = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+      const [caseRow] = await tx
+        .select()
+        .from(cases)
+        .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
+        .limit(1);
+      if (!caseRow) return { ok: false as const, code: 'not_found', message: 'Case not found.' };
+
+      const matches = await tx
+        .select()
+        .from(screeningMatches)
+        .where(and(eq(screeningMatches.caseId, caseId), eq(screeningMatches.tenantId, authCtx.tenantId)));
+      const hasConfirmedSanctions = matches.some(
+        (m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions',
+      );
+
+      if (caseRow.state === 'ready_for_review') {
+        const claim = await applyCaseTransition(
+          tx,
+          authCtx.tenantId,
+          caseId,
+          { type: 'claimed' },
+          { kind: 'reviewer', userId: authCtx.userId, role: authCtx.role },
+        );
+        if (!claim.ok) return claim;
+      }
+
+      return applyCaseTransition(
+        tx,
+        authCtx.tenantId,
+        caseId,
+        {
+          type: 'decided',
+          outcome: parsed.data.outcome,
+          reason: parsed.data.reason,
+          riskLevel: caseRow.riskLevel as 'low' | 'medium' | 'high',
+          hasConfirmedSanctions,
+        },
+        { kind: 'reviewer', userId: authCtx.userId, role: authCtx.role },
+      );
+    });
+    return res.ok ? c.json(res) : c.json(res, res.code === 'not_found' ? 404 : 400);
+  });
+
+  app.post('/api/v1/cases/:id/second-approval', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const parsed = z
+      .object({ action: z.enum(['confirmed', 'disagreed']), reason: z.string().max(1000).optional() })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+
+    const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      applyCaseTransition(
+        tx,
+        authCtx.tenantId,
+        caseId,
+        parsed.data.action === 'confirmed'
+          ? { type: 'confirmed', reason: parsed.data.reason }
+          : { type: 'disagreed', reason: parsed.data.reason ?? '' },
+        { kind: 'reviewer', userId: authCtx.userId, role: authCtx.role },
+      ),
+    );
+    return res.ok ? c.json(res) : c.json(res, 400);
+  });
+
+  app.post('/api/v1/cases/:id/withdraw', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const parsed = z
+      .object({ reason: z.string().min(3).max(500) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+
+    const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      applyCaseTransition(
+        tx,
+        authCtx.tenantId,
+        caseId,
+        { type: 'withdrawn', reason: parsed.data.reason },
+        {
+          kind: authCtx.authType === 'api_key' ? 'api' : 'operator',
+          userId: authCtx.userId,
+          role: authCtx.role,
+        },
+      ),
+    );
+    return res.ok ? c.json(res) : c.json(res, 400);
+  });
+
+  app.post('/api/v1/cases/:id/investigate', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const trans = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      applyCaseTransition(
+        tx,
+        authCtx.tenantId,
+        caseId,
+        { type: 'applicant_submitted', requiredInputsPresent: true },
+        { kind: 'api', userId: authCtx.userId, role: authCtx.role },
+      ),
+    );
+    if (!trans.ok) return c.json(trans, 400);
+    if (config.inlineWorkerEnabled) {
+      await runInlineCaseInvestigation(runtime, authCtx.tenantId, caseId);
+    }
+    return c.json({ ok: true, caseId });
+  });
+
+  app.post('/api/v1/cases/:id/screening/:matchId/resolve', authed, async (c) => {
+    const roleErr = requireRole(c, ['owner', 'admin', 'reviewer', 'senior_reviewer']);
+    if (roleErr) return roleErr;
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const matchId = c.req.param('matchId');
+
+    const parsed = z
+      .object({
+        status: z.enum(['false_positive', 'confirmed_match', 'escalated']),
+        reason: z.string().min(3).max(600),
+      })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+
+    const updated = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+      const rows = await tx
+        .update(screeningMatches)
+        .set({
+          status: parsed.data.status,
+          resolutionReason: parsed.data.reason.trim(),
+          resolvedByUserId: authCtx.userId ?? null,
+          resolvedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(screeningMatches.id, matchId),
+            eq(screeningMatches.caseId, caseId),
+            eq(screeningMatches.tenantId, authCtx.tenantId),
+          ),
+        )
+        .returning();
+
+      if (rows.length === 0) return null;
+
+      const remaining = await tx
+        .select()
+        .from(screeningMatches)
+        .where(and(eq(screeningMatches.caseId, caseId), eq(screeningMatches.tenantId, authCtx.tenantId)));
+      const pendingCount = remaining.filter((m) => m.status === 'pending' || m.status === 'escalated').length;
+      const confirmedCount = remaining.filter((m) => m.status === 'confirmed_match').length;
+
+      await tx
+        .update(checks)
+        .set({
+          status: confirmedCount > 0 ? 'failed' : pendingCount > 0 ? 'review' : 'passed',
+          detail:
+            confirmedCount > 0
+              ? `${confirmedCount} confirmed match(es)`
+              : pendingCount > 0
+                ? `${pendingCount} possible match(es) remaining`
+                : 'All possible matches dismissed by reviewer',
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(checks.caseId, caseId),
+            eq(checks.tenantId, authCtx.tenantId),
+            eq(checks.kind, 'sanctions_pep'),
+          ),
+        );
+
+      await appendAuditEvent(tx, {
+        tenantId: authCtx.tenantId,
+        caseId,
+        action: `screening.${parsed.data.status}`,
+        actorKind: 'reviewer',
+        actorUserId: authCtx.userId ?? null,
+        reason: parsed.data.reason.trim(),
+        metadata: { matchId },
+      });
+
+      return rows[0];
+    });
+
+    if (!updated) return c.json({ error: 'not_found' }, 404);
+    return c.json({ ok: true, match: updated });
+  });
+
+  app.post('/api/v1/cases/:id/notes', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const parsed = z
+      .object({ body: z.string().min(1).max(2000) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+
+    const mentions = [...parsed.data.body.matchAll(/@([a-zA-Z0-9._-]+)/g)].map((m) => m[1]!).slice(0, 10);
+    const id = `note_${randomUUID().slice(0, 12)}`;
+
+    await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+      await tx.insert(caseNotes).values({
+        id,
+        tenantId: authCtx.tenantId,
+        caseId,
+        authorUserId: authCtx.userId ?? null,
+        body: parsed.data.body.trim(),
+        mentions,
+      });
+      await appendAuditEvent(tx, {
+        tenantId: authCtx.tenantId,
+        caseId,
+        action: 'case.note_added',
+        actorKind: 'reviewer',
+        actorUserId: authCtx.userId ?? null,
+        metadata: { noteId: id, mentionCount: mentions.length },
+      });
+    });
+
+    return c.json({ id, body: parsed.data.body.trim(), mentions }, 201);
+  });
+
+  app.get('/api/v1/cases/:id/evidence/:evidenceId', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+    const evidenceId = c.req.param('evidenceId');
+
+    const item = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+      const [ev] = await tx
+        .select()
+        .from(evidence)
+        .where(
+          and(
+            eq(evidence.id, evidenceId),
+            eq(evidence.caseId, caseId),
+            eq(evidence.tenantId, authCtx.tenantId),
+          ),
+        )
+        .limit(1);
+      if (!ev) return null;
+
+      await appendAuditEvent(tx, {
+        tenantId: authCtx.tenantId,
+        caseId,
+        action: 'evidence.viewed',
+        actorKind: authCtx.authType === 'api_key' ? 'api' : 'reviewer',
+        actorUserId: authCtx.userId ?? null,
+        metadata: { evidenceId: ev.id, kind: ev.kind },
+      });
+
+      const dek = await getOrCreateTenantDek(tx, runtime.crypto, authCtx.tenantId);
+      const payload = ev.encryptedPayload
+        ? runtime.crypto.decryptJson<unknown>(dek, authCtx.tenantId, ev.encryptedPayload)
+        : null;
+      return { ...ev, encryptedPayload: undefined, payload };
+    });
+
+    if (!item) return c.json({ error: 'not_found' }, 404);
+    return c.json({ evidence: item });
+  });
+
+  app.get('/api/v1/cases/:id/export', authed, async (c) => {
+    const authCtx = c.get('auth');
+    const caseId = c.req.param('id');
+
+    const bundle = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+      const [caseRow] = await tx
+        .select()
+        .from(cases)
+        .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
+        .limit(1);
+      if (!caseRow) return null;
+
+      const audRows = await tx
+        .select()
+        .from(auditEvents)
+        .where(and(eq(auditEvents.caseId, caseId), eq(auditEvents.tenantId, authCtx.tenantId)))
+        .orderBy(auditEvents.createdAt);
+
+      const chain = verifyAuditChain(
+        audRows.map((a) => ({
+          id: a.id,
+          prevHash: a.prevHash,
+          entryHash: a.entryHash,
+          payload: {
+            id: a.id,
+            tenantId: a.tenantId,
+            caseId: a.caseId,
+            action: a.action,
+            actorKind: a.actorKind,
+            actorUserId: a.actorUserId,
+            previousState: a.previousState,
+            newState: a.newState,
+            reason: a.reason,
+            metadata: a.metadata,
+            createdAt: a.createdAt.toISOString(),
+          },
+        })),
+      );
+
+      await appendAuditEvent(tx, {
+        tenantId: authCtx.tenantId,
+        caseId,
+        action: 'case.exported',
+        actorKind: authCtx.authType === 'api_key' ? 'api' : 'reviewer',
+        actorUserId: authCtx.userId ?? null,
+        metadata: { chainValid: chain.valid },
+      });
+
+      const evRows = await tx
+        .select()
+        .from(evidence)
+        .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, authCtx.tenantId)));
+      const chkRows = await tx
+        .select()
+        .from(checks)
+        .where(and(eq(checks.caseId, caseId), eq(checks.tenantId, authCtx.tenantId)));
+      const decRows = await tx
+        .select()
+        .from(decisions)
+        .where(and(eq(decisions.caseId, caseId), eq(decisions.tenantId, authCtx.tenantId)));
+
+      return {
+        exportedAt: new Date().toISOString(),
+        auditChainVerification: chain,
+        case: { ...caseRow, applicantTokenHash: undefined },
+        checks: chkRows,
+        decisions: decRows,
+        evidence: evRows.map((e) => ({ ...e, encryptedPayload: undefined })),
+        auditEvents: audRows,
+      };
+    });
+
+    if (!bundle) return c.json({ error: 'not_found' }, 404);
+    return c.json(bundle);
+  });
+}
