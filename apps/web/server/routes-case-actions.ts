@@ -217,7 +217,7 @@ export function registerCaseActionRoutes(
           { kind: 'api', userId: userIdOf(authCtx) ?? undefined },
         ),
       );
-      if (!trans.ok) return c.json(trans, 400);
+      if (!trans.ok) return refusalResponse(c, trans);
       if (config.inlineWorkerEnabled) {
         await investigateCase(
           { runtime, pipeline: config.pipeline, storage: config.storage },
