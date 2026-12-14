@@ -113,7 +113,8 @@ export async function runScreeningAndMediaSpecialist(
       id: `chk_med_${randomUUID().slice(0, 8)}`,
       kind: 'adverse_media',
       label: 'Adverse media',
-      status: 'skipped',
+      // The workflow asked for this check; one that could not run needs a person, never a pass.
+      status: 'review',
       detail: 'No adverse media source is configured, so this check did not run.',
       evidenceIds: [],
       riskPoints: 0,
