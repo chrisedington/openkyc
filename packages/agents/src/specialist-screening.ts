@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { MediaArticle } from '@openkyc/adapters';
 import type { CheckResult, RecommendationClaim, ScreeningMatchRecord } from '@openkyc/core';
 import type { EvidenceLedger } from './ledger.ts';
 import type { ScreeningTarget } from './specialist-registry.ts';
@@ -153,66 +154,90 @@ export async function runScreeningAndMediaSpecialist(
     });
   }
 
-  if (runMedia && uniqueTargets.length > 0 && !adapters.media) {
-    checks.push({
-      id: `chk_med_${randomUUID().slice(0, 8)}`,
-      kind: 'adverse_media',
-      label: 'Adverse media',
-      // The workflow asked for this check; one that could not run needs a person, never a pass.
-      status: 'review',
-      detail: 'No adverse media source is configured, so this check did not run.',
-      evidenceIds: [],
-      riskPoints: 0,
-      warnings: ['Adverse media was not searched. Configure a media source under Settings → Providers.'],
-      data: { notRun: 'provider_not_configured' },
-    });
-  }
-
-  if (runMedia && uniqueTargets.length > 0 && adapters.media) {
-    const media = adapters.media;
-    const primary = uniqueTargets[0];
-    if (primary) {
-      const articles = await media.search({ name: primary.name, limit: 5 });
-      const relevant: Array<{ title: string; url: string; probability: number; severity: string }> = [];
-      for (const art of articles) {
-        const j = await adapters.decisionModel.judgeAdverseMedia({
-          subjectName: primary.name,
-          articleTitle: art.title,
-          articleSnippet: art.snippet ?? art.title,
-        });
-        if (j.relevantFinancialCrimeProbability >= 0.55) {
-          relevant.push({
-            title: art.title,
-            url: art.url,
-            probability: j.relevantFinancialCrimeProbability,
-            severity: j.severity,
-          });
-        }
+  const primary = uniqueTargets[0];
+  if (runMedia && primary) {
+    let articles: MediaArticle[] | null = null;
+    let mediaGap: 'provider_not_configured' | 'search_failed' = 'provider_not_configured';
+    if (adapters.media) {
+      try {
+        articles = await adapters.media.search({ name: primary.name, limit: 5 });
+      } catch {
+        mediaGap = 'search_failed';
       }
-
-      const mediaEv = ledger.addEvidence({
-        kind: 'media_result',
-        title: `Adverse media search · ${articles.length} article(s)`,
-        source: media.descriptor.name,
-        metadata: { articlesChecked: articles.length, relevant },
-      });
-
-      checks.push({
-        id: `chk_med_${randomUUID().slice(0, 8)}`,
-        kind: 'adverse_media',
-        label: 'Adverse media',
-        status: relevant.length === 0 ? 'passed' : 'review',
-        detail:
-          relevant.length === 0
-            ? `${articles.length} articles checked · 0 relevant`
-            : `${relevant.length} potentially adverse article(s) flagged`,
-        evidenceIds: [mediaEv.id],
-        riskPoints: relevant.length > 0 ? 18 : 0,
-        warnings: relevant.map((r) => `Adverse media (${r.severity}): ${r.title}`),
-        data: { articlesChecked: articles.length, relevant },
-      });
     }
+    checks.push(
+      adapters.media && articles
+        ? await judgeMedia(adapters, ledger, primary.name, adapters.media.descriptor.name, articles)
+        : mediaNotRun(mediaGap),
+    );
   }
 
   return { checks, claims, matches };
+}
+
+/** The workflow asked for adverse media and it did not run: a person must see that. */
+function mediaNotRun(reason: 'provider_not_configured' | 'search_failed'): CheckResult {
+  return {
+    id: `chk_med_${randomUUID().slice(0, 8)}`,
+    kind: 'adverse_media',
+    label: 'Adverse media',
+    status: 'review',
+    detail:
+      reason === 'provider_not_configured'
+        ? 'No adverse media source is configured, so this check did not run.'
+        : 'The adverse media search failed, so this check did not run.',
+    evidenceIds: [],
+    riskPoints: 0,
+    warnings: [
+      reason === 'provider_not_configured'
+        ? 'Adverse media was not searched. Configure a media source under Settings → Providers.'
+        : 'Adverse media was not searched. Run the investigation again before deciding.',
+    ],
+    data: { notRun: reason },
+  };
+}
+
+async function judgeMedia(
+  adapters: AgentAdapters,
+  ledger: EvidenceLedger,
+  name: string,
+  source: string,
+  articles: MediaArticle[],
+): Promise<CheckResult> {
+  const relevant: Array<{ title: string; url: string; probability: number; severity: string }> = [];
+  for (const art of articles) {
+    const j = await adapters.decisionModel.judgeAdverseMedia({
+      subjectName: name,
+      articleTitle: art.title,
+      articleSnippet: art.snippet ?? art.title,
+    });
+    if (j.relevantFinancialCrimeProbability >= 0.55) {
+      relevant.push({
+        title: art.title,
+        url: art.url,
+        probability: j.relevantFinancialCrimeProbability,
+        severity: j.severity,
+      });
+    }
+  }
+  const mediaEv = ledger.addEvidence({
+    kind: 'media_result',
+    title: `Adverse media search · ${articles.length} article(s)`,
+    source,
+    metadata: { articlesChecked: articles.length, relevant },
+  });
+  return {
+    id: `chk_med_${randomUUID().slice(0, 8)}`,
+    kind: 'adverse_media',
+    label: 'Adverse media',
+    status: relevant.length === 0 ? 'passed' : 'review',
+    detail:
+      relevant.length === 0
+        ? `${articles.length} articles checked · 0 relevant`
+        : `${relevant.length} potentially adverse article(s) flagged`,
+    evidenceIds: [mediaEv.id],
+    riskPoints: relevant.length > 0 ? 18 : 0,
+    warnings: relevant.map((r) => `Adverse media (${r.severity}): ${r.title}`),
+    data: { articlesChecked: articles.length, relevant },
+  };
 }

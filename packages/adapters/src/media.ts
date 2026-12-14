@@ -32,7 +32,8 @@ export class GdeltMediaAdapter implements MediaSearchAdapter {
       fetchImpl: this.fetchImpl,
       timeoutMs: 8_000,
     });
-    if (!res.ok) return [];
+    // An outage must not read as "no adverse media".
+    if (!res.ok) throw new Error(`GDELT search failed with HTTP ${res.status}`);
 
     const json = JSON.parse(res.text) as {
       articles?: Array<{
