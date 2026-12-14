@@ -37,6 +37,8 @@ export type CaseEvent =
       riskLevel: RiskLevel;
       possibleMatchCount: number;
       hasConfirmedSanctions: boolean;
+      /** From `screeningFinished`: screening ran for every name, whatever it found. */
+      screeningFinished: boolean;
     }
   | { type: 'confirmed'; reason?: string }
   | { type: 'disagreed'; reason: string }
@@ -131,7 +133,9 @@ export type TransitionRefusalCode =
   | 'api_approvals_off'
   | 'missing_decider'
   | 'confirmed_sanctions'
-  | 'screening_unresolved';
+  | 'screening_unresolved'
+  | 'investigation_incomplete'
+  | 'screening_not_finished';
 
 export const TRANSITION_TABLE: readonly TransitionRow[] = [
   {

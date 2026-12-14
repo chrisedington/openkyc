@@ -1,7 +1,13 @@
 import { and, eq } from 'drizzle-orm';
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { isCheckReasonCode, publicCaseStatus, type CaseState, type CheckReasonCode } from '@openkyc/core';
+import {
+  isCheckReasonCode,
+  publicCaseStatus,
+  screeningFinished,
+  type CaseState,
+  type CheckReasonCode,
+} from '@openkyc/core';
 import {
   applyCaseTransition,
   cases,
@@ -50,6 +56,8 @@ const REFUSALS: Partial<Record<string, { status: 400 | 403 | 409; error: string 
   claimed_by_reviewer: { status: 409, error: 'claimed_by_reviewer' },
   confirmed_sanctions: { status: 409, error: 'confirmed_sanctions' },
   screening_unresolved: { status: 409, error: 'screening_unresolved' },
+  investigation_incomplete: { status: 409, error: 'investigation_incomplete' },
+  screening_not_finished: { status: 409, error: 'screening_not_finished' },
   invalid_transition: { status: 409, error: 'not_ready_for_decision' },
   conflict: { status: 409, error: 'conflict' },
   missing_decider: { status: 400, error: 'validation_error' },
@@ -140,6 +148,10 @@ export function registerCaseDecisionRoutes(
         .select({ status: screeningMatches.status, listCategory: screeningMatches.listCategory })
         .from(screeningMatches)
         .where(and(eq(screeningMatches.caseId, caseId), eq(screeningMatches.tenantId, tenantId)));
+      const checkRows = await tx
+        .select({ kind: checks.kind, status: checks.status, reasonCodes: checks.reasonCodes })
+        .from(checks)
+        .where(and(eq(checks.caseId, caseId), eq(checks.tenantId, tenantId)));
       return applyCaseTransition(
         tx,
         tenantId,
@@ -156,6 +168,7 @@ export function registerCaseDecisionRoutes(
           hasConfirmedSanctions: matches.some(
             (m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions',
           ),
+          screeningFinished: screeningFinished(checkRows),
         },
         { kind: 'api' },
       );
