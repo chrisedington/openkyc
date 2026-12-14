@@ -18,8 +18,8 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
+import { investigateCase } from '@openkyc/pipeline';
 import type { ServerConfig } from './config.ts';
-import { runInlineCaseInvestigation } from './investigator.ts';
 import {
   actorOf,
   createGuard,
@@ -211,7 +211,7 @@ export function registerCaseActionRoutes(
       );
       if (!trans.ok) return c.json(trans, 400);
       if (config.inlineWorkerEnabled) {
-        await runInlineCaseInvestigation(runtime, authCtx.tenantId, caseId);
+        await investigateCase(runtime, config.pipeline, authCtx.tenantId, caseId);
       }
       return c.json({ ok: true, caseId });
     },

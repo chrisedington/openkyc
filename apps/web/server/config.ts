@@ -1,13 +1,12 @@
-import { resolve } from 'node:path';
 import type { DeploymentMode } from '@openkyc/core';
 import {
-  LocalEncryptedStorageAdapter,
   LogMailAdapter,
-  S3StorageAdapter,
   SmtpMailAdapter,
+  storageFromEnv,
   type MailAdapter,
   type StorageAdapter,
 } from '@openkyc/adapters';
+import type { PipelineOptions } from '@openkyc/pipeline';
 
 const DEV_AUTH_SECRET = 'openkyc-dev-insecure-auth-secret-do-not-use-in-production-0001';
 
@@ -34,6 +33,7 @@ export interface ServerConfig {
   embedAllowedOrigins: string[];
   /** Fixed first-owner setup token for unattended installs; otherwise one is generated. */
   setupToken?: string;
+  pipeline: PipelineOptions;
 }
 
 /** Plain-http APP_URLs accepted in production, for evaluating a local install. */
@@ -90,16 +90,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     }
   }
 
-  const storage: StorageAdapter =
-    env['S3_BUCKET'] && env['S3_ACCESS_KEY_ID'] && env['S3_SECRET_ACCESS_KEY']
-      ? new S3StorageAdapter({
-          bucket: env['S3_BUCKET'],
-          region: env['S3_REGION'] ?? 'us-east-1',
-          endpoint: env['S3_ENDPOINT'],
-          accessKeyId: env['S3_ACCESS_KEY_ID'],
-          secretAccessKey: env['S3_SECRET_ACCESS_KEY'],
-        })
-      : new LocalEncryptedStorageAdapter(resolve(env['OPENKYC_STORAGE_DIR'] ?? './data/storage'));
+  const storage = storageFromEnv(env);
 
   const mail: MailAdapter = env['SMTP_HOST']
     ? new SmtpMailAdapter({
@@ -146,5 +137,6 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     trustProxyHops,
     embedAllowedOrigins: list(env['EMBED_ALLOWED_ORIGINS']),
     setupToken,
+    pipeline: { allowFixtures: appEnv !== 'production' },
   };
 }

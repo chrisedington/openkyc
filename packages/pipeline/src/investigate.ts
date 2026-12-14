@@ -1,0 +1,65 @@
+import { and, eq } from 'drizzle-orm';
+import { runCaseInvestigation } from '@openkyc/agents';
+import { applyCaseTransition, cases, withTenant, type DbRuntime } from '@openkyc/db';
+import { buildTenantAdapters, type PipelineOptions } from './adapters.ts';
+import { loadInvestigationInput } from './load-input.ts';
+import { persistInvestigation } from './persist.ts';
+
+export type InvestigationOutcome =
+  | { status: 'completed'; state: string; riskLevel: string }
+  | { status: 'skipped'; reason: 'not_investigating' };
+
+/**
+ * Investigates a submitted case and moves it on through the state machine. Provider calls run
+ * outside any database transaction; the results are written in one transaction that first locks
+ * the case and confirms it is still waiting, so a case withdrawn or finished meanwhile is left alone.
+ */
+export async function investigateCase(
+  runtime: DbRuntime,
+  options: PipelineOptions,
+  tenantId: string,
+  caseId: string,
+): Promise<InvestigationOutcome> {
+  const prepared = await withTenant(runtime.db, tenantId, async (tx) => {
+    const loaded = await loadInvestigationInput(runtime, tx, tenantId, caseId);
+    if (!loaded) return null;
+    const adapters = await buildTenantAdapters(runtime, tx, tenantId, options);
+    return { loaded, adapters };
+  });
+  if (!prepared) return { status: 'skipped', reason: 'not_investigating' };
+
+  const output = await runCaseInvestigation(prepared.loaded.input, prepared.adapters);
+
+  return withTenant(runtime.db, tenantId, async (tx) => {
+    const [locked] = await tx
+      .select({ state: cases.state })
+      .from(cases)
+      .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)))
+      .for('update');
+    if (locked?.state !== 'investigating') return { status: 'skipped', reason: 'not_investigating' } as const;
+
+    await persistInvestigation(
+      tx,
+      { tenantId, caseId, evidenceCount: prepared.loaded.evidenceCount, tags: prepared.loaded.tags },
+      output,
+    );
+    const moved = await applyCaseTransition(
+      tx,
+      tenantId,
+      caseId,
+      {
+        type: 'investigation_completed',
+        allChecksPassed: output.allChecksPassed,
+        riskLevel: output.riskLevel,
+        possibleMatchCount: output.screeningMatches.length,
+        confirmedSanctionsCount: 0,
+      },
+      { kind: 'worker' },
+    );
+    return {
+      status: 'completed',
+      state: moved.ok ? moved.state : 'investigating',
+      riskLevel: output.riskLevel,
+    } as const;
+  });
+}

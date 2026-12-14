@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { storageFromEnv } from '@openkyc/adapters';
 import { claimNextJob, completeJob, createDb, failJob, runMigrations } from '@openkyc/db';
-import { handleJob } from './handlers.ts';
+import { pipelineOptionsFromEnv } from '@openkyc/pipeline';
+import { handleJob, type WorkerDeps } from './handlers.ts';
 
 export * from './handlers.ts';
-export * from './adapters-factory.ts';
 
 async function startWorker(): Promise<void> {
   const runtime = createDb();
+  const deps: WorkerDeps = { runtime, pipeline: pipelineOptionsFromEnv(), storage: storageFromEnv() };
   const workerId = `worker_${randomUUID().slice(0, 8)}`;
   const pollMs = Number.parseInt(process.env['WORKER_POLL_MS'] ?? '1000', 10);
   const state = { shuttingDown: false };
@@ -28,7 +30,7 @@ async function startWorker(): Promise<void> {
         continue;
       }
       try {
-        await handleJob(runtime, job);
+        await handleJob(deps, job);
         await completeJob(runtime.db, job.id);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unknown worker error';
