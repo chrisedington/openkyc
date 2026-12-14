@@ -90,8 +90,15 @@ export interface ScreeningCandidate {
   raw: Record<string, unknown>;
 }
 
+/** Whether screening can mean anything: a list that is empty or unreachable clears everyone. */
+export interface ScreeningCoverage {
+  ready: boolean;
+  detail: string;
+}
+
 export interface ScreeningAdapter {
   readonly descriptor: AdapterDescriptor;
+  coverage(): Promise<ScreeningCoverage>;
   screen(query: ScreeningQuery): Promise<ScreeningCandidate[]>;
 }
 

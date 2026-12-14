@@ -22,91 +22,136 @@ export async function runScreeningAndMediaSpecialist(
   });
 
   const t0 = Date.now();
+  const coverage = await adapters.screening.coverage();
   const screenEv = ledger.addEvidence({
     kind: 'screening_result',
     title: `Screening across ${uniqueTargets.length} subject(s)`,
     source: adapters.screening.descriptor.name,
-    metadata: { screenedCount: uniqueTargets.length },
+    metadata: { screenedCount: uniqueTargets.length, coverage },
   });
 
-  for (const target of uniqueTargets) {
-    const candidates = await adapters.screening.screen({
-      name: target.name,
-      entityType: target.kind,
-      birthYear: target.birthYear,
-      nationality: target.nationality,
+  // Screening against an empty list, or screening nobody, clears everyone. That is not a pass.
+  const notRun = !coverage.ready
+    ? coverage.detail
+    : uniqueTargets.length === 0
+      ? 'There was no name to screen.'
+      : null;
+  if (notRun) {
+    checks.push({
+      id: `chk_sanc_${randomUUID().slice(0, 8)}`,
+      kind: 'sanctions_pep',
+      label: 'Sanctions & PEP',
+      status: 'review',
+      detail: `Screening did not run: ${notRun}`,
+      evidenceIds: [screenEv.id],
+      riskPoints: 0,
+      warnings: ['Sanctions screening did not run. Import a list under Settings → Providers.'],
+      data: { notRun: coverage.ready ? 'no_names' : 'list_not_loaded', screenedCount: 0, matchCount: 0 },
     });
-    for (const cand of candidates) {
-      const judgment = await adapters.decisionModel.judgeScreeningMatch({
-        subjectName: target.name,
-        subjectBirthYear: target.birthYear,
-        subjectNationality: target.nationality,
-        matchedName: cand.matchedName,
-        matchedBirthYear: cand.matchedBirthYear,
-        matchedNationality: cand.matchedNationality,
-        listName: cand.listName,
-        programs: cand.programs,
-      });
+  } else {
+    const failedNames: string[] = [];
+    for (const target of uniqueTargets) {
+      let candidates: Awaited<ReturnType<typeof adapters.screening.screen>>;
+      try {
+        candidates = await adapters.screening.screen({
+          name: target.name,
+          entityType: target.kind,
+          birthYear: target.birthYear,
+          nationality: target.nationality,
+        });
+      } catch {
+        // A failed lookup is not a clear result. Record it so the check goes to a person.
+        failedNames.push(target.name);
+        continue;
+      }
+      for (const cand of candidates) {
+        const judgment = await adapters.decisionModel.judgeScreeningMatch({
+          subjectName: target.name,
+          subjectBirthYear: target.birthYear,
+          subjectNationality: target.nationality,
+          matchedName: cand.matchedName,
+          matchedBirthYear: cand.matchedBirthYear,
+          matchedNationality: cand.matchedNationality,
+          listName: cand.listName,
+          programs: cand.programs,
+        });
 
-      matches.push({
-        id: `sm_${randomUUID().slice(0, 10)}`,
-        subjectName: target.name,
-        subjectBirthYear: target.birthYear,
-        subjectNationality: target.nationality,
-        subjectRole: target.role,
-        listName: cand.listName,
-        listCategory: cand.category,
-        matchedName: cand.matchedName,
-        matchedBirthYear: cand.matchedBirthYear,
-        matchedNationality: cand.matchedNationality,
-        matchScore: cand.matchScore,
-        riskScore: cand.riskScore,
-        jevFalsePositiveProb: judgment.falsePositiveProbability,
-        status: 'pending',
-        evidenceId: screenEv.id,
-        sourceUrl: cand.sourceUrl,
-        details: { programs: cand.programs, judgment },
-      });
+        matches.push({
+          id: `sm_${randomUUID().slice(0, 10)}`,
+          subjectName: target.name,
+          subjectBirthYear: target.birthYear,
+          subjectNationality: target.nationality,
+          subjectRole: target.role,
+          listName: cand.listName,
+          listCategory: cand.category,
+          matchedName: cand.matchedName,
+          matchedBirthYear: cand.matchedBirthYear,
+          matchedNationality: cand.matchedNationality,
+          matchScore: cand.matchScore,
+          riskScore: cand.riskScore,
+          jevFalsePositiveProb: judgment.falsePositiveProbability,
+          status: 'pending',
+          evidenceId: screenEv.id,
+          sourceUrl: cand.sourceUrl,
+          details: { programs: cand.programs, judgment },
+        });
+      }
     }
-  }
 
-  checks.push({
-    id: `chk_sanc_${randomUUID().slice(0, 8)}`,
-    kind: 'sanctions_pep',
-    label: 'Sanctions & PEP',
-    status: matches.length === 0 ? 'passed' : 'review',
-    detail:
-      matches.length === 0
-        ? `Clear across ${uniqueTargets.length} screened name(s)`
-        : `${matches.length} possible match(es) waiting for human review`,
-    evidenceIds: [screenEv.id],
-    riskPoints: matches.length > 0 ? 20 : 0,
-    warnings: matches.length > 0 ? ['A person must confirm or dismiss every possible match.'] : [],
-    data: { screenedCount: uniqueTargets.length, matchCount: matches.length },
-  });
+    checks.push({
+      id: `chk_sanc_${randomUUID().slice(0, 8)}`,
+      kind: 'sanctions_pep',
+      label: 'Sanctions & PEP',
+      status: matches.length === 0 && failedNames.length === 0 ? 'passed' : 'review',
+      detail:
+        failedNames.length > 0
+          ? `Screening could not reach the list for ${failedNames.length} of ${uniqueTargets.length} name(s)`
+          : matches.length === 0
+            ? `Clear across ${uniqueTargets.length} screened name(s)`
+            : `${matches.length} possible match(es) waiting for human review`,
+      evidenceIds: [screenEv.id],
+      riskPoints: matches.length > 0 ? 20 : 0,
+      warnings: [
+        ...(failedNames.length > 0 ? ['Screening failed for some names; run it again before deciding.'] : []),
+        ...(matches.length > 0 ? ['A person must confirm or dismiss every possible match.'] : []),
+      ],
+      data: {
+        screenedCount: uniqueTargets.length - failedNames.length,
+        matchCount: matches.length,
+        failedCount: failedNames.length,
+      },
+    });
 
-  claims.push({
-    text:
-      matches.length === 0
+    const clear = matches.length === 0 && failedNames.length === 0;
+    const findings = [
+      ...(failedNames.length > 0
+        ? [`screening could not run for ${failedNames.length} of ${uniqueTargets.length} name(s)`]
+        : []),
+      ...(matches.length > 0
+        ? [
+            `${matches.length} possible sanctions/PEP match(es) identified; a reviewer must confirm or dismiss`,
+          ]
+        : []),
+    ];
+    claims.push({
+      text: clear
         ? `Sanctions and PEP screening clear across ${uniqueTargets.length} name(s).`
-        : `${matches.length} possible sanctions/PEP match(es) identified; a reviewer must confirm or dismiss.`,
-    evidenceIds: [screenEv.id],
-    tone: matches.length === 0 ? 'positive' : 'warning',
-  });
+        : `${findings.join('; ')}.`.replace(/^./, (c) => c.toUpperCase()),
+      evidenceIds: [screenEv.id],
+      tone: clear ? 'positive' : 'warning',
+    });
 
-  ledger.addTrace({
-    kind: 'tool',
-    specialist: 'screening',
-    title: `Screened ${uniqueTargets.length} name(s) against watchlists`,
-    toolCall: `${adapters.screening.descriptor.id}.screen(${uniqueTargets.length} entities)`,
-    resultSummary:
-      matches.length === 0
-        ? 'No watchlist matches found'
-        : `${matches.length} possible match(es) triaged with decision model`,
-    tone: matches.length === 0 ? 'approved' : 'review',
-    durationMs: Date.now() - t0,
-    evidenceIds: [screenEv.id],
-  });
+    ledger.addTrace({
+      kind: 'tool',
+      specialist: 'screening',
+      title: `Screened ${uniqueTargets.length} name(s) against watchlists`,
+      toolCall: `${adapters.screening.descriptor.id}.screen(${uniqueTargets.length} entities)`,
+      resultSummary: clear ? 'No watchlist matches found' : findings.join('; '),
+      tone: clear ? 'approved' : 'review',
+      durationMs: Date.now() - t0,
+      evidenceIds: [screenEv.id],
+    });
+  }
 
   if (runMedia && uniqueTargets.length > 0 && !adapters.media) {
     checks.push({
