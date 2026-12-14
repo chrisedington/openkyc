@@ -1,13 +1,18 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { E2E_SETUP_TOKEN } from '../playwright.config.ts';
 
 const SCREENSHOT_DIR = process.env['E2E_SCREENSHOT_DIR'] ?? '';
+const fixture = (name: string) =>
+  fileURLToPath(new URL(`../packages/vision/test/fixtures/${name}.jpg`, import.meta.url));
 
 async function maybeShot(page: import('@playwright/test').Page, name: string): Promise<void> {
   if (!SCREENSHOT_DIR) return;
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  // Let entrance animations finish so the picture shows the settled screen.
+  await page.waitForTimeout(450);
   await page.screenshot({ path: join(SCREENSHOT_DIR, name), fullPage: true });
 }
 
@@ -72,8 +77,12 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
 
     // Corporate document upload
     await expect(applicantPage.getByTestId('step-corp-docs')).toBeVisible();
-    await applicantPage.getByTestId('upload-corp-doc-button').click();
-    await expect(applicantPage.getByText('Certificate uploaded')).toBeVisible();
+    await applicantPage.getByTestId('capture-corporate_document-file-input').setInputFiles({
+      name: 'certificate-of-incorporation.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n% Fictional certificate for an invented company\n%%EOF\n'),
+    });
+    await expect(applicantPage.getByTestId('capture-corporate_document-done')).toBeVisible();
     await applicantPage.getByTestId('applicant-next-button').click();
 
     // KYB Questionnaire step
@@ -156,7 +165,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
-  test('2. KYC applicant flow (ICAO specimen MRZ, selfie, conditional questionnaire) + Flows + Settings security', async ({
+  test('2. KYC applicant flow (passport photo read on the server, guided selfie, conditional questionnaire) + Flows + Settings security', async ({
     page,
     browser,
   }) => {
@@ -182,26 +191,37 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     expect(kycUrl).toContain('/verify/');
 
     // Complete KYC applicant flow at mobile viewport (390x844) to test mobile responsiveness too!
-    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobileCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      permissions: ['camera'],
+    });
     const mobilePage = await mobileCtx.newPage();
     await mobilePage.goto(kycUrl);
     await expect(mobilePage.getByTestId('step-id-document')).toBeVisible();
-    await mobilePage.getByTestId('fill-specimen-mrz').click();
     await maybeShot(mobilePage, '10-applicant-kyc-mobile.png');
-    await mobilePage.getByTestId('upload-id-button').click();
-    await expect(mobilePage.getByText('Document uploaded')).toBeVisible();
+    // The server reads the photo itself: the applicant sends nothing but the image.
+    await mobilePage
+      .getByTestId('capture-id_front-file-input')
+      .setInputFiles(fixture('specimen-passport-photo'));
+    await expect(mobilePage.getByTestId('capture-id_front-done')).toBeVisible({ timeout: 30_000 });
+    await maybeShot(mobilePage, '10b-applicant-id-read-mobile.png');
     await mobilePage.getByTestId('applicant-next-button').click();
 
-    // Selfie step
+    // Selfie: the fake camera plays an invented person looking straight, then turning each way.
     await expect(mobilePage.getByTestId('step-selfie')).toBeVisible();
-    await mobilePage.getByTestId('capture-selfie-button').click();
-    await expect(mobilePage.getByText('Selfie captured')).toBeVisible();
+    await maybeShot(mobilePage, '10c-applicant-selfie-intro-mobile.png');
+    await mobilePage.getByTestId('liveness-start').click();
+    await expect(mobilePage.getByTestId('liveness-instruction')).toHaveText(/turn your head/, {
+      timeout: 20_000,
+    });
+    await maybeShot(mobilePage, '10d-applicant-selfie-camera-mobile.png');
+    await expect(mobilePage.getByTestId('liveness-passed')).toBeVisible({ timeout: 45_000 });
+    await maybeShot(mobilePage, '10e-applicant-selfie-done-mobile.png');
     await mobilePage.getByTestId('applicant-next-button').click();
 
-    // Proof of address step
+    // Proof of address is optional in the starter workflow.
     await expect(mobilePage.getByTestId('step-poa')).toBeVisible();
-    await mobilePage.getByTestId('upload-poa-button').click();
-    await expect(mobilePage.getByText('Proof of address uploaded')).toBeVisible();
+    await expect(mobilePage.getByTestId('applicant-next-button')).toHaveText(/Skip for now/);
     await mobilePage.getByTestId('applicant-next-button').click();
 
     // Dynamic conditional questionnaire: selecting 'crypto' must reveal conditional 'crypto_details' field!
@@ -216,6 +236,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await mobilePage.getByTestId('applicant-next-button').click();
 
     await expect(mobilePage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 20_000 });
+    await maybeShot(mobilePage, '10f-applicant-complete-mobile.png');
     await mobileCtx.close();
 
     // Verify Flows & Questionnaires Builder

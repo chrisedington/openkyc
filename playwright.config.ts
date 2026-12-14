@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { FAKE_CAMERA_PATH } from './e2e/fake-camera.ts';
 
 const E2E_PORT = 3105;
 export const E2E_SETUP_TOKEN = 'e2e-setup-token-0123456789abcdef';
@@ -7,6 +8,7 @@ const E2E_DB_URL =
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -21,7 +23,18 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        // The applicant's selfie step uses the camera: feed it a generated video of an invented person.
+        launchOptions: {
+          args: [
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+            `--use-file-for-fake-video-capture=${FAKE_CAMERA_PATH}`,
+          ],
+        },
+      },
     },
   ],
   webServer: {
