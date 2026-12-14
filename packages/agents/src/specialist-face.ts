@@ -72,6 +72,14 @@ export function livenessFaceCheck(input: CaseInvestigationInput, ledger: Evidenc
         riskPoints: 12,
       };
     }
+    if (!face.match.portraitOnMrzImage) {
+      return {
+        status: 'review',
+        detail: `The selfie matches the portrait (similarity ${pct}), but the portrait and the document's machine-readable data are on different photos. A person must confirm they are the same document.`,
+        warnings: ['Portrait not on the verified photo.'],
+        riskPoints: 8,
+      };
+    }
     if (!trusted) {
       return {
         status: 'review',

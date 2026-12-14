@@ -1,5 +1,5 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
-import type { CaseInvestigationInput, SubmittedDocumentInput } from '@openkyc/agents';
+import { identityImages, type CaseInvestigationInput, type SubmittedDocumentInput } from '@openkyc/agents';
 import type { BusinessProfile, PersonProfile } from '@openkyc/core';
 import {
   cases,
@@ -71,9 +71,7 @@ async function loadFaceInputs(
     return row?.storageKey ? { evidenceId: row.id, storageKey: row.storageKey } : null;
   };
   const center = session.keptFrames.find((f) => f.pose === 'center');
-  const withPortrait = documents
-    .filter((d) => d.kind === 'id_document' && d.reading?.portraitFound)
-    .toSorted((a, b) => Number(b.reading?.side === 'front') - Number(a.reading?.side === 'front'));
+  const images = identityImages(documents);
   const detail =
     session.state === 'passed'
       ? 'Looked at the camera and turned to both sides as asked, in one unbroken run.'
@@ -81,7 +79,8 @@ async function loadFaceInputs(
         ? (session.progress.failureReason ?? 'The challenge failed.')
         : 'The applicant did not finish the challenge.';
   return {
-    portrait: stored(withPortrait[0]?.id),
+    portrait: stored(images.portrait?.id),
+    portraitOnMrzImage: images.portraitOnMrzImage,
     selfie: stored(center?.evidenceId),
     liveness: {
       status: session.state === 'passed' ? 'passed' : session.state === 'failed' ? 'failed' : 'not_run',

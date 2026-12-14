@@ -34,6 +34,9 @@ boundary there too.
   expires after 90 seconds. Its state is one column, changed only by `advanceLiveness` and
   `failLiveness`.
 - The selfie is compared with the document portrait during the investigation, not at capture.
+  The portrait comes from the same photo as the MRZ the identity check reads (`identityImages`).
+  When they can only be found on separate photos, as on an ID card with its MRZ on the back,
+  the face check goes to a person: two photos could be of two different documents.
 
 ## What the liveness challenge does not prove
 

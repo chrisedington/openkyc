@@ -6,6 +6,7 @@ import {
   type CheckResult,
   type RecommendationClaim,
 } from '@openkyc/core';
+import { identityImages } from './identity-images.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import { proofOfAddressCheck } from './specialist-address.ts';
 import { livenessFaceCheck } from './specialist-face.ts';
@@ -161,9 +162,10 @@ function idDocumentCheck(
   return (async () => {
     const readings = sides.flatMap((s) => (s.reading ? [s.reading] : []));
     const qualityProblems = [...new Set(readings.flatMap((r) => r.qualityProblems))];
-    const withMrz = readings.find(
-      (r): r is DocumentReading & { mrzLines: string[] } => (r.mrzLines?.length ?? 0) > 0,
-    );
+    const mrzReading = identityImages(sides).mrz?.reading;
+    const withMrz = mrzReading?.mrzLines?.length
+      ? { ...mrzReading, mrzLines: mrzReading.mrzLines }
+      : undefined;
 
     const outcome: Outcome & { country?: string } = withMrz
       ? await fromMrz(input, adapters, withMrz, qualityProblems, now)

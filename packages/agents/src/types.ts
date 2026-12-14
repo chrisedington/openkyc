@@ -66,6 +66,11 @@ export interface FaceVerification {
     threshold: number;
     /** Between `threshold` and this, a person compares the faces. */
     reviewBelow: number;
+    /**
+     * Whether the portrait compared is on the same photo as the MRZ the identity check verified.
+     * When it is not, a match proves nothing about the verified document.
+     */
+    portraitOnMrzImage: boolean;
     detail: string;
   };
   evidenceIds: string[];
