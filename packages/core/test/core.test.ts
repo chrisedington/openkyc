@@ -25,6 +25,9 @@ function makeCase(overrides: Partial<CaseSnapshot> = {}): CaseSnapshot {
   };
 }
 
+const webhooksOf = (res: ReturnType<typeof transition>) =>
+  res.ok ? res.effects.filter((e) => e.type === 'emit_webhook') : [];
+
 describe('Case lifecycle state machine', () => {
   const now = new Date('2026-12-14T12:00:00.000Z');
 
@@ -245,6 +248,39 @@ describe('Case lifecycle state machine', () => {
       now,
     );
     expect(withdrawn.ok && withdrawn.state).toBe('withdrawn');
+  });
+
+  it('tells webhooks only about changes to the public status', () => {
+    const reviewer = { kind: 'reviewer' as const, userId: 'u-1', role: 'reviewer' as const };
+
+    const claimed = transition(makeCase({ state: 'ready_for_review' }), { type: 'claimed' }, reviewer, now);
+    expect(webhooksOf(claimed)).toEqual([]);
+
+    const submitted = transition(
+      makeCase(),
+      { type: 'applicant_submitted', requiredInputsPresent: true },
+      { kind: 'applicant' },
+      now,
+    );
+    expect(webhooksOf(submitted)).toEqual([
+      expect.objectContaining({
+        event: 'case.status_changed',
+        previousStatus: 'awaiting_applicant',
+        status: 'processing',
+        previousState: 'awaiting_applicant',
+        newState: 'investigating',
+      }),
+    ]);
+
+    const declined = transition(
+      makeCase({ state: 'in_review' }),
+      { type: 'decided', outcome: 'declined', reason: 'Document does not belong to the applicant.' },
+      reviewer,
+      now,
+    );
+    expect(webhooksOf(declined)).toEqual([
+      expect.objectContaining({ previousStatus: 'in_review', status: 'declined' }),
+    ]);
   });
 });
 

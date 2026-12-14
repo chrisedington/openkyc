@@ -1,3 +1,4 @@
+import type { PublicCaseStatus, WebhookEvent } from './case-status.ts';
 import type { CaseState, PolicyConfig, RiskLevel, TenantRole } from './types.ts';
 
 export type CaseEvent =
@@ -57,9 +58,11 @@ export type TransitionEffect =
   | { type: 'enqueue_job'; jobType: 'case.investigate'; caseId: string }
   | {
       type: 'emit_webhook';
-      event: 'case.state_changed';
+      event: WebhookEvent;
       previousState: CaseState;
       newState: CaseState;
+      previousStatus: PublicCaseStatus;
+      status: PublicCaseStatus;
       trigger: CaseEventType;
     }
   | {
@@ -98,15 +101,17 @@ export type TransitionResult =
     }
   | {
       ok: false;
-      code:
-        | 'final_state'
-        | 'invalid_transition'
-        | 'unauthorized_actor'
-        | 'guard_failed'
-        | 'missing_reason'
-        | 'same_reviewer';
+      code: TransitionRefusalCode;
       message: string;
     };
+
+export type TransitionRefusalCode =
+  | 'final_state'
+  | 'invalid_transition'
+  | 'unauthorized_actor'
+  | 'guard_failed'
+  | 'missing_reason'
+  | 'same_reviewer';
 
 export const TRANSITION_TABLE: readonly TransitionRow[] = [
   {

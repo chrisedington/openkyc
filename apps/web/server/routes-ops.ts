@@ -3,7 +3,14 @@ import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { runPublicEvalSuite } from '@openkyc/agents';
-import { ADMIN_ROLES, assertSafeOutboundUrl, generateOpaqueToken, verifyAuditChain } from '@openkyc/core';
+import {
+  ADMIN_ROLES,
+  assertSafeOutboundUrl,
+  CASE_WEBHOOK_EVENT,
+  generateOpaqueToken,
+  verifyAuditChain,
+  WEBHOOK_EVENTS,
+} from '@openkyc/core';
 import {
   agentRuns,
   appendAuditEvent,
@@ -64,7 +71,10 @@ export function registerOpsRoutes(
     const parsed = z
       .object({
         url: z.url(),
-        events: z.array(z.string()).default(['case.state_changed']),
+        events: z
+          .array(z.enum([...WEBHOOK_EVENTS, '*']))
+          .min(1)
+          .default([CASE_WEBHOOK_EVENT]),
       })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error' }, 400);

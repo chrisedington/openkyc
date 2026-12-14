@@ -134,7 +134,7 @@ export function registerCaseActionRoutes(
           type: 'decided',
           outcome: parsed.data.outcome,
           reason: parsed.data.reason,
-          riskLevel: caseRow.riskLevel as 'low' | 'medium' | 'high',
+          riskLevel: caseRow.riskLevel,
           hasConfirmedSanctions,
         },
         actorOf(authCtx),

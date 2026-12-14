@@ -10,7 +10,7 @@ import {
 } from '@openkyc/core';
 import type { TenantTx } from './client.ts';
 import { cancelCaseTimers, enqueueJob, type JobType } from './jobs.ts';
-import { cases } from './schema-cases.ts';
+import { cases, subjects } from './schema-cases.ts';
 import { auditEvents, decisions, webhooks } from './schema-ops.ts';
 
 export async function appendAuditEvent(
@@ -108,7 +108,7 @@ export async function applyCaseTransition(
     return { ok: false, code: 'not_found', message: 'Case not found.' };
   }
 
-  const expectedState = current.state as CaseState;
+  const expectedState = current.state;
   const result: TransitionResult = transition(
     {
       id: current.id,
@@ -236,29 +236,41 @@ export async function applyCaseTransition(
           payload: { caseId },
         });
         break;
-      case 'emit_webhook':
-        for (const wh of activeWebhooks) {
-          if (!wh.events.includes(effect.event) && !wh.events.includes('*')) continue;
+      case 'emit_webhook': {
+        const subscribed = activeWebhooks.filter(
+          (wh) => wh.events.includes(effect.event) || wh.events.includes('*'),
+        );
+        if (subscribed.length === 0) break;
+        const [subject] = await tx
+          .select({ externalRef: subjects.externalRef })
+          .from(subjects)
+          .where(and(eq(subjects.id, current.subjectId), eq(subjects.tenantId, tenantId)))
+          .limit(1);
+        // One ID per event, the same on every webhook and retry, so receivers can drop repeats.
+        const body = {
+          id: `evt_${randomUUID()}`,
+          event: effect.event,
+          caseId,
+          referenceCode: current.referenceCode,
+          externalRef: subject?.externalRef ?? null,
+          metadata: current.metadata,
+          previousStatus: effect.previousStatus,
+          status: effect.status,
+          previousState: effect.previousState,
+          state: effect.newState,
+          trigger: effect.trigger,
+          occurredAt: now.toISOString(),
+        };
+        for (const wh of subscribed) {
           await enqueueJob(tx, {
             type: 'webhook.deliver',
             tenantId,
             caseId,
-            payload: {
-              webhookId: wh.id,
-              event: effect.event,
-              body: {
-                event: effect.event,
-                caseId,
-                referenceCode: current.referenceCode,
-                previousState: effect.previousState,
-                newState: effect.newState,
-                trigger: effect.trigger,
-                occurredAt: now.toISOString(),
-              },
-            },
+            payload: { webhookId: wh.id, event: effect.event, body },
           });
         }
         break;
+      }
       case 'append_audit':
         await appendAuditEvent(tx, {
           tenantId,
