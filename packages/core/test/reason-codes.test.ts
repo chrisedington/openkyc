@@ -7,6 +7,7 @@ import {
   isCheckReasonCode,
   PersonProfileSchema,
 } from '../src/index.ts';
+import * as browser from '../src/browser.ts';
 
 describe('check reason codes', () => {
   it('names every code in SCREAMING_SNAKE_CASE with a one-sentence message', () => {
@@ -15,6 +16,11 @@ describe('check reason codes', () => {
       expect(message.trim().length, code).toBeGreaterThan(0);
       expect(message, code).toMatch(/^[A-Z].*\.$/);
     }
+  });
+
+  it('is available to browser code', () => {
+    expect(browser.CHECK_REASON_CODES).toBe(CHECK_REASON_CODES);
+    expect(browser.isCheckReasonCode('DOCUMENT_EXPIRED')).toBe(true);
   });
 
   it('recognises codes and nothing else', () => {

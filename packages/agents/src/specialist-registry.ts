@@ -354,10 +354,13 @@ export async function runRegistryAndOwnershipSpecialist(
       websiteExcerpt: websiteExcerpt || 'No website text retrieved.',
     });
 
+    const matchesDeclared = activity.matchesDeclaredActivityProbability >= 0.55;
     const prohibited = activity.prohibitedRiskProbability >= 0.5;
-    const aligned = activity.matchesDeclaredActivityProbability >= 0.55 && !prohibited;
+    const aligned = matchesDeclared && !prohibited;
     const reasonCodes: CheckReasonCode[] = [];
-    if (!aligned) reasonCodes.push(websiteExcerpt ? 'BUSINESS_ACTIVITY_MISMATCH' : 'WEBSITE_NOT_RETRIEVED');
+    if (!matchesDeclared) {
+      reasonCodes.push(websiteExcerpt ? 'BUSINESS_ACTIVITY_MISMATCH' : 'WEBSITE_NOT_RETRIEVED');
+    }
     if (prohibited) reasonCodes.push('PROHIBITED_ACTIVITY_SUSPECTED');
     checks.push({
       id: `chk_act_${randomUUID().slice(0, 8)}`,

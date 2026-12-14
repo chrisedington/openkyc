@@ -86,6 +86,10 @@ async function idCheck(
   return check;
 }
 
+const offline = async (): Promise<never> => {
+  throw new Error('offline');
+};
+
 /** A decision model that sees tampering on every document. */
 class SeesTampering extends DeterministicDecisionAdapter {
   override async judgeDocumentQuality(
@@ -379,14 +383,20 @@ describe('registry reason codes', () => {
     ]);
   });
 
+  it('codes a prohibited activity on a website that matches the declared one', async () => {
+    const output = await runCaseInvestigation(
+      companyCase('Wholesale logistics and industrial equipment distribution, and an unlicensed casino.'),
+      adapters({ registries: [registry(record('active'))] }),
+    );
+    expect(codesOf(output.checks, 'business_activity')).toEqual(['PROHIBITED_ACTIVITY_SUSPECTED']);
+  });
+
   it('codes a website that could not be read', async () => {
     const output = await runCaseInvestigation(
       companyCase(),
       adapters({
         registries: [registry(record('active'))],
-        fetchImpl: async () => {
-          throw new Error('offline');
-        },
+        fetchImpl: offline,
       }),
     );
     expect(codesOf(output.checks, 'business_activity')).toEqual(['WEBSITE_NOT_RETRIEVED']);
@@ -405,6 +415,27 @@ describe('questionnaire and device reason codes', () => {
     expectEveryNonPassCoded(output.checks);
     expect(codesOf(output.checks, 'questionnaire')).toContain('QUESTIONNAIRE_INCOMPLETE');
     expect(codesOf(output.checks, 'device_ip')).toEqual(['AUTOMATED_BROWSER']);
+  });
+
+  it('codes an IP lookup service that did not answer', async () => {
+    const output = await runCaseInvestigation(
+      personCase({
+        deviceIpInput: {
+          ipAddress: '198.51.100.20',
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0.0.0 Safari/537.36',
+        },
+      }),
+      adapters({
+        deviceIp: new BuiltinDeviceIpAdapter({
+          geoLookupUrl: 'https://geo.example.com/{ip}',
+          fetchImpl: offline,
+        }),
+      }),
+    );
+    const device = output.checks.find((c) => c.kind === 'device_ip');
+    expect(device?.status).toBe('review');
+    expect(device?.reasonCodes).toEqual(['PROVIDER_UNREACHABLE']);
+    expect(device?.warnings.join(' ')).toMatch(/did not answer/);
   });
 
   it('codes questionnaire answers that trigger a rule', async () => {
