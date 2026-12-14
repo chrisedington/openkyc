@@ -1,0 +1,161 @@
+// Repository checks a linter cannot express. Run with `pnpm checks`.
+// Each rule names its fix. To add a rule, add it to RULES and a case to run.test.mjs.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, extname, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.astro', '.git', '.playwright-mcp', 'public']);
+const TEXT_EXT = new Set(['.md', '.astro', '.ts', '.tsx', '.mjs', '.js', '.yml', '.yaml', '.txt']);
+const CODE_EXT = new Set(['.astro', '.ts', '.tsx', '.mjs', '.js']);
+
+// Files that are third-party text, or that hold the rules themselves.
+const SKIP_FILES = new Set(['CODE_OF_CONDUCT.md', 'pnpm-lock.yaml']);
+const SKIP_PREFIXES = ['scripts/checks/'];
+
+// Per-rule exemptions, each with the reason it is allowed.
+const ALLOW = {
+  claims: {
+    'apps/www/src/content/brand.ts': 'Lists the claims and words the brand forbids, as examples.',
+  },
+};
+
+const MAX_CODE_LINES = 500;
+
+/** @typedef {{ rule: string, line: number, match: string, fix: string }} Finding */
+
+/**
+ * Line rules: each pattern is tested against every line of the files it applies to.
+ * @type {{ id: string, appliesTo: (path: string) => boolean, patterns: RegExp[], fix: string }[]}
+ */
+export const RULES = [
+  {
+    id: 'phrases',
+    appliesTo: () => true,
+    patterns: [
+      /\bto be honest\b/i,
+      /\blet me be honest\b/i,
+      /\bhonestly\b/i,
+      /\btruthfully\b/i,
+      /\bthe (honest|real) read\b/i,
+      /\bI want to be straight with you\b/i,
+    ],
+    fix: 'Delete the phrase and state the point directly.',
+  },
+  {
+    id: 'claims',
+    appliesTo: () => true,
+    patterns: [
+      /\bSOC ?2\b/i,
+      /\bISO ?27001\b/i,
+      /\b(fully|100%) compliant\b/i,
+      /\bguarantee(s|d)?\b/i,
+      /\b(bank|military)-grade\b/i,
+      /\bcertified\b/i,
+      /\btrusted by\b/i,
+    ],
+    fix: 'OpenKYC holds no certifications and makes no compliance promises. Describe what the software does instead.',
+  },
+  {
+    id: 'domains',
+    appliesTo: () => true,
+    patterns: [/\bopenkyc\.(com|org|net|io|ai|dev|cloud|app|co)\b/i],
+    fix: 'The project owns no domain yet. Link to the GitHub repository, or read the site origin from PUBLIC_SITE_URL.',
+  },
+  {
+    id: 'emails',
+    appliesTo: () => true,
+    patterns: [
+      /[A-Z0-9._%+-]+@(?!example\.(com|org|net)\b|users\.noreply\.github\.com\b|github\.com\b)[A-Z0-9-]+(\.[A-Z0-9-]+)*\.[A-Z]{2,}\b/i,
+    ],
+    fix: 'Do not commit email addresses. Use name@example.com in examples and GitHub links for contacts.',
+  },
+  {
+    id: 'request-urls',
+    appliesTo: (path) => CODE_EXT.has(extname(path)),
+    patterns: [
+      /x-forwarded-host/i,
+      /headers\.get\(\s*['"`]host['"`]\s*\)/i,
+      /\bnextUrl\.origin\b/,
+      /\bAstro\.url\.origin\b/,
+      /new URL\([^)]*\b(req|request)\.url\b/,
+    ],
+    fix: 'Never build absolute URLs from the request. Use the configured base URL (siteUrl() or appUrl()).',
+  },
+];
+
+/**
+ * Check one file's text. Paths are relative to the repository root, with forward slashes.
+ * @param {string} path
+ * @param {string} text
+ * @returns {Finding[]}
+ */
+export function checkFile(path, text) {
+  /** @type {Finding[]} */
+  const findings = [];
+  const lines = text.split('\n');
+
+  for (const rule of RULES) {
+    if (!rule.appliesTo(path)) continue;
+    if (ALLOW[/** @type {keyof typeof ALLOW} */ (rule.id)]?.[path]) continue;
+    lines.forEach((line, i) => {
+      for (const pattern of rule.patterns) {
+        const m = line.match(pattern);
+        if (m) findings.push({ rule: rule.id, line: i + 1, match: m[0], fix: rule.fix });
+      }
+    });
+  }
+
+  if (CODE_EXT.has(extname(path)) && lines.length > MAX_CODE_LINES) {
+    findings.push({
+      rule: 'file-length',
+      line: lines.length,
+      match: `${lines.length} lines`,
+      fix: `Split the file into smaller modules or components (limit ${MAX_CODE_LINES} lines).`,
+    });
+  }
+  return findings;
+}
+
+/**
+ * List the repository's text files, relative to root.
+ * @param {string} root
+ * @returns {string[]}
+ */
+export function listFiles(root) {
+  /** @type {string[]} */
+  const out = [];
+  const walk = (/** @type {string} */ dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) walk(join(dir, entry.name));
+        continue;
+      }
+      if (!entry.isFile() || !TEXT_EXT.has(extname(entry.name))) continue;
+      const rel = relative(root, join(dir, entry.name)).split(sep).join('/');
+      if (SKIP_FILES.has(rel) || SKIP_PREFIXES.some((p) => rel.startsWith(p))) continue;
+      out.push(rel);
+    }
+  };
+  walk(root);
+  return out.sort();
+}
+
+function main() {
+  const files = listFiles(ROOT);
+  let count = 0;
+  for (const file of files) {
+    for (const f of checkFile(file, readFileSync(join(ROOT, file), 'utf8'))) {
+      count++;
+      console.error(`${file}:${f.line}  [${f.rule}] "${f.match}"\n  fix: ${f.fix}`);
+    }
+  }
+  if (count > 0) {
+    console.error(`\n${count} problem${count === 1 ? '' : 's'} in ${files.length} files.`);
+    process.exit(1);
+  }
+  console.log(`checks: ${files.length} files, no problems.`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Do not include real personal data or real identity documents.** Describe the shape of the problem with fictional data.
+        Security problems go through [private reporting](https://github.com/chrisedington/openkyc/security/advisories/new), not here.
+  - type: textarea
+    id: tldr
+    attributes:
+      label: TL;DR
+      description: One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What is happening
+      description: Steps to reproduce, and what you see.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Page, file, document or component.
+  - type: textarea
+    id: context
+    attributes:
+      label: Extra context
+      description: Browser, OS, version, screenshots with fictional data only.

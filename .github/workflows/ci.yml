@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # astro check and astro build both load the config, which needs the site origin
+      # whenever CI is set. The deployed origin comes from a repository variable; until
+      # a domain exists, a placeholder keeps the checks running.
+      PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL || 'https://example.org' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Repository checks
+        run: pnpm checks
+      - name: Tests for the checks
+        run: pnpm test:checks
+      - name: Formatting
+        run: pnpm format:check
+      - name: Type check the site
+        run: pnpm --filter @openkyc/www check
+      - name: Build
+        run: pnpm build

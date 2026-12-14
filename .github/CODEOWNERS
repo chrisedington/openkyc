@@ -1,0 +1,20 @@
+# Changes to these paths need a review from their owners.
+# See GOVERNANCE.md for how maintainers are added.
+
+*                       @chrisedington
+
+# Rules, review process and CI
+/AGENTS.md              @chrisedington
+/.github/               @chrisedington
+/scripts/checks/        @chrisedington
+
+# Decisions, trust and security documents
+/docs/decisions/        @chrisedington
+/docs/threat-model.md   @chrisedington
+/docs/data-handling.md  @chrisedington
+/docs/case-lifecycle.md @chrisedington
+/SECURITY.md            @chrisedington
+/LICENSE                @chrisedington
+
+# Brand
+/brand/                 @chrisedington

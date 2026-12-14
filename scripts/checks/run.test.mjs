@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkFile } from './run.mjs';
+
+const rules = (path, text) => checkFile(path, text).map((f) => f.rule);
+
+test('flags filler phrases in any file', () => {
+  assert.deepEqual(rules('README.md', 'Honestly, it works.'), ['phrases']);
+  assert.deepEqual(rules('docs/a.md', 'To be honest, the plan changed.'), ['phrases']);
+  assert.deepEqual(rules('README.md', 'Honest about limits.'), []);
+});
+
+test('flags unsupported compliance claims', () => {
+  assert.deepEqual(rules('apps/www/src/pages/x.astro', 'We are SOC 2 ready'), ['claims']);
+  assert.deepEqual(rules('README.md', 'Guaranteed compliant'), ['claims']);
+  assert.deepEqual(rules('README.md', 'Trusted by leading fintechs'), ['claims']);
+  assert.deepEqual(rules('README.md', 'OpenKYC holds no certifications today.'), []);
+});
+
+test('allows forbidden claims only in the file that lists them as examples', () => {
+  assert.deepEqual(rules('apps/www/src/content/brand.ts', "dont: 'Guaranteed compliant.'"), []);
+  assert.deepEqual(rules('apps/www/src/content/other.ts', "dont: 'Guaranteed compliant.'"), ['claims']);
+});
+
+test('flags project domains the project does not own', () => {
+  assert.deepEqual(rules('README.md', 'See https://openkyc.com/docs'), ['domains']);
+  assert.deepEqual(rules('README.md', 'https://github.com/chrisedington/openkyc.git'), []);
+});
+
+test('flags email addresses except reserved examples', () => {
+  assert.deepEqual(rules('README.md', 'Write to someone@company.io'), ['emails']);
+  assert.deepEqual(rules('README.md', 'Use name@example.com'), []);
+  assert.deepEqual(rules('README.md', 'git@github.com:org/repo.git'), []);
+  assert.deepEqual(rules('README.md', 'import x from "@astrojs/sitemap"'), []);
+});
+
+test('flags request-derived URLs in code only', () => {
+  assert.deepEqual(rules('apps/web/app/route.ts', 'const origin = req.nextUrl.origin;'), ['request-urls']);
+  assert.deepEqual(rules('apps/web/app/route.ts', "const u = new URL('/cb', req.url);"), ['request-urls']);
+  assert.deepEqual(rules('apps/web/app/route.ts', "headers.get('host')"), ['request-urls']);
+  assert.deepEqual(rules('apps/www/src/layouts/Base.astro', 'new URL(Astro.url.pathname, Astro.site)'), []);
+  assert.deepEqual(rules('docs/architecture.md', 'never use nextUrl.origin'), []);
+});
+
+test('flags code files over 500 lines, not documents', () => {
+  const long = 'x\n'.repeat(501);
+  assert.deepEqual(rules('apps/www/src/pages/big.astro', long), ['file-length']);
+  assert.deepEqual(rules('docs/long.md', long), []);
+});
