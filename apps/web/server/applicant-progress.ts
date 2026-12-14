@@ -20,19 +20,18 @@ export interface ApplicantProgress {
 export async function applicantProgress(tx: TenantTx, found: ApplicantCase): Promise<ApplicantProgress> {
   const scope = (table: typeof evidence | typeof livenessSessions | typeof questionnaireResponses) =>
     and(eq(table.caseId, found.id), eq(table.tenantId, found.tenantId));
-  const [rows, sessions, [answers]] = await Promise.all([
-    tx.select({ metadata: evidence.metadata }).from(evidence).where(scope(evidence)),
-    tx
-      .select({ state: livenessSessions.state, progress: livenessSessions.progress })
-      .from(livenessSessions)
-      .where(scope(livenessSessions))
-      .orderBy(asc(livenessSessions.createdAt)),
-    tx
-      .select({ id: questionnaireResponses.id })
-      .from(questionnaireResponses)
-      .where(scope(questionnaireResponses))
-      .limit(1),
-  ]);
+  // One transaction is one connection, which runs one query at a time: ask in turn.
+  const rows = await tx.select({ metadata: evidence.metadata }).from(evidence).where(scope(evidence));
+  const sessions = await tx
+    .select({ state: livenessSessions.state, progress: livenessSessions.progress })
+    .from(livenessSessions)
+    .where(scope(livenessSessions))
+    .orderBy(asc(livenessSessions.createdAt));
+  const [answers] = await tx
+    .select({ id: questionnaireResponses.id })
+    .from(questionnaireResponses)
+    .where(scope(questionnaireResponses))
+    .limit(1);
   const uploads = { id_front: 0, id_back: 0, proof_of_address: 0, corporate_document: 0 };
   for (const row of rows) {
     const slot = row.metadata['slot'];
