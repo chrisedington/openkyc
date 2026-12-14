@@ -37,3 +37,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0009](0009-application-layer-tenant-isolation.md) | Tenant isolation in the application, without row-level security | Accepted |
 | [0010](0010-server-side-face-checks.md) | Face checks and document reading on the server with pinned open models | Accepted |
 | [0011](0011-verification-results-come-from-the-server.md) | Verification results come from the server; liveness is a guided head turn | Accepted |
+| [0012](0012-check-reason-codes.md) | Every check result carries stable reason codes, part of the public API | Accepted |
