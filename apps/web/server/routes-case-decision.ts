@@ -17,7 +17,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
-import { refusalResponse } from './api-refusal.ts';
+import { refusalResponse } from './action-response.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { createGuard, type AppVariables } from './middleware.ts';
 

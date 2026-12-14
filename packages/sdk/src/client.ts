@@ -9,7 +9,7 @@ import type {
   PolicyConfig,
   RecordDecisionRequest,
   RecordDecisionResponse,
-  WithdrawCaseResponse,
+  CaseActionResponse,
   WorkflowDefinition,
 } from '@openkyc/core';
 
@@ -113,7 +113,7 @@ export class OpenKYCClient {
   }
 
   /** Cancels a case and disables the applicant's link. Nothing is erased. */
-  withdrawCase(caseId: string, reason: string): Promise<WithdrawCaseResponse> {
+  withdrawCase(caseId: string, reason: string): Promise<CaseActionResponse> {
     return this.request(path(caseId, '/withdraw'), { method: 'POST', body: { reason } });
   }
 
