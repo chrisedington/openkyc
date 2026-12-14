@@ -8,13 +8,18 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./testing": {
+      "types": "./src/testing.ts",
+      "default": "./src/testing.ts"
     }
   },
   "scripts": {
     "check": "tsc --noEmit",
     "build": "tsc --noEmit",
     "migrate": "bun run src/migrate.ts",
-    "seed": "bun run src/seed.ts"
+    "seed": "bun run src/seed.ts",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@openkyc/core": "workspace:*",

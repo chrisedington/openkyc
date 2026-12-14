@@ -39,7 +39,7 @@ It runs on a single host with Postgres, with your data providers and your choice
 
 ## Status
 
-**Alpha — runnable and self-hostable.** Core KYC/KYB verification, the reviewer console, the hosted applicant flow, the agentic investigation engine, visual workflow and questionnaire builders, Better Auth (email OTP, passkeys, Google OAuth, TOTP MFA), PostgreSQL Row-Level Security, the TypeScript SDK, the scoped MCP server and single-host Docker Compose deployment are implemented and tested.
+**Alpha — runnable and self-hostable.** Core KYC/KYB verification, the reviewer console, the hosted applicant flow, the agentic investigation engine, visual workflow and questionnaire builders, Better Auth (email OTP, passkeys, Google OAuth, TOTP MFA), versioned database migrations, the TypeScript SDK, the scoped MCP server and single-host Docker Compose deployment are implemented and tested.
 
 ## What it does
 
@@ -49,7 +49,7 @@ It runs on a single host with Postgres, with your data providers and your choice
 - **Agentic investigation**: hybrid System One decision models (TypeSafe Jev) for calibrated triage plus provider-neutral LLMs (OpenRouter, Vercel AI Gateway or local Ollama) with deterministic offline fallbacks and code-enforced evidence citations.
 - **Workflows, questionnaires and policies as code**: Simple and Advanced branching workflow builder, dynamic conditional questionnaires with custom risk/status rules, and versioned JSON policies.
 - **Case management**: queues, reviewer assignment, second approvals (4-eyes), requests for information (RFI) and replayable agent traces.
-- **Security & audit trail**: PostgreSQL RLS across all 21 tenant tables, AES-256-GCM envelope encryption, append-only hash-chained audit log, SSRF-safe outbound requests and signed webhooks.
+- **Security & audit trail**: server-side tenant isolation with cross-tenant tests, AES-256-GCM envelope encryption, append-only hash-chained audit log, SSRF-safe outbound requests and signed webhooks.
 - **API, SDK and MCP**: open cases from your product with `@openkyc/sdk` or inspect cases safely from your own agents via `@openkyc/mcp`.
 
 ## How it works
@@ -104,9 +104,9 @@ Verification commands:
 
 ```sh
 pnpm check         # Repository checks, oxlint and workspace typechecks
-pnpm test          # Unit, DB RLS, adapter, agent eval, SDK, MCP and API tests
+pnpm test          # Unit, database, adapter, agent eval, SDK, MCP and API tests
 pnpm test:e2e      # Playwright end-to-end browser suite
-pnpm doctor        # Environment, Postgres, RLS and audit trigger health check
+pnpm doctor        # Environment, Postgres, migrations and audit trigger health check
 ```
 
 ## Principles
@@ -116,7 +116,7 @@ pnpm doctor        # Environment, Postgres, RLS and audit trigger health check
 - **Documents are data.** Text in an upload or a web page cannot instruct an agent.
 - **Your infrastructure.** No hosted vendor is required to run the core.
 - **Keep less, for less time.** Retention is part of every policy.
-- **Tenants never mix.** Every read and write is scoped on the server and enforced by Postgres RLS.
+- **Tenants never mix.** Every read and write is scoped on the server to the signed-in tenant.
 
 ## Repository layout
 
@@ -127,7 +127,7 @@ apps/
   www/          Marketing site (Astro, static)
 packages/
   core/         Domain types, case state machine, MRZ, workflows, questionnaires, citations
-  db/           Drizzle schema, Postgres RLS, envelope encryption, audit log, job queue
+  db/           Drizzle schema and migrations, envelope encryption, audit log, job queue
   adapters/     Registries, sanctions/PEP, adverse media, Jev decision models, LLMs, storage, mail
   agents/       Case agent, specialists, evidence ledger, public eval suite
   sdk/          TypeScript API client and HMAC webhook verification

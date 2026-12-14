@@ -16,7 +16,7 @@ flowchart LR
     W["apps/web<br/>Hono API + Vite React SPA"]
     K["apps/worker<br/>Postgres SKIP LOCKED jobs"]
     M["packages/mcp<br/>scoped MCP tools"]
-    DB[("Postgres 17<br/>RLS + audit log + queue")]
+    DB[("Postgres 17<br/>cases + audit log + queue")]
     S[("S3-compatible storage<br/>encrypted blobs")]
   end
   P["Providers via adapters<br/>registries · screening · media · decision models · LLMs"]
@@ -42,7 +42,7 @@ The core runs on a single host with Postgres 17, S3-compatible storage (MinIO or
 | `apps/web` | Reviewer console, hosted applicant flow, REST API, Better Auth, signed webhooks. Hono on Bun + React 19 Vite SPA. | Built |
 | `apps/worker` | Durable job runner for agent investigations, state-machine timers, webhook delivery and retention purge. | Built |
 | `packages/core` | Pure domain types, case state machine, ICAO MRZ parser, citation validator, workflow & questionnaire evaluators, risk scoring, HMAC & URL helpers. | Built |
-| `packages/db` | Drizzle ORM schema, migrations, tenant-scoped `withTenant()` RLS wrapper, AES-256-GCM envelope encryption, append-only audit log and `SKIP LOCKED` job queue. | Built |
+| `packages/db` | Drizzle ORM schema, versioned SQL migrations, tenant-scoped `withTenant()` transactions, AES-256-GCM envelope encryption, append-only audit log and `SKIP LOCKED` job queue. | Built |
 | `packages/adapters` | Provider-neutral interfaces and implementations: UK Companies House, GLEIF, France Annuaire, EU VIES, local sanctions index, OpenSanctions, GDELT, TypeSafe Jev decision models, OpenRouter / Vercel AI Gateway / Ollama LLMs, S3/local storage, SMTP, device & IP intelligence. | Built |
 | `packages/agents` | Case agent, document/registry/ownership/screening specialists, evidence ledger, citation enforcement and offline eval suite. | Built |
 | `packages/sdk` | TypeScript REST client and webhook signature verification. | Built |
@@ -60,7 +60,7 @@ The core runs on a single host with Postgres 17, S3-compatible storage (MinIO or
 
 ## Data and security
 
-- Postgres 17 with Drizzle ORM. All 21 tenant-owned tables enforce PostgreSQL Row-Level Security (`SET LOCAL app.current_tenant_id`) inside every `withTenant()` transaction. See [ADR 0007](decisions/0007-postgres-jobs-and-rls.md).
+- Postgres 17 with Drizzle ORM and versioned SQL migrations. Tenant isolation is enforced in the application: the tenant comes from the session or API key and every query filters on it. See [ADR 0009](decisions/0009-application-layer-tenant-isolation.md).
 - Sensitive subject profiles, evidence payloads and provider credentials use AES-256-GCM envelope encryption with per-tenant data keys wrapped by `OPENKYC_MASTER_KEY`, with tenant-bound additional authenticated data (AAD) and zero-downtime key rotation via `OPENKYC_MASTER_KEY_READ_KEYS`.
 - `audit_events` is enforced append-only by a PostgreSQL trigger (`audit_events_no_update`) rejecting `UPDATE` and `DELETE`, with per-case SHA-256 hash chaining verifiable via `/api/v1/audit/verify?caseId=...`.
 - Outbound fetches and webhook deliveries pass through `safeFetch()` SSRF guards that block loopback, private, link-local and cloud metadata targets across redirects.
@@ -79,4 +79,4 @@ The core runs on a single host with Postgres 17, S3-compatible storage (MinIO or
 
 ## Observability
 
-Structured JSON logs include tenant, case, job and event IDs — never personal names, email addresses or document contents. Run `pnpm doctor` to verify environment, database, RLS and audit trigger health.
+Structured JSON logs include tenant, case, job and event IDs — never personal names, email addresses or document contents. Run `pnpm doctor` to verify environment, database, migrations and audit trigger health.

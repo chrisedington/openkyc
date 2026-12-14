@@ -1,6 +1,6 @@
 # 0007. PostgreSQL durable jobs, row-level security, and envelope encryption
 
-Status: accepted
+Status: accepted; the row-level security decision is superseded by [0009](0009-application-layer-tenant-isolation.md)
 Date: 2026-12-14
 
 ## Context

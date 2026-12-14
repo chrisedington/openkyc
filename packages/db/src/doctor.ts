@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createDb } from './client.ts';
 
 interface CheckResult {
@@ -56,16 +58,19 @@ async function runDoctor(): Promise<void> {
         detail: `PostgreSQL ${String((ping.rows[0] as { version: string }).version)}`,
       });
 
-      const rls = await runtime.pool.query(
-        `SELECT count(*)::int AS count FROM pg_class c
-         JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE n.nspname = 'public' AND c.relrowsecurity = true`,
-      );
-      const rlsCount = Number((rls.rows[0] as { count: number }).count);
+      const applied = await runtime.pool
+        .query(`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`)
+        .then((r) => Number((r.rows[0] as { count: number }).count))
+        .catch(() => 0);
+      const expected = (
+        JSON.parse(
+          readFileSync(fileURLToPath(new URL('../migrations/meta/_journal.json', import.meta.url)), 'utf8'),
+        ) as { entries: unknown[] }
+      ).entries.length;
       results.push({
-        name: 'Row-Level Security policies active',
-        ok: rlsCount >= 15,
-        detail: `${rlsCount} tables with RLS enabled`,
+        name: 'Database migrations applied',
+        ok: applied === expected,
+        detail: `${applied} of ${expected} migrations applied${applied === expected ? '' : ' (run pnpm db:migrate)'}`,
       });
 
       const trig = await runtime.pool.query(

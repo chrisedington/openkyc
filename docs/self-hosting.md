@@ -8,7 +8,7 @@ OpenKYC ships as a single-host Docker Compose stack with Postgres 17, MinIO S3-c
 | --- | --- |
 | `web` | Reviewer console, hosted applicant flow, REST API, Better Auth and webhook dispatcher. Single Bun container serving the compiled Vite SPA and Hono API. |
 | `worker` | Agent investigations, state-machine timers, signed webhook delivery and retention purge. Same container image, different command (`bun run apps/worker/src/index.ts`). |
-| `postgres` | PostgreSQL 17. Holds cases, policies, workflows, questionnaires, RLS isolation, the append-only audit log and the `SKIP LOCKED` job queue. |
+| `postgres` | PostgreSQL 17. Holds cases, policies, workflows, questionnaires, the append-only audit log and the `SKIP LOCKED` job queue. |
 | `minio` | S3-compatible object storage for encrypted evidence uploads. Swap for AWS S3, Cloudflare R2 or local encrypted disk via environment variables. |
 | `caddy` (optional) | Automatic TLS reverse proxy (`--profile tls`) with strict security headers. |
 
@@ -52,7 +52,7 @@ curl -fsS http://127.0.0.1:3000/api/health
 Both deployments run from the same open-source codebase controlled by `DEPLOYMENT_MODE`:
 
 - `DEPLOYMENT_MODE=self_hosted` (default): single-instance first-owner claim flow (`/setup`), invite-only team members, full local control.
-- `DEPLOYMENT_MODE=cloud`: self-service workspace signup with per-organization RLS tenant isolation, separate tenant encryption keys, API keys and webhooks.
+- `DEPLOYMENT_MODE=cloud`: self-service workspace signup with per-organization tenant isolation, separate tenant encryption keys, API keys and webhooks.
 
 ## Key rotation and backups
 

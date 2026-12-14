@@ -5,7 +5,7 @@ async function main() {
   const runtime = createDb();
   try {
     await runMigrations(runtime.pool);
-    console.log('migrations: applied cleanly (tables, indexes, RLS policies, append-only audit trigger).');
+    console.log('migrations: database is up to date.');
   } finally {
     await runtime.close();
   }

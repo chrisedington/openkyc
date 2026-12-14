@@ -10,7 +10,7 @@ The decisions that everything else builds on, made in public.
 - [x] Case lifecycle as an explicit state machine
 - [x] Threat model and data-handling rules
 - [x] Brand, website and contribution guide
-- [x] Decisions: runtime stack, Better Auth, Postgres job queue, RLS, workflows and decision models
+- [x] Decisions: runtime stack, Better Auth, Postgres job queue, tenant isolation, workflows and decision models
 
 ## Phase 1: Case engine (done)
 
