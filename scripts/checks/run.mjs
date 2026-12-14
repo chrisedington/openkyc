@@ -12,6 +12,7 @@ const SKIP_DIRS = new Set([
   'dist',
   '.astro',
   '.git',
+  '.claude',
   '.playwright-mcp',
   'public',
   'coverage',
@@ -49,7 +50,8 @@ const MODEL_EXT = new Set([
 
 /**
  * Line rules: each pattern is tested against every line of the files it applies to.
- * @type {{ id: string, appliesTo: (path: string) => boolean, patterns: RegExp[], fix: string }[]}
+ * `whole` rules match across lines, against the file's full text (their patterns need the g flag).
+ * @type {{ id: string, appliesTo: (path: string) => boolean, whole?: boolean, patterns: RegExp[], fix: string }[]}
  */
 export const RULES = [
   {
@@ -105,6 +107,13 @@ export const RULES = [
     ],
     fix: 'Never build absolute URLs from the request. Use the configured base URL (siteUrl() or appUrl()).',
   },
+  {
+    id: 'tx-concurrency',
+    appliesTo: (path) => CODE_EXT.has(extname(path)),
+    whole: true,
+    patterns: [/Promise\.all\(\s*\[\s*tx\./g],
+    fix: 'A transaction is one connection and runs one query at a time. Await its queries in turn.',
+  },
 ];
 
 /**
@@ -121,6 +130,15 @@ export function checkFile(path, text) {
   for (const rule of RULES) {
     if (!rule.appliesTo(path)) continue;
     if (ALLOW[/** @type {keyof typeof ALLOW} */ (rule.id)]?.[path]) continue;
+    if (rule.whole) {
+      for (const pattern of rule.patterns) {
+        for (const m of text.matchAll(pattern)) {
+          const line = text.slice(0, m.index).split('\n').length;
+          findings.push({ rule: rule.id, line, match: m[0].replace(/\s+/g, ' '), fix: rule.fix });
+        }
+      }
+      continue;
+    }
     lines.forEach((line, i) => {
       for (const pattern of rule.patterns) {
         const m = line.match(pattern);
