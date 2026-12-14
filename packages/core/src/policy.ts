@@ -12,6 +12,7 @@ export const DEFAULT_KYC_POLICY: PolicyConfig = {
   autoApprove: {
     enabled: true,
     maxRiskLevel: 'low',
+    trustBuiltInLiveness: false,
   },
   secondApproval: {
     requiredOnHighRisk: true,
@@ -55,6 +56,7 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
   autoApprove: {
     enabled: false,
     maxRiskLevel: 'low',
+    trustBuiltInLiveness: false,
   },
   secondApproval: {
     requiredOnHighRisk: true,

@@ -24,15 +24,51 @@ import type {
   WorkflowDefinition,
 } from '@openkyc/core';
 
+/**
+ * What the server read from an uploaded image, when it was uploaded. Only server code writes
+ * this; nothing the applicant sends ends up here.
+ */
+export interface DocumentReading {
+  side?: 'front' | 'back';
+  /** MRZ lines as read and corrected by position, and how many characters correction changed. */
+  mrzLines?: string[];
+  mrzCorrections?: number;
+  /** Barcodes found on the image. The text came from the applicant's picture: untrusted. */
+  barcodes?: Array<{ format: string; text: string }>;
+  /** Whether a face was found on the document, its portrait. */
+  portraitFound?: boolean;
+  /** Problems with the photo itself: blurry, dark, glare, low resolution. */
+  qualityProblems: string[];
+  /** Set when the server could not read the image at all, e.g. the vision models are not installed. */
+  notRead?: 'vision_unavailable';
+}
+
+/** A file the applicant submitted, and what the server read from it. */
 export interface SubmittedDocumentInput {
   id: string;
   kind: 'id_document' | 'selfie' | 'proof_of_address' | 'corporate_document';
   filename: string;
-  mrzLines?: string[];
-  extractedText?: string;
-  issueDate?: string;
-  livenessPassed?: boolean;
-  faceMatchScore?: number;
+  reading?: DocumentReading;
+}
+
+/** The server's verdict on the selfie: the liveness challenge, then comparison with the document. */
+export interface FaceVerification {
+  liveness: {
+    status: 'passed' | 'failed' | 'not_run';
+    /** Which check produced the verdict, e.g. `builtin_head_turn`. */
+    method: string;
+    detail: string;
+  };
+  match: {
+    /** Cosine similarity between selfie and document portrait, or null when not compared. */
+    similarity: number | null;
+    /** Below this the faces are different people. */
+    threshold: number;
+    /** Between `threshold` and this, a person compares the faces. */
+    reviewBelow: number;
+    detail: string;
+  };
+  evidenceIds: string[];
 }
 
 export interface CaseInvestigationInput {
@@ -42,6 +78,8 @@ export interface CaseInvestigationInput {
   person?: PersonProfile;
   business?: BusinessProfile;
   documents: SubmittedDocumentInput[];
+  /** Produced by the server from the selfie capture and the document; absent when nothing ran. */
+  faceVerification?: FaceVerification;
   questionnaire?: {
     template: QuestionnaireTemplate;
     answers: QuestionnaireAnswers;

@@ -29,7 +29,7 @@ const nothingConfigured = (): AgentAdapters => ({
 const requiringEverything = (base: PolicyConfig, kinds: readonly CheckKind[]): PolicyConfig => ({
   ...base,
   requiredChecks: [...kinds],
-  autoApprove: { enabled: true, maxRiskLevel: 'medium' },
+  autoApprove: { enabled: true, maxRiskLevel: 'medium', trustBuiltInLiveness: true },
 });
 
 const KYC_KINDS = CHECK_KINDS.filter(
@@ -62,6 +62,29 @@ describe('a required check with nothing to check never passes', () => {
     );
     const passed = KYC_KINDS.filter((k) => statusOf(output, k) === 'passed');
     expect(passed).toEqual([]);
+    expect(output.allChecksPassed).toBe(false);
+  });
+
+  it('for a person whose uploads the server could not read', async () => {
+    const output = await runCaseInvestigation(
+      {
+        caseId: 'case_fail_closed_unread',
+        tenantId: 'org_fail_closed',
+        subjectType: 'person',
+        person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
+        documents: [
+          { id: 'ev_id', kind: 'id_document', filename: 'passport.jpg' },
+          { id: 'ev_selfie', kind: 'selfie', filename: 'selfie.jpg' },
+          { id: 'ev_poa', kind: 'proof_of_address', filename: 'statement.pdf' },
+        ],
+        policy: requiringEverything(DEFAULT_KYC_POLICY, ['id_document', 'liveness_face', 'proof_of_address']),
+        workflow: STARTER_KYC_WORKFLOW,
+      },
+      nothingConfigured(),
+    );
+    for (const kind of ['id_document', 'liveness_face', 'proof_of_address'] as const) {
+      expect([kind, statusOf(output, kind)]).not.toEqual([kind, 'passed']);
+    }
     expect(output.allChecksPassed).toBe(false);
   });
 

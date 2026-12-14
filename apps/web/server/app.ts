@@ -6,6 +6,8 @@ import { createDb, runMigrations, type DbRuntime } from '@openkyc/db';
 import { CLIENT_IP_HEADER, createAuth, type OpenKycAuth } from './auth.ts';
 import { loadServerConfig, type ServerConfig } from './config.ts';
 import { clientIp, securityHeadersMiddleware, type AppVariables } from './middleware.ts';
+import { registerApplicantDocumentRoutes } from './routes-applicant-documents.ts';
+import { registerApplicantLivenessRoutes } from './routes-applicant-liveness.ts';
 import { registerApplicantRoutes } from './routes-applicant.ts';
 import { registerCaseRoutes } from './routes-cases.ts';
 import { registerConfigRoutes } from './routes-config.ts';
@@ -71,6 +73,8 @@ export async function createServer(options?: {
   registerCaseRoutes(app, runtime, auth, config);
   registerConfigRoutes(app, runtime, auth, config);
   registerApplicantRoutes(app, runtime, config);
+  registerApplicantDocumentRoutes(app, runtime, config);
+  registerApplicantLivenessRoutes(app, runtime, config);
 
   // Serve built Vite SPA assets in production or whenever apps/web/dist exists
   const distDir = resolve(import.meta.dirname, '../dist');

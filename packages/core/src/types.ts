@@ -102,6 +102,8 @@ export const PersonProfileSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   nationality: z.string().min(2).max(3).optional(),
+  /** The national ID or document number the applicant gave, compared with what the server reads. */
+  idNumber: z.string().min(1).max(40).optional(),
   email: z.email().optional(),
   phone: z.string().max(40).optional(),
   address: z
@@ -159,6 +161,11 @@ export const PolicyConfigSchema = z.object({
   autoApprove: z.object({
     enabled: z.boolean().default(false),
     maxRiskLevel: z.enum(['low', 'medium']).default('low'),
+    /**
+     * Whether a selfie that passed OpenKYC's own head-turn challenge may count as a pass. Off, a
+     * person confirms every selfie. The challenge is not tested against presentation attacks.
+     */
+    trustBuiltInLiveness: z.boolean().default(false),
   }),
   secondApproval: z.object({
     requiredOnHighRisk: z.boolean().default(true),

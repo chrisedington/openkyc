@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { and, eq, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -9,18 +9,16 @@ import {
   GleifAdapter,
 } from '@openkyc/adapters';
 import {
+  BusinessProfileSchema,
   evaluateQuestionnaire,
-  hashSecret,
+  PersonProfileSchema,
   STARTER_KYB_QUESTIONNAIRE,
   STARTER_KYC_QUESTIONNAIRE,
-  validateMrz,
 } from '@openkyc/core';
 import {
-  appendAuditEvent,
   applyCaseTransition,
   cases,
   deviceIpReports,
-  evidence,
   getOrCreateTenantDek,
   organizations,
   questionnaireResponses,
@@ -30,18 +28,12 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { investigateCase } from '@openkyc/pipeline';
+import { resolveApplicantCase } from './applicant-case.ts';
+import { applicantProgress, missingSteps } from './applicant-progress.ts';
 import type { ServerConfig } from './config.ts';
 import { clientIp, createRateLimiter, type AppVariables } from './middleware.ts';
 
-async function resolveApplicantCase(runtime: DbRuntime, rawToken: string) {
-  const tokenHash = hashSecret(rawToken);
-  const [caseRow] = await runtime.db
-    .select()
-    .from(cases)
-    .where(eq(cases.applicantTokenHash, tokenHash))
-    .limit(1);
-  return caseRow ?? null;
-}
+const isSet = (v: unknown) => v !== undefined && v !== null && v !== '';
 
 export function registerApplicantRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -91,15 +83,7 @@ export function registerApplicantRoutes(
           )[0]
         : undefined;
 
-      const uploaded = await tx
-        .select({
-          id: evidence.id,
-          kind: evidence.kind,
-          title: evidence.title,
-          fetchedAt: evidence.fetchedAt,
-        })
-        .from(evidence)
-        .where(and(eq(evidence.caseId, found.id), eq(evidence.tenantId, found.tenantId)));
+      const progress = await applicantProgress(tx, found);
 
       const [existingQ] = await tx
         .select({ answers: questionnaireResponses.answers, submittedAt: questionnaireResponses.submittedAt })
@@ -129,7 +113,8 @@ export function registerApplicantRoutes(
           qRow?.definition ??
           (found.subjectType === 'business' ? STARTER_KYB_QUESTIONNAIRE : STARTER_KYC_QUESTIONNAIRE),
         profile,
-        uploadedDocuments: uploaded,
+        progress,
+        missingSteps: missingSteps(found, progress),
         questionnaireAnswers: existingQ?.answers ?? {},
       };
     });
@@ -147,16 +132,30 @@ export function registerApplicantRoutes(
       );
     }
 
-    const body = z.record(z.string(), z.unknown()).safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'validation_error' }, 400);
+    const schema =
+      found.subjectType === 'business' ? BusinessProfileSchema.partial() : PersonProfileSchema.partial();
+    const body = schema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) {
+      const field = body.error.issues[0]?.path[0];
+      return c.json(
+        {
+          error: 'validation_error',
+          message: field
+            ? `Check the ${String(field)} field and try again.`
+            : 'Check the details and try again.',
+          issues: body.error.issues,
+        },
+        400,
+      );
+    }
 
-    await withTenant(runtime.db, found.tenantId, async (tx) => {
+    const ignored = await withTenant(runtime.db, found.tenantId, async (tx) => {
       const [sub] = await tx
         .select()
         .from(subjects)
         .where(and(eq(subjects.id, found.subjectId), eq(subjects.tenantId, found.tenantId)))
         .limit(1);
-      if (!sub) return;
+      if (!sub) return [];
 
       const dek = await getOrCreateTenantDek(tx, runtime.crypto, found.tenantId);
       const existing = runtime.crypto.decryptJson<Record<string, unknown>>(
@@ -164,7 +163,11 @@ export function registerApplicantRoutes(
         found.tenantId,
         sub.encryptedProfile,
       );
-      const merged = { ...existing, ...body.data };
+      // The applicant fills in what is missing but never changes what the business already gave:
+      // those details are what their documents are checked against.
+      const locked = Object.keys(body.data).filter((k) => isSet(existing[k]));
+      const additions = Object.fromEntries(Object.entries(body.data).filter(([k]) => !isSet(existing[k])));
+      const merged = { ...existing, ...additions };
       const displayName = String(merged['fullName'] ?? merged['legalName'] ?? sub.displayName).slice(0, 200);
 
       await tx
@@ -185,9 +188,10 @@ export function registerApplicantRoutes(
           updatedAt: new Date(),
         })
         .where(and(eq(subjects.id, sub.id), eq(subjects.tenantId, found.tenantId)));
+      return locked;
     });
 
-    return c.json({ ok: true });
+    return c.json({ ok: true, ignored });
   });
 
   app.post('/api/applicant/:token/registry-lookup', limiter, async (c) => {
@@ -229,90 +233,6 @@ export function registerApplicantRoutes(
       }
     }
     return c.json({ found: false, company: null });
-  });
-
-  app.post('/api/applicant/:token/upload', limiter, async (c) => {
-    const token = c.req.param('token');
-    const found = await resolveApplicantCase(runtime, token);
-    if (!found || found.state !== 'awaiting_applicant') {
-      return c.json(
-        { error: 'invalid_state', message: 'Verification cannot accept uploads in its current state.' },
-        400,
-      );
-    }
-
-    const parsed = z
-      .object({
-        kind: z.enum(['document', 'selfie', 'proof_of_address', 'corporate_document']),
-        filename: z.string().min(1).max(180),
-        mimeType: z.string().min(3).max(80).default('application/octet-stream'),
-        contentBase64: z.string().max(15_000_000).optional(),
-        mrzLines: z.array(z.string()).max(3).optional(),
-        extractedText: z.string().max(20_000).optional(),
-        issueDate: z.string().max(32).optional(),
-        livenessPassed: z.boolean().optional(),
-        faceMatchScore: z.number().min(0).max(1).optional(),
-      })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
-
-    const mrzPreview = parsed.data.mrzLines ? validateMrz(parsed.data.mrzLines) : null;
-
-    const saved = await withTenant(runtime.db, found.tenantId, async (tx) => {
-      const dek = await getOrCreateTenantDek(tx, runtime.crypto, found.tenantId);
-      const existing = await tx
-        .select({ id: evidence.id })
-        .from(evidence)
-        .where(and(eq(evidence.caseId, found.id), eq(evidence.tenantId, found.tenantId)));
-
-      const evId = `ev_${randomUUID().slice(0, 12)}`;
-      let storageKey: string | null = null;
-      let sha256Hex: string | null = null;
-
-      if (parsed.data.contentBase64) {
-        const rawBytes = Buffer.from(parsed.data.contentBase64, 'base64');
-        sha256Hex = createHash('sha256').update(rawBytes).digest('hex');
-        const sealed = runtime.crypto.encryptBytes(dek, found.tenantId, rawBytes);
-        storageKey = `${found.tenantId}/${found.id}/${evId}.enc`;
-        await config.storage.putObject(storageKey, sealed, 'application/octet-stream');
-      }
-
-      const retentionDays = found.policySnapshot.retention.documentImagesDays;
-      const expiresAt = new Date(Date.now() + retentionDays * 86_400_000);
-
-      await tx.insert(evidence).values({
-        id: evId,
-        tenantId: found.tenantId,
-        caseId: found.id,
-        citationNumber: existing.length + 1,
-        kind: parsed.data.kind,
-        title: parsed.data.filename,
-        source: 'Uploaded by applicant',
-        mimeType: parsed.data.mimeType,
-        storageKey,
-        sha256: sha256Hex,
-        metadata: {
-          mrzLines: parsed.data.mrzLines,
-          extractedText: parsed.data.extractedText,
-          issueDate: parsed.data.issueDate,
-          livenessPassed: parsed.data.livenessPassed,
-          faceMatchScore: parsed.data.faceMatchScore,
-        },
-        expiresAt,
-      });
-
-      await appendAuditEvent(tx, {
-        tenantId: found.tenantId,
-        caseId: found.id,
-        action: 'applicant.document_uploaded',
-        actorKind: 'applicant',
-        metadata: { evidenceId: evId, kind: parsed.data.kind },
-      });
-
-      return { id: evId, citationNumber: existing.length + 1 };
-    });
-
-    return c.json({ ok: true, evidence: saved, mrzPreview }, 201);
   });
 
   app.post('/api/applicant/:token/questionnaire', limiter, async (c) => {
@@ -407,6 +327,16 @@ export function registerApplicantRoutes(
       })
       .safeParse(await c.req.json().catch(() => ({})));
 
+    const missing = await withTenant(runtime.db, found.tenantId, async (tx) =>
+      missingSteps(found, await applicantProgress(tx, found)),
+    );
+    if (missing.length > 0) {
+      return c.json(
+        { error: 'incomplete', message: 'Some steps are not finished yet.', missingSteps: missing },
+        400,
+      );
+    }
+
     const ipAddress = clientIp(c, config);
     const userAgent = c.req.header('user-agent') ?? 'Unknown';
 
@@ -460,7 +390,11 @@ export function registerApplicantRoutes(
     if (!trans.ok) return c.json(trans, 400);
 
     if (config.inlineWorkerEnabled) {
-      await investigateCase(runtime, config.pipeline, found.tenantId, found.id);
+      await investigateCase(
+        { runtime, pipeline: config.pipeline, storage: config.storage },
+        found.tenantId,
+        found.id,
+      );
     }
 
     const [reloaded] = await runtime.db

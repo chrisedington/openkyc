@@ -3,6 +3,7 @@ export * from './state-machine.ts';
 export * from './mrz.ts';
 export * from './mrz-ocr.ts';
 export * from './za-id.ts';
+export * from './liveness.ts';
 export * from './citations.ts';
 export * from './questionnaire.ts';
 export * from './workflow.ts';

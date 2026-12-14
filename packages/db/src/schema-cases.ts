@@ -11,6 +11,9 @@ import {
 } from 'drizzle-orm/pg-core';
 import type {
   DeviceIpSnapshot,
+  LivenessPose,
+  LivenessProgress,
+  LivenessState,
   PolicyConfig,
   QuestionnaireAnswers,
   QuestionnaireTemplate,
@@ -313,4 +316,34 @@ export const deviceIpReports = pgTable(
     index('device_ip_fingerprint_idx').on(t.tenantId, t.fingerprintHash),
     index('device_ip_addr_idx').on(t.tenantId, t.ipAddress),
   ],
+);
+
+/** A frame the server kept from a liveness challenge: one per completed pose, saved as evidence. */
+export interface LivenessKeptFrame {
+  pose: LivenessPose;
+  evidenceId: string;
+  sha256: string;
+}
+
+/**
+ * One run of the built-in liveness challenge. `state` is the lifecycle in `@openkyc/core`'s
+ * liveness module; it changes only through `advanceLiveness` and `failLiveness`.
+ */
+export const livenessSessions = pgTable(
+  'liveness_sessions',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    caseId: text('case_id')
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    state: text('state').$type<LivenessState>().notNull(),
+    progress: jsonb('progress').$type<Omit<LivenessProgress, 'state'>>().notNull(),
+    keptFrames: jsonb('kept_frames').$type<LivenessKeptFrame[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('liveness_tenant_case_idx').on(t.tenantId, t.caseId)],
 );
