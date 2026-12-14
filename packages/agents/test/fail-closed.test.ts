@@ -133,3 +133,74 @@ describe('a screening lookup that fails', () => {
     expect(said).toMatch(/could not run/i);
   });
 });
+
+const boom = async (): Promise<never> => {
+  throw new Error('HTTP 503');
+};
+
+const failing = (): AgentAdapters => {
+  const base = nothingConfigured();
+  return {
+    ...base,
+    registries: [
+      {
+        descriptor: {
+          id: 'down-registry',
+          family: 'registry',
+          name: 'Down registry',
+          description: '',
+          costTier: 'free',
+          requiresCredentials: false,
+        },
+        supportsJurisdiction: () => true,
+        lookupCompany: boom,
+      },
+    ],
+    screening: {
+      descriptor: base.screening.descriptor,
+      coverage: async () => ({ ready: true, detail: 'remote' }),
+      screen: boom,
+    },
+    media: {
+      descriptor: {
+        id: 'down-media',
+        family: 'media',
+        name: 'Down media',
+        description: '',
+        costTier: 'free',
+        requiresCredentials: false,
+      },
+      search: boom,
+    },
+  };
+};
+
+describe('when every provider fails', () => {
+  it('no check passes for a company', async () => {
+    const output = await runCaseInvestigation(
+      {
+        caseId: 'case_all_down_kyb',
+        tenantId: 'org_fail_closed',
+        subjectType: 'business',
+        business: {
+          legalName: 'Northwind Specimen Trading Ltd',
+          jurisdiction: 'GB',
+          registrationNumber: '00000000',
+        },
+        documents: [],
+        policy: requiringEverything(DEFAULT_KYB_POLICY, [
+          'company_registry',
+          'sanctions_pep',
+          'adverse_media',
+        ]),
+        workflow: STARTER_KYB_WORKFLOW,
+      },
+      failing(),
+    );
+    for (const kind of ['company_registry', 'sanctions_pep', 'adverse_media'] as const) {
+      expect([kind, statusOf(output, kind)]).toEqual([kind, 'review']);
+    }
+    expect(output.checks.find((c) => c.kind === 'company_registry')?.detail).toMatch(/could not be reached/);
+    expect(output.allChecksPassed).toBe(false);
+  });
+});

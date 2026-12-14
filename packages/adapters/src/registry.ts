@@ -170,7 +170,7 @@ export class GleifAdapter implements RegistryAdapter {
       headers: { Accept: 'application/vnd.api+json' },
       fetchImpl: this.fetchImpl,
     });
-    if (!res.ok) return null;
+    if (!foundOrThrow(res, this.descriptor.name)) return null;
 
     const json = JSON.parse(res.text) as {
       data?: Record<string, unknown> | Array<Record<string, unknown>>;
@@ -241,7 +241,7 @@ export class FranceEntreprisesAdapter implements RegistryAdapter {
       `https://recherche-entreprises.api.gouv.fr/search?q=${encodeURIComponent(q)}&per_page=1`,
       { headers: { Accept: 'application/json' }, fetchImpl: this.fetchImpl },
     );
-    if (!res.ok) return null;
+    if (!foundOrThrow(res, this.descriptor.name)) return null;
     const json = JSON.parse(res.text) as { results?: Array<Record<string, unknown>> };
     const first = json.results?.[0];
     if (!first) return null;
@@ -333,7 +333,7 @@ export class EuViesVatAdapter implements RegistryAdapter {
       `https://ec.europa.eu/taxation_customs/vies/rest-api/ms/${encodeURIComponent(countryCode)}/vat/${encodeURIComponent(vatNumber)}`,
       { headers: { Accept: 'application/json' }, fetchImpl: this.fetchImpl },
     );
-    if (!res.ok) return null;
+    if (!foundOrThrow(res, this.descriptor.name)) return null;
     const data = JSON.parse(res.text) as {
       isValid?: boolean;
       name?: string;
@@ -440,4 +440,14 @@ export class FixtureRegistryAdapter implements RegistryAdapter {
     }
     return null;
   }
+}
+
+/**
+ * A 404 means the registry has no such company. Any other failure throws: treating an outage as
+ * "not found" would tell a reviewer the company does not exist.
+ */
+function foundOrThrow(res: { ok: boolean; status: number }, registry: string): boolean {
+  if (res.ok) return true;
+  if (res.status === 404) return false;
+  throw new Error(`${registry} lookup failed with HTTP ${res.status}`);
 }

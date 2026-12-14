@@ -52,6 +52,7 @@ export class BuiltinDeviceIpAdapter implements DeviceIpAdapter {
     let isVpnOrTor = false;
     let isDataCenter = false;
 
+    let lookupFailed = false;
     if (!isPrivateIp && this.geoLookupUrl) {
       try {
         const url = this.geoLookupUrl.replace('{ip}', encodeURIComponent(input.ipAddress));
@@ -71,9 +72,11 @@ export class BuiltinDeviceIpAdapter implements DeviceIpAdapter {
             data['is_datacenter'] ||
             (isp && /(amazon|google cloud|digitalocean|hetzner|ovh|linode)/i.test(isp)),
           );
+        } else {
+          lookupFailed = true;
         }
       } catch {
-        // Optional enrichment failure degrades safely without failing the check
+        lookupFailed = true;
       }
     }
 
@@ -87,7 +90,7 @@ export class BuiltinDeviceIpAdapter implements DeviceIpAdapter {
     const distanceToDocumentKm = ipCoords && docCoords ? haversineDistanceKm(ipCoords, docCoords) : null;
     const distanceToAddressKm = ipCoords && addrCoords ? haversineDistanceKm(ipCoords, addrCoords) : null;
 
-    return evaluateDeviceIpRisk({
+    const report = evaluateDeviceIpRisk({
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
       browser: ua.browser,
@@ -113,5 +116,15 @@ export class BuiltinDeviceIpAdapter implements DeviceIpAdapter {
       duplicateIpCaseIds: input.duplicateIpCaseIds ?? [],
       capturedAt: new Date().toISOString(),
     });
+    // A configured lookup that did not answer means VPN and location checks did not run.
+    return lookupFailed
+      ? {
+          ...report,
+          warnings: [
+            ...report.warnings,
+            'The IP lookup service did not answer, so VPN and location checks did not run.',
+          ],
+        }
+      : report;
   }
 }
