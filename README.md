@@ -80,18 +80,19 @@ The case lifecycle is an explicit state machine with an exit and a timeout for e
 
 ```sh
 cp .env.example .env
-# Fill in BETTER_AUTH_SECRET and OPENKYC_MASTER_KEY (openssl rand -hex 32)
+# Fill in APP_URL, POSTGRES_PASSWORD, BETTER_AUTH_SECRET and OPENKYC_MASTER_KEY (openssl rand -hex 32)
 docker compose up -d --build
 ```
 
-Check `docker compose logs web` for your one-time first-owner setup link, or see [`docs/self-hosting.md`](docs/self-hosting.md) for Caddy HTTPS and cloud vs self-hosted mode.
+Check `docker compose logs web` for your one-time first-owner setup link. [`docs/self-hosting.md`](docs/self-hosting.md) covers TLS, reverse proxies, health checks, upgrades, backups and the limitations to know before real use.
 
 ### Local development
 
-Requires Node 22+, Bun 1.3+, pnpm 10 and PostgreSQL 17.
+Requires Node 24, Bun 1.4, pnpm 10 and PostgreSQL 17.
 
 ```sh
 pnpm install
+pnpm models:fetch  # Face and OCR models, checked against pinned hashes
 cp .env.example .env
 pnpm db:migrate
 pnpm db:seed       # Fictional demo data (Acme Pay, Kestrelmoor Trading Ltd, Utopia specimen)
@@ -106,6 +107,7 @@ Verification commands:
 pnpm check         # Repository checks, oxlint and workspace typechecks
 pnpm test          # Unit, database, adapter, agent eval, SDK, MCP and API tests
 pnpm test:e2e      # Playwright end-to-end browser suite
+pnpm test:e2e:image  # The same suite against the Docker image (build it first)
 pnpm doctor        # Environment, Postgres, migrations and audit trigger health check
 ```
 
@@ -144,7 +146,7 @@ scripts/checks/ Repository checks run in CI
 | [Vision](VISION.md) | Why OpenKYC exists, who it is for, what it is not |
 | [Product definition](PRODUCT.md) | Concepts, checks, surfaces, the case lifecycle |
 | [Architecture](docs/architecture.md) | Components, data, jobs, agents, adapters |
-| [Self-hosting](docs/self-hosting.md) | Docker Compose, Caddy TLS, key rotation, backups |
+| [Self-hosting](docs/self-hosting.md) | Docker Compose, TLS, health checks, what leaves the server, upgrades, backups, limitations |
 | [Case lifecycle](docs/case-lifecycle.md) | States, transitions, timeouts |
 | [Threat model](docs/threat-model.md) | What we protect, from whom, and how |
 | [Data handling](docs/data-handling.md) | Rules for contributors and for the product |
