@@ -24,6 +24,7 @@ const SPECIMEN_FACE_PASSED: FaceVerification = {
     similarity: 0.71,
     threshold: 0.363,
     reviewBelow: 0.45,
+    portraitOnMrzImage: true,
     detail: 'Compared with the document portrait.',
   },
   evidenceIds: [],

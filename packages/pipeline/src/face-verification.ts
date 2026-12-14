@@ -17,6 +17,8 @@ export const FACE_REVIEW_BELOW = 0.5;
 /** Stored images the face check needs, found when the case was loaded. */
 export interface FaceInputs {
   portrait: { evidenceId: string; storageKey: string } | null;
+  /** Whether the portrait is on the photo whose MRZ the identity check reads. */
+  portraitOnMrzImage: boolean;
   selfie: { evidenceId: string; storageKey: string } | null;
   liveness: FaceVerification['liveness'];
   /** Every frame kept from the liveness challenge, cited by the check. */
@@ -38,7 +40,13 @@ export async function verifyFaces(
 ): Promise<FaceVerification> {
   const notCompared = (detail: string): FaceVerification => ({
     liveness: inputs.liveness,
-    match: { similarity: null, threshold: FACE_MATCH_THRESHOLD, reviewBelow: FACE_REVIEW_BELOW, detail },
+    match: {
+      similarity: null,
+      threshold: FACE_MATCH_THRESHOLD,
+      reviewBelow: FACE_REVIEW_BELOW,
+      portraitOnMrzImage: inputs.portraitOnMrzImage,
+      detail,
+    },
     evidenceIds: inputs.frameEvidenceIds,
   });
   if (!inputs.selfie) return notCompared('There is no selfie from a liveness challenge to compare.');
@@ -63,6 +71,7 @@ export async function verifyFaces(
         similarity,
         threshold: FACE_MATCH_THRESHOLD,
         reviewBelow: FACE_REVIEW_BELOW,
+        portraitOnMrzImage: inputs.portraitOnMrzImage,
         detail: 'Selfie compared with the portrait on the identity document.',
       },
       evidenceIds: [inputs.portrait.evidenceId, ...inputs.frameEvidenceIds],
