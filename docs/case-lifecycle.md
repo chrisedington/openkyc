@@ -1,0 +1,65 @@
+# Case lifecycle
+
+Status: **proposed**. This is the contract the case engine (roadmap phase 1) will implement. Changes to it need a maintainer's review.
+
+A case moves through an explicit state machine. The state is one column. Every change goes through one pure transition function that owns the table below; nothing else writes the column. Each transition appends an audit entry in the same database transaction.
+
+## States
+
+```ts
+type CaseState =
+  | 'awaiting_applicant' // waiting for the applicant to submit or to answer a request
+  | 'investigating' // checks and agents are running
+  | 'ready_for_review' // in a queue, waiting for a reviewer
+  | 'in_review' // claimed by one reviewer
+  | 'awaiting_second_approval' // a decision waits for a second person
+  | 'approved' // final
+  | 'declined' // final
+  | 'expired' // final: the applicant never finished
+  | 'withdrawn'; // final: the operator cancelled
+```
+
+Final states never change. Reopening a decided case creates a new case linked to the old one, so the history of the first stays intact.
+
+## Exits and timeouts
+
+Every non-final state has a way out on every real path, and every state that should be brief has a timer. Timers are durable jobs, set in the same transaction as the transition, and cancelled by the next one.
+
+| State | Normal exits | Timer | On timeout |
+| --- | --- | --- | --- |
+| `awaiting_applicant` | applicant submits | policy `applicant_timeout` (default 14 days), reminders before it | → `expired` |
+| `investigating` | all checks finish | policy `investigation_timeout` (default 1 hour) | → `ready_for_review`, flagged incomplete, alert |
+| `ready_for_review` | a reviewer claims it | policy `review_sla` (default 1 working day) | alert the queue owner; state unchanged |
+| `in_review` | decide, request information, release | claim lease (default 30 minutes idle) | → `ready_for_review` |
+| `awaiting_second_approval` | second approver confirms or disagrees | policy `second_approval_sla` (default 1 working day) | alert approvers; state unchanged |
+
+Any non-final state also moves to `withdrawn` when the operator cancels.
+
+## Transitions
+
+| From | Event | To | Actor | Guard |
+| --- | --- | --- | --- | --- |
+| `awaiting_applicant` | `applicant_submitted` | `investigating` | applicant, API | required inputs present |
+| `awaiting_applicant` | `applicant_timed_out` | `expired` | scheduler | |
+| `investigating` | `investigation_completed` | `ready_for_review` | worker | |
+| `investigating` | `investigation_completed` | `approved` | worker | policy allows auto-approval for this risk; no possible matches; every check passed |
+| `investigating` | `information_needed` | `awaiting_applicant` | worker | policy allows automatic requests |
+| `investigating` | `investigation_timed_out` | `ready_for_review` | scheduler | sets `incomplete` flag |
+| `ready_for_review` | `claimed` | `in_review` | reviewer | reviewer has the role for this queue |
+| `in_review` | `released` | `ready_for_review` | reviewer | |
+| `in_review` | `claim_expired` | `ready_for_review` | scheduler | |
+| `in_review` | `information_requested` | `awaiting_applicant` | reviewer | written reason |
+| `in_review` | `decided` | `approved` / `declined` | reviewer | written reason; policy needs no second approver |
+| `in_review` | `decided` | `awaiting_second_approval` | reviewer | written reason; policy needs a second approver |
+| `awaiting_second_approval` | `confirmed` | `approved` / `declined` | second approver | not the first reviewer |
+| `awaiting_second_approval` | `disagreed` | `in_review` | second approver | written reason; returns to the first reviewer |
+| any non-final | `withdrawn` | `withdrawn` | operator, API | written reason |
+
+A decline never happens automatically. A case with a confirmed sanctions match can only be decided by a person.
+
+## Implementation notes
+
+- `transition(case, event, actor, now) → { state, effects } | Refusal` is pure. Effects (set or cancel timers, enqueue work, emit webhooks, append audit) are returned, not performed, and applied in one transaction by the caller.
+- The table above is data in `packages/core`. Unit tests run every row and every refused pair.
+- Webhook `case.state_changed` carries the previous and new state and the event name.
+- Concurrency: the transition updates the row `WHERE state = <expected>`; a lost race is a refusal the caller reports, not a retry loop.

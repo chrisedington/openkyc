@@ -1,0 +1,32 @@
+# Decision records
+
+Short records of decisions that are hard to reverse: a licence, a dependency, a data model, a trust boundary. One file per decision, numbered, never renumbered.
+
+A record is written in the PR that makes the decision. To change one, add a new record that supersedes it and update the old record's status.
+
+## Format
+
+```md
+# NNNN. Title
+
+Status: proposed | accepted | superseded by NNNN
+Date: YYYY-MM-DD
+
+## Context
+What forces the decision. Facts, not advocacy.
+
+## Decision
+What we will do.
+
+## Consequences
+What becomes easier, what becomes harder, what we give up.
+```
+
+## Index
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-apache-2-license.md) | License under Apache 2.0 | Accepted |
+| [0002](0002-monorepo-and-stack.md) | One pnpm monorepo; Astro for the site, Next.js for the app | Accepted |
+| [0003](0003-agents-recommend-people-decide.md) | Agents recommend; people decide | Accepted |
+| [0004](0004-provider-neutral-adapters.md) | Provider-neutral adapters for every outside service | Accepted |
