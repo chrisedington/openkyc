@@ -17,8 +17,13 @@ export interface ApiFixture {
   /** API keys with every scope for two separate tenants. */
   keyA: string;
   keyB: string;
+  /** Sends a JSON request with an API key. */
+  call(key: string, method: string, path: string, body?: unknown): Promise<Response>;
   /** Creates a KYC case for an invented person and returns its id and applicant token. */
-  createKycCase(key: string): Promise<{ id: string; applicantToken: string; applicantUrl: string }>;
+  createKycCase(
+    key: string,
+    extra?: Record<string, unknown>,
+  ): Promise<{ id: string; referenceCode: string; applicantToken: string; applicantUrl: string }>;
   drop(): Promise<void>;
 }
 
@@ -59,23 +64,32 @@ export async function createApiFixture(): Promise<ApiFixture> {
   const server = await createServer({ config, runtime, skipMigrations: true });
   const keyA = await tenantWithKey(runtime, 'Alpha FinTech');
   const keyB = await tenantWithKey(runtime, 'Beta Commerce');
+  const call = async (key: string, method: string, path: string, body?: unknown): Promise<Response> =>
+    server.app.request(path, {
+      method,
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
 
   return {
     runtime,
     server,
     keyA,
     keyB,
-    async createKycCase(key) {
-      const res = await server.app.request('/api/v1/cases', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subjectType: 'person',
-          person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
-        }),
+    call,
+    async createKycCase(key, extra = {}) {
+      const res = await call(key, 'POST', '/api/v1/cases', {
+        subjectType: 'person',
+        person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
+        ...extra,
       });
       if (res.status !== 201) throw new Error(`Creating a case failed with HTTP ${res.status}`);
-      return (await res.json()) as { id: string; applicantToken: string; applicantUrl: string };
+      return (await res.json()) as {
+        id: string;
+        referenceCode: string;
+        applicantToken: string;
+        applicantUrl: string;
+      };
     },
     drop: () => testDb.drop(),
   };

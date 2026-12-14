@@ -138,6 +138,13 @@ export const cases = pgTable(
     firstReviewerUserId: text('first_reviewer_user_id').references(() => users.id, { onDelete: 'set null' }),
     pendingOutcome: text('pending_outcome'),
     parentCaseId: text('parent_case_id'),
+    /** Where the applicant goes after finishing, set by the business when it created the case. */
+    returnUrl: text('return_url'),
+    /** The business's own identifiers, echoed in reads and webhooks. Never personal data. */
+    metadata: jsonb('metadata')
+      .$type<Record<string, string | number | boolean | null>>()
+      .notNull()
+      .default({}),
     monitoringEnabled: boolean('monitoring_enabled').notNull().default(false),
     monitoringAlertCount: integer('monitoring_alert_count').notNull().default(0),
     lastScreenedAt: timestamp('last_screened_at', { withTimezone: true }),
