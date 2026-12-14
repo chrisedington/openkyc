@@ -6,13 +6,14 @@ x-app-env: &app-env
   APP_ENV: production
   NODE_ENV: production
   DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-self_hosted}
-  APP_URL: ${APP_URL:-http://localhost:3000}
+  APP_URL: ${APP_URL:?Set APP_URL to the address people will use, e.g. https://verify.example.com or http://localhost:3000 for a local trial}
   DATABASE_URL: postgres://${POSTGRES_USER:-openkyc}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-openkyc}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET (at least 32 characters)}
   OPENKYC_MASTER_KEY: ${OPENKYC_MASTER_KEY:?Set OPENKYC_MASTER_KEY (at least 32 characters)}
   OPENKYC_MASTER_KEY_READ_KEYS: ${OPENKYC_MASTER_KEY_READ_KEYS:-}
   OPENKYC_SETUP_TOKEN: ${OPENKYC_SETUP_TOKEN:-}
   OPENKYC_STORAGE_DIR: /app/data/storage
+  # Set to 1 with the tls profile or any reverse proxy in front of the web container.
   TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
   EMBED_ALLOWED_ORIGINS: ${EMBED_ALLOWED_ORIGINS:-}
   S3_ENDPOINT: ${S3_ENDPOINT:-}

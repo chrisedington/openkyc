@@ -1,8 +1,22 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { invitations, policies, workflows } from '@openkyc/db';
+import { randomUUID } from 'node:crypto';
+import {
+  apiKeys,
+  cases,
+  evidence,
+  invitations,
+  policies,
+  screeningMatches,
+  subjects,
+  webhooks,
+  withTenant,
+  workflows,
+} from '@openkyc/db';
 import { assertSignUpAllowed, SignUpRefused } from './signup-policy.ts';
 import { cookieFrom, createTestServer, TEST_SETUP_TOKEN, withAuth, type TestServer } from './test-harness.ts';
+
+const verified = (email: string) => ({ email, emailVerified: true });
 
 const PERSON = { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' };
 
@@ -94,6 +108,123 @@ describe('API access rules', () => {
     expect(detail.status).toBe(200);
     const body = (await detail.json()) as { case: { state: string }; notes?: Array<{ body: string }> };
     expect(body.case.state).not.toBe('withdrawn');
+  });
+
+  it("keeps a signed-in admin of another tenant away from this tenant's records", async () => {
+    const db = t.testDb.runtime.db;
+    const [caseRow] = await db.select({ subjectId: cases.subjectId }).from(cases).where(eq(cases.id, caseA));
+    const subjectA = caseRow!.subjectId;
+    const evidenceA = `evd_${randomUUID().slice(0, 10)}`;
+    const matchA = `scm_${randomUUID().slice(0, 10)}`;
+    const webhookA = `whk_${randomUUID().slice(0, 10)}`;
+    await withTenant(db, tenantA, async (tx) => {
+      await tx.insert(evidence).values({
+        id: evidenceA,
+        tenantId: tenantA,
+        caseId: caseA,
+        citationNumber: 1,
+        kind: 'document_front',
+        title: 'Passport photo page',
+        source: 'applicant_upload',
+      });
+      await tx.insert(screeningMatches).values({
+        id: matchA,
+        tenantId: tenantA,
+        caseId: caseA,
+        subjectName: PERSON.fullName,
+        listName: 'Fixture list',
+        listCategory: 'sanctions',
+        matchedName: PERSON.fullName,
+        matchScore: 0.9,
+        riskScore: 0.9,
+        evidenceId: evidenceA,
+      });
+      await tx
+        .insert(webhooks)
+        .values({ id: webhookA, tenantId: tenantA, url: 'https://example.com/a', encryptedSecret: 'x' });
+    });
+    const [keyRowA] = await db
+      .select({ id: apiKeys.id })
+      .from(apiKeys)
+      .where(eq(apiKeys.tenantId, tenantA))
+      .limit(1);
+
+    const evidenceByKey = await t.request(
+      `/api/v1/cases/${caseA}/evidence/${evidenceA}`,
+      withAuth({ apiKey: fullKeyB }),
+    );
+    expect(evidenceByKey.status).toBe(404);
+
+    const { cookie } = await t.signInMember(tenantB, 'owner');
+    expect((await t.request('/api/v1/cases', withAuth({ cookie }))).status).toBe(200);
+    const attempts: Array<[string, string, unknown]> = [
+      ['GET', `/api/v1/cases/${caseA}/evidence/${evidenceA}`, undefined],
+      ['POST', `/api/v1/cases/${caseA}/claim`, {}],
+      ['POST', `/api/v1/cases/${caseA}/release`, {}],
+      ['POST', `/api/v1/cases/${caseA}/request-info`, { reason: 'Please upload the back of your ID' }],
+      ['POST', `/api/v1/cases/${caseA}/decide`, { outcome: 'declined', reason: 'Cross-tenant decision' }],
+      ['POST', `/api/v1/cases/${caseA}/second-approval`, { approve: true, reason: 'Cross-tenant approval' }],
+      [
+        'POST',
+        `/api/v1/cases/${caseA}/screening/${matchA}/resolve`,
+        { resolution: 'false_positive', reason: 'Different person' },
+      ],
+      ['DELETE', `/api/v1/webhooks/${webhookA}`, undefined],
+      ['DELETE', `/api/v1/api-keys/${keyRowA!.id}`, undefined],
+      ['POST', `/api/v1/subjects/${subjectA}/erase`, { reason: 'Cross-tenant erasure' }],
+    ];
+    for (const [method, path, body] of attempts) {
+      const res = await t.request(path, withAuth({ cookie }, { method, body }));
+      const text = await res.text();
+      expect({ path, leaked: text.includes(evidenceA) || text.includes(PERSON.fullName) }).toEqual({
+        path,
+        leaked: false,
+      });
+    }
+
+    // Nothing of tenant A's changed.
+    const [after] = await db.select({ state: cases.state }).from(cases).where(eq(cases.id, caseA));
+    expect(after?.state).toBe('awaiting_applicant');
+    const [match] = await db
+      .select({ status: screeningMatches.status })
+      .from(screeningMatches)
+      .where(eq(screeningMatches.id, matchA));
+    expect(match?.status).toBe('pending');
+    expect(await db.select({ id: webhooks.id }).from(webhooks).where(eq(webhooks.id, webhookA))).toHaveLength(
+      1,
+    );
+    const [key] = await db
+      .select({ revokedAt: apiKeys.revokedAt })
+      .from(apiKeys)
+      .where(eq(apiKeys.id, keyRowA!.id));
+    expect(key?.revokedAt).toBeNull();
+    const [subject] = await db
+      .select({ profile: subjects.encryptedProfile })
+      .from(subjects)
+      .where(eq(subjects.id, subjectA));
+    expect(subject?.profile).toBeTruthy();
+    expect((await t.request('/api/v1/cases', withAuth({ apiKey: fullKeyA }))).status).toBe(200);
+
+    const listB = await t.request('/api/v1/workflows', withAuth({ cookie }));
+    const [workflowA] = await db
+      .select({ id: workflows.id })
+      .from(workflows)
+      .where(eq(workflows.tenantId, tenantA));
+    expect((await listB.text()).includes(workflowA!.id)).toBe(false);
+  });
+
+  it('lets a viewer read but not act', async () => {
+    const { cookie } = await t.signInMember(tenantA, 'viewer');
+    expect((await t.request('/api/v1/cases', withAuth({ cookie }))).status).toBe(200);
+    const create = await t.request(
+      '/api/v1/cases',
+      withAuth({ cookie }, { method: 'POST', body: { subjectType: 'person', person: PERSON } }),
+    );
+    expect(create.status).toBe(403);
+    expect(
+      (await t.request(`/api/v1/cases/${caseA}/claim`, withAuth({ cookie }, { method: 'POST', body: {} })))
+        .status,
+    ).toBe(403);
   });
 
   it("refuses another tenant's workflow or policy when creating a case", async () => {
@@ -189,11 +320,31 @@ describe('First-owner claim, sign-up policy and step-up', () => {
 
   it('refuses sign-up without an invitation on an invite-only server', async () => {
     const db = t.testDb.runtime.db;
-    await expect(assertSignUpAllowed(db, 'invite_only', 'stranger@example.com')).rejects.toBeInstanceOf(
+    await expect(
+      assertSignUpAllowed(db, 'invite_only', verified('stranger@example.com')),
+    ).rejects.toBeInstanceOf(SignUpRefused);
+    await expect(assertSignUpAllowed(db, 'true', verified('anyone@example.com'))).rejects.toBeInstanceOf(
       SignUpRefused,
     );
-    await expect(assertSignUpAllowed(db, 'true', 'anyone@example.com')).rejects.toBeInstanceOf(SignUpRefused);
-    await expect(assertSignUpAllowed(db, 'false', 'anyone@example.com')).resolves.toBeUndefined();
+    await expect(assertSignUpAllowed(db, 'false', verified('anyone@example.com'))).resolves.toBeUndefined();
+
+    // An invitation does not let someone who has not proved the mailbox take the address.
+    const { tenantId, ownerUserId } = await t.createTenant('Invite Co');
+    await db.insert(invitations).values({
+      id: 'inv_test_0001',
+      organizationId: tenantId,
+      email: 'invited@example.com',
+      role: 'reviewer',
+      status: 'pending',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      inviterId: ownerUserId,
+    });
+    await expect(
+      assertSignUpAllowed(db, 'invite_only', { email: 'invited@example.com', emailVerified: false }),
+    ).rejects.toBeInstanceOf(SignUpRefused);
+    await expect(
+      assertSignUpAllowed(db, 'invite_only', verified('Invited@Example.com')),
+    ).resolves.toBeUndefined();
 
     const res = await t.request(
       '/api/auth/sign-up/email',
@@ -207,9 +358,6 @@ describe('First-owner claim, sign-up policy and step-up', () => {
       ),
     );
     expect(res.ok).toBe(false);
-
-    const [inv] = await db.select({ id: invitations.id }).from(invitations).limit(1);
-    expect(inv).toBeUndefined();
   });
 
   it('needs a confirmed password before minting an API key, and blocks unsafe webhook URLs', async () => {

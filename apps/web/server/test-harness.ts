@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { generateApiKey, type ApiScope } from '@openkyc/core';
-import { apiKeys, users, withTenant } from '@openkyc/db';
+import { generateApiKey, type ApiScope, type TenantRole } from '@openkyc/core';
+import { apiKeys, members, users, withTenant } from '@openkyc/db';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
 import { createServer, type OpenKycServer } from './app.ts';
 import { loadServerConfig } from './config.ts';
+import { withSetupClaimGrant } from './signup-policy.ts';
 import { createTenantWithDefaults } from './tenant-provision.ts';
 
 export const TEST_SETUP_TOKEN = 'test-setup-token-0123456789abcdef';
@@ -14,6 +15,8 @@ export interface TestServer {
   request: (path: string, init?: RequestInit) => Promise<Response>;
   createTenant: (name: string) => Promise<{ tenantId: string; ownerUserId: string }>;
   createApiKey: (tenantId: string, scopes: ApiScope[]) => Promise<string>;
+  /** A signed-in member of the tenant: returns the session cookie and the user's ID. */
+  signInMember: (tenantId: string, role: TenantRole) => Promise<{ cookie: string; userId: string }>;
   close: () => Promise<void>;
 }
 
@@ -62,6 +65,24 @@ export async function createTestServer(env: Record<string, string> = {}): Promis
         }),
       );
       return key.plaintext;
+    },
+    async signInMember(tenantId, role) {
+      const email = `member-${randomUUID().slice(0, 8)}@example.com`;
+      const res = await withSetupClaimGrant(() =>
+        server.auth.api.signUpEmail({
+          body: { name: 'Test Member', email, password: 'MemberPassphrase2026!' },
+          asResponse: true,
+        }),
+      );
+      if (!res.ok) throw new Error(`Could not create test member: ${await res.text()}`);
+      const { user } = (await res.json()) as { user: { id: string } };
+      await testDb.runtime.db.insert(members).values({
+        id: `mem_${randomUUID().slice(0, 12)}`,
+        organizationId: tenantId,
+        userId: user.id,
+        role,
+      });
+      return { cookie: cookieFrom(res), userId: user.id };
     },
     close: () => testDb.drop(),
   };

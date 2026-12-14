@@ -23,6 +23,12 @@ async function main(): Promise<void> {
     }),
   );
 
+  if (config.appEnv === 'production' && !config.appUrl.startsWith('https://')) {
+    console.warn(
+      `\nAPP_URL is ${config.appUrl}. Links in emails and webhooks will point there, which only works on this machine.\nSet APP_URL to the public https:// address before inviting anyone.\n`,
+    );
+  }
+
   if (setupLink) {
     console.info(`\nOpenKYC is unclaimed. Claim the first owner account:\n  ${setupLink}\n`);
   }

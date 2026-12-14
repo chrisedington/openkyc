@@ -20,7 +20,14 @@ import {
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { runInlineCaseInvestigation } from './investigator.ts';
-import { actorOf, createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
+import {
+  actorOf,
+  createGuard,
+  operatorActorOf,
+  sessionAuth,
+  userIdOf,
+  type AppVariables,
+} from './middleware.ts';
 
 export function registerCaseActionRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -179,9 +186,7 @@ export function registerCaseActionRoutes(
           authCtx.tenantId,
           caseId,
           { type: 'withdrawn', reason: parsed.data.reason },
-          authCtx.authType === 'api_key'
-            ? { kind: 'api' }
-            : { kind: 'operator', userId: authCtx.userId, role: authCtx.role },
+          operatorActorOf(authCtx),
         ),
       );
       return res.ok ? c.json(res) : c.json(res, 400);
@@ -200,7 +205,8 @@ export function registerCaseActionRoutes(
           authCtx.tenantId,
           caseId,
           { type: 'applicant_submitted', requiredInputsPresent: true },
-          { kind: 'api' },
+          // Submitting on the applicant's behalf is an API action; a person doing it is still named.
+          { kind: 'api', userId: userIdOf(authCtx) ?? undefined },
         ),
       );
       if (!trans.ok) return c.json(trans, 400);

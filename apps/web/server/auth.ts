@@ -75,7 +75,10 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         create: {
           before: async (user) => {
             try {
-              await assertSignUpAllowed(db, config.registrationMode, user.email);
+              await assertSignUpAllowed(db, config.registrationMode, {
+                email: user.email,
+                emailVerified: Boolean(user.emailVerified),
+              });
             } catch (error) {
               if (error instanceof SignUpRefused) {
                 throw new APIError('FORBIDDEN', { message: error.message, code: error.code });
@@ -125,6 +128,7 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         allowUserToCreateOrganization: config.deploymentMode === 'cloud',
         creatorRole: 'owner',
         invitationExpiresIn: 60 * 60 * 48,
+        requireEmailVerificationOnInvitation: true,
         async sendInvitationEmail(data) {
           const inviteUrl = appUrl(`/login?invite=${encodeURIComponent(data.invitation.id)}`, config.appUrl);
           await config.mail.send({

@@ -96,7 +96,19 @@ interface ConnInfoEnv {
  * `TRUST_PROXY_HOPS` says how many reverse proxies sit in front of the app; the entry that many
  * places from the right is the one the nearest trusted proxy saw.
  */
+let warnedAboutProxy = false;
+
 export function clientIp(c: Context, config: Pick<ServerConfig, 'trustProxyHops'>): string {
+  if (config.trustProxyHops === 0 && !warnedAboutProxy && c.req.header('x-forwarded-for')) {
+    warnedAboutProxy = true;
+    console.warn(
+      JSON.stringify({
+        event: 'config.proxy_hint',
+        message:
+          'Requests carry X-Forwarded-For but TRUST_PROXY_HOPS is 0, so every client may share one rate limit. Set TRUST_PROXY_HOPS to the number of proxies in front of OpenKYC.',
+      }),
+    );
+  }
   if (config.trustProxyHops > 0) {
     const chain = (c.req.header('x-forwarded-for') ?? '')
       .split(',')
@@ -109,36 +121,51 @@ export function clientIp(c: Context, config: Pick<ServerConfig, 'trustProxyHops'
   return env?.requestIP?.(c.req.raw)?.address ?? env?.incoming?.socket?.remoteAddress ?? 'unknown';
 }
 
+/** IPv6 clients usually control a whole /64, so they are limited by that prefix. */
+export function rateLimitKey(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head = ''] = ip.split('%');
+  const groups = head.includes('::')
+    ? (() => {
+        const [left = '', right = ''] = head.split('::');
+        const l = left ? left.split(':') : [];
+        const r = right ? right.split(':') : [];
+        return [...l, ...Array<string>(8 - l.length - r.length).fill('0'), ...r];
+      })()
+    : head.split(':');
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
+
 /**
  * Fixed-window limiter keyed on route and client address. State is per process, which matches
- * the single web container of a self-hosted deployment; expired windows are pruned so memory
- * stays bounded under a flood of distinct addresses.
+ * the single web container of a self-hosted deployment. Expired windows are pruned; when the map
+ * is full of live windows, new addresses share one overflow window rather than resetting anyone.
  */
 export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) {
-  const buckets = new Map<string, { count: number; resetAt: number }>();
   const MAX_BUCKETS = 50_000;
-  let lastPrune = Date.now();
 
-  function prune(now: number): void {
-    if (now - lastPrune < 30_000 && buckets.size < MAX_BUCKETS) return;
-    lastPrune = now;
-    for (const [key, bucket] of buckets) {
-      if (bucket.resetAt <= now) buckets.delete(key);
-    }
-    if (buckets.size >= MAX_BUCKETS) buckets.clear();
-  }
+  return (options: { name: string; max: number; windowMs: number }): MiddlewareHandler => {
+    const buckets = new Map<string, { count: number; resetAt: number }>();
+    let lastPrune = Date.now();
 
-  return (options: { name: string; max: number; windowMs: number }): MiddlewareHandler =>
-    async (c, next) => {
-      const now = Date.now();
-      prune(now);
-      const key = `${options.name}:${clientIp(c, config)}`;
-      const bucket = buckets.get(key);
-      if (!bucket || bucket.resetAt <= now) {
-        buckets.set(key, { count: 1, resetAt: now + options.windowMs });
-        await next();
-        return;
+    function bucketFor(key: string, now: number): { count: number; resetAt: number } {
+      let bucket = buckets.get(key);
+      if (bucket && bucket.resetAt > now) return bucket;
+      if (!bucket && buckets.size >= MAX_BUCKETS && now - lastPrune > 1000) {
+        lastPrune = now;
+        for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
       }
+      const target = !bucket && buckets.size >= MAX_BUCKETS ? '__overflow__' : key;
+      bucket = buckets.get(target);
+      if (bucket && bucket.resetAt > now) return bucket;
+      bucket = { count: 0, resetAt: now + options.windowMs };
+      buckets.set(target, bucket);
+      return bucket;
+    }
+
+    return async (c, next) => {
+      const now = Date.now();
+      const bucket = bucketFor(rateLimitKey(clientIp(c, config)), now);
       bucket.count += 1;
       if (bucket.count > options.max) {
         c.header('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
@@ -146,6 +173,7 @@ export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) 
       }
       await next();
     };
+  };
 }
 
 export type RateLimiter = ReturnType<typeof createRateLimiter>;
@@ -284,6 +312,17 @@ export function actorOf(authCtx: AuthContext): {
 } {
   return authCtx.authType === 'session'
     ? { kind: 'reviewer', userId: authCtx.userId, role: authCtx.role }
+    : { kind: 'api' };
+}
+
+/** The actor for operational actions (withdrawing a case) that people and keys may both take. */
+export function operatorActorOf(authCtx: AuthContext): {
+  kind: 'operator' | 'api';
+  userId?: string;
+  role?: TenantRole;
+} {
+  return authCtx.authType === 'session'
+    ? { kind: 'operator', userId: authCtx.userId, role: authCtx.role }
     : { kind: 'api' };
 }
 
