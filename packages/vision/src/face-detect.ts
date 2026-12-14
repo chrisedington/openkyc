@@ -1,5 +1,5 @@
 import { resizeRgb, type RgbImage } from './image.ts';
-import { ort, session } from './onnx.ts';
+import { floatTensor, session } from './onnx.ts';
 
 export type Point = [number, number];
 
@@ -54,7 +54,7 @@ export async function detectFaces(image: RgbImage, minScore = 0.6): Promise<Face
     }
   }
 
-  const out = await model.run({ input: new ort.Tensor('float32', input, [1, 3, INPUT, INPUT]) });
+  const out = await model.run({ input: await floatTensor(input, [1, 3, INPUT, INPUT]) });
   const faces: Face[] = [];
   for (const stride of STRIDES) {
     const cols = INPUT / stride;
