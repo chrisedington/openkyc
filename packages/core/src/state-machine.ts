@@ -5,6 +5,7 @@ import {
   type RiskLevel,
   type TenantRole,
 } from './types.ts';
+import { CASE_WEBHOOK_EVENT, publicCaseStatus } from './case-status.ts';
 import type {
   CaseEvent,
   CaseSnapshot,
@@ -109,13 +110,19 @@ function makeSuccess(
     effects.push(...overrides.extraEffects);
   }
 
-  effects.push({
-    type: 'emit_webhook',
-    event: 'case.state_changed',
-    previousState: current.state,
-    newState: nextState,
-    trigger: event.type,
-  });
+  const previousStatus = publicCaseStatus(current.state);
+  const status = publicCaseStatus(nextState);
+  if (status !== previousStatus) {
+    effects.push({
+      type: 'emit_webhook',
+      event: CASE_WEBHOOK_EVENT,
+      previousState: current.state,
+      newState: nextState,
+      previousStatus,
+      status,
+      trigger: event.type,
+    });
+  }
 
   effects.push({
     type: 'append_audit',

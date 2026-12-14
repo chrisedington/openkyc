@@ -220,7 +220,7 @@ describe('Matching, device/IP, and security controls', () => {
       ]).valid,
     ).toBe(false);
 
-    const body = JSON.stringify({ event: 'case.state_changed', caseId: 'c1' });
+    const body = JSON.stringify({ event: 'case.status_changed', caseId: 'c1' });
     const sig = signWebhookPayload('whsec_test_123', 1_700_000_000, body);
     expect(verifyWebhookSignature('whsec_test_123', sig, body, { nowMs: 1_700_000_010_000 }).valid).toBe(
       true,

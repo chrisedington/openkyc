@@ -30,3 +30,11 @@ const STATUS_OF: Record<CaseState, PublicCaseStatus> = {
 export function publicCaseStatus(state: CaseState): PublicCaseStatus {
   return STATUS_OF[state];
 }
+
+/**
+ * The one webhook event. It fires when the public status changes, not on every internal move (a
+ * claim, a release, a second approval pending), so a business hears only what it can act on.
+ */
+export const CASE_WEBHOOK_EVENT = 'case.status_changed';
+export const WEBHOOK_EVENTS = [CASE_WEBHOOK_EVENT] as const;
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];

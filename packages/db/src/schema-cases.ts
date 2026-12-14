@@ -10,6 +10,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type {
+  CaseState,
   DeviceIpSnapshot,
   LivenessPose,
   LivenessProgress,
@@ -17,6 +18,7 @@ import type {
   PolicyConfig,
   QuestionnaireAnswers,
   QuestionnaireTemplate,
+  RiskLevel,
   WorkflowDefinition,
 } from '@openkyc/core';
 import { organizations, users } from './schema-auth.ts';
@@ -121,8 +123,8 @@ export const cases = pgTable(
       .notNull()
       .references(() => subjects.id, { onDelete: 'cascade' }),
     subjectType: text('subject_type').notNull(),
-    state: text('state').notNull().default('awaiting_applicant'),
-    riskLevel: text('risk_level').notNull().default('low'),
+    state: text('state').$type<CaseState>().notNull().default('awaiting_applicant'),
+    riskLevel: text('risk_level').$type<RiskLevel>().notNull().default('low'),
     riskScore: integer('risk_score').notNull().default(0),
     incomplete: boolean('incomplete').notNull().default(false),
     policyId: text('policy_id').references(() => policies.id, { onDelete: 'set null' }),

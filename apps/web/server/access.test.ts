@@ -69,7 +69,7 @@ describe('API access rules', () => {
     const attempts: Array<[string, string, unknown]> = [
       ['POST', '/api/v1/api-keys', { name: 'escalate', scopes: ['*'] }],
       ['GET', '/api/v1/api-keys', undefined],
-      ['POST', '/api/v1/webhooks', { url: 'https://example.com/hook', events: ['case.state_changed'] }],
+      ['POST', '/api/v1/webhooks', { url: 'https://example.com/hook', events: ['case.status_changed'] }],
       ['PUT', '/api/v1/providers', { providers: [] }],
       ['POST', `/api/v1/cases/${caseA}/decide`, { outcome: 'approved', reason: 'Looks fine' }],
       ['POST', `/api/v1/cases/${caseA}/claim`, {}],
@@ -412,11 +412,20 @@ describe('First-owner claim, sign-up policy and step-up', () => {
         { cookie },
         {
           method: 'POST',
-          body: { url: 'http://169.254.169.254/latest/meta-data', events: ['case.state_changed'] },
+          body: { url: 'http://169.254.169.254/latest/meta-data', events: ['case.status_changed'] },
         },
       ),
     );
     expect(ssrf.status).toBe(400);
     expect(((await ssrf.json()) as { error: string }).error).toBe('unsafe_url');
+
+    const unknownEvent = await t.request(
+      '/api/v1/webhooks',
+      withAuth(
+        { cookie },
+        { method: 'POST', body: { url: 'https://hooks.example.com/kyc', events: ['case.state_changed'] } },
+      ),
+    );
+    expect(unknownEvent.status).toBe(400);
   });
 });
