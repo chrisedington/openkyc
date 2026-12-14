@@ -12,3 +12,5 @@ export * from './policy.ts';
 export * from './matching.ts';
 export * from './device-ip.ts';
 export * from './security.ts';
+export * from './case-api.ts';
+export * from './case-status.ts';

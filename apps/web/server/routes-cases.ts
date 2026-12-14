@@ -1,24 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { z } from 'zod';
-import {
-  appUrl,
-  BusinessProfileSchema,
-  compileWorkflowToPolicySnapshot,
-  DEFAULT_KYB_POLICY,
-  DEFAULT_KYC_POLICY,
-  generateOpaqueToken,
-  hashSecret,
-  PersonProfileSchema,
-  REVIEWER_ROLES,
-  STARTER_KYB_WORKFLOW,
-  STARTER_KYC_WORKFLOW,
-} from '@openkyc/core';
+import { publicCaseStatus, REVIEWER_ROLES } from '@openkyc/core';
 import {
   agentRuns,
   agentTraces,
-  appendAuditEvent,
   auditEvents,
   caseNotes,
   cases,
@@ -28,30 +13,19 @@ import {
   evidence,
   getOrCreateTenantDek,
   ownershipNodes,
-  policies,
   questionnaireResponses,
   recommendations,
   screeningMatches,
   subjects,
   users,
   withTenant,
-  workflows,
   type DbRuntime,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
-
-const CreateCaseSchema = z.object({
-  subjectType: z.enum(['person', 'business']),
-  workflowId: z.string().optional(),
-  policyId: z.string().optional(),
-  person: PersonProfileSchema.optional(),
-  business: BusinessProfileSchema.optional(),
-  externalRef: z.string().max(120).optional(),
-  monitoringEnabled: z.boolean().default(false),
-});
+import { createCase, CreateCaseSchema } from './case-create.ts';
 
 export function registerCaseRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -163,137 +137,11 @@ export function registerCaseRoutes(
   });
 
   app.post('/api/v1/cases', guard({ scope: 'cases:write', roles: REVIEWER_ROLES }), async (c) => {
-    const authCtx = c.get('auth');
-
     const parsed = CreateCaseSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
-    const data = parsed.data;
-    if (data.subjectType === 'person' && !data.person) {
-      return c.json({ error: 'validation_error', message: 'Person profile required for KYC case.' }, 400);
-    }
-    if (data.subjectType === 'business' && !data.business) {
-      return c.json({ error: 'validation_error', message: 'Business profile required for KYB case.' }, 400);
-    }
-
-    const applicantToken = generateOpaqueToken(24);
-    const created = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const dek = await getOrCreateTenantDek(tx, runtime.crypto, authCtx.tenantId);
-
-      const wfRow = data.workflowId
-        ? (
-            await tx
-              .select()
-              .from(workflows)
-              .where(and(eq(workflows.id, data.workflowId), eq(workflows.tenantId, authCtx.tenantId)))
-              .limit(1)
-          )[0]
-        : (
-            await tx
-              .select()
-              .from(workflows)
-              .where(
-                and(
-                  eq(workflows.tenantId, authCtx.tenantId),
-                  eq(workflows.subjectType, data.subjectType),
-                  eq(workflows.active, true),
-                ),
-              )
-              .limit(1)
-          )[0];
-
-      const polRow = data.policyId
-        ? (
-            await tx
-              .select()
-              .from(policies)
-              .where(and(eq(policies.id, data.policyId), eq(policies.tenantId, authCtx.tenantId)))
-              .limit(1)
-          )[0]
-        : wfRow?.policyId
-          ? (
-              await tx
-                .select()
-                .from(policies)
-                .where(and(eq(policies.id, wfRow.policyId), eq(policies.tenantId, authCtx.tenantId)))
-                .limit(1)
-            )[0]
-          : (
-              await tx
-                .select()
-                .from(policies)
-                .where(
-                  and(eq(policies.tenantId, authCtx.tenantId), eq(policies.subjectType, data.subjectType)),
-                )
-                .limit(1)
-            )[0];
-
-      if (data.workflowId && !wfRow) return { notFound: 'workflow' as const };
-      if (data.policyId && !polRow) return { notFound: 'policy' as const };
-
-      const workflowDef =
-        wfRow?.definition ?? (data.subjectType === 'business' ? STARTER_KYB_WORKFLOW : STARTER_KYC_WORKFLOW);
-      const basePolicy =
-        polRow?.config ?? (data.subjectType === 'business' ? DEFAULT_KYB_POLICY : DEFAULT_KYC_POLICY);
-      const compiledPolicy = compileWorkflowToPolicySnapshot(workflowDef, basePolicy);
-
-      const subjectId = `sub_${randomUUID().slice(0, 12)}`;
-      const caseId = `case_${randomUUID().slice(0, 12)}`;
-      const refNum = Math.floor(1000 + Math.random() * 8999);
-      const referenceCode = `${data.subjectType === 'business' ? 'KYB' : 'KYC'}-${refNum}`;
-
-      const profilePayload = data.subjectType === 'person' ? data.person! : data.business!;
-      const displayName = data.subjectType === 'person' ? data.person!.fullName : data.business!.legalName;
-
-      await tx.insert(subjects).values({
-        id: subjectId,
-        tenantId: authCtx.tenantId,
-        kind: data.subjectType,
-        displayName,
-        jurisdiction:
-          data.subjectType === 'person'
-            ? (data.person!.nationality ?? data.person!.address?.country ?? null)
-            : data.business!.jurisdiction,
-        registrationNumber: data.business?.registrationNumber ?? null,
-        lei: data.business?.lei ?? null,
-        encryptedProfile: runtime.crypto.encryptJson(dek, authCtx.tenantId, profilePayload),
-        externalRef: data.externalRef ?? null,
-      });
-
-      await tx.insert(cases).values({
-        id: caseId,
-        tenantId: authCtx.tenantId,
-        referenceCode,
-        subjectId,
-        subjectType: data.subjectType,
-        state: 'awaiting_applicant',
-        policyId: polRow?.id ?? null,
-        policySnapshot: compiledPolicy,
-        workflowId: wfRow?.id ?? null,
-        workflowSnapshot: workflowDef,
-        applicantTokenHash: hashSecret(applicantToken),
-        monitoringEnabled: data.monitoringEnabled,
-      });
-
-      await appendAuditEvent(tx, {
-        tenantId: authCtx.tenantId,
-        caseId,
-        action: 'case.created',
-        actorKind: authCtx.authType === 'api_key' ? 'api' : 'operator',
-        actorUserId: userIdOf(authCtx),
-        newState: 'awaiting_applicant',
-        metadata: {
-          referenceCode,
-          subjectType: data.subjectType,
-          policySlug: compiledPolicy.slug,
-          policyVersion: compiledPolicy.version,
-        },
-      });
-
-      return { id: caseId, referenceCode, subjectId };
-    });
-
-    if ('notFound' in created) {
+    const created = await createCase(runtime, config, c.get('auth'), parsed.data);
+    if (!created.ok) {
       return c.json(
         {
           error: `${created.notFound}_not_found`,
@@ -302,14 +150,8 @@ export function registerCaseRoutes(
         404,
       );
     }
-    return c.json(
-      {
-        ...created,
-        applicantToken,
-        applicantUrl: appUrl(`/verify/${applicantToken}`, config.appUrl),
-      },
-      201,
-    );
+    const { ok: _ok, ...body } = created;
+    return c.json({ ...body, status: publicCaseStatus('awaiting_applicant') }, 201);
   });
 
   app.get('/api/v1/cases/:id', guard({ scope: 'cases:read' }), async (c) => {
