@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+dist/
+.astro/
+apps/www/public/
+brand/logo/
+brand/geometry.json
+*.md

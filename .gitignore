@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+dist/
+.astro/
+.turbo/
+*.tsbuildinfo
+coverage/
+
+# Environment. Commit .env.example, never a real .env.
+.env
+.env.*
+!.env.example
+
+# Local tooling
+.DS_Store
+*.log
+.cache/
+.vercel/
+.wrangler/
+.playwright-mcp/
+playwright-report/
+test-results/
+
+# Never commit identity documents, selfies or exports, even fake ones, outside fixtures/.
+*.mrz
+/uploads/
+/exports/

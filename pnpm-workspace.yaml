@@ -1,0 +1,11 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+saveExact: true
+engineStrict: true
+
+# Native build scripts that may run on install.
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
