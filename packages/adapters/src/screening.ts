@@ -1,5 +1,11 @@
 import { normalizeEntityName, scoreWatchlistCandidate } from '@openkyc/core';
-import type { AdapterDescriptor, ScreeningAdapter, ScreeningCandidate, ScreeningQuery } from './contracts.ts';
+import type {
+  AdapterDescriptor,
+  ScreeningAdapter,
+  ScreeningCandidate,
+  ScreeningCoverage,
+  ScreeningQuery,
+} from './contracts.ts';
 import { safeFetch } from './http.ts';
 
 export interface LocalWatchlistEntry {
@@ -30,6 +36,15 @@ export class LocalSanctionsAdapter implements ScreeningAdapter {
 
   constructor(loader: () => Promise<LocalWatchlistEntry[]>) {
     this.loader = loader;
+  }
+
+  async coverage(): Promise<ScreeningCoverage> {
+    const entries = await this.loader();
+    if (entries.length === 0) {
+      return { ready: false, detail: 'No sanctions list has been imported into the local index.' };
+    }
+    const lists = [...new Set(entries.map((e) => e.sourceList))].toSorted();
+    return { ready: true, detail: `${entries.length} entries from ${lists.join(', ')}` };
   }
 
   async screen(query: ScreeningQuery): Promise<ScreeningCandidate[]> {
@@ -102,6 +117,14 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
     this.fetchImpl = options.fetchImpl;
   }
 
+  /** A remote service: a failed lookup throws from screen(), and the case goes to a person. */
+  async coverage(): Promise<ScreeningCoverage> {
+    return {
+      ready: true,
+      detail: `OpenSanctions dataset "${this.dataset}" at ${new URL(this.baseUrl).host}`,
+    };
+  }
+
   async screen(query: ScreeningQuery): Promise<ScreeningCandidate[]> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -130,7 +153,8 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
       body,
       fetchImpl: this.fetchImpl,
     });
-    if (!res.ok) return [];
+    // A failed lookup must never read as "no matches": that would clear the name.
+    if (!res.ok) throw new Error(`OpenSanctions screening failed with HTTP ${res.status}`);
 
     const parsed = JSON.parse(res.text) as {
       responses?: {
