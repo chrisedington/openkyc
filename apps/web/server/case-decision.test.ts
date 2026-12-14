@@ -210,6 +210,29 @@ describe('reading a case decision and hearing about status changes', () => {
       expect(((await res.json()) as { error: string }).error).toBe('api_approvals_off');
     });
 
+    it('approves only once screening ran for every name', async () => {
+      await allowDecisions({ enabled: true, allowApprove: true });
+      const id = await queuedCase();
+      const unscreened = await decide(id, { outcome: 'approved' });
+      expect(unscreened.status).toBe(409);
+      expect(((await unscreened.json()) as { error: string }).error).toBe('screening_not_finished');
+
+      await withTenant(api.runtime.db, api.tenantA, (tx) =>
+        tx.insert(checks).values({
+          id: `chk_${randomUUID().slice(0, 8)}`,
+          tenantId: api.tenantA,
+          caseId: id,
+          kind: 'sanctions_pep',
+          label: 'Sanctions & PEP',
+          status: 'passed',
+          detail: 'Clear across 1 screened name(s)',
+        }),
+      );
+      const res = await decide(id, { outcome: 'approved' });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { status: string }).status).toBe('approved');
+    });
+
     it('needs the person who decided', async () => {
       await allowDecisions({ enabled: true, allowApprove: true });
       const id = await queuedCase();

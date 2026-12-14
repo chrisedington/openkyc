@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KYC_POLICY,
+  screeningFinished,
   transition,
   type CaseEvent,
   type CaseSnapshot,
@@ -38,6 +39,7 @@ const decision = (overrides: Partial<Extract<CaseEvent, { type: 'api_decided' }>
   riskLevel: 'low',
   possibleMatchCount: 0,
   hasConfirmedSanctions: false,
+  screeningFinished: true,
   ...overrides,
 });
 
@@ -80,6 +82,38 @@ describe('decisions recorded through the API', () => {
     expect(
       codeOf(transition(inQueue(both), decision({ outcome: 'approved', possibleMatchCount: 2 }), api, now)),
     ).toBe('screening_unresolved');
+  });
+
+  it('never approve a case whose investigation or screening did not finish', () => {
+    const approve = decision({ outcome: 'approved' });
+    expect(codeOf(transition(inQueue(both, { incomplete: true }), approve, api, now))).toBe(
+      'investigation_incomplete',
+    );
+    expect(
+      codeOf(
+        transition(inQueue(both), decision({ outcome: 'approved', screeningFinished: false }), api, now),
+      ),
+    ).toBe('screening_not_finished');
+    // A decline is always the cautious direction.
+    expect(codeOf(transition(inQueue(both, { incomplete: true }), decision(), api, now))).toBe('declined');
+  });
+
+  it('count screening as finished only when it ran for every name', () => {
+    const screen = (status: 'passed' | 'review', reasonCodes: string[] = []) => ({
+      kind: 'sanctions_pep',
+      status,
+      reasonCodes,
+    });
+    expect(screeningFinished([])).toBe(false);
+    expect(screeningFinished([{ kind: 'id_document', status: 'passed', reasonCodes: [] }])).toBe(false);
+    expect(screeningFinished([screen('passed')])).toBe(true);
+    expect(screeningFinished([screen('review', ['POSSIBLE_PEP_MATCH'])])).toBe(true);
+    expect(screeningFinished([screen('review', ['PROVIDER_NOT_CONFIGURED'])])).toBe(false);
+    expect(screeningFinished([screen('review', ['NO_NAME_TO_SCREEN'])])).toBe(false);
+    expect(screeningFinished([screen('review', ['PROVIDER_UNREACHABLE', 'POSSIBLE_SANCTIONS_MATCH'])])).toBe(
+      false,
+    );
+    expect(screeningFinished([screen('passed'), screen('review')])).toBe(false);
   });
 
   it('need a person and a reason', () => {
