@@ -8,11 +8,18 @@ describe('rate limiting', () => {
     expect(rateLimitKey('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
     expect(rateLimitKey('2001:db8:1:2:bbbb:cccc:dddd:eeee')).toBe('2001:db8:1:2::/64');
     expect(rateLimitKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(rateLimitKey('2001:DB8::1')).toBe('2001:db8:0:0::/64');
     // Dual-stack servers report IPv4 clients as IPv4-mapped IPv6; each must keep its own key.
     expect(rateLimitKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
     expect(rateLimitKey('::ffff:198.51.100.9')).toBe('198.51.100.9');
     expect(rateLimitKey('::1')).toBe('0:0:0:0::/64');
-    expect(rateLimitKey('unknown')).toBe('unknown');
+    // Different spellings of one address share a key.
+    expect(rateLimitKey('2001:0DB8:0001:0002::5')).toBe('2001:db8:1:2::/64');
+    expect(rateLimitKey('[2001:db8:1:2::5]:443')).toBe('2001:db8:1:2::/64');
+    expect(rateLimitKey('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
+    expect(rateLimitKey('203.0.113.7:51234')).toBe('203.0.113.7');
+    expect(rateLimitKey('unknown')).toBe('invalid');
+    expect(rateLimitKey('not an address')).toBe('invalid');
   });
 
   it('counts each client separately and trusts forwarded addresses only from configured hops', async () => {

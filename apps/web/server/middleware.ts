@@ -123,44 +123,63 @@ export function clientIp(c: Context, config: Pick<ServerConfig, 'trustProxyHops'
 }
 
 /**
- * The key a client is limited by. IPv4 addresses (including IPv4-mapped IPv6, which dual-stack
- * servers report for IPv4 clients) are used whole; IPv6 clients usually control a whole /64, so
- * they are limited by that prefix.
+ * The key a client is limited by, in canonical form so different spellings of one address share
+ * a window. IPv4 addresses (including IPv4-mapped IPv6, which dual-stack servers report for IPv4
+ * clients) are used whole; IPv6 clients usually control a whole /64, so they share one key.
+ * Anything that is not an address shares a single key.
  */
-export function rateLimitKey(ip: string): string {
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
-  if (mapped?.[1]) return mapped[1];
-  if (isIP(ip) !== 6) return ip;
-  const [left = '', right] = ip.split('%')[0]!.split('::');
+export function rateLimitKey(raw: string): string {
+  let ip = raw.trim().toLowerCase();
+  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(ip);
+  if (bracketed?.[1]) ip = bracketed[1];
+  else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(ip)) ip = ip.slice(0, ip.lastIndexOf(':'));
+  ip = ip.split('%')[0] ?? '';
+
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(ip);
+  if (mapped?.[1]) ip = mapped[1];
+  if (isIP(ip) === 4)
+    return ip
+      .split('.')
+      .map((octet) => String(Number(octet)))
+      .join('.');
+  if (isIP(ip) !== 6) return 'invalid';
+
+  const [left = '', right] = ip.split('::');
   const l = left ? left.split(':') : [];
   const r = right ? right.split(':') : [];
   const groups = right === undefined ? l : [...l, ...Array<string>(8 - l.length - r.length).fill('0'), ...r];
-  return `${groups.slice(0, 4).join(':')}::/64`;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => Number.parseInt(g, 16).toString(16))
+    .join(':')}::/64`;
 }
 
 /**
  * Fixed-window limiter keyed on route and client address. State is per process, which matches
  * the single web container of a self-hosted deployment. The map is bounded: expired windows are
- * pruned, and when it is full of live windows the oldest is dropped, so no client is ever made to
- * share another's window.
+ * pruned at most once a second, and when it is still full the oldest window is dropped. Sending
+ * new clients to a shared window instead would let a flood lock everyone new out; an attacker
+ * with more addresses than the map holds is beyond what an in-process limiter can stop.
  */
 export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) {
   const MAX_BUCKETS = 50_000;
 
   return (options: { name: string; max: number; windowMs: number }): MiddlewareHandler => {
     const buckets = new Map<string, { count: number; resetAt: number }>();
+    let lastPrune = 0;
 
     function bucketFor(key: string, now: number): { count: number; resetAt: number } {
       const existing = buckets.get(key);
       if (existing && existing.resetAt > now) return existing;
       buckets.delete(key);
-      if (buckets.size >= MAX_BUCKETS) {
+      if (buckets.size >= MAX_BUCKETS && now - lastPrune >= 1000) {
+        lastPrune = now;
         for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
-        while (buckets.size >= MAX_BUCKETS) {
-          const oldest = buckets.keys().next().value;
-          if (oldest === undefined) break;
-          buckets.delete(oldest);
-        }
+      }
+      while (buckets.size >= MAX_BUCKETS) {
+        const oldest = buckets.keys().next().value;
+        if (oldest === undefined) break;
+        buckets.delete(oldest);
       }
       const fresh = { count: 0, resetAt: now + options.windowMs };
       buckets.set(key, fresh);
