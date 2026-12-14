@@ -1,0 +1,1 @@
+ALTER TABLE "checks" ADD COLUMN "reason_codes" jsonb DEFAULT '[]'::jsonb NOT NULL;

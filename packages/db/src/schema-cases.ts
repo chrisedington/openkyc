@@ -224,6 +224,8 @@ export const checks = pgTable(
     evidenceIds: jsonb('evidence_ids').$type<string[]>().notNull().default([]),
     riskPoints: integer('risk_points').notNull().default(0),
     warnings: jsonb('warnings').$type<string[]>().notNull().default([]),
+    /** Stable codes for why the check did not pass, for API clients. See CHECK_REASON_CODES. */
+    reasonCodes: jsonb('reason_codes').$type<string[]>().notNull().default([]),
     data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
