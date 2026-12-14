@@ -15,6 +15,7 @@ import {
   SelfieStep,
   type UploadCounts,
 } from '../components/applicant/KycSteps.tsx';
+import type { LivenessProgress } from '../components/applicant/LivenessCapture.tsx';
 import { QuestionnaireStep } from '../components/applicant/QuestionnaireStep.tsx';
 import { apiFetch, ApiError } from '../lib/api.ts';
 
@@ -30,7 +31,7 @@ interface ApplicantPayload {
   workflow: { name: string; steps: WorkflowStep[] };
   questionnaire: QuestionnaireTemplate;
   profile: Record<string, unknown>;
-  progress: { uploads: UploadCounts; liveness: string | null; questionnaire: boolean };
+  progress: { uploads: UploadCounts; liveness: LivenessProgress; questionnaire: boolean };
   missingSteps: string[];
   questionnaireAnswers: QuestionnaireAnswers;
 }
@@ -130,7 +131,7 @@ export function ApplicantFlowPage() {
   /** Whether the person has done what this step asks; optional steps can be skipped. */
   const stepComplete = (kind: WorkflowStep['kind']): boolean => {
     if (kind === 'id_document') return uploads.id_front > 0;
-    if (kind === 'liveness_selfie') return liveness === 'passed' || liveness === 'failed';
+    if (kind === 'liveness_selfie') return liveness.settled;
     if (kind === 'proof_of_address') return uploads.proof_of_address > 0;
     if (kind === 'corporate_documents') return uploads.corporate_document > 0;
     return true;
@@ -251,7 +252,7 @@ export function ApplicantFlowPage() {
             <IdDocumentStep token={token} uploads={uploads} onUploaded={onUploaded} />
           )}
           {currentStep.kind === 'liveness_selfie' && (
-            <SelfieStep token={token} done={liveness === 'passed'} onDone={onUploaded} />
+            <SelfieStep token={token} progress={liveness} onChange={onUploaded} />
           )}
           {currentStep.kind === 'proof_of_address' && (
             <ProofOfAddressStep token={token} uploads={uploads} onUploaded={onUploaded} />

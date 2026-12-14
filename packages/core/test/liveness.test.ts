@@ -3,6 +3,8 @@ import {
   advanceLiveness,
   failLiveness,
   LIVENESS_LIMITS,
+  livenessStepSettled,
+  markLivenessUnavailable,
   startLiveness,
   type LivenessFrame,
   type LivenessProgress,
@@ -93,5 +95,39 @@ describe('liveness challenge', () => {
     expect(failLiveness(leftFirst(), 'different people').state).toBe('failed');
     const passed: LivenessProgress = { ...leftFirst(), state: 'passed' };
     expect(failLiveness(passed, 'late').state).toBe('passed');
+  });
+
+  it('ends as unavailable when the server cannot measure faces', () => {
+    const ended = markLivenessUnavailable(leftFirst(), 'Face models are not installed.');
+    expect(ended.state).toBe('unavailable');
+    expect(advanceLiveness(ended, face(0, T0)).hint).toBe('unavailable');
+  });
+});
+
+describe('when the selfie step lets the applicant move on', () => {
+  const attempt = (state: LivenessProgress['state'], expiresAt = T0 + 90_000) => ({ state, expiresAt });
+  const now = T0 + 1_000;
+
+  it('waits while a challenge is running or nothing was tried', () => {
+    expect(livenessStepSettled([], now)).toBe(false);
+    expect(livenessStepSettled([attempt('active')], now)).toBe(false);
+  });
+
+  it('settles on a pass, a failure or a server that cannot run it', () => {
+    expect(livenessStepSettled([attempt('expired'), attempt('passed')], now)).toBe(true);
+    expect(livenessStepSettled([attempt('failed')], now)).toBe(true);
+    expect(livenessStepSettled([attempt('unavailable')], now)).toBe(true);
+  });
+
+  it('lets the applicant retry an expired challenge, then settles once attempts run out', () => {
+    expect(livenessStepSettled([attempt('expired'), attempt('expired')], now)).toBe(false);
+    const all = Array.from({ length: LIVENESS_LIMITS.maxAttempts }, () => attempt('expired'));
+    expect(livenessStepSettled(all, now)).toBe(true);
+  });
+
+  it('counts a challenge abandoned past its deadline as expired', () => {
+    const abandoned = Array.from({ length: LIVENESS_LIMITS.maxAttempts }, () => attempt('active', T0));
+    expect(livenessStepSettled(abandoned, now)).toBe(true);
+    expect(livenessStepSettled(abandoned, T0 - 1)).toBe(false);
   });
 });

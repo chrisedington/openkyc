@@ -1,7 +1,7 @@
 import { BookOpen, CreditCard } from 'lucide-react';
 import { useState } from 'react';
 import { DocumentCapture } from './DocumentCapture.tsx';
-import { LivenessCapture } from './LivenessCapture.tsx';
+import { LivenessCapture, type LivenessProgress } from './LivenessCapture.tsx';
 
 export interface UploadCounts {
   id_front: number;
@@ -197,10 +197,10 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
   );
 }
 
-export function SelfieStep(props: { token: string; done: boolean; onDone: () => void }) {
+export function SelfieStep(props: { token: string; progress: LivenessProgress; onChange: () => void }) {
   return (
     <div data-testid="step-selfie">
-      <LivenessCapture token={props.token} alreadyDone={props.done} onDone={props.onDone} />
+      <LivenessCapture token={props.token} progress={props.progress} onChange={props.onChange} />
     </div>
   );
 }

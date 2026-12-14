@@ -1,17 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateApiKey } from '@openkyc/core';
-import { apiKeys, users, withTenant, type DbRuntime } from '@openkyc/db';
-import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
-import { createServer, type OpenKycServer } from './app.ts';
+import { createApiFixture, fixturePhoto as fixture, type ApiFixture } from './api-test-fixture.ts';
+import type { OpenKycServer } from './app.ts';
 import { loadServerConfig } from './config.ts';
-import { createTenantWithDefaults } from './tenant-provision.ts';
 
 const TEST_DB_URL = 'postgres://openkyc:unused@127.0.0.1:5439/unused';
 
-const fixture = (name: string) =>
-  readFileSync(new URL(`../../../packages/vision/test/fixtures/${name}.jpg`, import.meta.url));
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('Server boot guard', () => {
@@ -43,71 +36,18 @@ describe('Server boot guard', () => {
 });
 
 describe('API integration, applicant flow, SSRF defense, and cross-tenant isolation', () => {
-  let runtime: DbRuntime;
+  let api: ApiFixture;
   let server: OpenKycServer;
   let keyA: string;
   let keyB: string;
-  let testDb: TestDatabase;
 
   beforeAll(async () => {
-    testDb = await createTestDatabase();
-    runtime = testDb.runtime;
-
-    const config = loadServerConfig({
-      APP_ENV: 'test',
-      APP_URL: 'https://verify.openkyc.dev',
-      DATABASE_URL: testDb.url,
-      INLINE_WORKER: 'true',
-    });
-    server = await createServer({ config, runtime, skipMigrations: true });
-
-    const uidA = `usr_api_a_${randomUUID().slice(0, 8)}`;
-    const uidB = `usr_api_b_${randomUUID().slice(0, 8)}`;
-    await runtime.db.insert(users).values([
-      { id: uidA, name: 'Operator Alpha', email: `${uidA}@example.com`, emailVerified: true },
-      { id: uidB, name: 'Operator Beta', email: `${uidB}@example.com`, emailVerified: true },
-    ]);
-
-    const tenantA = await createTenantWithDefaults(runtime, {
-      name: 'Alpha FinTech',
-      slug: `alpha-${randomUUID().slice(0, 6)}`,
-      ownerUserId: uidA,
-    });
-    const tenantB = await createTenantWithDefaults(runtime, {
-      name: 'Beta Commerce',
-      slug: `beta-${randomUUID().slice(0, 6)}`,
-      ownerUserId: uidB,
-    });
-
-    const genA = generateApiKey('test');
-    const genB = generateApiKey('test');
-    keyA = genA.plaintext;
-    keyB = genB.plaintext;
-
-    await withTenant(runtime.db, tenantA, (tx) =>
-      tx.insert(apiKeys).values({
-        id: `key_${randomUUID().slice(0, 10)}`,
-        tenantId: tenantA,
-        name: 'Alpha Key',
-        keyPrefix: genA.prefix,
-        keyHash: genA.hash,
-        scopes: ['*'],
-      }),
-    );
-    await withTenant(runtime.db, tenantB, (tx) =>
-      tx.insert(apiKeys).values({
-        id: `key_${randomUUID().slice(0, 10)}`,
-        tenantId: tenantB,
-        name: 'Beta Key',
-        keyPrefix: genB.prefix,
-        keyHash: genB.hash,
-        scopes: ['*'],
-      }),
-    );
+    api = await createApiFixture();
+    ({ server, keyA, keyB } = api);
   });
 
   afterAll(async () => {
-    await testDb?.drop();
+    await api?.drop();
   });
 
   async function uploadDocument(
