@@ -1,4 +1,4 @@
-import type { DeploymentMode } from '@openkyc/core';
+import { isProductionAppUrl, type DeploymentMode } from '@openkyc/core';
 import {
   LogMailAdapter,
   SmtpMailAdapter,
@@ -36,16 +36,6 @@ export interface ServerConfig {
   pipeline: PipelineOptions;
 }
 
-/** Plain-http APP_URLs accepted in production, for evaluating a local install. */
-function isLoopbackUrl(url: string): boolean {
-  try {
-    const { protocol, hostname } = new URL(url);
-    return protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1');
-  } catch {
-    return false;
-  }
-}
-
 function list(value: string | undefined): string[] {
   return (value ?? '')
     .split(',')
@@ -75,7 +65,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const masterKey = env['OPENKYC_MASTER_KEY'] ?? '';
 
   if (appEnv === 'production') {
-    if (!appUrl || !(appUrl.startsWith('https://') || isLoopbackUrl(appUrl))) {
+    if (!appUrl || !isProductionAppUrl(appUrl)) {
       throw new Error(
         'APP_URL must be set to the https:// address of this server in production (http://localhost is accepted for a local trial).',
       );

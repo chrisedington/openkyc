@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   appUrl,
+  isProductionAppUrl,
   assertSafeOutboundUrl,
   compileWorkflowToPolicySnapshot,
   computeAuditHash,
@@ -177,6 +178,16 @@ describe('Matching, device/IP, and security controls', () => {
     });
     expect(report.riskPoints).toBeGreaterThan(70);
     expect(report.warnings.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('accepts https, or http on this machine only, as the production address', () => {
+    expect(isProductionAppUrl('https://verify.example.com')).toBe(true);
+    expect(isProductionAppUrl('http://localhost:3000')).toBe(true);
+    expect(isProductionAppUrl('http://127.0.0.1:3000')).toBe(true);
+    expect(isProductionAppUrl('http://verify.example.com')).toBe(false);
+    expect(isProductionAppUrl('http://localhost.example.com')).toBe(false);
+    expect(isProductionAppUrl('ftp://localhost')).toBe(false);
+    expect(isProductionAppUrl('not a url')).toBe(false);
   });
 
   it('enforces SSRF URL blocks, audit hash chain integrity, HMAC webhooks, and safe logging', () => {
