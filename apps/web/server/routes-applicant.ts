@@ -101,6 +101,7 @@ export function registerApplicantRoutes(
         referenceCode: found.referenceCode,
         subjectType: found.subjectType,
         state: found.state,
+        returnUrl: found.returnUrl,
         requestedSteps: found.requestedSteps,
         rfiMessage: found.rfiMessage,
         retentionDays: found.policySnapshot.retention.documentImagesDays,

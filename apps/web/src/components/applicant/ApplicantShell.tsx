@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock3, Lock, ShieldCheck } from 'lucide-react';
+import { Lock, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export interface Brand {
@@ -59,45 +59,6 @@ export function ApplicantShell(props: {
           </span>
         </footer>
       </div>
-    </div>
-  );
-}
-
-export function CompleteScreen(props: {
-  state: string;
-  brandName: string;
-  referenceCode: string;
-  retentionDays: number;
-}) {
-  const approved = props.state === 'approved';
-  return (
-    <div
-      className="fade-in flex flex-1 flex-col items-center justify-center py-10 text-center"
-      data-testid="applicant-complete-screen"
-    >
-      <span
-        className={`capture-pop flex size-16 items-center justify-center rounded-full ${approved ? 'bg-approved text-white' : 'bg-brand-soft text-brand'}`}
-      >
-        {approved ? <CheckCircle2 size={30} /> : <Clock3 size={28} />}
-      </span>
-      <h1 className="heading-balance mt-5 text-[21px] font-semibold tracking-tight text-ink-950">
-        {approved ? 'You’re verified' : 'Thanks, that’s everything'}
-      </h1>
-      <p className="body-pretty mt-2 max-w-[34ch] text-[13.5px] leading-relaxed text-ink-500">
-        {approved
-          ? `${props.brandName} has confirmed your identity. You can close this page.`
-          : `${props.brandName} will review your details and let you know the outcome. You can close this page.`}
-      </p>
-      <dl className="mt-7 w-full space-y-2 rounded-2xl bg-surface-2 p-4 text-left text-[12.5px]">
-        <div className="flex justify-between gap-3">
-          <dt className="text-ink-500">Reference</dt>
-          <dd className="font-mono text-ink-900">{props.referenceCode}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-ink-500">Your photos</dt>
-          <dd className="text-right text-ink-900">Deleted after {props.retentionDays} days</dd>
-        </div>
-      </dl>
     </div>
   );
 }
