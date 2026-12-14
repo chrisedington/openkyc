@@ -11,6 +11,12 @@ import {
   type NormalisedImage,
 } from '@openkyc/vision';
 
+export const UPLOAD_SLOTS = ['id_front', 'id_back', 'proof_of_address', 'corporate_document'] as const;
+/** Where an applicant upload goes. The upload route records it; only server code writes it. */
+export type UploadSlot = (typeof UPLOAD_SLOTS)[number];
+export const isUploadSlot = (v: unknown): v is UploadSlot =>
+  typeof v === 'string' && (UPLOAD_SLOTS as readonly string[]).includes(v);
+
 /** Longest barcode text kept. A South African ID card's PDF417 holds well under this. */
 const MAX_BARCODE_TEXT = 2_000;
 

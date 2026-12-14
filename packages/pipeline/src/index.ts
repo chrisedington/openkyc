@@ -3,5 +3,12 @@ export { FACE_REVIEW_BELOW, verifyFaces, type FaceInputs } from './face-verifica
 export { investigateCase, type InvestigationOutcome, type PipelineDeps } from './investigate.ts';
 export { loadInvestigationInput, type LoadedCase } from './load-input.ts';
 export { persistInvestigation } from './persist.ts';
-export { parseReading, readIdentityDocument, readingFeedback } from './read-document.ts';
+export {
+  isUploadSlot,
+  parseReading,
+  readIdentityDocument,
+  readingFeedback,
+  UPLOAD_SLOTS,
+  type UploadSlot,
+} from './read-document.ts';
 export { purgeExpiredEvidence } from './retention.ts';

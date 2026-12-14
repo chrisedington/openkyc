@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { DocumentReading } from '@openkyc/agents';
 import { appendAuditEvent, withTenant, type DbRuntime } from '@openkyc/db';
-import { readIdentityDocument, readingFeedback } from '@openkyc/pipeline';
+import { readIdentityDocument, readingFeedback, UPLOAD_SLOTS, type UploadSlot } from '@openkyc/pipeline';
 import { decodeRgb, ImageRejected, measureQuality, normaliseUpload, qualityProblems } from '@openkyc/vision';
 import { resolveApplicantCase, storeApplicantEvidence } from './applicant-case.ts';
 import type { ServerConfig } from './config.ts';
@@ -12,19 +12,18 @@ import { createRateLimiter, type AppVariables } from './middleware.ts';
 
 export const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 
-const SLOTS = {
+const SLOTS: Record<UploadSlot, { kind: string; title: string; pdf: boolean }> = {
   id_front: { kind: 'document', title: 'Identity document · front', pdf: false },
   id_back: { kind: 'document', title: 'Identity document · back', pdf: false },
   proof_of_address: { kind: 'proof_of_address', title: 'Proof of address', pdf: true },
   corporate_document: { kind: 'corporate_document', title: 'Company document', pdf: true },
-} as const;
-type Slot = keyof typeof SLOTS;
+};
 
 const isPdf = (bytes: Buffer) => bytes.subarray(0, 5).toString('latin1') === '%PDF-';
 
 /** Reads an upload on the server. Returns the bytes to store and what was read from them. */
 async function prepareUpload(
-  slot: Slot,
+  slot: UploadSlot,
   raw: Buffer,
 ): Promise<{ bytes: Buffer; mimeType: string; reading: DocumentReading }> {
   if (SLOTS[slot].pdf && isPdf(raw)) {
@@ -70,9 +69,7 @@ export function registerApplicantDocumentRoutes(
         return c.json({ error: 'invalid_state', message: 'This verification is not accepting files.' }, 400);
       }
       const form = await c.req.parseBody().catch(() => null);
-      const slot = z
-        .enum(['id_front', 'id_back', 'proof_of_address', 'corporate_document'])
-        .safeParse(form?.['slot']);
+      const slot = z.enum(UPLOAD_SLOTS).safeParse(form?.['slot']);
       const file = form?.['file'];
       if (!slot.success || !(file instanceof File)) {
         return c.json({ error: 'validation_error', message: 'Send a slot and a file.' }, 400);

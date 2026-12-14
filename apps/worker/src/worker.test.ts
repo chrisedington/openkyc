@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_KYC_POLICY, STARTER_KYC_WORKFLOW, hashSecret } from '@openkyc/core';
+import { DEFAULT_KYC_POLICY, ICAO_SPECIMEN_MRZ_TD3, STARTER_KYC_WORKFLOW, hashSecret } from '@openkyc/core';
 import {
   auditEvents,
   cases,
+  checks,
   evidence,
   getOrCreateTenantDek,
   organizations,
@@ -131,6 +132,83 @@ describe('@openkyc/worker job handlers', () => {
         .where(and(eq(auditEvents.caseId, caseId), eq(auditEvents.tenantId, tenantId)));
       expect(evs.some((e) => e.action === 'case.timer.review_sla_breached')).toBe(true);
     });
+  });
+
+  it('keeps reading the applicant upload when a case is investigated a second time', async () => {
+    const subId = `sub_wrk_${randomUUID().slice(0, 8)}`;
+    const caseId = `case_wrk_${randomUUID().slice(0, 8)}`;
+    await withTenant(runtime.db, tenantId, async (tx) => {
+      const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
+      await tx.insert(subjects).values({
+        id: subId,
+        tenantId,
+        kind: 'person',
+        displayName: 'Anna Maria Eriksson',
+        jurisdiction: 'UTO',
+        encryptedProfile: runtime.crypto.encryptJson(dek, tenantId, {
+          fullName: 'Anna Maria Eriksson',
+          dateOfBirth: '1974-08-12',
+          nationality: 'UTO',
+        }),
+      });
+      await tx.insert(cases).values({
+        id: caseId,
+        tenantId,
+        referenceCode: `KYC-${randomUUID().slice(0, 4).toUpperCase()}`,
+        subjectId: subId,
+        subjectType: 'person',
+        policyId,
+        policySnapshot: DEFAULT_KYC_POLICY,
+        workflowSnapshot: STARTER_KYC_WORKFLOW,
+        state: 'investigating',
+        applicantTokenHash: hashSecret(`tok_${caseId}`),
+      });
+      await tx.insert(evidence).values({
+        id: `ev_up_${randomUUID().slice(0, 8)}`,
+        tenantId,
+        caseId,
+        citationNumber: 1,
+        kind: 'document',
+        title: 'Identity document · front',
+        source: 'Captured by the applicant',
+        storageKey: `${tenantId}/${caseId}/passport.enc`,
+        metadata: {
+          slot: 'id_front',
+          reading: {
+            side: 'front',
+            mrzLines: [...ICAO_SPECIMEN_MRZ_TD3],
+            portraitFound: true,
+            qualityProblems: [],
+          },
+        },
+      });
+    });
+
+    const idCheck = () =>
+      withTenant(runtime.db, tenantId, async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(checks)
+          .where(
+            and(eq(checks.caseId, caseId), eq(checks.tenantId, tenantId), eq(checks.kind, 'id_document')),
+          );
+        return row;
+      });
+
+    await handleJob(deps, makeJob({ type: 'case.investigate', tenantId, caseId }));
+    // The MRZ was read from the upload: the specimen passport is recognised.
+    expect((await idCheck())?.detail).toMatch(/specimen/i);
+
+    // The first run added its own evidence of kind `document`. Send the case back for a second run,
+    // as a resubmission after a request for information would.
+    await withTenant(runtime.db, tenantId, (tx) =>
+      tx
+        .update(cases)
+        .set({ state: 'investigating' })
+        .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId))),
+    );
+    await handleJob(deps, makeJob({ type: 'case.investigate', tenantId, caseId }));
+    expect((await idCheck())?.detail).toMatch(/specimen/i);
   });
 
   it('blocks private SSRF webhook delivery targets and records failed delivery attempt', async () => {
