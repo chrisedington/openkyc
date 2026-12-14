@@ -53,17 +53,32 @@ export async function readIdentityDocument(
 }
 
 /** Plain-language feedback for the applicant, so a bad photo is retaken while they are still here. */
+/** What the server found on an identity document photo, or null when it did not look. */
+export interface DocumentFound {
+  mrz: boolean;
+  barcode: boolean;
+  portrait: boolean;
+}
+
 export function readingFeedback(reading: DocumentReading): {
   readable: boolean;
   problems: string[];
+  found: DocumentFound | null;
 } {
-  if (reading.notRead) return { readable: true, problems: [] };
+  if (reading.notRead) return { readable: true, problems: [], found: null };
   const clear = reading.qualityProblems.length === 0;
   // Only identity documents have something to find; other documents are judged on photo quality.
-  if (!reading.side) return { readable: clear, problems: reading.qualityProblems };
-  const found =
-    (reading.mrzLines?.length ?? 0) > 0 || (reading.barcodes?.length ?? 0) > 0 || reading.portraitFound;
-  return { readable: Boolean(found) && clear, problems: reading.qualityProblems };
+  if (!reading.side) return { readable: clear, problems: reading.qualityProblems, found: null };
+  const found = {
+    mrz: (reading.mrzLines?.length ?? 0) > 0,
+    barcode: (reading.barcodes?.length ?? 0) > 0,
+    portrait: reading.portraitFound === true,
+  };
+  return {
+    readable: (found.mrz || found.barcode || found.portrait) && clear,
+    problems: reading.qualityProblems,
+    found,
+  };
 }
 
 const ReadingSchema = z.object({

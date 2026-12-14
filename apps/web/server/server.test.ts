@@ -165,7 +165,11 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
       },
     );
     expect(passport.status).toBe(201);
-    expect(((await passport.json()) as { feedback: { readable: boolean } }).feedback.readable).toBe(true);
+    const { feedback } = (await passport.json()) as {
+      feedback: { readable: boolean; found: { mrz: boolean; portrait: boolean } | null };
+    };
+    expect(feedback.readable).toBe(true);
+    expect(feedback.found).toMatchObject({ mrz: true, portrait: true });
 
     await passLiveness(created.applicantToken);
     const qRes = await server.app.request(`/api/applicant/${created.applicantToken}/questionnaire`, {
