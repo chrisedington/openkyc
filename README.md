@@ -108,6 +108,7 @@ pnpm check         # Repository checks, oxlint and workspace typechecks
 pnpm test          # Unit, database, adapter, agent eval, SDK, MCP and API tests
 pnpm test:e2e      # Playwright end-to-end browser suite
 pnpm test:e2e:image  # The same suite against the Docker image (build it first)
+pnpm test:e2e:compose  # A production journey through docker-compose.yml (build the image first)
 pnpm doctor        # Environment, Postgres, migrations and audit trigger health check
 ```
 

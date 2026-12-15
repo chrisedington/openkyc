@@ -27,6 +27,7 @@
     "test:checks": "node --test scripts/checks/*.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:image": "bun e2e/run-against-image.ts",
+    "test:e2e:compose": "bun e2e/run-against-compose.ts",
     "db:migrate": "pnpm --filter @openkyc/db migrate",
     "db:seed": "pnpm --filter @openkyc/db seed",
     "doctor": "bun run packages/db/src/doctor.ts",
