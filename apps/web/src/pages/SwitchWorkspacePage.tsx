@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, type NavigateFunction } from 'react-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useBlocker, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { ApiError, apiFetch } from '../lib/api.ts';
 
 const PATH = '/switch-workspace';
@@ -25,19 +25,28 @@ export function SwitchWorkspacePage() {
   const navigate = useNavigate();
   const target = targetOf(state);
   const [error, setError] = useState('');
+  // Until the switch settles, nothing leaves this page, Back included: the console would come back
+  // naming the old workspace while the session moved to the new one.
+  const switching = useRef(target !== null);
+  useBlocker(useCallback(() => switching.current, []));
 
   useEffect(() => {
     if (!target) return;
     let active = true;
+    switching.current = true;
     apiFetch('/api/security/switch-workspace', {
       method: 'POST',
       body: JSON.stringify({ organizationId: target }),
     })
       .then(() => {
-        if (active) void navigate('/cases', { replace: true });
+        if (!active) return;
+        switching.current = false;
+        void navigate('/cases', { replace: true });
       })
       .catch((e: unknown) => {
-        if (active) setError(e instanceof ApiError ? e.message : 'The workspace could not be opened.');
+        if (!active) return;
+        switching.current = false;
+        setError(e instanceof ApiError ? e.message : 'The workspace could not be opened.');
       });
     return () => {
       active = false;

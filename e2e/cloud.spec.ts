@@ -78,9 +78,21 @@ test.describe.serial('Cloud sign-up', () => {
     await page.getByTestId('leave-guard-stay').click();
     await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Labs');
     await expect(name).toHaveValue('Duarte Labs KYC');
+    // Back while the switch is under way waits for it, so the console never names one workspace
+    // while the session is in the other.
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    await page.route('**/api/security/switch-workspace', async (route) => {
+      await held;
+      await route.continue();
+    });
     await switchTo('Duarte Payments');
     await page.getByTestId('leave-guard-leave').click();
+    await expect(page.getByTestId('switch-workspace')).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(page.getByTestId('switch-workspace')).toBeVisible();
+    release();
     await expect(page).toHaveURL(/\/cases$/);
+    await page.unroute('**/api/security/switch-workspace');
     await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Payments');
     await page.getByTestId('nav-flows').click();
     await page.getByTestId('select-workflow-kyc-standard').click();
