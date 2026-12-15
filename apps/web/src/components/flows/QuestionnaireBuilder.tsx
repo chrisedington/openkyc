@@ -136,7 +136,8 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
 
       <div className="surface-card p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <div className="min-w-0 flex-1">
+          {/* The name keeps room to be read; the controls move under it when there is not enough. */}
+          <div className="min-w-0 flex-[1_1_22rem]">
             <input
               value={template.name}
               onChange={(e) => setTemplate({ ...template, name: e.target.value })}
