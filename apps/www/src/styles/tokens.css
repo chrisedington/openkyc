@@ -52,7 +52,7 @@
   --primary-foreground: #ffffff;
 
   /* Case outcomes. Each one always pairs its colour with an icon and a word. */
-  --approved: #15803d;
+  --approved: #14783a;
   --approved-soft: #e3f6e9;
   --review: #a84d08;
   --review-soft: #fdf1dc;
