@@ -9,7 +9,15 @@ import {
   type QuestionnaireTemplate,
 } from '@openkyc/core/browser';
 import { apiFetch } from '../../lib/api.ts';
-import { PublishButton, PublishNotice, usePublish, withPublished } from '../Publishing.tsx';
+import { useDrafts } from '../../lib/use-drafts.ts';
+import {
+  ChangedMark,
+  PublishButton,
+  PublishNotice,
+  UnpublishedChanges,
+  usePublish,
+  withPublished,
+} from '../Publishing.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 
 interface QuestionnaireRow {
@@ -23,7 +31,9 @@ interface QuestionnaireRow {
 
 export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
   const [list, setList] = useState<QuestionnaireRow[]>([]);
-  const [template, setTemplate] = useState<QuestionnaireTemplate>(STARTER_KYC_QUESTIONNAIRE);
+  const drafts = useDrafts(list, STARTER_KYC_QUESTIONNAIRE);
+  const template = drafts.current;
+  const setTemplate = drafts.edit;
   const [previewMode, setPreviewMode] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<QuestionnaireAnswers>({});
   const { busy, notice, publish } = usePublish();
@@ -34,7 +44,6 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
       .then((res) => {
         if (!active) return;
         setList(res.questionnaires);
-        if (res.questionnaires[0]) setTemplate(res.questionnaires[0].definition);
       })
       .catch(() => {});
     return () => {
@@ -86,8 +95,8 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
       return res.questionnaire;
     });
     if (!row) return;
-    setTemplate(row.definition);
     setList((rows) => withPublished(rows, row));
+    drafts.published(row.slug);
   };
 
   const previewEval = evaluateQuestionnaire(template, previewAnswers);
@@ -101,17 +110,20 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
             key={q.id}
             type="button"
             data-testid={`select-questionnaire-${q.slug}`}
-            aria-pressed={template.id === q.id}
+            aria-pressed={drafts.slug === q.slug}
             onClick={() => {
-              setTemplate(q.definition);
+              drafts.select(q.slug);
               setPreviewAnswers({});
             }}
             className={`w-full rounded-xl p-2.5 text-left transition-colors ${
-              template.id === q.id ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
+              drafts.slug === q.slug ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="truncate font-medium text-[13px]">{q.name}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-medium text-[13px]">{q.name}</span>
+                {drafts.changed(q.slug) && <ChangedMark testId={`questionnaire-changed-${q.slug}`} />}
+              </span>
               <span className="font-mono text-[11px] opacity-75">v{q.version}</span>
             </div>
             <p className="mt-0.5 font-mono text-[11px] opacity-70">
@@ -136,7 +148,10 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
               Sections, 10 field types, AND/OR conditional visibility, and compliance routing rules.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {drafts.changed(drafts.slug) && (
+              <UnpublishedChanges onDiscard={drafts.discard} testId="questionnaire-unpublished" />
+            )}
             <button
               type="button"
               data-testid="toggle-questionnaire-preview"
