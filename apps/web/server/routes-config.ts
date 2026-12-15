@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, count, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ADMIN_ROLES } from '@openkyc/core';
+import { ADMIN_ROLES, JudgeModelIdsSchema } from '@openkyc/core';
 import {
   appendAuditEvent,
   getOrCreateTenantDek,
@@ -111,6 +111,14 @@ const PROVIDER_CATALOG = [
   },
 ] as const;
 
+const ProviderSaveSchema = z.object({
+  family: z.string().min(1),
+  provider: z.string().min(1),
+  enabled: z.boolean(),
+  settings: z.record(z.string(), z.unknown()).default({}),
+  credentials: z.record(z.string(), z.string()).optional(),
+});
+
 export function registerConfigRoutes(
   app: Hono<{ Variables: AppVariables }>,
   runtime: DbRuntime,
@@ -150,17 +158,23 @@ export function registerConfigRoutes(
 
   app.put('/api/v1/providers', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
     const authCtx = sessionAuth(c);
-
-    const parsed = z
-      .object({
-        family: z.string().min(1),
-        provider: z.string().min(1),
-        enabled: z.boolean(),
-        settings: z.record(z.string(), z.unknown()).default({}),
-        credentials: z.record(z.string(), z.string()).optional(),
-      })
-      .safeParse(await c.req.json().catch(() => null));
+    const parsed = ProviderSaveSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+    const { family, provider, enabled, credentials } = parsed.data;
+    const entry = PROVIDER_CATALOG.find((p) => p.family === family && p.provider === provider);
+    if (!entry) return c.json({ error: 'unknown_provider', message: 'There is no such provider.' }, 400);
+
+    const settings = { ...parsed.data.settings };
+    let judgeModelIds: string[] = [];
+    if (settings['judgeModelIds'] !== undefined) {
+      const judges = family === 'model' ? JudgeModelIdsSchema.safeParse(settings['judgeModelIds']) : null;
+      if (!judges?.success) {
+        const message = judges?.error.issues[0]?.message ?? 'Only a text-model provider can judge.';
+        return c.json({ error: 'validation_error', message: `Judging models: ${message}` }, 400);
+      }
+      judgeModelIds = judges.data;
+      settings['judgeModelIds'] = judgeModelIds;
+    }
 
     const saved = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
       const dek = await getOrCreateTenantDek(tx, runtime.crypto, authCtx.tenantId);
@@ -170,57 +184,60 @@ export function registerConfigRoutes(
         .where(
           and(
             eq(providerConfigs.tenantId, authCtx.tenantId),
-            eq(providerConfigs.family, parsed.data.family),
-            eq(providerConfigs.provider, parsed.data.provider),
+            eq(providerConfigs.family, family),
+            eq(providerConfigs.provider, provider),
           ),
         )
         .limit(1);
 
-      const encryptedCredentials = parsed.data.credentials
-        ? runtime.crypto.encryptJson(dek, authCtx.tenantId, parsed.data.credentials)
+      const encryptedCredentials = credentials
+        ? runtime.crypto.encryptJson(dek, authCtx.tenantId, credentials)
         : (existing?.encryptedCredentials ?? null);
+      // A judging model that could not be asked would fail every investigation, so it is refused here.
+      if (judgeModelIds.length > 0 && entry.requiresKey && !encryptedCredentials) return null;
 
-      if (existing) {
-        const [updated] = await tx
-          .update(providerConfigs)
-          .set({
-            enabled: parsed.data.enabled,
-            settings: parsed.data.settings,
-            encryptedCredentials,
-            updatedAt: new Date(),
-          })
-          .where(eq(providerConfigs.id, existing.id))
-          .returning();
-        return updated;
-      }
+      const [row] = existing
+        ? await tx
+            .update(providerConfigs)
+            .set({ enabled, settings, encryptedCredentials, updatedAt: new Date() })
+            .where(eq(providerConfigs.id, existing.id))
+            .returning()
+        : await tx
+            .insert(providerConfigs)
+            .values({
+              id: `prv_${randomUUID().slice(0, 12)}`,
+              tenantId: authCtx.tenantId,
+              family,
+              provider,
+              enabled,
+              settings,
+              encryptedCredentials,
+            })
+            .returning();
 
-      const [inserted] = await tx
-        .insert(providerConfigs)
-        .values({
-          id: `prv_${randomUUID().slice(0, 12)}`,
-          tenantId: authCtx.tenantId,
-          family: parsed.data.family,
-          provider: parsed.data.provider,
-          enabled: parsed.data.enabled,
-          settings: parsed.data.settings,
-          encryptedCredentials,
-        })
-        .returning();
-
+      // Every save is recorded: which models judge cases, and whether a key changed, affect decisions.
       await appendAuditEvent(tx, {
         tenantId: authCtx.tenantId,
         action: 'provider.configured',
         actorKind: 'operator',
         actorUserId: userIdOf(authCtx),
         metadata: {
-          family: parsed.data.family,
-          provider: parsed.data.provider,
-          enabled: parsed.data.enabled,
+          family,
+          provider,
+          enabled,
+          keyChanged: Boolean(credentials),
+          ...(family === 'model' ? { judgeModelIds } : {}),
         },
       });
-      return inserted;
+      return row;
     });
 
+    if (saved === null) {
+      return c.json(
+        { error: 'validation_error', message: "Judging models: add this provider's API key first." },
+        400,
+      );
+    }
     return c.json({
       provider: {
         ...saved,
