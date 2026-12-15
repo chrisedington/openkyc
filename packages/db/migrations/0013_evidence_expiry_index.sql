@@ -1,0 +1,1 @@
+CREATE INDEX "evidence_expires_idx" ON "evidence" USING btree ("expires_at") WHERE "evidence"."expires_at" is not null;
