@@ -29,9 +29,21 @@ interface QuestionnaireRow {
   definition: QuestionnaireTemplate;
 }
 
-export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
+export function QuestionnaireBuilder({
+  canPublish,
+  onUnpublished,
+}: {
+  canPublish: boolean;
+  /** Told the names of the questionnaires with unpublished edits, whenever they change. */
+  onUnpublished: (names: string[]) => void;
+}) {
   const [list, setList] = useState<QuestionnaireRow[]>([]);
   const drafts = useDrafts(list, STARTER_KYC_QUESTIONNAIRE);
+  const unpublishedNames = drafts.unpublished.map((q) => q.name);
+  const unpublishedKey = JSON.stringify(unpublishedNames);
+  useEffect(() => {
+    onUnpublished(JSON.parse(unpublishedKey) as string[]);
+  }, [unpublishedKey, onUnpublished]);
   const template = drafts.current;
   const setTemplate = drafts.edit;
   const [previewMode, setPreviewMode] = useState(false);
