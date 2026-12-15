@@ -33,6 +33,7 @@ import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
 import { registerCaseDecisionRoutes } from './routes-case-decision.ts';
+import { registerEvidenceFileRoutes } from './routes-evidence-files.ts';
 import { createCase } from './case-create.ts';
 
 export function registerCaseRoutes(
@@ -207,7 +208,11 @@ export function registerCaseRoutes(
       return {
         case: { ...caseRow, applicantTokenHash: undefined },
         subject: subjectRow ? { ...subjectRow, encryptedProfile: undefined, profile } : null,
-        evidence: evRows.map((e) => ({ ...e, encryptedPayload: undefined })),
+        // Where a file is stored stays on the server; the console asks for it by ID.
+        evidence: evRows.map(({ encryptedPayload: _payload, storageKey, ...e }) => ({
+          ...e,
+          hasFile: storageKey !== null,
+        })),
         checks: chkRows,
         ownershipNodes: ownRows,
         screeningMatches: matchRows,
@@ -269,4 +274,5 @@ export function registerCaseRoutes(
 
   registerCaseActionRoutes(app, runtime, auth, config);
   registerCaseDecisionRoutes(app, runtime, auth);
+  registerEvidenceFileRoutes(app, runtime, auth, config);
 }

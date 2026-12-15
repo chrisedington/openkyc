@@ -26,6 +26,13 @@ export interface ApiFixture {
     key: string,
     extra?: Record<string, unknown>,
   ): Promise<{ id: string; referenceCode: string; applicantToken: string; applicantUrl: string }>;
+  /** Uploads a photo through the applicant's hosted flow, as their browser would. */
+  uploadDocument(
+    token: string,
+    slot: string,
+    bytes: Buffer,
+    extra?: Record<string, string>,
+  ): Promise<Response>;
   drop(): Promise<void>;
 }
 
@@ -96,6 +103,15 @@ export async function createApiFixture(): Promise<ApiFixture> {
         applicantToken: string;
         applicantUrl: string;
       };
+    },
+    uploadDocument(token, slot, bytes, extra = {}) {
+      const form = new FormData();
+      form.set('slot', slot);
+      form.set('file', new File([new Uint8Array(bytes)], 'upload.jpg', { type: 'image/jpeg' }));
+      for (const [k, v] of Object.entries(extra)) form.set(k, v);
+      return Promise.resolve(
+        server.app.request(`/api/applicant/${token}/documents`, { method: 'POST', body: form }),
+      );
     },
     drop: () => testDb.drop(),
   };
