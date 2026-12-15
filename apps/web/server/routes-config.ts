@@ -3,7 +3,12 @@ import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { parseOfficialSanctionsCsv } from '@openkyc/adapters';
-import { PolicyConfigSchema, QuestionnaireTemplateSchema, WorkflowDefinitionSchema } from '@openkyc/core';
+import {
+  ADMIN_ROLES,
+  PolicyConfigSchema,
+  QuestionnaireTemplateSchema,
+  WorkflowDefinitionSchema,
+} from '@openkyc/core';
 import {
   appendAuditEvent,
   getOrCreateTenantDek,
@@ -17,7 +22,7 @@ import {
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
-import { requireRole, requireTenantAuth, type AppVariables } from './middleware.ts';
+import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
 import { registerOpsRoutes } from './routes-ops.ts';
 
 const PROVIDER_CATALOG = [
@@ -118,9 +123,9 @@ export function registerConfigRoutes(
   auth: OpenKycAuth,
   config: ServerConfig,
 ): void {
-  const authed = requireTenantAuth(runtime, auth);
+  const guard = createGuard(runtime, auth);
 
-  app.get('/api/v1/workflows', authed, async (c) => {
+  app.get('/api/v1/workflows', guard({ scope: 'workflows:manage' }), async (c) => {
     const authCtx = c.get('auth');
     const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
@@ -132,9 +137,7 @@ export function registerConfigRoutes(
     return c.json({ workflows: rows });
   });
 
-  app.post('/api/v1/workflows', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
+  app.post('/api/v1/workflows', guard({ scope: 'workflows:manage', roles: ADMIN_ROLES }), async (c) => {
     const authCtx = c.get('auth');
     const parsed = WorkflowDefinitionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
@@ -170,7 +173,7 @@ export function registerConfigRoutes(
         tenantId: authCtx.tenantId,
         action: 'workflow.published',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: { workflowId: id, slug: def.slug, version: nextVer, mode: def.mode },
       });
       return inserted;
@@ -178,7 +181,7 @@ export function registerConfigRoutes(
     return c.json({ workflow: row }, 201);
   });
 
-  app.get('/api/v1/questionnaires', authed, async (c) => {
+  app.get('/api/v1/questionnaires', guard({ scope: 'workflows:manage' }), async (c) => {
     const authCtx = c.get('auth');
     const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
@@ -190,9 +193,7 @@ export function registerConfigRoutes(
     return c.json({ questionnaires: rows });
   });
 
-  app.post('/api/v1/questionnaires', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
+  app.post('/api/v1/questionnaires', guard({ scope: 'workflows:manage', roles: ADMIN_ROLES }), async (c) => {
     const authCtx = c.get('auth');
     const parsed = QuestionnaireTemplateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
@@ -225,7 +226,7 @@ export function registerConfigRoutes(
         tenantId: authCtx.tenantId,
         action: 'questionnaire.published',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: { questionnaireId: id, slug: def.slug, version: nextVer },
       });
       return inserted;
@@ -233,7 +234,7 @@ export function registerConfigRoutes(
     return c.json({ questionnaire: row }, 201);
   });
 
-  app.get('/api/v1/policies', authed, async (c) => {
+  app.get('/api/v1/policies', guard({ scope: 'workflows:manage' }), async (c) => {
     const authCtx = c.get('auth');
     const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
@@ -245,10 +246,8 @@ export function registerConfigRoutes(
     return c.json({ policies: rows });
   });
 
-  app.post('/api/v1/policies', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
+  app.post('/api/v1/policies', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const parsed = PolicyConfigSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
@@ -274,7 +273,7 @@ export function registerConfigRoutes(
           subjectType: pol.subjectType,
           status: 'active',
           config: { ...pol, id, version: nextVer },
-          createdByUserId: authCtx.userId ?? null,
+          createdByUserId: userIdOf(authCtx),
           publishedAt: new Date(),
         })
         .returning();
@@ -283,7 +282,7 @@ export function registerConfigRoutes(
         tenantId: authCtx.tenantId,
         action: 'policy.published',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: { policyId: id, slug: pol.slug, version: nextVer },
       });
       return inserted;
@@ -291,8 +290,8 @@ export function registerConfigRoutes(
     return c.json({ policy: row }, 201);
   });
 
-  app.get('/api/v1/providers', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.get('/api/v1/providers', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const configured = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
         .select({
@@ -318,10 +317,8 @@ export function registerConfigRoutes(
     });
   });
 
-  app.put('/api/v1/providers', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
+  app.put('/api/v1/providers', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
 
     const parsed = z
       .object({
@@ -383,7 +380,7 @@ export function registerConfigRoutes(
         tenantId: authCtx.tenantId,
         action: 'provider.configured',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: {
           family: parsed.data.family,
           provider: parsed.data.provider,
@@ -402,10 +399,8 @@ export function registerConfigRoutes(
     });
   });
 
-  app.post('/api/v1/sanctions/import', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
+  app.post('/api/v1/sanctions/import', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
 
     const parsed = z
       .object({
@@ -441,7 +436,7 @@ export function registerConfigRoutes(
         tenantId: authCtx.tenantId,
         action: 'sanctions.index_imported',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: { sourceList: parsed.data.sourceList, count: entries.length },
       });
     });

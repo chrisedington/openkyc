@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, desc, eq, gt, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  ADMIN_ROLES,
+  API_SCOPES,
   appUrl,
   generateApiKey,
   generateOpaqueToken,
@@ -28,16 +30,20 @@ import {
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import {
+  createGuard,
+  createRateLimiter,
   hasRecentStepUp,
-  rateLimitMiddleware,
-  requireRole,
-  requireTenantAuth,
+  sessionAuth,
+  userIdOf,
   type AppVariables,
 } from './middleware.ts';
+import { withSetupClaimGrant } from './signup-policy.ts';
 import { createTenantWithDefaults } from './tenant-provision.ts';
 
+const STEP_UP_WINDOW_MS = 5 * 60 * 1000;
+
 const ClaimSchema = z.object({
-  setupToken: z.string().optional(),
+  setupToken: z.string().min(16).max(256),
   name: z.string().min(1).max(120),
   email: z.email(),
   password: z.string().min(8).max(128),
@@ -47,35 +53,41 @@ const ClaimSchema = z.object({
 const CreateApiKeySchema = z.object({
   name: z.string().min(1).max(100),
   environment: z.enum(['live', 'test']).default('live'),
-  scopes: z
-    .array(
-      z.enum([
-        'cases:read',
-        'cases:write',
-        'cases:decide',
-        'workflows:manage',
-        'audit:read',
-        'mcp:read',
-        '*',
-      ]),
-    )
-    .min(1),
+  scopes: z.array(z.enum(API_SCOPES)).min(1),
 });
 
+/** An instance is claimed once its first owner, the platform administrator, exists. */
+async function isClaimed(runtime: DbRuntime): Promise<boolean> {
+  const [admin] = await runtime.db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.isPlatformAdmin, true))
+    .limit(1);
+  return Boolean(admin);
+}
+
+/**
+ * Issues the single-use link that claims an unclaimed instance. `OPENKYC_SETUP_TOKEN` fixes the
+ * token for unattended installs; otherwise a fresh one is generated and printed at each boot.
+ */
 export async function ensureInitialSetupLink(
   runtime: DbRuntime,
   config: ServerConfig,
 ): Promise<string | null> {
-  const [userCount] = await runtime.db.select({ total: count() }).from(users);
-  if ((userCount?.total ?? 0) > 0) return null;
+  if (await isClaimed(runtime)) return null;
 
-  const rawToken = generateOpaqueToken(32);
-  const tokenHash = hashSecret(rawToken);
-  await runtime.db.insert(setupTokens).values({
-    id: `stp_${randomUUID().slice(0, 12)}`,
-    tokenHash,
-    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-  });
+  const rawToken = config.setupToken ?? generateOpaqueToken(32);
+  await runtime.db
+    .insert(setupTokens)
+    .values({
+      id: `stp_${randomUUID().slice(0, 12)}`,
+      tokenHash: hashSecret(rawToken),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    })
+    .onConflictDoUpdate({
+      target: setupTokens.tokenHash,
+      set: { expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), usedAt: null },
+    });
   return appUrl(`/setup?token=${rawToken}`, config.appUrl);
 }
 
@@ -85,9 +97,10 @@ export function registerSetupAndSecurityRoutes(
   auth: OpenKycAuth,
   config: ServerConfig,
 ): void {
+  const limit = createRateLimiter(config);
+
   app.get('/api/setup/status', async (c) => {
-    const [userCount] = await runtime.db.select({ total: count() }).from(users);
-    const claimed = (userCount?.total ?? 0) > 0;
+    const claimed = await isClaimed(runtime);
     return c.json({
       claimed,
       deploymentMode: config.deploymentMode,
@@ -99,9 +112,8 @@ export function registerSetupAndSecurityRoutes(
     });
   });
 
-  app.post('/api/setup/claim', rateLimitMiddleware({ max: 10, windowMs: 60_000 }), async (c) => {
-    const [userCount] = await runtime.db.select({ total: count() }).from(users);
-    if ((userCount?.total ?? 0) > 0) {
+  app.post('/api/setup/claim', limit({ name: 'setup-claim', max: 10, windowMs: 60_000 }), async (c) => {
+    if (await isClaimed(runtime)) {
       return c.json(
         { error: 'setup_already_complete', message: 'This instance has already been set up.' },
         403,
@@ -120,42 +132,40 @@ export function registerSetupAndSecurityRoutes(
     const pwCheck = validatePasswordStrength(parsed.data.password);
     if (!pwCheck.valid) return c.json({ error: 'weak_password', message: pwCheck.reason }, 400);
 
-    // Require valid single-use setup token in production
-    if (config.appEnv === 'production' || parsed.data.setupToken) {
-      if (!parsed.data.setupToken) {
-        return c.json({ error: 'setup_token_invalid', message: 'A valid setup token is required.' }, 401);
-      }
-      const tokenHash = hashSecret(parsed.data.setupToken);
-      const [tokenRow] = await runtime.db
-        .select()
-        .from(setupTokens)
-        .where(
-          and(
-            eq(setupTokens.tokenHash, tokenHash),
-            isNull(setupTokens.usedAt),
-            gt(setupTokens.expiresAt, new Date()),
-          ),
-        )
-        .limit(1);
-      if (!tokenRow) {
-        return c.json(
-          { error: 'setup_token_invalid', message: 'That setup link is invalid, already used, or expired.' },
-          401,
-        );
-      }
-      await runtime.db.update(setupTokens).set({ usedAt: new Date() }).where(eq(setupTokens.id, tokenRow.id));
+    // The single-use token from the setup link proves the claimant can read the server's logs
+    // or configuration. Marking it used in the same statement stops two claims racing.
+    const [tokenRow] = await runtime.db
+      .update(setupTokens)
+      .set({ usedAt: new Date() })
+      .where(
+        and(
+          eq(setupTokens.tokenHash, hashSecret(parsed.data.setupToken)),
+          isNull(setupTokens.usedAt),
+          gt(setupTokens.expiresAt, new Date()),
+        ),
+      )
+      .returning({ id: setupTokens.id });
+    if (!tokenRow) {
+      return c.json(
+        { error: 'setup_token_invalid', message: 'That setup link is invalid, already used, or expired.' },
+        401,
+      );
     }
 
-    const signUpRes = await auth.api.signUpEmail({
-      body: {
-        name: parsed.data.name.trim(),
-        email: parsed.data.email.trim().toLowerCase(),
-        password: parsed.data.password,
-      },
-      asResponse: true,
-    });
+    const signUpRes = await withSetupClaimGrant(() =>
+      auth.api.signUpEmail({
+        body: {
+          name: parsed.data.name.trim(),
+          email: parsed.data.email.trim().toLowerCase(),
+          password: parsed.data.password,
+        },
+        asResponse: true,
+      }),
+    );
 
     if (!signUpRes.ok) {
+      // Give the token back so the owner can correct the form and try again.
+      await runtime.db.update(setupTokens).set({ usedAt: null }).where(eq(setupTokens.id, tokenRow.id));
       const errText = await signUpRes.text();
       return c.json({ error: 'setup_failed', message: errText }, 400);
     }
@@ -207,10 +217,10 @@ export function registerSetupAndSecurityRoutes(
   });
 
   // Authenticated security & session routes
-  const authed = requireTenantAuth(runtime, auth);
+  const guard = createGuard(runtime, auth);
 
-  app.get('/api/security/me', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.get('/api/security/me', guard({ sessionOnly: true }), async (c) => {
+    const authCtx = sessionAuth(c);
     const [org] = await runtime.db
       .select()
       .from(organizations)
@@ -272,8 +282,8 @@ export function registerSetupAndSecurityRoutes(
     });
   });
 
-  app.post('/api/security/switch-workspace', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.post('/api/security/switch-workspace', guard({ sessionOnly: true }), async (c) => {
+    const authCtx = sessionAuth(c);
     if (!authCtx.userId || !authCtx.sessionId) {
       return c.json({ error: 'session_required' }, 400);
     }
@@ -299,42 +309,55 @@ export function registerSetupAndSecurityRoutes(
     return c.json({ ok: true, tenantId: membership.organizationId, role: membership.role });
   });
 
-  app.post('/api/security/confirm', authed, rateLimitMiddleware({ max: 15, windowMs: 60_000 }), async (c) => {
-    const authCtx = c.get('auth');
-    if (!authCtx.userId || !authCtx.sessionId) {
-      return c.json({ error: 'session_required' }, 400);
-    }
-    const body = z
-      .object({ method: z.enum(['password', 'passkey', 'session_fresh']), password: z.string().optional() })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'validation_error' }, 400);
+  app.post(
+    '/api/security/confirm',
+    guard({ sessionOnly: true }),
+    limit({ name: 'step-up', max: 15, windowMs: 60_000 }),
+    async (c) => {
+      const authCtx = sessionAuth(c);
+      const body = z
+        .object({ method: z.enum(['password', 'recent_sign_in']), password: z.string().max(128).optional() })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'validation_error' }, 400);
 
-    if (body.data.method === 'password') {
-      if (!body.data.password || !authCtx.userEmail) {
-        return c.json({ error: 'invalid_credentials', message: 'Password is required.' }, 400);
+      if (body.data.method === 'password') {
+        if (!body.data.password) {
+          return c.json({ error: 'invalid_credentials', message: 'Enter your password.' }, 400);
+        }
+        const verified = await auth.api
+          .verifyPassword({ body: { password: body.data.password }, headers: c.req.raw.headers })
+          .then(() => true)
+          .catch(() => false);
+        if (!verified) {
+          return c.json({ error: 'invalid_credentials', message: 'That password is not correct.' }, 401);
+        }
+      } else {
+        // People who sign in with a passkey or an emailed code confirm by signing in again: the
+        // fresh session itself is the proof.
+        const [current] = await runtime.db
+          .select({ createdAt: sessions.createdAt })
+          .from(sessions)
+          .where(eq(sessions.id, authCtx.sessionId))
+          .limit(1);
+        if (!current || Date.now() - current.createdAt.getTime() > STEP_UP_WINDOW_MS) {
+          return c.json({ error: 'sign_in_again', message: 'Sign in again to confirm it is you.' }, 401);
+        }
       }
-      const verifyRes = await auth.api.signInEmail({
-        body: { email: authCtx.userEmail, password: body.data.password },
-        asResponse: true,
+
+      const expiresAt = new Date(Date.now() + STEP_UP_WINDOW_MS);
+      await runtime.db.insert(stepUpConfirmations).values({
+        id: `sup_${randomUUID().slice(0, 12)}`,
+        userId: authCtx.userId,
+        sessionId: authCtx.sessionId,
+        method: body.data.method,
+        expiresAt,
       });
-      if (!verifyRes.ok) {
-        return c.json({ error: 'invalid_credentials', message: 'Password confirmation failed.' }, 401);
-      }
-    }
+      return c.json({ ok: true, expiresAt: expiresAt.toISOString() });
+    },
+  );
 
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-    await runtime.db.insert(stepUpConfirmations).values({
-      id: `sup_${randomUUID().slice(0, 12)}`,
-      userId: authCtx.userId,
-      sessionId: authCtx.sessionId,
-      method: body.data.method,
-      expiresAt,
-    });
-    return c.json({ ok: true, expiresAt: expiresAt.toISOString() });
-  });
-
-  app.get('/api/security/sessions', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.get('/api/security/sessions', guard({ sessionOnly: true }), async (c) => {
+    const authCtx = sessionAuth(c);
     if (!authCtx.userId) return c.json({ sessions: [] });
     const rows = await runtime.db
       .select()
@@ -354,16 +377,16 @@ export function registerSetupAndSecurityRoutes(
     });
   });
 
-  app.delete('/api/security/sessions/:id', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.delete('/api/security/sessions/:id', guard({ sessionOnly: true }), async (c) => {
+    const authCtx = sessionAuth(c);
     if (!authCtx.userId) return c.json({ error: 'unauthorized' }, 401);
     const id = c.req.param('id');
     await runtime.db.delete(sessions).where(and(eq(sessions.id, id), eq(sessions.userId, authCtx.userId)));
     return c.json({ ok: true });
   });
 
-  app.post('/api/security/sessions/revoke-others', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.post('/api/security/sessions/revoke-others', guard({ sessionOnly: true }), async (c) => {
+    const authCtx = sessionAuth(c);
     if (!authCtx.userId || !authCtx.sessionId) return c.json({ error: 'unauthorized' }, 401);
     await runtime.db
       .delete(sessions)
@@ -371,8 +394,8 @@ export function registerSetupAndSecurityRoutes(
     return c.json({ ok: true });
   });
 
-  app.delete('/api/security/methods/:id', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.delete('/api/security/methods/:id', guard({ sessionOnly: true }), async (c) => {
+    const authCtx = sessionAuth(c);
     if (!authCtx.userId) return c.json({ error: 'unauthorized' }, 401);
     const allAccounts = await runtime.db.select().from(accounts).where(eq(accounts.userId, authCtx.userId));
     const allPasskeys = await runtime.db.select().from(passkeys).where(eq(passkeys.userId, authCtx.userId));
@@ -388,8 +411,8 @@ export function registerSetupAndSecurityRoutes(
     return c.json({ ok: true });
   });
 
-  app.get('/api/v1/api-keys', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.get('/api/v1/api-keys', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
         .select({
@@ -408,16 +431,8 @@ export function registerSetupAndSecurityRoutes(
     return c.json({ apiKeys: rows });
   });
 
-  app.post('/api/v1/api-keys', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
-    if (!(await hasRecentStepUp(runtime, authCtx))) {
-      return c.json(
-        { error: 'step_up_required', message: 'Confirm your identity to create an API key.' },
-        403,
-      );
-    }
+  app.post('/api/v1/api-keys', guard({ sessionOnly: true, roles: ADMIN_ROLES, stepUp: true }), async (c) => {
+    const authCtx = sessionAuth(c);
 
     const parsed = CreateApiKeySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
@@ -433,13 +448,13 @@ export function registerSetupAndSecurityRoutes(
         keyPrefix: generated.prefix,
         keyHash: generated.hash,
         scopes: parsed.data.scopes,
-        createdByUserId: authCtx.userId ?? null,
+        createdByUserId: userIdOf(authCtx),
       });
       await appendAuditEvent(tx, {
         tenantId: authCtx.tenantId,
         action: 'api_key.created',
         actorKind: authCtx.authType === 'session' ? 'operator' : 'api',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: { keyId: id, keyPrefix: generated.prefix, scopes: parsed.data.scopes },
       });
     });
@@ -450,10 +465,8 @@ export function registerSetupAndSecurityRoutes(
     );
   });
 
-  app.delete('/api/v1/api-keys/:id', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
+  app.delete('/api/v1/api-keys/:id', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const id = c.req.param('id');
 
     await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
@@ -465,7 +478,7 @@ export function registerSetupAndSecurityRoutes(
         tenantId: authCtx.tenantId,
         action: 'api_key.revoked',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: { keyId: id },
       });
     });

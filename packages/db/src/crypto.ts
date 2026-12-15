@@ -24,14 +24,11 @@ export class EnvelopeCrypto {
 
   constructor(options?: { primaryKey?: string; readKeys?: string[] }) {
     const isProd = process.env['APP_ENV'] === 'production' || process.env['NODE_ENV'] === 'production';
-    const rawPrimary =
-      options?.primaryKey ?? process.env['OPENKYC_MASTER_KEY'] ?? process.env['KMS_LOCAL_MASTER_KEY'] ?? '';
+    const rawPrimary = options?.primaryKey ?? process.env['OPENKYC_MASTER_KEY'] ?? '';
 
     if (!rawPrimary.trim() || rawPrimary.trim() === DEV_MASTER_KEY_RAW) {
       if (isProd) {
-        throw new Error(
-          'OPENKYC_MASTER_KEY (or KMS_LOCAL_MASTER_KEY) must be set to a unique high-entropy secret in production.',
-        );
+        throw new Error('OPENKYC_MASTER_KEY must be set to a unique high-entropy secret in production.');
       }
     }
 

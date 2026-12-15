@@ -1,23 +1,19 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_KYC_POLICY, STARTER_KYC_WORKFLOW, verifyAuditChain } from '@openkyc/core';
 import {
   applyCaseTransition,
   claimNextJob,
   completeJob,
-  createDb,
   enqueueJob,
   EnvelopeCrypto,
   failJob,
   getOrCreateTenantDek,
-  runMigrations,
   withTenant,
   type DbRuntime,
 } from '../src/index.ts';
 import * as schema from '../src/schema.ts';
-
-const TEST_DB_URL =
-  process.env['TEST_DATABASE_URL'] ?? 'postgres://openkyc:openkyc_dev_password@127.0.0.1:5439/openkyc';
+import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
 
 describe('EnvelopeCrypto', () => {
   it('wraps tenant DEKs, encrypts/decrypts JSON and bytes, and rejects cross-tenant AAD', () => {
@@ -42,46 +38,20 @@ describe('EnvelopeCrypto', () => {
   });
 });
 
-describe('PostgreSQL schema, RLS, append-only audit log, jobs, and transitions', () => {
+describe('PostgreSQL schema, tenant scoping, append-only audit log, jobs, and transitions', () => {
+  let testDb: TestDatabase;
   let runtime: DbRuntime;
-  let rlsRuntime: DbRuntime;
-  let dbAvailable = false;
 
   beforeAll(async () => {
-    runtime = createDb(TEST_DB_URL);
-    try {
-      await runtime.pool.query('SELECT 1');
-      dbAvailable = true;
-    } catch {
-      dbAvailable = false;
-      return;
-    }
-    await runMigrations(runtime.pool);
-
-    // Create a non-superuser role to verify PostgreSQL RLS enforcement directly
-    await runtime.pool.query(`
-      DO $$
-      BEGIN
-        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'openkyc_rls_test') THEN
-          CREATE ROLE openkyc_rls_test LOGIN PASSWORD 'rls_test_pw' NOSUPERUSER NOBYPASSRLS;
-        END IF;
-      END $$;
-      GRANT USAGE ON SCHEMA public TO openkyc_rls_test;
-      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO openkyc_rls_test;
-    `);
-
-    const rlsUrl = TEST_DB_URL.replace(/\/\/[^@]+@/, '//openkyc_rls_test:rls_test_pw@');
-    rlsRuntime = createDb(rlsUrl);
+    testDb = await createTestDatabase();
+    runtime = testDb.runtime;
   });
 
   afterAll(async () => {
-    await rlsRuntime?.close();
-    await runtime?.close();
+    await testDb?.drop();
   });
 
-  it('enforces row-level security isolation between tenants and blocks audit mutation', async () => {
-    if (!dbAvailable) return;
-
+  it('scopes tenant queries, keeps a valid audit hash chain and blocks audit mutation', async () => {
     const tA = `org_rls_a_${Date.now()}`;
     const tB = `org_rls_b_${Date.now()}`;
     const uA = `usr_rls_a_${Date.now()}`;
@@ -99,14 +69,14 @@ describe('PostgreSQL schema, RLS, append-only audit log, jobs, and transitions',
     const caseIdA = `case_a_${Date.now()}`;
     const subIdA = `sub_a_${Date.now()}`;
 
-    await withTenant(rlsRuntime.db, tA, async (tx) => {
-      const dek = await getOrCreateTenantDek(tx, rlsRuntime.crypto, tA);
+    await withTenant(runtime.db, tA, async (tx) => {
+      const dek = await getOrCreateTenantDek(tx, runtime.crypto, tA);
       await tx.insert(schema.subjects).values({
         id: subIdA,
         tenantId: tA,
         kind: 'person',
         displayName: 'Anna Maria Eriksson',
-        encryptedProfile: rlsRuntime.crypto.encryptJson(dek, tA, { fullName: 'Anna Maria Eriksson' }),
+        encryptedProfile: runtime.crypto.encryptJson(dek, tA, { fullName: 'Anna Maria Eriksson' }),
       });
       await tx.insert(schema.cases).values({
         id: caseIdA,
@@ -144,14 +114,17 @@ describe('PostgreSQL schema, RLS, append-only audit log, jobs, and transitions',
       expect(t2.ok && t2.state).toBe('ready_for_review');
     });
 
-    // Verify Tenant B cannot see Tenant A's case EVEN WITHOUT a WHERE tenant_id filter!
-    const leakedRows = await withTenant(rlsRuntime.db, tB, async (tx) =>
-      tx.select({ id: schema.cases.id }).from(schema.cases).where(eq(schema.cases.id, caseIdA)),
+    // A tenant-scoped lookup from tenant B never returns tenant A's case.
+    const leakedRows = await withTenant(runtime.db, tB, async (tx) =>
+      tx
+        .select({ id: schema.cases.id })
+        .from(schema.cases)
+        .where(and(eq(schema.cases.id, caseIdA), eq(schema.cases.tenantId, tB))),
     );
     expect(leakedRows).toHaveLength(0);
 
     // Verify Tenant A sees its own case and valid SHA-256 audit hash chain
-    await withTenant(rlsRuntime.db, tA, async (tx) => {
+    await withTenant(runtime.db, tA, async (tx) => {
       const ownRows = await tx
         .select({ id: schema.cases.id, state: schema.cases.state })
         .from(schema.cases)
@@ -199,8 +172,6 @@ describe('PostgreSQL schema, RLS, append-only audit log, jobs, and transitions',
   });
 
   it('claims durable Postgres jobs with SKIP LOCKED, retries, and completes', async () => {
-    if (!dbAvailable) return;
-
     await runtime.db.execute(sql`DELETE FROM jobs WHERE idempotency_key LIKE 'test-job-%'`);
     const key = `test-job-${Date.now()}`;
     const id1 = await enqueueJob(runtime.db, {

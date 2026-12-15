@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { E2E_SETUP_TOKEN } from '../playwright.config.ts';
 
 const SCREENSHOT_DIR = process.env['E2E_SCREENSHOT_DIR'] ?? '';
 
@@ -15,9 +16,10 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     page,
     browser,
   }) => {
-    // Redirects unclaimed instance to /setup
+    // An unclaimed instance sends visitors to /setup; claiming needs the link from the server log.
     await page.goto('/');
     await expect(page).toHaveURL(/\/setup/);
+    await page.goto(`/setup?token=${E2E_SETUP_TOKEN}`);
     await maybeShot(page, '01-setup-desktop.png');
 
     await page.getByTestId('setup-workspace-input').fill('Acme Pay');

@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { EnvelopeCrypto } from './crypto.ts';
@@ -15,7 +15,9 @@ export interface DbRuntime {
 
 export function createDb(connectionString?: string, crypto?: EnvelopeCrypto): DbRuntime {
   const url =
-    connectionString ?? process.env['DATABASE_URL'] ?? 'postgres://openkyc:openkyc@127.0.0.1:5439/openkyc';
+    connectionString ??
+    process.env['DATABASE_URL'] ??
+    'postgres://openkyc:openkyc_dev_password@127.0.0.1:5439/openkyc';
   const pool = new Pool({
     connectionString: url,
     max: 15,
@@ -37,8 +39,9 @@ export function createDb(connectionString?: string, crypto?: EnvelopeCrypto): Db
 export type TenantTx = Parameters<Parameters<OpenKycDb['transaction']>[0]>[0];
 
 /**
- * Executes a tenant-scoped database transaction with PostgreSQL Row-Level Security
- * context bound via `SET LOCAL app.current_tenant_id`.
+ * Runs `fn` in one transaction for the tenant resolved from the server-side session or API key.
+ * Tenant isolation is enforced in the application: every query inside must filter on `tenantId`
+ * (see docs/decisions/0009-application-layer-tenant-isolation.md).
  */
 export async function withTenant<T>(
   db: OpenKycDb,
@@ -48,10 +51,7 @@ export async function withTenant<T>(
   if (!tenantId || tenantId.trim().length === 0) {
     throw new Error('withTenant requires a non-empty tenantId from the server session.');
   }
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`);
-    return fn(tx);
-  });
+  return db.transaction((tx) => fn(tx));
 }
 
 export async function getOrCreateTenantDek(

@@ -3,7 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { runPublicEvalSuite } from '@openkyc/agents';
-import { assertSafeOutboundUrl, generateOpaqueToken, verifyAuditChain } from '@openkyc/core';
+import { ADMIN_ROLES, assertSafeOutboundUrl, generateOpaqueToken, verifyAuditChain } from '@openkyc/core';
 import {
   agentRuns,
   appendAuditEvent,
@@ -23,7 +23,7 @@ import {
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
-import { hasRecentStepUp, requireRole, requireTenantAuth, type AppVariables } from './middleware.ts';
+import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
 
 export function registerOpsRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -31,10 +31,10 @@ export function registerOpsRoutes(
   auth: OpenKycAuth,
   config: ServerConfig,
 ): void {
-  const authed = requireTenantAuth(runtime, auth);
+  const guard = createGuard(runtime, auth);
 
-  app.get('/api/v1/webhooks', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.get('/api/v1/webhooks', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const data = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
       const hooks = await tx
         .select({
@@ -58,16 +58,8 @@ export function registerOpsRoutes(
     return c.json(data);
   });
 
-  app.post('/api/v1/webhooks', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
-    if (!(await hasRecentStepUp(runtime, authCtx))) {
-      return c.json(
-        { error: 'step_up_required', message: 'Confirm your identity to create a webhook.' },
-        403,
-      );
-    }
+  app.post('/api/v1/webhooks', guard({ sessionOnly: true, roles: ADMIN_ROLES, stepUp: true }), async (c) => {
+    const authCtx = sessionAuth(c);
 
     const parsed = z
       .object({
@@ -103,7 +95,7 @@ export function registerOpsRoutes(
         tenantId: authCtx.tenantId,
         action: 'webhook.created',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: { webhookId: id, events: parsed.data.events },
       });
     });
@@ -111,10 +103,8 @@ export function registerOpsRoutes(
     return c.json({ id, url: parsed.data.url, events: parsed.data.events, signingSecret }, 201);
   });
 
-  app.delete('/api/v1/webhooks/:id', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
+  app.delete('/api/v1/webhooks/:id', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const id = c.req.param('id');
     await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
       await tx.delete(webhooks).where(and(eq(webhooks.id, id), eq(webhooks.tenantId, authCtx.tenantId)));
@@ -122,14 +112,14 @@ export function registerOpsRoutes(
         tenantId: authCtx.tenantId,
         action: 'webhook.deleted',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         metadata: { webhookId: id },
       });
     });
     return c.json({ ok: true });
   });
 
-  app.get('/api/v1/audit', authed, async (c) => {
+  app.get('/api/v1/audit', guard({ scope: 'audit:read' }), async (c) => {
     const authCtx = c.get('auth');
     const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
@@ -142,7 +132,7 @@ export function registerOpsRoutes(
     return c.json({ events: rows });
   });
 
-  app.get('/api/v1/audit/verify', authed, async (c) => {
+  app.get('/api/v1/audit/verify', guard({ scope: 'audit:read' }), async (c) => {
     const authCtx = c.get('auth');
     const caseId = c.req.query('caseId');
     const result = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
@@ -182,7 +172,7 @@ export function registerOpsRoutes(
     return c.json(result);
   });
 
-  app.get('/api/v1/agents', authed, async (c) => {
+  app.get('/api/v1/agents', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
     const runs = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
@@ -195,13 +185,13 @@ export function registerOpsRoutes(
     return c.json({ runs });
   });
 
-  app.post('/api/v1/agents/eval', authed, async (c) => {
+  app.post('/api/v1/agents/eval', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
     const report = await runPublicEvalSuite();
     return c.json(report);
   });
 
-  app.get('/api/v1/retention', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.get('/api/v1/retention', guard({ sessionOnly: true }), async (c) => {
+    const authCtx = sessionAuth(c);
     const data = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
       const pols = await tx.select().from(policies).where(eq(policies.tenantId, authCtx.tenantId));
       const evs = await tx
@@ -225,10 +215,8 @@ export function registerOpsRoutes(
     return c.json(data);
   });
 
-  app.post('/api/v1/retention/purge', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
+  app.post('/api/v1/retention/purge', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const jobId = await enqueueJob(runtime.db, {
       type: 'retention.purge',
       tenantId: authCtx.tenantId,
@@ -237,10 +225,8 @@ export function registerOpsRoutes(
     return c.json({ ok: true, jobId });
   });
 
-  app.post('/api/v1/subjects/:id/erase', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin']);
-    if (roleErr) return roleErr;
-    const authCtx = c.get('auth');
+  app.post('/api/v1/subjects/:id/erase', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const subjectId = c.req.param('id');
 
     await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
@@ -260,7 +246,7 @@ export function registerOpsRoutes(
         tenantId: authCtx.tenantId,
         action: 'subject.erased',
         actorKind: 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         reason: 'Subject erasure request executed; decision records preserved.',
         metadata: { subjectId },
       });
@@ -268,8 +254,8 @@ export function registerOpsRoutes(
     return c.json({ ok: true });
   });
 
-  app.get('/api/v1/team', authed, async (c) => {
-    const authCtx = c.get('auth');
+  app.get('/api/v1/team', guard({ sessionOnly: true }), async (c) => {
+    const authCtx = sessionAuth(c);
     const teamMembers = await runtime.db
       .select({
         id: members.id,

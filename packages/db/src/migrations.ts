@@ -1,62 +1,26 @@
+import { fileURLToPath } from 'node:url';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { Pool } from 'pg';
-import { AUTH_AND_CASE_DDL } from './migrations-ddl.ts';
-import { AUDIT_IMMUTABILITY_SQL, EVIDENCE_AND_OPS_DDL } from './migrations-ops.ts';
 
-export const TENANT_SCOPED_TABLES = [
-  'api_keys',
-  'policies',
-  'questionnaires',
-  'workflows',
-  'subjects',
-  'cases',
-  'ownership_nodes',
-  'evidence',
-  'checks',
-  'screening_matches',
-  'questionnaire_responses',
-  'device_ip_reports',
-  'agent_runs',
-  'agent_traces',
-  'recommendations',
-  'decisions',
-  'case_notes',
-  'provider_configs',
-  'webhooks',
-  'webhook_deliveries',
-  'audit_events',
-] as const;
+const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
 
-function rlsPolicySql(table: string): string {
-  return `
-    ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;
-    DROP POLICY IF EXISTS tenant_isolation_policy ON ${table};
-    CREATE POLICY tenant_isolation_policy ON ${table}
-      USING (
-        current_setting('app.current_tenant_id', true) IS NOT NULL
-        AND current_setting('app.current_tenant_id', true) <> ''
-        AND tenant_id = current_setting('app.current_tenant_id', true)
-      )
-      WITH CHECK (
-        current_setting('app.current_tenant_id', true) IS NOT NULL
-        AND current_setting('app.current_tenant_id', true) <> ''
-        AND tenant_id = current_setting('app.current_tenant_id', true)
-      );
-  `;
-}
+// Arbitrary constant: every process that migrates takes the same session lock,
+// so the web and worker containers starting together cannot race.
+const MIGRATION_LOCK_ID = 7_403_912;
 
+/**
+ * Applies the versioned SQL migrations in `packages/db/migrations` that this database has
+ * not seen yet. Generate new ones with `pnpm --filter @openkyc/db db:generate` after changing
+ * the schema; never edit a migration that has shipped.
+ */
 export async function runMigrations(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    await client.query(AUTH_AND_CASE_DDL);
-    await client.query(EVIDENCE_AND_OPS_DDL);
-    await client.query(AUDIT_IMMUTABILITY_SQL);
-    await client.query(TENANT_SCOPED_TABLES.map((t) => rlsPolicySql(t)).join('\n'));
-    await client.query('COMMIT');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
+    await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_ID]);
+    await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
   } finally {
+    await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_ID]).catch(() => undefined);
     client.release();
   }
 }

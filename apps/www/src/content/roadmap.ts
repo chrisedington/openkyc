@@ -24,7 +24,9 @@ export const phases: Phase[] = [
       done('Case lifecycle as an explicit state machine'),
       done('Threat model and data-handling rules'),
       done('Brand, website and contribution guide'),
-      done('Decisions: runtime stack, auth, Postgres job queue, RLS, workflows and decision models'),
+      done(
+        'Decisions: runtime stack, auth, Postgres job queue, tenant isolation, workflows and decision models',
+      ),
     ],
   },
   {

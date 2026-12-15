@@ -32,5 +32,6 @@ What becomes easier, what becomes harder, what we give up.
 | [0004](0004-provider-neutral-adapters.md) | Provider-neutral adapters for every outside service | Accepted |
 | [0005](0005-runtime-and-app-stack.md) | Bun runtime, Hono API, Vite React app, Drizzle ORM, and oxlint | Accepted |
 | [0006](0006-authentication-and-tenancy.md) | Authentication, multi-tenancy, and deployment modes | Accepted |
-| [0007](0007-postgres-jobs-and-rls.md) | PostgreSQL durable jobs, row-level security, and envelope encryption | Accepted |
+| [0007](0007-postgres-jobs-and-rls.md) | PostgreSQL durable jobs, row-level security, and envelope encryption | Accepted; RLS superseded by 0009 |
 | [0008](0008-workflows-questionnaires-and-decision-models.md) | Workflows, questionnaires, and hybrid decision-model agents | Accepted |
+| [0009](0009-application-layer-tenant-isolation.md) | Tenant isolation in the application, without row-level security | Accepted |

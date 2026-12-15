@@ -11,6 +11,7 @@ import {
   generateOpaqueToken,
   hashSecret,
   PersonProfileSchema,
+  REVIEWER_ROLES,
   STARTER_KYB_WORKFLOW,
   STARTER_KYC_WORKFLOW,
 } from '@openkyc/core';
@@ -39,7 +40,7 @@ import {
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
-import { requireRole, requireTenantAuth, type AppVariables } from './middleware.ts';
+import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
 
 const CreateCaseSchema = z.object({
@@ -58,9 +59,9 @@ export function registerCaseRoutes(
   auth: OpenKycAuth,
   config: ServerConfig,
 ): void {
-  const authed = requireTenantAuth(runtime, auth);
+  const guard = createGuard(runtime, auth);
 
-  app.get('/api/v1/queues', authed, async (c) => {
+  app.get('/api/v1/queues', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
     const counts = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
       const allCases = await tx.select().from(cases).where(eq(cases.tenantId, authCtx.tenantId));
@@ -73,8 +74,9 @@ export function registerCaseRoutes(
         needsReview: allCases.filter(
           (r) => r.state === 'ready_for_review' || r.state === 'awaiting_second_approval',
         ).length,
-        assignedToMe: allCases.filter((r) => r.state === 'in_review' && r.claimedByUserId === authCtx.userId)
-          .length,
+        assignedToMe: allCases.filter(
+          (r) => r.state === 'in_review' && r.claimedByUserId === userIdOf(authCtx),
+        ).length,
         waitingOnApplicant: allCases.filter((r) => r.state === 'awaiting_applicant').length,
         monitoringAlerts:
           allCases.reduce((sum, r) => sum + r.monitoringAlertCount, 0) + pendingMatches.length,
@@ -85,7 +87,7 @@ export function registerCaseRoutes(
     return c.json(counts);
   });
 
-  app.get('/api/v1/cases', authed, async (c) => {
+  app.get('/api/v1/cases', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
     const queue = c.req.query('queue');
     const state = c.req.query('state');
@@ -122,7 +124,7 @@ export function registerCaseRoutes(
           }
           if (
             queue === 'assigned' &&
-            (caseRow.state !== 'in_review' || caseRow.claimedByUserId !== authCtx.userId)
+            (caseRow.state !== 'in_review' || caseRow.claimedByUserId !== userIdOf(authCtx))
           ) {
             return false;
           }
@@ -160,9 +162,7 @@ export function registerCaseRoutes(
     return c.json({ cases: rows });
   });
 
-  app.post('/api/v1/cases', authed, async (c) => {
-    const roleErr = requireRole(c, ['owner', 'admin', 'reviewer', 'senior_reviewer']);
-    if (roleErr) return roleErr;
+  app.post('/api/v1/cases', guard({ scope: 'cases:write', roles: REVIEWER_ROLES }), async (c) => {
     const authCtx = c.get('auth');
 
     const parsed = CreateCaseSchema.safeParse(await c.req.json().catch(() => null));
@@ -228,6 +228,9 @@ export function registerCaseRoutes(
                 .limit(1)
             )[0];
 
+      if (data.workflowId && !wfRow) return { notFound: 'workflow' as const };
+      if (data.policyId && !polRow) return { notFound: 'policy' as const };
+
       const workflowDef =
         wfRow?.definition ?? (data.subjectType === 'business' ? STARTER_KYB_WORKFLOW : STARTER_KYC_WORKFLOW);
       const basePolicy =
@@ -277,7 +280,7 @@ export function registerCaseRoutes(
         caseId,
         action: 'case.created',
         actorKind: authCtx.authType === 'api_key' ? 'api' : 'operator',
-        actorUserId: authCtx.userId ?? null,
+        actorUserId: userIdOf(authCtx),
         newState: 'awaiting_applicant',
         metadata: {
           referenceCode,
@@ -290,6 +293,15 @@ export function registerCaseRoutes(
       return { id: caseId, referenceCode, subjectId };
     });
 
+    if ('notFound' in created) {
+      return c.json(
+        {
+          error: `${created.notFound}_not_found`,
+          message: `No ${created.notFound} with that ID in this workspace.`,
+        },
+        404,
+      );
+    }
     return c.json(
       {
         ...created,
@@ -300,7 +312,7 @@ export function registerCaseRoutes(
     );
   });
 
-  app.get('/api/v1/cases/:id', authed, async (c) => {
+  app.get('/api/v1/cases/:id', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
     const caseId = c.req.param('id');
 
@@ -419,7 +431,7 @@ export function registerCaseRoutes(
     return c.json(detail);
   });
 
-  app.get('/api/v1/subjects', authed, async (c) => {
+  app.get('/api/v1/subjects', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
     const kind = c.req.query('kind');
     const rows = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
@@ -441,7 +453,7 @@ export function registerCaseRoutes(
     return c.json({ subjects: rows });
   });
 
-  app.get('/api/v1/screening', authed, async (c) => {
+  app.get('/api/v1/screening', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
     const status = c.req.query('status');
     const rows = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {

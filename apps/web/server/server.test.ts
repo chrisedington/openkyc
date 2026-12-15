@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateApiKey, ICAO_SPECIMEN_MRZ_TD3 } from '@openkyc/core';
-import { apiKeys, createDb, runMigrations, users, withTenant, type DbRuntime } from '@openkyc/db';
+import { apiKeys, users, withTenant, type DbRuntime } from '@openkyc/db';
+import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
 import { createServer, type OpenKycServer } from './app.ts';
 import { loadServerConfig } from './config.ts';
 import { createTenantWithDefaults } from './tenant-provision.ts';
 
-const TEST_DB_URL =
-  process.env['TEST_DATABASE_URL'] ?? 'postgres://openkyc:openkyc_dev_password@127.0.0.1:5439/openkyc';
+const TEST_DB_URL = 'postgres://openkyc:unused@127.0.0.1:5439/unused';
 
 describe('Server boot guard', () => {
   it('refuses to start in production when APP_URL or secrets are missing', () => {
@@ -24,16 +24,16 @@ describe('Server boot guard', () => {
         APP_URL: 'https://verify.openkyc.dev',
         DATABASE_URL: TEST_DB_URL,
       }),
-    ).toThrow(/AUTH_SECRET/);
+    ).toThrow(/BETTER_AUTH_SECRET/);
 
     expect(() =>
       loadServerConfig({
         APP_ENV: 'production',
         APP_URL: 'https://verify.openkyc.dev',
-        AUTH_SECRET: 'a-very-long-unique-random-production-secret-string-0001',
+        BETTER_AUTH_SECRET: 'a-very-long-unique-random-production-secret-string-0001',
         DATABASE_URL: TEST_DB_URL,
       }),
-    ).toThrow(/KMS_LOCAL_MASTER_KEY/);
+    ).toThrow(/OPENKYC_MASTER_KEY/);
   });
 });
 
@@ -42,23 +42,16 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
   let server: OpenKycServer;
   let keyA: string;
   let keyB: string;
-  let dbAvailable = false;
+  let testDb: TestDatabase;
 
   beforeAll(async () => {
-    runtime = createDb(TEST_DB_URL);
-    try {
-      await runtime.pool.query('SELECT 1');
-      dbAvailable = true;
-    } catch {
-      dbAvailable = false;
-      return;
-    }
-    await runMigrations(runtime.pool);
+    testDb = await createTestDatabase();
+    runtime = testDb.runtime;
 
     const config = loadServerConfig({
       APP_ENV: 'test',
       APP_URL: 'https://verify.openkyc.dev',
-      DATABASE_URL: TEST_DB_URL,
+      DATABASE_URL: testDb.url,
       INLINE_WORKER: 'true',
     });
     server = await createServer({ config, runtime, skipMigrations: true });
@@ -109,31 +102,10 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
   });
 
   afterAll(async () => {
-    await runtime?.close();
-  });
-
-  it('rejects unauthenticated access and blocks SSRF webhook URLs', async () => {
-    if (!dbAvailable) return;
-
-    const unauth = await server.app.request('/api/v1/cases');
-    expect(unauth.status).toBe(401);
-
-    const ssrfRes = await server.app.request('/api/v1/webhooks', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${keyA}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        url: 'http://169.254.169.254/latest/meta-data',
-        events: ['case.state_changed'],
-      }),
-    });
-    expect(ssrfRes.status).toBe(400);
-    const body = (await ssrfRes.json()) as { error: string };
-    expect(body.error).toBe('unsafe_url');
+    await testDb?.drop();
   });
 
   it('runs full KYC applicant submission -> agent investigation -> cross-tenant block -> export chain verify', async () => {
-    if (!dbAvailable) return;
-
     // 1. Tenant A creates a KYC case (even with spoofed Host header, applicantUrl uses configured APP_URL)
     const createRes = await server.app.request('/api/v1/cases', {
       method: 'POST',

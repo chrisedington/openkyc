@@ -31,7 +31,7 @@ import {
 } from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
 import { runInlineCaseInvestigation } from './investigator.ts';
-import { rateLimitMiddleware, type AppVariables } from './middleware.ts';
+import { clientIp, createRateLimiter, type AppVariables } from './middleware.ts';
 
 async function resolveApplicantCase(runtime: DbRuntime, rawToken: string) {
   const tokenHash = hashSecret(rawToken);
@@ -48,7 +48,7 @@ export function registerApplicantRoutes(
   runtime: DbRuntime,
   config: ServerConfig,
 ): void {
-  const limiter = rateLimitMiddleware({ max: 40, windowMs: 60_000 });
+  const limiter = createRateLimiter(config)({ name: 'applicant', max: 60, windowMs: 60_000 });
 
   app.get('/api/applicant/:token', limiter, async (c) => {
     const token = c.req.param('token');
@@ -407,7 +407,7 @@ export function registerApplicantRoutes(
       })
       .safeParse(await c.req.json().catch(() => ({})));
 
-    const ipAddress = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? '127.0.0.1';
+    const ipAddress = clientIp(c, config);
     const userAgent = c.req.header('user-agent') ?? 'Unknown';
 
     const trans = await withTenant(runtime.db, found.tenantId, async (tx) => {

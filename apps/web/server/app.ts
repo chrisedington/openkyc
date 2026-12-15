@@ -1,12 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
-import { count } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { createDb, runMigrations, users, type DbRuntime } from '@openkyc/db';
-import { createAuth, type OpenKycAuth } from './auth.ts';
+import { createDb, runMigrations, type DbRuntime } from '@openkyc/db';
+import { CLIENT_IP_HEADER, createAuth, type OpenKycAuth } from './auth.ts';
 import { loadServerConfig, type ServerConfig } from './config.ts';
-import { securityHeadersMiddleware, type AppVariables } from './middleware.ts';
+import { clientIp, securityHeadersMiddleware, type AppVariables } from './middleware.ts';
 import { registerApplicantRoutes } from './routes-applicant.ts';
 import { registerCaseRoutes } from './routes-cases.ts';
 import { registerConfigRoutes } from './routes-config.ts';
@@ -60,23 +59,13 @@ export async function createServer(options?: {
     }),
   );
 
-  // Enforce self-hosted registration policy on public sign-up endpoints
-  app.use('/api/auth/sign-up/*', async (c, next) => {
-    const [userCount] = await runtime.db.select({ total: count() }).from(users);
-    const hasUsers = (userCount?.total ?? 0) > 0;
-    if (hasUsers && config.registrationMode !== 'false') {
-      const code =
-        config.registrationMode === 'invite_only' ? 'registration_invite_only' : 'registration_closed';
-      const message =
-        config.registrationMode === 'invite_only'
-          ? 'This server is invite only. Ask an administrator to invite you.'
-          : 'This server is not accepting new accounts.';
-      return c.json({ error: code, message }, 403);
-    }
-    await next();
+  // Better Auth reads the client address from this header for its own rate limits; set it from
+  // the connection (or trusted proxy) so a client cannot choose it.
+  app.on(['GET', 'POST'], '/api/auth/*', (c) => {
+    const headers = new Headers(c.req.raw.headers);
+    headers.set(CLIENT_IP_HEADER, clientIp(c, config));
+    return auth.handler(new Request(c.req.raw, { headers }));
   });
-
-  app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
 
   registerSetupAndSecurityRoutes(app, runtime, auth, config);
   registerCaseRoutes(app, runtime, auth, config);

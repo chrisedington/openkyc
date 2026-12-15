@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { organization } from 'better-auth/plugins/organization';
 import { twoFactor } from 'better-auth/plugins/two-factor';
@@ -8,6 +9,10 @@ import { appUrl } from '@openkyc/core';
 import type { OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
+import { assertSignUpAllowed, SignUpRefused } from './signup-policy.ts';
+
+/** Header the server sets from the real client address; any client-sent value is replaced. */
+export const CLIENT_IP_HEADER = 'x-openkyc-client-ip';
 
 export function createAuth(db: OpenKycDb, config: ServerConfig) {
   const parsedOrigin = new URL(config.appUrl);
@@ -55,12 +60,38 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       encryptOAuthTokens: true,
     },
     rateLimit: {
-      enabled: config.appEnv === 'production',
+      enabled: config.appEnv !== 'test',
       window: 60,
       max: 60,
+      customRules: {
+        '/email-otp/send-verification-otp': { window: 300, max: 5 },
+        '/sign-in/email-otp': { window: 300, max: 10 },
+        '/sign-in/email': { window: 300, max: 10 },
+        '/two-factor/verify-totp': { window: 300, max: 10 },
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            try {
+              await assertSignUpAllowed(db, config.registrationMode, {
+                email: user.email,
+                emailVerified: Boolean(user.emailVerified),
+              });
+            } catch (error) {
+              if (error instanceof SignUpRefused) {
+                throw new APIError('FORBIDDEN', { message: error.message, code: error.code });
+              }
+              throw error;
+            }
+          },
+        },
+      },
     },
     advanced: {
-      useSecureCookies: config.appEnv === 'production',
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+      useSecureCookies: config.appUrl.startsWith('https://'),
       cookiePrefix: 'openkyc',
       defaultCookieAttributes: {
         sameSite: 'lax',
@@ -97,6 +128,7 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         allowUserToCreateOrganization: config.deploymentMode === 'cloud',
         creatorRole: 'owner',
         invitationExpiresIn: 60 * 60 * 48,
+        requireEmailVerificationOnInvitation: true,
         async sendInvitationEmail(data) {
           const inviteUrl = appUrl(`/login?invite=${encodeURIComponent(data.invitation.id)}`, config.appUrl);
           await config.mail.send({
