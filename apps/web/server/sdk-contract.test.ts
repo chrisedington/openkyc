@@ -147,6 +147,7 @@ describe('the SDK against the server', () => {
 
   it('downloads a photo the applicant sent', async () => {
     const created = await sdk.createCase({ subjectType: 'person', person: { fullName: 'Invented Person' } });
+    expect((await api.consent(created.applicantToken)).status).toBe(200);
     const upload = await api.uploadDocument(
       created.applicantToken,
       'id_front',

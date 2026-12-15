@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { reviewPersonCase } from './case-review.ts';
-import { fixture, maybeShot, signIn } from './helpers.ts';
+import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
@@ -51,6 +51,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const applicantPage = await applicantCtx.newPage();
     await applicantPage.goto(kybApplicantUrl);
     await expect(applicantPage.getByTestId('applicant-flow-page')).toBeVisible();
+    await agreeToNotice(applicantPage);
     await expect(applicantPage.getByTestId('step-company-details')).toBeVisible();
 
     // Registry prefill lookup
@@ -180,6 +181,12 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const desktopPage = await desktopCtx.newPage();
     await desktopPage.goto(kycUrl);
+    // Before anything else: what the flow takes, why, and an agreement the person ticks themselves.
+    await expect(desktopPage.getByTestId('consent-notice')).toContainText('biometric data');
+    await desktopPage.setViewportSize({ width: 390, height: 844 });
+    await maybeShot(desktopPage, '10-00a-applicant-consent-phone.png');
+    await desktopPage.setViewportSize({ width: 1440, height: 900 });
+    await agreeToNotice(desktopPage, '10-00-applicant-consent-desktop.png');
     const handoff = desktopPage.getByTestId('phone-handoff');
     await expect(handoff).toBeVisible();
     await expect(desktopPage.getByTestId('handoff-qr')).toBeVisible();
@@ -319,6 +326,12 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const applicant = await mobileCtx.newPage();
     await applicant.goto(created.applicantUrl);
+    // Saying no first sends nothing, and the notice is still there to come back to.
+    await applicant.getByTestId('consent-decline').click();
+    await expect(applicant.getByTestId('consent-declined')).toContainText('Nothing has been sent');
+    await maybeShot(applicant, '19-0-applicant-consent-declined-mobile.png', { fullPage: false });
+    await applicant.getByTestId('consent-reread').click();
+    await agreeToNotice(applicant, '19-applicant-consent-mobile.png');
     await applicant.getByTestId('applicant-registry-lookup').click();
     await applicant.getByTestId('applicant-next-button').click();
     await expect(applicant.getByTestId('step-ownership')).toBeVisible();

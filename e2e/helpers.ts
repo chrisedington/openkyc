@@ -34,3 +34,13 @@ export async function signIn(page: Page): Promise<void> {
   await page.getByTestId('login-password-submit').click();
   await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
 }
+
+/** Reads the hosted flow's notice and agrees to it, as the applicant must before sending anything. */
+export async function agreeToNotice(page: Page, shot?: string): Promise<void> {
+  await expect(page.getByTestId('consent-screen')).toBeVisible();
+  await expect(page.getByTestId('consent-agree')).toBeDisabled();
+  if (shot) await maybeShot(page, shot, { fullPage: false });
+  await page.getByTestId('consent-checkbox').check();
+  await page.getByTestId('consent-agree').click();
+  await expect(page.getByTestId('consent-screen')).toBeHidden();
+}

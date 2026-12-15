@@ -42,6 +42,10 @@ export async function reviewPersonCase(page: Page): Promise<void> {
   await expect(page.getByTestId('chain-verification-result')).toContainText('match their hashes');
   await page.reload();
   await expect(page.getByTestId('activity-list')).toContainText(/Viewed \d+ files/);
+  // The applicant's agreement to the notice is on the same chain.
+  await expect(page.getByTestId('activity-list')).toContainText('Applicant agreed to the notice');
+  await page.getByTestId('activity-list').scrollIntoViewIfNeeded();
+  await maybeShot(page, '10g-case-activity-consent.png', { fullPage: false });
 
   // At phone width the actions follow the reader in a bar at the bottom.
   await page.setViewportSize({ width: 390, height: 844 });
