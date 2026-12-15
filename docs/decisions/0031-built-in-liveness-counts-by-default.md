@@ -25,6 +25,7 @@ What does pass: photos of the person looking straight and turned to each side, s
 
 - **New workspaces start with `trustBuiltInLiveness` on**, in both starter policies. A pass counts towards automatic approval like any other passed check.
 - **A policy saved without the field reads it as off**, as before. Existing workspaces keep the policies they published; an admin turns it on under **Policies**.
+- **A case whose workspace has no policy published for it approves nothing on its own.** Before, it fell back to the starter policy, which approves low-risk cases; now that fallback keeps automatic approval and the built-in check off, so only a published policy can turn either on.
 - **Nothing else about approval changes.** The selfie must still match the portrait on the photo the MRZ was read from, the MRZ must validate, screening must be clear and the risk must be within the policy's limit. To pass on someone else's behalf, an attacker needs their identity document and photos or video of their face from the front and both sides.
 
 ## Consequences
