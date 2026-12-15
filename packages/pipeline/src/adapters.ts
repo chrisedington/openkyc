@@ -3,6 +3,7 @@ import {
   AiSdkDecisionAdapter,
   AiSdkModelAdapter,
   ConsensusDecisionAdapter,
+  UnavailableDecisionAdapter,
   BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
   DeterministicModelAdapter,
@@ -69,13 +70,11 @@ function localSanctions(db: OpenKycDb, tenantId: string): ScreeningAdapter {
 }
 
 /** Checked when saved; a stored list that no longer parses fails the investigation rather than shrinking. */
-function judgeModelIdsOf(settings: Record<string, unknown>): string[] {
+function judgeModelIdsOf(settings: Record<string, unknown>): string[] | 'invalid' {
   const value = settings['judgeModelIds'];
   if (value === undefined) return [];
   const parsed = JudgeModelIdsSchema.safeParse(value);
-  if (!parsed.success)
-    throw new Error('The saved judging models are not valid. Save them again on Providers.');
-  return parsed.data;
+  return parsed.success ? parsed.data : 'invalid';
 }
 
 function stringSetting(settings: Record<string, unknown>, key: string): string | undefined {
@@ -142,9 +141,13 @@ export async function buildTenantAdapters(
   const judges: DecisionModelAdapter[] = [];
   const jev = enabled.find((c) => c.family === 'decision_model' && c.provider === 'typesafe-jev');
   const jevKey = jev ? credentialsOf(jev.encryptedCredentials)['apiKey'] : undefined;
-  if (jev && jevKey) {
+  // A model set to judge that cannot be asked stays in the panel and fails every question, so the
+  // checks that need it go to a person rather than it being left out unnoticed.
+  if (jev) {
     judges.push(
-      new TypeSafeJevAdapter({ apiKey: jevKey, model: stringSetting(jev.settings, 'model') ?? 'jev' }),
+      jevKey
+        ? new TypeSafeJevAdapter({ apiKey: jevKey, model: stringSetting(jev.settings, 'model') ?? 'jev' })
+        : new UnavailableDecisionAdapter('typesafe-jev', 'it has no usable API key'),
     );
   }
 
@@ -163,12 +166,19 @@ export async function buildTenantAdapters(
       summaryModel = new AiSdkModelAdapter({ provider, modelId, apiKey, baseUrl });
     }
     const judgeIds = judgeModelIdsOf(cfg.settings);
-    // A listed model that cannot be asked is not quietly left out: the investigation fails instead.
-    if (judgeIds.length > 0 && !usable) {
-      throw new Error(`Judging models are listed for ${provider}, but it has no API key.`);
+    if (judgeIds === 'invalid') {
+      judges.push(
+        new UnavailableDecisionAdapter(`judge:${provider}`, 'its saved judging models are not valid'),
+      );
+      continue;
     }
-    for (const id of judgeIds)
-      judges.push(new AiSdkDecisionAdapter({ provider, modelId: id, apiKey, baseUrl }));
+    for (const id of judgeIds) {
+      judges.push(
+        usable
+          ? new AiSdkDecisionAdapter({ provider, modelId: id, apiKey, baseUrl })
+          : new UnavailableDecisionAdapter(`judge:${provider}:${id}`, 'its provider has no usable API key'),
+      );
+    }
   }
   const llm = summaryModel ?? new DeterministicModelAdapter();
   const [onlyJudge] = judges;

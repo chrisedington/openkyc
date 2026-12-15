@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ConsensusDecisionAdapter } from '@openkyc/adapters';
+import { ConsensusDecisionAdapter, DecisionModelUnavailableError } from '@openkyc/adapters';
 import { getOrCreateTenantDek, organizations, providerConfigs, withTenant } from '@openkyc/db';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
 import { buildTenantAdapters, pipelineOptionsFromEnv } from '../src/index.ts';
@@ -129,16 +129,32 @@ describe('who answers the decision-model questions', () => {
     ]);
   });
 
-  it('fails rather than judging with fewer models than listed', async () => {
-    await expect(
-      adaptersWith(testDb, [
-        { family: 'model', provider: 'openrouter', settings: { judgeModelIds: ['vendor/a'] } },
-      ]),
-    ).rejects.toThrow(/no API key/);
-    await expect(
-      adaptersWith(testDb, [
-        { family: 'model', provider: 'ollama', settings: { judgeModelIds: ['a', 'a'] } },
-      ]),
-    ).rejects.toThrow(/not valid/);
+  it('keeps a model that cannot be asked in the panel, failing every question, rather than leaving it out', async () => {
+    const media = { subjectName: 'Anna Eriksson', articleTitle: 't', articleSnippet: 's' };
+    const noKey = await adaptersWith(testDb, [
+      { family: 'model', provider: 'openrouter', settings: { judgeModelIds: ['vendor/a'] } },
+    ]);
+    expect(noKey.decisionModel.descriptor.id).toBe('judge:openrouter:vendor/a');
+    await expect(noKey.decisionModel.judgeAdverseMedia(media)).rejects.toBeInstanceOf(
+      DecisionModelUnavailableError,
+    );
+
+    const jevWithoutKey = await adaptersWith(testDb, [
+      { family: 'decision_model', provider: 'typesafe-jev' },
+      { family: 'model', provider: 'ollama', settings: { judgeModelIds: ['judge-b'] } },
+    ]);
+    expect((jevWithoutKey.decisionModel as ConsensusDecisionAdapter).memberIds).toEqual([
+      'typesafe-jev',
+      'judge:ollama:judge-b',
+    ]);
+    await expect(jevWithoutKey.decisionModel.judgeAdverseMedia(media)).rejects.toThrow(/typesafe-jev/);
+
+    const invalidList = await adaptersWith(testDb, [
+      { family: 'model', provider: 'ollama', settings: { judgeModelIds: ['a', 'a'] } },
+    ]);
+    expect(invalidList.decisionModel.descriptor.id).toBe('judge:ollama');
+    await expect(invalidList.decisionModel.judgeAdverseMedia(media)).rejects.toBeInstanceOf(
+      DecisionModelUnavailableError,
+    );
   });
 });

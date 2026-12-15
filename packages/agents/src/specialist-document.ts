@@ -10,6 +10,7 @@ import {
   type FieldComparison,
 } from '@openkyc/core';
 import { identityImages } from './identity-images.ts';
+import { judge, JUDGMENT_UNAVAILABLE_WARNING } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import { proofOfAddressCheck } from './specialist-address.ts';
 import { livenessFaceCheck } from './specialist-face.ts';
@@ -63,24 +64,28 @@ async function fromMrz(
         mismatchedFields: [],
         comparisons: [],
       };
-  const judgment = await adapters.decisionModel.judgeDocumentQuality({
-    documentType: mrz.format,
-    mrzValid: mrz.checkDigitsValid && !mrz.isExpired,
-    mrzWarnings: [...mrz.warnings, ...cross.mismatches],
-    extractedTextSummary: `${mrz.firstName ?? ''} ${mrz.lastName ?? ''} ${mrz.documentNumber ?? ''}`.trim(),
-    declaredName: person?.fullName,
-    declaredBirthDate: person?.dateOfBirth,
-  });
+  // The model is told whether a document number was read, not the number itself.
+  const holder = `${mrz.firstName ?? ''} ${mrz.lastName ?? ''}`.trim();
+  const judged = await judge(adapters.decisionModel, (model) =>
+    model.judgeDocumentQuality({
+      documentType: mrz.format,
+      mrzValid: mrz.checkDigitsValid && !mrz.isExpired,
+      mrzWarnings: [...mrz.warnings, ...cross.mismatches],
+      extractedTextSummary: `${holder} · ${mrz.documentNumber ? 'document number read' : 'no document number'}`,
+      declaredName: person?.fullName,
+    }),
+  );
   const data = {
     source: 'mrz',
     mrz,
     comparisons: cross.comparisons,
     corrections: reading.mrzCorrections ?? 0,
-    judgment,
+    ...(judged.ok ? { judgment: judged.judgment } : { judgmentUnavailable: judged }),
     qualityProblems,
   };
   const country = mrz.issuingState ?? undefined;
-  const tampered = judgment.tamperRiskProbability >= 0.6;
+  const tampered = judged.ok && judged.judgment.tamperRiskProbability >= 0.6;
+  const unjudged = !judged.ok;
   // Every finding, whichever one sets the detail. Fields read from an MRZ whose check digits fail
   // may be misread, so mismatches against them are left out. The tamper judgment is given the
   // other MRZ findings, so it counts as its own finding only when there were none.
@@ -91,8 +96,9 @@ async function fromMrz(
   if (mrz.checkDigitsValid && !person) reasonCodes.push('APPLICANT_DETAILS_MISSING');
   if (mrz.checkDigitsValid) reasonCodes.push(...cross.mismatchedFields.map((f) => MISMATCH_CODES[f]));
   if (qualityProblems.length > 0) reasonCodes.push('DOCUMENT_PHOTO_QUALITY_POOR');
-  if (tampered && mrz.checkDigitsValid && !mrz.isExpired && cross.matched) {
-    reasonCodes.push('DOCUMENT_TAMPERING_SUSPECTED');
+  if (mrz.checkDigitsValid && !mrz.isExpired && cross.matched) {
+    if (tampered) reasonCodes.push('DOCUMENT_TAMPERING_SUSPECTED');
+    if (unjudged) reasonCodes.push('DECISION_MODEL_UNAVAILABLE');
   }
 
   if (!mrz.checkDigitsValid) {
@@ -141,6 +147,18 @@ async function fromMrz(
   }
   if (tampered) {
     return { ...review(reasonCodes, 'The document shows signs of tampering.', [], data, 25), country };
+  }
+  if (unjudged) {
+    return {
+      ...review(
+        reasonCodes,
+        'The decision model did not answer, so a person must check the document for signs of editing.',
+        [JUDGMENT_UNAVAILABLE_WARNING],
+        data,
+        0,
+      ),
+      country,
+    };
   }
   return {
     status: 'passed',

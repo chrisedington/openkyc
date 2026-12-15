@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { safeFetch, type RegistryAdapter } from '@openkyc/adapters';
 import type { CheckReasonCode, CheckResult, OwnershipNode, RecommendationClaim } from '@openkyc/core';
+import { judge, JUDGMENT_UNAVAILABLE_WARNING } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import type { AgentAdapters, CaseInvestigationInput } from './types.ts';
 
@@ -348,11 +349,31 @@ export async function runRegistryAndOwnershipSpecialist(
       metadata: { url: business.website, excerptLength: websiteExcerpt.length },
     });
 
-    const activity = await adapters.decisionModel.judgeBusinessActivity({
-      legalName: business.legalName,
-      declaredActivity: business.declaredActivity,
-      websiteExcerpt: websiteExcerpt || 'No website text retrieved.',
-    });
+    const { legalName, declaredActivity } = business;
+    const judged = await judge(adapters.decisionModel, (model) =>
+      model.judgeBusinessActivity({
+        legalName,
+        declaredActivity,
+        websiteExcerpt: websiteExcerpt || 'No website text retrieved.',
+      }),
+    );
+    if (!judged.ok) {
+      checks.push({
+        id: `chk_act_${randomUUID().slice(0, 8)}`,
+        kind: 'business_activity',
+        label: 'Business activity',
+        status: 'review',
+        detail:
+          'The decision model did not answer, so a person must compare the website with the declared activity.',
+        evidenceIds: [ev.id],
+        riskPoints: 0,
+        warnings: [JUDGMENT_UNAVAILABLE_WARNING],
+        reasonCodes: ['DECISION_MODEL_UNAVAILABLE'],
+        data: { judgmentUnavailable: judged },
+      });
+      return { checks, claims, ownershipNodes, screeningTargets };
+    }
+    const activity = judged.judgment;
 
     const matchesDeclared = activity.matchesDeclaredActivityProbability >= 0.55;
     const prohibited = activity.prohibitedRiskProbability >= 0.5;
