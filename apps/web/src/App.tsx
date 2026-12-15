@@ -109,8 +109,8 @@ function ProtectedApp() {
           element={<SubjectsDirectoryPage key="business" kind="business" me={me} />}
         />
         <Route path="/screening" element={<ScreeningPage />} />
-        <Route path="/policies" element={<PoliciesPage />} />
-        <Route path="/flows" element={<FlowsPage />} />
+        <Route path="/policies" element={<PoliciesPage me={me} />} />
+        <Route path="/flows" element={<FlowsPage me={me} />} />
         <Route path="/agents" element={<AgentsPage />} />
         <Route path="/providers" element={<ProvidersPage />} />
         <Route path="/lists" element={<ListsPage me={me} />} />
