@@ -2,28 +2,16 @@ import { and, desc, eq, gt, gte, ilike, inArray, or, sql, type SQL } from 'drizz
 import { z } from 'zod';
 import {
   CASE_STATES,
-  PUBLIC_CASE_STATUSES,
   publicCaseStatus,
-  SUBJECT_TYPES,
+  type CASE_QUEUES,
+  type CaseListItem,
+  type CaseListPage,
+  type ListCasesQuerySchema,
   type PublicCaseStatus,
 } from '@openkyc/core';
 import { cases, subjects, type TenantTx } from '@openkyc/db';
 
-/** The console's queues, as the sidebar links them. */
-export const CASE_QUEUES = ['needs_review', 'assigned', 'waiting', 'alerts'] as const;
-
-export const ListCasesQuery = z.object({
-  queue: z.enum(CASE_QUEUES).optional(),
-  state: z.enum(CASE_STATES).optional(),
-  status: z.enum(PUBLIC_CASE_STATUSES).optional(),
-  subjectType: z.enum(SUBJECT_TYPES).optional(),
-  q: z.string().trim().max(120).optional(),
-  externalRef: z.string().min(1).max(120).optional(),
-  updatedSince: z.iso.datetime({ offset: true }).optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  cursor: z.string().max(200).optional(),
-});
-export type ListCasesQuery = z.infer<typeof ListCasesQuery>;
+export type ListCasesQuery = z.infer<typeof ListCasesQuerySchema>;
 
 // The cursor carries Postgres's own timestamp text: a JavaScript Date drops the microseconds,
 // and comparing against a rounded time would skip or repeat rows.
@@ -69,9 +57,9 @@ export async function listCases(
   tenantId: string,
   userId: string | null,
   query: ListCasesQuery,
-) {
+): Promise<({ ok: true } & CaseListPage) | { ok: false }> {
   const after = query.cursor ? decodeCursor(query.cursor) : null;
-  if (query.cursor && !after) return { ok: false as const };
+  if (query.cursor && !after) return { ok: false };
   const search = query.q ? containing(query.q) : null;
 
   const rows = await tx
@@ -115,8 +103,8 @@ export async function listCases(
   const page = rows.slice(0, query.limit);
   const last = page.at(-1);
   return {
-    ok: true as const,
-    cases: page.map(({ caseRow, subject }) => ({
+    ok: true,
+    cases: page.map(({ caseRow, subject }): CaseListItem => ({
       id: caseRow.id,
       referenceCode: caseRow.referenceCode,
       externalRef: subject.externalRef,
@@ -133,8 +121,8 @@ export async function listCases(
       monitoringEnabled: caseRow.monitoringEnabled,
       monitoringAlertCount: caseRow.monitoringAlertCount,
       tags: caseRow.tags,
-      createdAt: caseRow.createdAt,
-      updatedAt: caseRow.updatedAt,
+      createdAt: caseRow.createdAt.toISOString(),
+      updatedAt: caseRow.updatedAt.toISOString(),
       subject: {
         id: subject.id,
         displayName: subject.displayName,
@@ -146,5 +134,3 @@ export async function listCases(
     nextCursor: rows.length > query.limit && last ? encodeCursor(last.updatedAtText, last.caseRow.id) : null,
   };
 }
-
-export type CaseListPage = Extract<Awaited<ReturnType<typeof listCases>>, { ok: true }>;

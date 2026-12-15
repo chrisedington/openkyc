@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { publicCaseStatus, REVIEWER_ROLES, verifyAuditChain } from '@openkyc/core';
+import {
+  publicCaseStatus,
+  REVIEWER_ROLES,
+  verifyAuditChain,
+  WithdrawCaseSchema,
+  type NoteResponse,
+  type WithdrawCaseResponse,
+} from '@openkyc/core';
 import {
   appendAuditEvent,
   applyCaseTransition,
@@ -176,9 +183,7 @@ export function registerCaseActionRoutes(
     async (c) => {
       const authCtx = c.get('auth');
       const caseId = c.req.param('id');
-      const parsed = z
-        .object({ reason: z.string().trim().min(3).max(500) })
-        .safeParse(await c.req.json().catch(() => null));
+      const parsed = WithdrawCaseSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
       const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
@@ -191,7 +196,8 @@ export function registerCaseActionRoutes(
         ),
       );
       if (!res.ok) return refusalResponse(c, res);
-      return c.json({ status: publicCaseStatus(res.state), state: res.state });
+      const response: WithdrawCaseResponse = { status: publicCaseStatus(res.state), state: res.state };
+      return c.json(response);
     },
   );
 
@@ -211,7 +217,7 @@ export function registerCaseActionRoutes(
           { kind: 'api', userId: userIdOf(authCtx) ?? undefined },
         ),
       );
-      if (!trans.ok) return c.json(trans, 400);
+      if (!trans.ok) return refusalResponse(c, trans);
       if (config.inlineWorkerEnabled) {
         await investigateCase(
           { runtime, pipeline: config.pipeline, storage: config.storage },
@@ -344,7 +350,8 @@ export function registerCaseActionRoutes(
     });
 
     if (!added) return c.json({ error: 'not_found', message: 'Case not found.' }, 404);
-    return c.json({ id, body: parsed.data.body.trim(), mentions }, 201);
+    const response: NoteResponse = { id, body: parsed.data.body.trim(), mentions };
+    return c.json(response, 201);
   });
 
   app.get('/api/v1/cases/:id/evidence/:evidenceId', guard({ scope: 'cases:read' }), async (c) => {

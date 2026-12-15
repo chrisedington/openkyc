@@ -1,96 +1,79 @@
+import { signWebhookPayload } from '@openkyc/core';
 import { describe, expect, it } from 'vitest';
-import { OpenKYCClient, OpenKYCSdkError, signWebhookPayload, verifyWebhookSignature } from '../src/index.ts';
+import { OpenKYCClient, OpenKYCSdkError, OpenKYCWebhookError, verifyWebhook } from '../src/index.ts';
 
-describe('@openkyc/sdk', () => {
-  it('sends authenticated REST requests and serializes query filters', async () => {
-    const captured: Array<{ url: string; method: string; auth: string | null; body: string | null }> = [];
-    const mockFetch: typeof fetch = async (input, init) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      const headers = new Headers(init?.headers);
-      captured.push({
-        url,
-        method: init?.method ?? 'GET',
-        auth: headers.get('Authorization'),
-        body: typeof init?.body === 'string' ? init.body : null,
-      });
+// Shapes against the real server are covered in apps/web/server/sdk-contract.test.ts.
 
-      if (url.endsWith('/api/v1/queues')) {
-        return new Response(
-          JSON.stringify({
-            needsReview: 2,
-            assignedToMe: 1,
-            waitingOnApplicant: 1,
-            monitoringAlerts: 0,
-            investigating: 0,
-            totalCases: 4,
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
+const recording = (status: number, body: string) => {
+  const sent: Array<{ url: string; init: RequestInit | undefined }> = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    sent.push({ url: String(input), init });
+    return new Response(body, { status, headers: { 'Content-Type': 'application/json' } });
+  };
+  return { sent, fetchImpl };
+};
 
-      if (url.includes('/api/v1/cases?')) {
-        return new Response(JSON.stringify({ cases: [] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      if (url.endsWith('/api/v1/cases') && init?.method === 'POST') {
-        return new Response(
-          JSON.stringify({
-            case: { id: 'case_1', referenceCode: 'KYC-1001', state: 'collecting' },
-            subject: { id: 'sub_1', displayName: 'Anna Maria Eriksson' },
-            applicantUrl: 'https://verify.example.com/verify/tok_123',
-            expiresAt: '2026-12-20T00:00:00.000Z',
-          }),
-          { status: 201, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-
-      return new Response(JSON.stringify({ error: 'not_found', message: 'No such resource' }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    };
-
-    const client = new OpenKYCClient({
-      baseUrl: 'https://verify.example.com/',
-      apiKey: 'okyc_test_key_123',
-      fetchImpl: mockFetch,
-    });
-
-    const queues = await client.listQueues();
-    expect(queues.needsReview).toBe(2);
-
-    await client.listCases({ queue: 'needs_review', subjectType: 'business', q: 'Kestrelmoor', limit: 25 });
-    expect(captured[1]?.url).toBe(
-      'https://verify.example.com/api/v1/cases?queue=needs_review&subjectType=business&q=Kestrelmoor&limit=25',
-    );
-    expect(captured[1]?.auth).toBe('Bearer okyc_test_key_123');
-
-    const created = await client.createCase({
-      subjectType: 'person',
-      person: { fullName: 'Anna Maria Eriksson', nationality: 'UTO' },
-    });
-    expect(created.case.referenceCode).toBe('KYC-1001');
-    expect(created.applicantUrl).toBe('https://verify.example.com/verify/tok_123');
-
-    await expect(client.getCase('missing_case')).rejects.toThrow(OpenKYCSdkError);
+describe('OpenKYCClient', () => {
+  it('needs an address and a key', () => {
+    expect(() => new OpenKYCClient({ baseUrl: '', apiKey: 'k' })).toThrow(/baseUrl/);
+    expect(() => new OpenKYCClient({ baseUrl: 'https://kyc.example.com', apiKey: '' })).toThrow(/apiKey/);
   });
 
-  it('signs and verifies HMAC-SHA256 webhook signatures and rejects tampering or replay', () => {
-    const secret = 'whsec_test_secret_0123456789abcdef';
-    const body = JSON.stringify({ event: 'case.approved', caseId: 'case_123' });
-    const nowSec = Math.floor(Date.now() / 1000);
-    const header = signWebhookPayload(secret, nowSec, body);
+  it('sends the key and leaves unset filters out of the query', async () => {
+    const { sent, fetchImpl } = recording(200, JSON.stringify({ cases: [], nextCursor: null }));
+    const client = new OpenKYCClient({ baseUrl: 'https://kyc.example.com/', apiKey: 'okyc_test', fetchImpl });
+    await client.listCases({ externalRef: 'acct_1', status: undefined, limit: 20 });
+    expect(sent[0]?.url).toBe('https://kyc.example.com/api/v1/cases?externalRef=acct_1&limit=20');
+    expect(new Headers(sent[0]?.init?.headers).get('Authorization')).toBe('Bearer okyc_test');
+  });
 
-    expect(verifyWebhookSignature(secret, header, body, { nowMs: (nowSec + 10) * 1000 }).valid).toBe(true);
-    expect(verifyWebhookSignature(secret, header, `${body} `, { nowMs: (nowSec + 10) * 1000 }).valid).toBe(
-      false,
+  it('turns a refusal into an error with its code', async () => {
+    const { fetchImpl } = recording(
+      409,
+      JSON.stringify({ error: 'same_status', message: 'Already declined.' }),
     );
-    expect(verifyWebhookSignature('wrong_secret', header, body, { nowMs: (nowSec + 10) * 1000 }).valid).toBe(
-      false,
+    const client = new OpenKYCClient({ baseUrl: 'https://kyc.example.com', apiKey: 'okyc_test', fetchImpl });
+    const failure = await client
+      .recordDecision('case_1', {
+        outcome: 'declined',
+        reason: 'Outside our appetite.',
+        decidedBy: 'staff_1',
+      })
+      .catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(OpenKYCSdkError);
+    expect(failure).toMatchObject({ status: 409, code: 'same_status', message: 'Already declined.' });
+  });
+
+  it('still reports a refusal whose body is not JSON', async () => {
+    const { fetchImpl } = recording(502, '<html>Bad gateway</html>');
+    const client = new OpenKYCClient({ baseUrl: 'https://kyc.example.com', apiKey: 'okyc_test', fetchImpl });
+    await expect(client.getDecision('case_1')).rejects.toMatchObject({ status: 502, code: 'request_failed' });
+  });
+});
+
+describe('verifyWebhook', () => {
+  const body = JSON.stringify({
+    id: 'evt_1',
+    event: 'case.status_changed',
+    caseId: 'case_1',
+    status: 'approved',
+  });
+  const now = Date.UTC(2026, 11, 14, 10);
+  const header = signWebhookPayload('whsec_test', now / 1000, body);
+
+  it('returns the event when the signature is good', () => {
+    expect(verifyWebhook(body, header, 'whsec_test', { nowMs: now })).toMatchObject({
+      id: 'evt_1',
+      status: 'approved',
+    });
+  });
+
+  it('refuses a changed body, another secret, an old delivery or no signature', () => {
+    expect(() => verifyWebhook(`${body} `, header, 'whsec_test', { nowMs: now })).toThrow(
+      OpenKYCWebhookError,
     );
-    expect(verifyWebhookSignature(secret, header, body, { nowMs: (nowSec + 999) * 1000 }).valid).toBe(false);
+    expect(() => verifyWebhook(body, header, 'whsec_other', { nowMs: now })).toThrow(OpenKYCWebhookError);
+    expect(() => verifyWebhook(body, header, 'whsec_test', { nowMs: now + 301_000 })).toThrow(/tolerance/);
+    expect(() => verifyWebhook(body, null, 'whsec_test', { nowMs: now })).toThrow(OpenKYCWebhookError);
   });
 });

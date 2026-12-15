@@ -11,19 +11,69 @@ import {
   webhooks,
   withTenant,
 } from '@openkyc/db';
+import type { CaseDecisionView } from '@openkyc/core';
 import { createApiFixture, type ApiFixture } from './api-test-fixture.ts';
 
-interface DecisionView {
-  status: string;
-  state: string;
-  externalRef: string | null;
-  metadata: Record<string, unknown>;
-  checks: { kind: string; status: string; reasonCodes: string[] }[];
-}
+let api: ApiFixture;
+
+const decisionOf = async (key: string, id: string) => {
+  const res = await api.call(key, 'GET', `/api/v1/cases/${id}/decision`);
+  return { status: res.status, body: (await res.json()) as CaseDecisionView };
+};
+
+const errorOf = async (r: Response) => ({
+  status: r.status,
+  error: ((await r.json()) as { error: string }).error,
+});
+
+const allowDecisions = (apiDecisions: { enabled: boolean; allowApprove: boolean }) =>
+  withTenant(api.runtime.db, api.tenantA, async (tx) => {
+    const rows = await tx.select().from(policies).where(eq(policies.tenantId, api.tenantA));
+    for (const row of rows) {
+      await tx
+        .update(policies)
+        .set({ config: { ...row.config, apiDecisions } })
+        .where(and(eq(policies.id, row.id), eq(policies.tenantId, api.tenantA)));
+    }
+  });
+
+/** A case that has been submitted and investigated, waiting in the review queue. */
+const queuedCase = async (key = api.keyA, tenantId = api.tenantA) => {
+  const created = await api.createKycCase(key, { externalRef: 'acct_5005' });
+  await withTenant(api.runtime.db, tenantId, async (tx) => {
+    await applyCaseTransition(
+      tx,
+      tenantId,
+      created.id,
+      { type: 'applicant_submitted', requiredInputsPresent: true },
+      { kind: 'applicant' },
+    );
+    await applyCaseTransition(
+      tx,
+      tenantId,
+      created.id,
+      {
+        type: 'investigation_completed',
+        allChecksPassed: false,
+        riskLevel: 'low',
+        possibleMatchCount: 0,
+        confirmedSanctionsCount: 0,
+      },
+      { kind: 'worker' },
+    );
+  });
+  return created.id;
+};
+
+const decide = (id: string, body: Record<string, unknown>, key = api.keyA) =>
+  api.call(key, 'POST', `/api/v1/cases/${id}/decision`, {
+    outcome: 'declined',
+    reason: 'Declined after our own risk review.',
+    decidedBy: 'staff_42',
+    ...body,
+  });
 
 describe('reading a case decision and hearing about status changes', () => {
-  let api: ApiFixture;
-
   beforeAll(async () => {
     api = await createApiFixture();
     await withTenant(api.runtime.db, api.tenantA, async (tx) => {
@@ -41,11 +91,6 @@ describe('reading a case decision and hearing about status changes', () => {
   afterAll(async () => {
     await api?.drop();
   });
-
-  const decisionOf = async (key: string, id: string) => {
-    const res = await api.call(key, 'GET', `/api/v1/cases/${id}/decision`);
-    return { status: res.status, body: (await res.json()) as DecisionView };
-  };
 
   it('returns statuses and codes, never the applicant’s details', async () => {
     const created = await api.createKycCase(api.keyA, {
@@ -130,53 +175,6 @@ describe('reading a case decision and hearing about status changes', () => {
   });
 
   describe('recording a decision made in the business’s own system', () => {
-    const allowDecisions = (apiDecisions: { enabled: boolean; allowApprove: boolean }) =>
-      withTenant(api.runtime.db, api.tenantA, async (tx) => {
-        const rows = await tx.select().from(policies).where(eq(policies.tenantId, api.tenantA));
-        for (const row of rows) {
-          await tx
-            .update(policies)
-            .set({ config: { ...row.config, apiDecisions } })
-            .where(and(eq(policies.id, row.id), eq(policies.tenantId, api.tenantA)));
-        }
-      });
-
-    /** A case that has been submitted and investigated, waiting in the review queue. */
-    const queuedCase = async (key = api.keyA, tenantId = api.tenantA) => {
-      const created = await api.createKycCase(key, { externalRef: 'acct_5005' });
-      await withTenant(api.runtime.db, tenantId, async (tx) => {
-        await applyCaseTransition(
-          tx,
-          tenantId,
-          created.id,
-          { type: 'applicant_submitted', requiredInputsPresent: true },
-          { kind: 'applicant' },
-        );
-        await applyCaseTransition(
-          tx,
-          tenantId,
-          created.id,
-          {
-            type: 'investigation_completed',
-            allChecksPassed: false,
-            riskLevel: 'low',
-            possibleMatchCount: 0,
-            confirmedSanctionsCount: 0,
-          },
-          { kind: 'worker' },
-        );
-      });
-      return created.id;
-    };
-
-    const decide = (id: string, body: Record<string, unknown>, key = api.keyA) =>
-      api.call(key, 'POST', `/api/v1/cases/${id}/decision`, {
-        outcome: 'declined',
-        reason: 'Declined after our own risk review.',
-        decidedBy: 'staff_42',
-        ...body,
-      });
-
     it('is refused while the policy does not allow it', async () => {
       const id = await queuedCase();
       const res = await decide(id, {});
@@ -196,10 +194,6 @@ describe('reading a case decision and hearing about status changes', () => {
         pendingSecondApproval: false,
       });
 
-      const errorOf = async (r: Response) => ({
-        status: r.status,
-        error: ((await r.json()) as { error: string }).error,
-      });
       expect(await errorOf(await decide(id, {}))).toEqual({ status: 409, error: 'same_status' });
       expect(await errorOf(await decide(id, { outcome: 'approved' }))).toEqual({
         status: 409,

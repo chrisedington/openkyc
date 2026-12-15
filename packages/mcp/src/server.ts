@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { CASE_QUEUES, PUBLIC_CASE_STATUSES, type CreateCaseRequest } from '@openkyc/core';
 import { OpenKYCClient } from '@openkyc/sdk';
 import { z } from 'zod';
 
@@ -25,7 +26,7 @@ export function createOpenKYCMcpServer(client: OpenKYCClient): McpServer {
     {
       title: 'List case queue counts',
       description:
-        'Return counts for needs_review, waiting_on_applicant, monitoring_alerts, and investigating queues.',
+        'Return how many cases need review, are assigned to the key’s person, wait on the applicant, have monitoring alerts, or are being investigated.',
       annotations: { readOnlyHint: true },
     },
     async () => textResult(await client.listQueues()),
@@ -35,14 +36,16 @@ export function createOpenKYCMcpServer(client: OpenKYCClient): McpServer {
     'list_cases',
     {
       title: 'List verification cases',
-      description: 'List KYC and KYB verification cases scoped to the configured API key tenant.',
+      description:
+        'List one page of KYC and KYB cases in the API key’s workspace, newest change first. Pass nextCursor back as cursor for the next page.',
       inputSchema: {
-        queue: z
-          .enum(['needs_review', 'waiting_on_applicant', 'monitoring_alerts', 'investigating', 'all'])
-          .optional(),
+        queue: z.enum(CASE_QUEUES).optional(),
+        status: z.enum(PUBLIC_CASE_STATUSES).optional(),
         subjectType: z.enum(['person', 'business']).optional(),
+        externalRef: z.string().min(1).max(120).optional(),
         q: z.string().max(120).optional(),
-        limit: z.number().int().min(1).max(100).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        cursor: z.string().max(200).optional(),
       },
       annotations: { readOnlyHint: true },
     },
@@ -64,6 +67,18 @@ export function createOpenKYCMcpServer(client: OpenKYCClient): McpServer {
   );
 
   server.registerTool(
+    'get_decision',
+    {
+      title: 'Read a case’s status and reason codes',
+      description:
+        'Return a case’s public status, state and each check’s reason codes, with no personal data.',
+      inputSchema: { caseId: z.string().min(1) },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ caseId }) => textResult(await client.getDecision(caseId)),
+  );
+
+  server.registerTool(
     'open_case',
     {
       title: 'Open a verification case',
@@ -71,35 +86,36 @@ export function createOpenKYCMcpServer(client: OpenKYCClient): McpServer {
         'Create a new person (KYC) or business (KYB) verification case and return its hosted applicant verification URL.',
       inputSchema: {
         subjectType: z.enum(['person', 'business']),
-        policySlug: z.string().optional(),
-        workflowSlug: z.string().optional(),
+        workflowId: z.string().optional(),
+        externalRef: z.string().min(1).max(120).optional(),
         fullName: z.string().optional(),
-        email: z.string().email().optional(),
+        email: z.email().optional(),
+        dateOfBirth: z.string().optional(),
         nationality: z.string().optional(),
         legalName: z.string().optional(),
         registrationNumber: z.string().optional(),
         jurisdiction: z.string().optional(),
-        website: z.string().url().optional(),
+        website: z.url().optional(),
         declaredActivity: z.string().optional(),
       },
     },
     async (args) => {
-      const res = await client.createCase(
+      const shared = { workflowId: args.workflowId, externalRef: args.externalRef };
+      const request: CreateCaseRequest =
         args.subjectType === 'person'
           ? {
+              ...shared,
               subjectType: 'person',
-              policySlug: args.policySlug,
-              workflowSlug: args.workflowSlug,
               person: {
                 fullName: args.fullName ?? 'Unnamed Applicant',
                 email: args.email,
+                dateOfBirth: args.dateOfBirth,
                 nationality: args.nationality,
               },
             }
           : {
+              ...shared,
               subjectType: 'business',
-              policySlug: args.policySlug,
-              workflowSlug: args.workflowSlug,
               business: {
                 legalName: args.legalName ?? 'Unnamed Business',
                 registrationNumber: args.registrationNumber,
@@ -107,9 +123,8 @@ export function createOpenKYCMcpServer(client: OpenKYCClient): McpServer {
                 website: args.website,
                 declaredActivity: args.declaredActivity,
               },
-            },
-      );
-      return textResult(res);
+            };
+      return textResult(await client.createCase(request));
     },
   );
 

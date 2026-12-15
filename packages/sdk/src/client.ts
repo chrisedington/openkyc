@@ -1,19 +1,27 @@
 import type {
-  CaseState,
+  CaseDecisionView,
+  CaseListPage,
+  CreateCaseRequest,
+  CreateCaseResponse,
+  ListCasesFilters,
+  NoteResponse,
   PolicyConfig,
-  QuestionnaireTemplate,
-  RiskLevel,
-  SubjectType,
+  RecordDecisionRequest,
+  RecordDecisionResponse,
+  WithdrawCaseResponse,
   WorkflowDefinition,
 } from '@openkyc/core';
 
 export interface OpenKYCClientOptions {
+  /** Your OpenKYC instance, such as https://kyc.example.com. */
   baseUrl: string;
+  /** An API key from Settings → API keys. Keep it on your server. */
   apiKey: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }
 
+/** A refusal from the API. Branch on `code`; `message` is for people. */
 export class OpenKYCSdkError extends Error {
   readonly status: number;
   readonly code: string;
@@ -26,53 +34,6 @@ export class OpenKYCSdkError extends Error {
   }
 }
 
-export interface CreateCaseInput {
-  subjectType: SubjectType;
-  policySlug?: string;
-  workflowSlug?: string;
-  person?: {
-    fullName: string;
-    email?: string;
-    dateOfBirth?: string;
-    nationality?: string;
-    address?: string;
-  };
-  business?: {
-    legalName: string;
-    registrationNumber?: string;
-    jurisdiction: string;
-    website?: string;
-    declaredActivity?: string;
-    address?: string;
-  };
-}
-
-export interface ListCasesFilters {
-  queue?: 'needs_review' | 'waiting_on_applicant' | 'monitoring_alerts' | 'investigating' | 'all';
-  state?: CaseState;
-  subjectType?: SubjectType;
-  q?: string;
-  limit?: number;
-}
-
-export interface CaseSummary {
-  id: string;
-  referenceCode: string;
-  subjectType: SubjectType;
-  state: CaseState;
-  riskLevel: RiskLevel;
-  riskScore: number;
-  policySlug: string;
-  policyVersion: number;
-  updatedAt: string;
-  subject: {
-    id: string;
-    displayName: string;
-    jurisdiction: string | null;
-    registrationNumber: string | null;
-  };
-}
-
 export interface QueueCounts {
   needsReview: number;
   assignedToMe: number;
@@ -82,6 +43,12 @@ export interface QueueCounts {
   totalCases: number;
 }
 
+const path = (caseId: string, rest = '') => `/api/v1/cases/${encodeURIComponent(caseId)}${rest}`;
+
+/**
+ * A client for the calls an API key can make. Reviewers' actions (claiming, deciding, resolving
+ * screening matches) happen in the console, signed in, and are not here.
+ */
 export class OpenKYCClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
@@ -89,187 +56,121 @@ export class OpenKYCClient {
   private readonly timeoutMs: number;
 
   constructor(options: OpenKYCClientOptions) {
-    if (!options.baseUrl) {
-      throw new Error('OpenKYCClient requires a baseUrl.');
-    }
-    if (!options.apiKey) {
-      throw new Error('OpenKYCClient requires an apiKey.');
-    }
+    if (!options.baseUrl) throw new Error('OpenKYCClient requires a baseUrl.');
+    if (!options.apiKey) throw new Error('OpenKYCClient requires an apiKey.');
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.apiKey = options.apiKey;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.timeoutMs = options.timeoutMs ?? 15_000;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+  private async request<T>(route: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+    const headers = new Headers({ Authorization: `Bearer ${this.apiKey}`, Accept: 'application/json' });
+    if (init.body !== undefined) headers.set('Content-Type', 'application/json');
+    const res = await this.fetchImpl(`${this.baseUrl}${route}`, {
+      method: init.method ?? 'GET',
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+
+    const text = await res.text();
+    let parsed: unknown = null;
     try {
-      const headers = new Headers(init.headers);
-      headers.set('Authorization', `Bearer ${this.apiKey}`);
-      headers.set('Accept', 'application/json');
-      if (init.body && !headers.has('Content-Type')) {
-        headers.set('Content-Type', 'application/json');
-      }
-
-      const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
-        ...init,
-        headers,
-        signal: controller.signal,
-      });
-
-      const text = await res.text();
-      let parsed: Record<string, unknown> = {};
-      if (text) {
-        try {
-          parsed = JSON.parse(text) as Record<string, unknown>;
-        } catch {
-          parsed = { message: text };
-        }
-      }
-
-      if (!res.ok) {
-        throw new OpenKYCSdkError(
-          res.status,
-          String(parsed['error'] ?? 'request_failed'),
-          String(parsed['message'] ?? `OpenKYC API returned HTTP ${res.status}`),
-        );
-      }
-
-      return parsed as T;
-    } finally {
-      clearTimeout(timer);
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
     }
+    if (!res.ok) {
+      const body = (parsed ?? {}) as { error?: unknown; message?: unknown };
+      throw new OpenKYCSdkError(
+        res.status,
+        typeof body.error === 'string' ? body.error : 'request_failed',
+        typeof body.message === 'string' ? body.message : `OpenKYC answered HTTP ${res.status}.`,
+      );
+    }
+    return parsed as T;
   }
 
-  async health(): Promise<{ ok: boolean; mode: string; timestamp: string }> {
+  health(): Promise<{ ok: boolean }> {
     return this.request('/api/health');
   }
 
-  async listQueues(): Promise<QueueCounts> {
-    return this.request('/api/v1/queues');
+  /** Opens a case. Store `id`, and `applicantUrl`: the link is shown only once. */
+  createCase(input: CreateCaseRequest): Promise<CreateCaseResponse> {
+    return this.request('/api/v1/cases', { method: 'POST', body: input });
   }
 
-  async listCases(filters: ListCasesFilters = {}): Promise<{ cases: CaseSummary[] }> {
+  /** Statuses and reason codes, with no personal data: safe to store. */
+  getDecision(caseId: string): Promise<CaseDecisionView> {
+    return this.request(path(caseId, '/decision'));
+  }
+
+  /** Records a decision a person made in your own system, where the case's policy allows it. */
+  recordDecision(caseId: string, input: RecordDecisionRequest): Promise<RecordDecisionResponse> {
+    return this.request(path(caseId, '/decision'), { method: 'POST', body: input });
+  }
+
+  /** Cancels a case and disables the applicant's link. Nothing is erased. */
+  withdrawCase(caseId: string, reason: string): Promise<WithdrawCaseResponse> {
+    return this.request(path(caseId, '/withdraw'), { method: 'POST', body: { reason } });
+  }
+
+  addNote(caseId: string, body: string): Promise<NoteResponse> {
+    return this.request(path(caseId, '/notes'), { method: 'POST', body: { body } });
+  }
+
+  /** One page of cases, newest change first. Pass `nextCursor` back as `cursor` for the next. */
+  listCases(filters: ListCasesFilters = {}): Promise<CaseListPage> {
     const qs = new URLSearchParams();
-    if (filters.queue && filters.queue !== 'all') qs.set('queue', filters.queue);
-    if (filters.state) qs.set('state', filters.state);
-    if (filters.subjectType) qs.set('subjectType', filters.subjectType);
-    if (filters.q) qs.set('q', filters.q);
-    if (filters.limit) qs.set('limit', String(filters.limit));
-    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== '') qs.set(key, String(value));
+    }
+    const suffix = qs.size > 0 ? `?${qs.toString()}` : '';
     return this.request(`/api/v1/cases${suffix}`);
   }
 
-  async createCase(input: CreateCaseInput): Promise<{
-    case: { id: string; referenceCode: string; state: CaseState };
-    subject: { id: string; displayName: string };
-    applicantUrl: string;
-    expiresAt: string;
-  }> {
-    return this.request('/api/v1/cases', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+  /** The full case, with the applicant's details and every finding: for reviewers. */
+  getCase(caseId: string): Promise<Record<string, unknown>> {
+    return this.request(path(caseId));
   }
 
-  async getCase(caseId: string): Promise<Record<string, unknown>> {
-    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}`);
+  getEvidence(caseId: string, evidenceId: string): Promise<{ evidence: Record<string, unknown> }> {
+    return this.request(path(caseId, `/evidence/${encodeURIComponent(evidenceId)}`));
   }
 
-  async getEvidence(caseId: string, evidenceId: string): Promise<{ evidence: Record<string, unknown> }> {
-    return this.request(
-      `/api/v1/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}`,
-    );
+  exportCase(caseId: string): Promise<Record<string, unknown>> {
+    return this.request(path(caseId, '/export'));
   }
 
-  async addNote(caseId: string, body: string): Promise<{ note: Record<string, unknown> }> {
-    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}/notes`, {
-      method: 'POST',
-      body: JSON.stringify({ body }),
-    });
+  /** Submits the case on the applicant's behalf and runs the checks. Missing evidence goes to review. */
+  investigateCase(caseId: string): Promise<{ ok: true; caseId: string }> {
+    return this.request(path(caseId, '/investigate'), { method: 'POST', body: {} });
   }
 
-  async investigateCase(caseId: string): Promise<Record<string, unknown>> {
-    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}/investigate`, {
-      method: 'POST',
-    });
+  listQueues(): Promise<QueueCounts> {
+    return this.request('/api/v1/queues');
   }
 
-  async resolveScreeningMatch(
-    caseId: string,
-    matchId: string,
-    input: { status: 'false_positive' | 'confirmed_match' | 'escalated'; reason: string },
-  ): Promise<{ ok: boolean }> {
-    return this.request(
-      `/api/v1/cases/${encodeURIComponent(caseId)}/screening/${encodeURIComponent(matchId)}/resolve`,
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      },
-    );
+  listAudit(caseId?: string): Promise<{ events: Array<Record<string, unknown>> }> {
+    return this.request(`/api/v1/audit${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ''}`);
   }
 
-  async decideCase(
-    caseId: string,
-    input: {
-      outcome: 'approved' | 'declined';
-      reason: string;
-    },
-  ): Promise<{ ok: boolean; state: CaseState }> {
-    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}/decide`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+  verifyAuditChain(caseId?: string): Promise<{ valid: boolean; checkedCount: number; brokenAtId?: string }> {
+    return this.request(`/api/v1/audit/verify${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ''}`);
   }
 
-  async requestInfo(
-    caseId: string,
-    input: { reason: string; requestedSteps: string[] },
-  ): Promise<{ ok: boolean; state: CaseState }> {
-    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}/request-info`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-  }
-
-  async exportCase(caseId: string): Promise<Record<string, unknown>> {
-    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}/export`);
-  }
-
-  async verifyAuditChain(
-    caseId?: string,
-  ): Promise<{ valid: boolean; checkedCount: number; brokenAtId?: string }> {
-    const qs = caseId ? `?caseId=${encodeURIComponent(caseId)}` : '';
-    return this.request(`/api/v1/audit/verify${qs}`);
-  }
-
-  async listAudit(caseId?: string): Promise<{ events: Array<Record<string, unknown>> }> {
-    const qs = caseId ? `?caseId=${encodeURIComponent(caseId)}` : '';
-    return this.request(`/api/v1/audit${qs}`);
-  }
-
-  async listWorkflows(): Promise<{
+  /** Needs the `workflows:manage` scope. */
+  listWorkflows(): Promise<{
     workflows: Array<{ id: string; slug: string; version: number; definition: WorkflowDefinition }>;
   }> {
     return this.request('/api/v1/workflows');
   }
 
-  async listQuestionnaires(): Promise<{
-    questionnaires: Array<{ id: string; slug: string; version: number; definition: QuestionnaireTemplate }>;
-  }> {
-    return this.request('/api/v1/questionnaires');
-  }
-
-  async listPolicies(): Promise<{
+  /** Needs the `workflows:manage` scope. */
+  listPolicies(): Promise<{
     policies: Array<{ id: string; slug: string; version: number; config: PolicyConfig }>;
   }> {
     return this.request('/api/v1/policies');
-  }
-
-  async listWebhooks(): Promise<{
-    webhooks: Array<{ id: string; url: string; events: string[]; active: boolean }>;
-  }> {
-    return this.request('/api/v1/webhooks');
   }
 }

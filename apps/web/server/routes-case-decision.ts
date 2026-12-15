@@ -1,12 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import type { Hono } from 'hono';
-import { z } from 'zod';
 import {
   isCheckReasonCode,
   publicCaseStatus,
+  RecordDecisionSchema,
   screeningFinished,
-  type CaseState,
-  type CheckReasonCode,
+  type CaseDecisionView,
+  type RecordDecisionResponse,
 } from '@openkyc/core';
 import {
   applyCaseTransition,
@@ -20,33 +20,6 @@ import {
 import { refusalResponse } from './api-refusal.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { createGuard, type AppVariables } from './middleware.ts';
-
-/**
- * What a business's system needs to act on a case, and nothing it should not store: statuses and
- * stable codes, never names, document numbers, reviewer prose or images. The console reads the full
- * case from `GET /api/v1/cases/:id`; an integration reads this.
- */
-export interface CaseDecisionView {
-  id: string;
-  referenceCode: string;
-  externalRef: string | null;
-  metadata: Record<string, string | number | boolean | null>;
-  status: ReturnType<typeof publicCaseStatus>;
-  state: CaseState;
-  /** Steps the applicant was asked to redo, while the status is awaiting_applicant after a request. */
-  requestedSteps: string[];
-  checks: { kind: string; status: string; reasonCodes: CheckReasonCode[] }[];
-  createdAt: string;
-  updatedAt: string;
-  decidedAt: string | null;
-}
-
-const DecisionBody = z.object({
-  outcome: z.enum(['approved', 'declined']),
-  reason: z.string().trim().min(3).max(1000),
-  /** Your ID for the person who decided. Recorded with the decision; not shown to the applicant. */
-  decidedBy: z.string().trim().min(1).max(120),
-});
 
 export function registerCaseDecisionRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -105,7 +78,7 @@ export function registerCaseDecisionRoutes(
         403,
       );
     }
-    const parsed = DecisionBody.safeParse(await c.req.json().catch(() => null));
+    const parsed = RecordDecisionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
     const { outcome, reason, decidedBy } = parsed.data;
     const tenantId = authCtx.tenantId;
@@ -159,10 +132,11 @@ export function registerCaseDecisionRoutes(
     });
 
     if (!res.ok) return refusalResponse(c, res, { invalid_transition: 'not_ready_for_decision' });
-    return c.json({
+    const response: RecordDecisionResponse = {
       status: publicCaseStatus(res.state),
       state: res.state,
       pendingSecondApproval: res.state === 'awaiting_second_approval',
-    });
+    };
+    return c.json(response);
   });
 }
