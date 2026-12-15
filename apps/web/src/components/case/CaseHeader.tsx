@@ -1,8 +1,8 @@
 import { Building2, Check, CheckCircle2, Clock, Download, Loader2, UserRound, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
 import { CaseStateChip, RiskBadge, SubjectBadge } from '../StatusChip.tsx';
 import { DecisionComposer, type ComposerMode } from './DecisionComposer.tsx';
+import { NextCase } from './NextCase.tsx';
 import { isClosed, type CaseDetailPayload } from './types.ts';
 
 /** What the signed-in reviewer may do with the case as it stands. */
@@ -81,6 +81,7 @@ function StateBanner({ data, abilities }: { data: CaseDetailPayload; abilities: 
               The checks run as soon as they finish. This page updates by itself.
             </p>
           )}
+          {c.requestedSteps.length > 0 && <NextCase currentId={c.id} />}
         </Banner>
       );
     case 'investigating':
@@ -114,6 +115,7 @@ function StateBanner({ data, abilities }: { data: CaseDetailPayload; abilities: 
                 ? `“${lastDecision.reason}”`
                 : 'The policy needs two reviewers for this outcome.'}
           </p>
+          {abilities.ownProposal && <NextCase currentId={c.id} />}
         </Banner>
       );
     case 'approved':
@@ -121,6 +123,11 @@ function StateBanner({ data, abilities }: { data: CaseDetailPayload; abilities: 
     case 'withdrawn':
     case 'expired': {
       const ok = c.state === 'approved';
+      // A withdrawal is not a decision: its reason is on the audit entry that closed the case.
+      const closing =
+        c.state === 'withdrawn'
+          ? data.auditEvents.findLast((ev) => ev.action === 'case.withdrawn')
+          : lastDecision;
       return (
         <Banner
           tone={ok ? 'approved' : c.state === 'declined' ? 'declined' : 'neutral'}
@@ -141,16 +148,10 @@ function StateBanner({ data, abilities }: { data: CaseDetailPayload; abilities: 
                 : c.state === 'withdrawn'
                   ? 'Withdrawn'
                   : 'Expired'}
-            {lastDecision ? ` · ${new Date(lastDecision.createdAt).toLocaleString()}` : ''}
+            {closing ? ` · ${new Date(closing.createdAt).toLocaleString()}` : ''}
           </p>
-          {lastDecision && <p className="mt-0.5 text-ink-600">“{lastDecision.reason}”</p>}
-          <Link
-            to="/cases"
-            className="mt-1 inline-block font-medium text-brand hover:underline"
-            data-testid="back-to-queue"
-          >
-            Back to the queue
-          </Link>
+          {closing?.reason && <p className="mt-0.5 text-ink-600">“{closing.reason}”</p>}
+          <NextCase currentId={c.id} />
         </Banner>
       );
     }
@@ -279,16 +280,7 @@ export function CaseHeader({
               <CaseStateChip state={c.state} />
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-500">
-              {assessed ? (
-                <RiskBadge level={c.riskLevel} score={c.riskScore} />
-              ) : (
-                <span
-                  className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] text-ink-500"
-                  data-testid="risk-not-assessed"
-                >
-                  Risk not assessed yet
-                </span>
-              )}
+              <RiskBadge level={c.riskLevel} score={c.riskScore} assessed={assessed} />
               {subject?.registrationNumber && (
                 <span>
                   Company no. <span className="font-mono tabular">{subject.registrationNumber}</span>
