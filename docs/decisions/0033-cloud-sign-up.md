@@ -16,7 +16,7 @@ Open registration also let anyone create an account by email and password for an
 - **Limits.** One person owns at most `CLOUD_MAX_WORKSPACES_PER_USER` workspaces, 3 unless set. Each client address may create 10 an hour. Workspace names follow the rule for names everywhere: plain text, with no links or email addresses, since they appear in invitation emails.
 - **The operator's terms.** When `CLOUD_TERMS_URL` is set, the owner must agree to it to create a workspace. `CLOUD_PRIVACY_URL` is linked beside it. Both are recorded in the new workspace's audit log as `workspace.created`, with the addresses agreed to.
 - **What a cloud server needs at boot.** In production, it needs SMTP, since sign-up depends on an emailed code. It also refuses `OUTBOUND_ALLOWED_NETWORKS`, which would let every workspace's webhooks reach those networks ([0024](0024-outbound-address-checks.md)).
-- **Claiming is separate from signing up.** A cloud server takes sign-ups before its operator claims it. The operator claims it from the setup link and becomes the platform administrator, as on a self-hosted server.
+- **Claiming is separate from signing up.** A cloud server takes sign-ups before its operator claims it. As on a self-hosted server, the operator's setup link creates their account and first workspace, and then stops working. Claiming gives no access to anyone else's workspace.
 
 ## Consequences
 
