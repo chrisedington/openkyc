@@ -1,4 +1,4 @@
-import { GitBranch, Layers, Plus, Save, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { GitBranch, Layers, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   STARTER_KYC_WORKFLOW,
@@ -9,7 +9,14 @@ import {
 import { QuestionnaireBuilder } from '../components/flows/QuestionnaireBuilder.tsx';
 import { StatusChip, SubjectBadge } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
-import { publishedMessage } from '../lib/published.ts';
+import type { MePayload } from '../components/AppShell.tsx';
+import {
+  isAdminRole,
+  PublishButton,
+  PublishNotice,
+  usePublish,
+  withPublished,
+} from '../components/Publishing.tsx';
 
 interface WorkflowRecord {
   id: string;
@@ -85,18 +92,12 @@ const ALL_STEP_OPTIONS: Array<{ kind: WorkflowStepKind; label: string; interacti
     },
   ];
 
-export function FlowsPage() {
+export function FlowsPage({ me }: { me: MePayload }) {
   const [section, setSection] = useState<'workflows' | 'questionnaires'>('workflows');
   const [list, setList] = useState<WorkflowRecord[]>([]);
   const [selected, setSelected] = useState<WorkflowDefinition>(STARTER_KYC_WORKFLOW);
-  const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState('');
-
-  const loadWorkflows = async () => {
-    const res = await apiFetch<{ workflows: WorkflowRecord[] }>('/api/v1/workflows');
-    setList(res.workflows);
-    if (res.workflows[0]) setSelected(res.workflows[0].definition);
-  };
+  const { busy, notice, publish } = usePublish();
+  const canPublish = isAdminRole(me.user.role);
 
   useEffect(() => {
     let active = true;
@@ -154,19 +155,16 @@ export function FlowsPage() {
   };
 
   const publishWorkflow = async () => {
-    setSaving(true);
-    setSavedMsg('');
-    try {
+    const row = await publish(async () => {
       const res = await apiFetch<{ workflow: WorkflowRecord }>('/api/v1/workflows', {
         method: 'POST',
         body: JSON.stringify(selected),
       });
-      setSelected(res.workflow.definition);
-      setSavedMsg(publishedMessage(res.workflow.slug, res.workflow.version));
-      await loadWorkflows();
-    } finally {
-      setSaving(false);
-    }
+      return res.workflow;
+    });
+    if (!row) return;
+    setSelected(row.definition);
+    setList((rows) => withPublished(rows, row));
   };
 
   return (
@@ -208,7 +206,7 @@ export function FlowsPage() {
 
       {section === 'questionnaires' ? (
         <div className="mt-6">
-          <QuestionnaireBuilder />
+          <QuestionnaireBuilder canPublish={canPublish} />
         </div>
       ) : (
         <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
@@ -222,6 +220,7 @@ export function FlowsPage() {
                 key={wf.id}
                 type="button"
                 data-testid={`select-workflow-${wf.slug}`}
+                aria-pressed={selected.id === wf.id}
                 onClick={() => setSelected(wf.definition)}
                 className={`w-full rounded-xl p-2.5 text-left transition-colors ${
                   selected.id === wf.id ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
@@ -284,26 +283,17 @@ export function FlowsPage() {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={publishWorkflow}
-                  data-testid="publish-workflow-button"
-                  className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-3.5 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
-                >
-                  <Save size={14} /> {saving ? 'Publishing…' : 'Publish version'}
-                </button>
+                <PublishButton
+                  canPublish={canPublish}
+                  busy={busy}
+                  label="Publish version"
+                  testId="publish-workflow-button"
+                  onPublish={publishWorkflow}
+                />
               </div>
             </div>
 
-            {savedMsg && (
-              <div
-                data-testid="workflow-saved-banner"
-                className="rounded-xl bg-approved-soft px-3.5 py-2 text-[13px] text-approved"
-              >
-                {savedMsg}
-              </div>
-            )}
+            <PublishNotice notice={notice} testId="workflow-saved-banner" />
 
             {/* Step toggles (Simple & Visual Pipeline preview) */}
             <div>
