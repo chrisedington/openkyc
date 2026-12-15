@@ -24,16 +24,25 @@ export async function contextWithCamera(
  * Runs in the page, before its own scripts: `getUserMedia` answers with a canvas's stream. It is
  * set on the prototype because WebKit can hand the page a fresh `navigator.mediaDevices` later,
  * without anything set on the old one.
+ *
+ * The pose images are made on the first request, not as the page starts: an image still loading
+ * holds back the page's load event, and WebKit on Linux sometimes left those started this early
+ * loading, so opening the page waited until the test timed out.
  */
 function drawCameraOnCanvas(loop: CanvasCameraLoop): void {
-  const poses = loop.poses.map((src) => {
-    const image = new Image();
-    image.src = src;
-    return image;
-  });
+  let loaded: Promise<HTMLImageElement[]> | undefined;
+  const loadPoses = () =>
+    (loaded ??= Promise.all(
+      loop.poses.map(async (src) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return image;
+      }),
+    ));
   MediaDevices.prototype.getUserMedia = async (constraints) => {
     if (!constraints?.video) throw new DOMException('Requested device not found', 'NotFoundError');
-    await Promise.all(poses.map((image) => image.decode()));
+    const poses = await loadPoses();
     const canvas = document.createElement('canvas');
     canvas.width = loop.width;
     canvas.height = loop.height;
