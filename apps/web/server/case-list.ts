@@ -36,18 +36,53 @@ const statesWith = (status: PublicCaseStatus) => CASE_STATES.filter((s) => publi
 /** `%` and `_` in a search are letters, not wildcards. */
 const containing = (term: string) => `%${term.replace(/[\\%_]/g, '\\$&')}%`;
 
-function queueCondition(queue: (typeof CASE_QUEUES)[number], userId: string | null): SQL | undefined {
+type CaseQueue = (typeof CASE_QUEUES)[number];
+
+/** Which cases a queue holds. Its list and its count both use this, so they cannot disagree. */
+function queueCondition(queue: CaseQueue, userId: string | null): SQL {
   switch (queue) {
     case 'needs_review':
-      return inArray(cases.state, ['ready_for_review', 'awaiting_second_approval']);
+      // A reviewer cannot confirm an outcome they proposed, so their own proposals do not wait on them.
+      return sql`(${eq(cases.state, 'ready_for_review')} or (${eq(cases.state, 'awaiting_second_approval')} and ${
+        userId ? sql`${cases.firstReviewerUserId} is distinct from ${userId}` : sql`true`
+      }))`;
     case 'assigned':
       // An API key has no person to assign to.
-      return userId ? and(eq(cases.state, 'in_review'), eq(cases.claimedByUserId, userId)) : sql`false`;
+      return userId
+        ? sql`(${eq(cases.state, 'in_review')} and ${eq(cases.claimedByUserId, userId)})`
+        : sql`false`;
     case 'waiting':
       return eq(cases.state, 'awaiting_applicant');
     case 'alerts':
-      return or(gt(cases.monitoringAlertCount, 0), eq(cases.riskLevel, 'high'));
+      return sql`(${gt(cases.monitoringAlertCount, 0)} or ${eq(cases.riskLevel, 'high')})`;
   }
+}
+
+const countWhere = (condition: SQL) => sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
+
+/** How many cases each queue holds for this person, counted in the database in one pass. */
+export async function countQueues(tx: TenantTx, tenantId: string, userId: string | null) {
+  const [row] = await tx
+    .select({
+      needsReview: countWhere(queueCondition('needs_review', userId)),
+      assignedToMe: countWhere(queueCondition('assigned', userId)),
+      waitingOnApplicant: countWhere(queueCondition('waiting', userId)),
+      monitoringAlerts: countWhere(queueCondition('alerts', userId)),
+      investigating: countWhere(eq(cases.state, 'investigating')),
+      totalCases: count(),
+    })
+    .from(cases)
+    .where(eq(cases.tenantId, tenantId));
+  return (
+    row ?? {
+      needsReview: 0,
+      assignedToMe: 0,
+      waitingOnApplicant: 0,
+      monitoringAlerts: 0,
+      investigating: 0,
+      totalCases: 0,
+    }
+  );
 }
 
 type CaseFindings = Pick<

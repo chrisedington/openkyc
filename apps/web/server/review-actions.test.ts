@@ -14,6 +14,11 @@ let senior: string;
 const post = (cookie: string, path: string, body: unknown = {}) =>
   t.request(path, withAuth({ cookie }, { method: 'POST', body }));
 
+const get = async (cookie: string, path: string) =>
+  (await t.request(path, withAuth({ cookie }, { method: 'GET' }))).json() as Promise<
+    Record<string, number> & { cases: Array<{ id: string }> }
+  >;
+
 const answer = async (res: Response) => ({ status: res.status, body: (await res.json()) as unknown });
 
 const openCase = async () => {
@@ -127,5 +132,33 @@ describe('review actions', () => {
         }),
       ),
     ).toEqual({ status: 200, body: { status: 'in_review', state: 'in_review' } });
+  });
+
+  it('counts each queue as it lists it, leaving reviewers out of their own proposals', async () => {
+    const id = await queuedCase('high');
+    await post(reviewer, `/api/v1/cases/${id}/decide`, {
+      outcome: 'approved',
+      reason: 'Source of funds explained by the payslips.',
+    });
+    const queues = {
+      needs_review: 'needsReview',
+      assigned: 'assignedToMe',
+      waiting: 'waitingOnApplicant',
+      alerts: 'monitoringAlerts',
+    } as const;
+
+    for (const cookie of [reviewer, senior]) {
+      const counts = await get(cookie, '/api/v1/queues');
+      for (const [queue, field] of Object.entries(queues)) {
+        const listed = await get(cookie, `/api/v1/cases?queue=${queue}&limit=200`);
+        expect(counts[field], `${queue}`).toBe(listed.cases.length);
+      }
+    }
+    const proposerQueue = await get(reviewer, '/api/v1/cases?queue=needs_review&limit=200');
+    expect(proposerQueue.cases.map((c) => c.id)).not.toContain(id);
+    const secondQueue = await get(senior, '/api/v1/cases?queue=needs_review&limit=200');
+    expect(secondQueue.cases.map((c) => c.id)).toContain(id);
+    const alerts = await get(senior, '/api/v1/cases?queue=alerts&limit=200');
+    expect(alerts.cases.map((c) => c.id)).toContain(id);
   });
 });
