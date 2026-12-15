@@ -27,11 +27,14 @@ export async function expectProviderSaveKeepsSettings(page: Page) {
   await page.goto('/providers');
   await page.getByTestId('provider-model-ollama').fill('llama3.2');
   await page.getByTestId('provider-save-ollama').click();
+  // The button toggles from what the page last loaded, so wait for it to show the save first.
+  await expect(page.getByTestId('provider-save-ollama')).toHaveText('Disable');
   await expect.poll(async () => (await savedOllama(page))?.enabled).toBe(true);
   expect((await savedOllama(page))?.settings).toEqual({ ...unshown, modelId: 'llama3.2' });
 
   await page.getByTestId('provider-model-ollama').fill('');
   await page.getByTestId('provider-save-ollama').click();
+  await expect(page.getByTestId('provider-save-ollama')).toHaveText('Enable');
   await expect.poll(async () => (await savedOllama(page))?.enabled).toBe(false);
   expect((await savedOllama(page))?.settings).toEqual(unshown);
   await page.goto('/cases');

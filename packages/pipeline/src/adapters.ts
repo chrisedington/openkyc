@@ -69,7 +69,7 @@ function localSanctions(db: OpenKycDb, tenantId: string): ScreeningAdapter {
   });
 }
 
-/** Checked when saved; a stored list that no longer parses fails the investigation rather than shrinking. */
+/** Checked when saved; a stored list that no longer parses becomes a member that cannot answer. */
 function judgeModelIdsOf(settings: Record<string, unknown>): string[] | 'invalid' {
   const value = settings['judgeModelIds'];
   if (value === undefined) return [];
