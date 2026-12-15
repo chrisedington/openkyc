@@ -3,10 +3,10 @@
 // KYB journey needs the invented-company registry fixtures, which production never loads.
 // Containers are always removed. Build the image first: docker build -t openkyc:local .
 // Usage: pnpm test:e2e:image
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { resetE2eDatabase } from './reset-database.ts';
-import { E2E_DB_URL, E2E_SERVER_ENV } from './settings.ts';
+import { E2E_DB_URL, E2E_MODEL_STUB_PORT, E2E_SERVER_ENV } from './settings.ts';
 
 const IMAGE = process.env['E2E_IMAGE'] ?? 'openkyc:local';
 const PORT = Number(process.env['E2E_IMAGE_PORT'] ?? 3106);
@@ -21,16 +21,29 @@ function docker(args: string[], options: { quiet?: boolean } = {}): string {
   return result.stdout ?? '';
 }
 
-async function waitForHealth(deadline: number): Promise<void> {
+async function waitForHealth(deadline: number, url = `${BASE_URL}/api/health`): Promise<void> {
   while (Date.now() < deadline) {
-    const ok = await fetch(`${BASE_URL}/api/health`).then(
+    const ok = await fetch(url).then(
       (res) => res.ok,
       () => false,
     );
     if (ok) return;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error('The container did not become healthy within 60 seconds.');
+  throw new Error(`${url} did not answer as healthy in time.`);
+}
+
+/**
+ * The stub model server, in a process of its own: the suite below runs synchronously, and would
+ * leave one in this process unanswered.
+ */
+async function startModelStub(): Promise<ChildProcess> {
+  const stub = spawn('bun', ['run', 'e2e/start-model-stub.ts'], {
+    env: { ...process.env, E2E_MODEL_STUB_HOST: '0.0.0.0' },
+    stdio: 'inherit',
+  });
+  await waitForHealth(Date.now() + 10_000, `http://127.0.0.1:${E2E_MODEL_STUB_PORT}/health`);
+  return stub;
 }
 
 // The database as the container sees it: the host's Postgres through the host gateway.
@@ -46,6 +59,7 @@ async function startContainer(appEnv: 'production' | 'test'): Promise<string> {
   volumes.push(storage);
   const env = {
     ...E2E_SERVER_ENV,
+    OLLAMA_BASE_URL: `http://host.docker.internal:${E2E_MODEL_STUB_PORT}/v1`,
     APP_ENV: appEnv,
     APP_URL: BASE_URL,
     DATABASE_URL: containerDbUrl.toString(),
@@ -91,6 +105,7 @@ async function startContainer(appEnv: 'production' | 'test'): Promise<string> {
 }
 
 let exitCode = 1;
+let stub: ChildProcess | undefined;
 try {
   console.info('Vision self-check with networking off:');
   docker(['run', '--rm', '--network', 'none', IMAGE, 'bun', 'packages/vision/scripts/self-check.ts']);
@@ -106,6 +121,7 @@ try {
   console.info('ok      healthy, migrations applied, console served');
 
   await resetE2eDatabase(E2E_DB_URL);
+  stub = await startModelStub();
   const suiteContainer = await startContainer('test');
   const suite = spawnSync('pnpm', ['exec', 'playwright', 'test'], {
     stdio: 'inherit',
@@ -116,6 +132,7 @@ try {
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
 } finally {
+  stub?.kill();
   for (const name of containers) {
     if (exitCode !== 0) spawnSync('docker', ['logs', '--tail', '60', name], { stdio: 'inherit' });
     spawnSync('docker', ['rm', '--force', name], { stdio: 'ignore' });

@@ -4,6 +4,8 @@ import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
+import { expectEachModelsAnswer } from './consensus.ts';
+import { openBusinessCase } from './kyb-case.ts';
 import { searchPeople } from './directory.ts';
 import { importListFromConsole } from './lists.ts';
 import { expectProviderSaveKeepsSettings } from './providers.ts';
@@ -40,57 +42,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     // Before any case is open, so turning a model on for a moment changes no investigation.
     await expectProviderSaveKeepsSettings(page);
 
-    // Create a KYB case for Kestrelmoor Trading Ltd (fixture 99481736 -> Vossmeer Holdings B.V.)
-    await page.getByTestId('new-case-button').click();
-    await expect(page.getByTestId('new-case-modal')).toBeVisible();
-    await page.getByTestId('choose-kyb').click();
-    await page.getByTestId('new-case-business-name').fill('Kestrelmoor Trading Ltd');
-    await page.getByTestId('new-case-business-reg').fill('99481736');
-    await page.getByTestId('new-case-business-jurisdiction').fill('GB');
-    await page.getByTestId('submit-new-case-button').click();
-
-    const applicantUrlEl = page.getByTestId('created-applicant-url');
-    await expect(applicantUrlEl).toBeVisible();
-    const kybApplicantUrl = (await applicantUrlEl.textContent())?.trim() ?? '';
-    expect(kybApplicantUrl).toContain('/verify/');
-
-    // Open hosted KYB applicant flow in a completely unauthenticated browser context
-    const applicantCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const applicantPage = await applicantCtx.newPage();
-    await applicantPage.goto(kybApplicantUrl);
-    await agreeToNotice(applicantPage);
-    await expect(applicantPage.getByTestId('step-company-details')).toBeVisible();
-
-    // Registry prefill lookup
-    await applicantPage.getByTestId('applicant-registry-lookup').click();
-    await nextStep(applicantPage, 'ownership');
-
-    // Ownership step
-    await expect(applicantPage.getByTestId('step-ownership')).toBeVisible();
-    await expect(applicantPage.getByText('Amara Okafor')).toBeVisible();
-    await nextStep(applicantPage, 'corporate documents');
-
-    // Corporate document upload
-    await expect(applicantPage.getByTestId('step-corp-docs')).toBeVisible();
-    await applicantPage.getByTestId('capture-corporate_document-file-input').setInputFiles({
-      name: 'certificate-of-incorporation.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.4\n% Fictional certificate for an invented company\n%%EOF\n'),
-    });
-    await expect(applicantPage.getByTestId('capture-corporate_document-done')).toBeVisible();
-    await nextStep(applicantPage, 'questionnaire');
-
-    // KYB Questionnaire step
-    await expect(applicantPage.getByTestId('step-questionnaire')).toBeVisible();
-    await applicantPage.getByTestId('q-field-industry').selectOption('logistics');
-    await applicantPage.getByTestId('q-field-operating_countries').fill('GB, NL, DE');
-    await applicantPage.getByTestId('q-field-expected_annual_volume_usd').fill('250000');
-    await applicantPage.getByTestId('q-bool-regulated_entity-false').click();
-    await nextStep(applicantPage, 'complete');
-
-    // Wait for completion screen
-    await expect(applicantPage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 20_000 });
-    await applicantCtx.close();
+    await openBusinessCase(page, browser);
 
     // Back to reviewer console -> open Kestrelmoor case
     await page.getByTestId('open-created-case').click();
@@ -490,5 +442,13 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId(`erase-subject-${stillOpen.subjectId}`).click();
     await maybeShot(page, '21-erase-blocked-mobile.png', { fullPage: false });
     await expectRetentionPage(page);
+  });
+
+  test('8. Two judging models answer a business case, and the case shows where they differ', async ({
+    page,
+    browser,
+  }) => {
+    await signIn(page);
+    await expectEachModelsAnswer(page, browser);
   });
 });
