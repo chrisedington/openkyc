@@ -2,13 +2,28 @@ import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 
 /**
- * A reviewer works the specimen passport case the applicant test just finished: reads the photos
- * against the application, checks the audit chain, then at phone width asks the applicant for more
- * and finally withdraws the case.
+ * A reviewer works the specimen passport case the applicant test just finished: finds it in the
+ * queue by why it waits, reads the photos against the application, checks the audit chain, then at
+ * phone width asks the applicant for more and finally withdraws the case.
  */
 export async function reviewPersonCase(page: Page): Promise<void> {
+  // The queue says why the case waits, and catches up by itself once the checks finish.
+  await page.goto('/cases');
+  const row = page.locator('[data-testid^="case-row-"]', { hasText: 'Anna Maria Eriksson' });
+  const reasons = row.locator('[data-testid^="queue-reasons-"]');
+  await expect(reasons).toContainText('Specimen document', { timeout: 30_000 });
+  await expect(reasons).not.toContainText('Checking');
+  await maybeShot(page, '09b-queue-reasons-desktop.png', { fullPage: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(row.getByText('Specimen document').filter({ visible: true })).toHaveCount(1);
+  await maybeShot(page, '09c-queue-reasons-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press('j');
+  await expect(row.locator('[data-queue-row]')).toBeFocused();
+  await reasons.click();
+  await expect(page.getByTestId('case-detail-page')).toBeVisible();
+
   // The reviewer sees the applicant's photos beside what was read from them.
-  await page.getByTestId('open-created-case').click();
   await page.getByTestId('case-section-link-identity').click();
   await expect(page.getByTestId('document-comparison')).toContainText('ERIKSSON', { timeout: 30_000 });
   const documentPhoto = page.locator('[data-testid="identity-document"] img').first();
@@ -54,6 +69,15 @@ export async function reviewPersonCase(page: Page): Promise<void> {
   await page.getByTestId('decision-reason-input').fill('Applicant asked us to stop.');
   await page.getByTestId('confirm-decision-button').click();
   await expect(page.getByTestId('case-banner-final')).toContainText('Withdrawn');
+  await expect(page.getByTestId('case-banner-final')).toContainText('Applicant asked us to stop.');
   await expect(page.getByTestId('withdraw-case-button')).toBeHidden();
+  // With nothing else waiting, the banner says so instead of offering a next case.
+  await expect(page.getByTestId('queue-clear')).toBeVisible();
+  await page.getByTestId('case-banner-final').scrollIntoViewIfNeeded();
+  await maybeShot(page, '10k-case-withdrawn-mobile.png', { fullPage: false });
+  await page.getByTestId('back-to-queue').click();
+  // On a phone the status sits under the name; its column is hidden.
+  await expect(row.getByText('Withdrawn').filter({ visible: true })).toHaveCount(1);
+  await maybeShot(page, '10l-queue-mobile.png', { fullPage: false });
   await page.setViewportSize({ width: 1440, height: 900 });
 }
