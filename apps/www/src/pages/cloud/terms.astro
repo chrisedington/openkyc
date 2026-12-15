@@ -1,0 +1,197 @@
+---
+import Base from '../../layouts/Base.astro';
+import Section from '../../components/sections/Section.astro';
+---
+
+<Base
+  title="Terms of service for OpenKYC Cloud"
+  description="The terms for using the hosted OpenKYC service at app.openkyc.dev."
+>
+  <Section>
+    <article class="max-w-2xl">
+      <p class="eyebrow">OpenKYC Cloud</p>
+      <h1 class="h2 mt-4 text-ink-950">Terms of service</h1>
+      <p class="mt-4 text-base text-muted-foreground">Effective 15 December 2026.</p>
+
+      <div class="mt-8 space-y-5 text-lg leading-relaxed text-ink-700">
+        <p>
+          These terms apply when you create or use a workspace on OpenKYC Cloud, the hosted service at
+          app.openkyc.dev. It is run by Chris Edington ("we"). "You" means the business or person who creates
+          the workspace, and everyone you invite to it.
+        </p>
+        <p>
+          OpenKYC is also open-source software you can run yourself. These terms cover only the hosted
+          service. The software's licence, on GitHub, covers the code.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">1. What the service is</h2>
+        <p>
+          OpenKYC Cloud runs the open-source OpenKYC software for you. It helps you check the identity of
+          people and businesses: it collects documents and selfies from the people you invite, runs checks on
+          them, and suggests a decision for a person on your team to make. Where your workspace's policy
+          allows it, the service approves a case on its own; a decline or a confirmed sanctions match always
+          needs a person.
+        </p>
+        <p>
+          The service is in early access. It has no uptime commitment and is free while that lasts. Features
+          may change, and we may stop offering the service. If we decide to stop it, we will give you at least
+          30 days' notice by email so you can export your cases or move to your own server. A case's export
+          holds its details, checks, decisions and audit log. It does not include uploaded documents, selfies,
+          questionnaire answers or reviewers' notes, so save any you need from the case in the console before
+          the service ends. A closed case loses its documents, selfies and answers sooner if its policy's
+          retention period ends first.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">2. Your account and workspace</h2>
+        <ul class="list-disc space-y-2 pl-6">
+          <li>You sign up with an email address you control, and keep your sign-in methods to yourself.</li>
+          <li>
+            The person who creates a workspace owns it, and accepts these terms for the business the workspace
+            is for. They must be allowed to do that.
+          </li>
+          <li>You are responsible for what happens in your workspace, including what your teammates do.</li>
+          <li>
+            Tell us at <a href="mailto:hello@openkyc.dev">hello@openkyc.dev</a> if you think someone else has
+            got into your account.
+          </li>
+        </ul>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">
+          3. Your obligations to the people you verify
+        </h2>
+        <p>
+          You decide whom to verify, why, and what happens with the result. For the personal data of the
+          people you verify ("applicants"), you are the controller and we process it for you, as section 6
+          describes. You must:
+        </p>
+        <ul class="list-disc space-y-2 pl-6">
+          <li>
+            have a lawful reason to verify each applicant and to process their documents and face images,
+            including any consent the law requires for biometric data;
+          </li>
+          <li>tell applicants who you are, why you are checking them, and how long you keep their data;</li>
+          <li>
+            have a person review each decline and each confirmed sanctions match. The software suggests
+            decisions, and approves on its own only where your policy allows it;
+          </li>
+          <li>answer applicants who ask to see, correct or delete their data. We will help you do so.</li>
+        </ul>
+        <p>
+          OpenKYC is a tool. Using it does not by itself meet any legal or regulatory duty you have, such as
+          anti-money-laundering rules. Those duties stay yours.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">4. What you may not do</h2>
+        <ul class="list-disc space-y-2 pl-6">
+          <li>verify people without a lawful reason, or to track, profile or harass them;</li>
+          <li>upload documents or images of people who have not been told about the check;</li>
+          <li>
+            try to reach other workspaces' data, probe the service for weaknesses outside the security policy
+            on GitHub, or put a heavy load on it on purpose;
+          </li>
+          <li>use the service to break any law, including sanctions law.</li>
+        </ul>
+        <p>
+          We may suspend a workspace that breaks these rules or puts the service or other customers at risk.
+          We will tell the owner why, unless the law stops us.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">5. Your data</h2>
+        <p>
+          The cases, documents and settings in your workspace are yours. We use them only to provide the
+          service to you, as these terms and our <a href="/cloud/privacy">privacy notice</a> describe. We do
+          not sell them and do not use them to train models.
+        </p>
+        <p>
+          After the period your policy sets, which you choose, a closed case's documents, images, answers and
+          the applicant's details are deleted. The record of the decision stays: the case's state, its
+          decisions, your reviewers' notes and its audit log, and for each screening match a reviewer
+          confirmed, whatever the list, the entry it matched. Decision reasons and notes stay with that
+          record, so keep personal details out of them.
+        </p>
+        <p>
+          You can close your workspace at any time by writing to{' '}
+          <a href="mailto:hello@openkyc.dev">hello@openkyc.dev</a> from the owner's address. We delete its
+          data within 30 days, and from backups within a further 14 days.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">
+          6. Processing applicant data for you
+        </h2>
+        <p>
+          Where we process applicants' personal data for you, this section is the agreement between controller
+          and processor that data protection law asks for, including Article 28 of the GDPR and the UK GDPR.
+        </p>
+        <ul class="list-disc space-y-2 pl-6">
+          <li>
+            We process it only to run the checks and keep the records your workspace asks for, on your
+            instructions.
+          </li>
+          <li>Everyone with access to it is bound to keep it confidential.</li>
+          <li>
+            We keep it secure. Each workspace has its own encryption key, and access is limited to the people
+            who run the service.
+          </li>
+          <li>
+            We use the subprocessors listed in the <a href="/cloud/privacy#subprocessors">privacy notice</a>,
+            and give 30 days' notice by email before adding one. You may object, and close your workspace if
+            we cannot resolve it.
+          </li>
+          <li>We help you answer applicants' requests and meet your security and breach duties.</li>
+          <li>
+            We tell you without undue delay, and within 48 hours, if we become aware of a breach of your data.
+          </li>
+          <li>
+            When your workspace closes, we delete the data as section 5 says, unless the law requires us to
+            keep it.
+          </li>
+          <li>
+            We make available all the information you need to show that this section is being followed, and
+            allow for and contribute to audits, including inspections, by you or an auditor you mandate. We
+            agree the timing with you in advance.
+          </li>
+        </ul>
+        <p>
+          Data is stored in Finland, on servers run by Hetzner Online. If your workspace connects a model
+          provider with its own key, the parts of a case a step needs go to that provider under your own
+          agreement with it.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">
+          7. No warranty, and limits on liability
+        </h2>
+        <p>
+          The service is provided as it is, during early access and without charge. To the extent the law
+          allows, we give no warranty that it will be available, error-free or fit for a particular purpose. A
+          check can be wrong, so a person on your team decides, or sets the policy that approves on its own.
+        </p>
+        <p>
+          To the extent the law allows, we are not liable for indirect or consequential loss, or for loss of
+          profit, business or data, and our total liability is limited to the fees you paid us in the 12
+          months before the claim, or £100 if that is more. Nothing in these terms limits liability that the
+          law does not allow to be limited.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">8. Changes, and ending</h2>
+        <p>
+          We may change these terms. We will email workspace owners at least 30 days before a change that
+          matters takes effect. If you continue to use the service after that, the new terms apply; if you do
+          not accept them, close your workspace.
+        </p>
+        <p>
+          You can stop using the service at any time. Sections 5, 6 and 7 continue for as long as we still
+          hold your data.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">9. Law and contact</h2>
+        <p>
+          These terms are governed by the law of England and Wales, and its courts decide disputes, unless the
+          law where you are gives you a right to go to your own courts.
+        </p>
+        <p>
+          Questions about these terms: <a href="mailto:hello@openkyc.dev">hello@openkyc.dev</a>.
+        </p>
+      </div>
+    </article>
+  </Section>
+</Base>

@@ -19,6 +19,7 @@ import { declineAConfirmedMatch, declineWithAReason } from './decline-reason.ts'
 import { everyConsolePageIsAccessible } from './console-accessibility.ts';
 import { countsFollowTheWorkWithoutReload } from './live-counts.ts';
 import { writeNotes } from './notes.ts';
+import { traceSelfie } from './selfie-trace.ts';
 import { openBusinessCase } from './kyb-case.ts';
 import { searchPeople } from './directory.ts';
 import { importListFromConsole } from './lists.ts';
@@ -200,13 +201,19 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     // Frames that lose the face for less than a second are not read out; two seconds of it is, once.
     const heard = await recordAnnouncements(mobilePage);
     await unsteadyFaceHints(mobilePage);
+    const selfie = traceSelfie(mobilePage);
     await mobilePage.getByTestId('liveness-start').click();
     await expect(mobilePage.getByTestId('liveness-instruction')).toHaveText(/turn your head/, {
       timeout: 20_000,
     });
     await expect(announcer(mobilePage)).toContainText(/turn your head/);
     await maybeShot(mobilePage, '10d-applicant-selfie-camera-mobile.png');
-    await expect(mobilePage.getByTestId('liveness-passed')).toBeVisible({ timeout: 45_000 });
+    await expect(mobilePage.getByTestId('liveness-passed'))
+      .toBeVisible({ timeout: 45_000 })
+      .catch((error: unknown) => {
+        throw new Error(`${String(error)}\n\nWhat the selfie step saw:\n${selfie.log()}`);
+      })
+      .finally(selfie.stop);
     expect((await heard()).filter((said) => said === 'We can’t see your face')).toHaveLength(1);
     await mobilePage.unroute('**/liveness/*/frames');
     // The start button has gone: focus waits on the step's heading, not the top of the page.
