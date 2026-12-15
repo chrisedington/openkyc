@@ -176,7 +176,7 @@ function signUpFromEnv(
     return value;
   };
   const rawMax = env['CLOUD_MAX_WORKSPACES_PER_USER']?.trim();
-  const maxWorkspacesPerUser = rawMax ? Number.parseInt(rawMax, 10) : DEFAULT_MAX_WORKSPACES_PER_USER;
+  const maxWorkspacesPerUser = rawMax ? Number(rawMax) : DEFAULT_MAX_WORKSPACES_PER_USER;
   if (!Number.isInteger(maxWorkspacesPerUser) || maxWorkspacesPerUser < 1 || maxWorkspacesPerUser > 100) {
     throw new Error('CLOUD_MAX_WORKSPACES_PER_USER must be a whole number from 1 to 100.');
   }

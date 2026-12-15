@@ -12,7 +12,9 @@ export const E2E_DB_URL =
 
 /** A second server, in cloud mode, where people sign up and create their own workspaces. */
 export const E2E_CLOUD_PORT = 3108;
-export const E2E_CLOUD_DB_URL = E2E_DB_URL.replace(/\/([^/]+)$/, '/$1_cloud');
+const cloudDbUrl = new URL(E2E_DB_URL);
+cloudDbUrl.pathname = `${cloudDbUrl.pathname}_cloud`;
+export const E2E_CLOUD_DB_URL = cloudDbUrl.toString();
 export const E2E_CLOUD_TERMS_URL = 'https://example.com/openkyc-terms';
 
 /** The server's environment, apart from its address and database. */
