@@ -182,14 +182,14 @@ export class OpenKYCClient {
     return this.request(`/api/v1/audit/verify${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ''}`);
   }
 
-  /** Needs the `workflows:manage` scope. */
+  /** The newest version of each flow, the one new cases use. Needs the `workflows:manage` scope. */
   listWorkflows(): Promise<{
     workflows: Array<{ id: string; slug: string; version: number; definition: WorkflowDefinition }>;
   }> {
     return this.request('/api/v1/workflows');
   }
 
-  /** Needs the `workflows:manage` scope. */
+  /** The newest version of each policy, the one new cases use. Needs the `workflows:manage` scope. */
   listPolicies(): Promise<{
     policies: Array<{ id: string; slug: string; version: number; config: PolicyConfig }>;
   }> {

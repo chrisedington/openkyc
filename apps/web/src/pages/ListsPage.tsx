@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { AlertCircle, CheckCircle2, Info, ShieldAlert } from 'lucide-react';
-import { ADMIN_ROLES, type SanctionsListsResponse, type SanctionsListView } from '@openkyc/core/browser';
+import type { SanctionsListsResponse, SanctionsListView } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
+import { isAdminRole } from '../components/Publishing.tsx';
 import { ImportListForm } from '../components/lists/ImportListForm.tsx';
 import { ApiError, apiFetch } from '../lib/api.ts';
 import { timeAgo } from '../lib/time.ts';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: SanctionsListsResponse };
-
-const isAdminRole = (role: string) => (ADMIN_ROLES as readonly string[]).includes(role);
 
 function ListRow(props: {
   list: SanctionsListView;

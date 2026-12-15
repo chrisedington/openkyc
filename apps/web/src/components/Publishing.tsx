@@ -1,0 +1,92 @@
+import { AlertCircle, CheckCircle2, Lock, Save } from 'lucide-react';
+import { useState } from 'react';
+import { ADMIN_ROLES } from '@openkyc/core/browser';
+import { ApiError } from '../lib/api.ts';
+
+export const isAdminRole = (role: string) => (ADMIN_ROLES as readonly string[]).includes(role);
+
+type Notice = { ok: boolean; text: string };
+
+/** A list holds the newest version of each slug: the one just published takes its slug's place. */
+export const withPublished = <T extends { slug: string }>(rows: T[], row: T): T[] =>
+  rows.some((r) => r.slug === row.slug) ? rows.map((r) => (r.slug === row.slug ? row : r)) : [...rows, row];
+
+/**
+ * Publishing a flow, questionnaire or policy makes a version every case opened afterwards uses.
+ * Says what happened either way, and hands back the published row so the editor stays on it.
+ */
+export function usePublish() {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  const publish = async <T extends { slug: string; version: number }>(
+    send: () => Promise<T>,
+  ): Promise<T | null> => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const row = await send();
+      setNotice({
+        ok: true,
+        text: `Published ${row.slug} v${row.version}. New cases use it; open cases keep the version they started with.`,
+      });
+      return row;
+    } catch (e) {
+      const why = e instanceof ApiError ? e.message : 'Check your connection and try again.';
+      setNotice({ ok: false, text: `Not published. ${why}` });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return { busy, notice, publish };
+}
+
+/** The publish button for an admin; anyone else is told who publishes, instead of a button that fails. */
+export function PublishButton(props: {
+  canPublish: boolean;
+  busy: boolean;
+  label: string;
+  testId: string;
+  onPublish: () => void;
+}) {
+  if (!props.canPublish) {
+    return (
+      <span
+        data-testid={`${props.testId}-admins-only`}
+        className="flex items-center gap-1.5 rounded-xl bg-ink-50 px-3 py-2 text-[12.5px] text-ink-600"
+      >
+        <Lock size={13} className="shrink-0" /> An owner or admin publishes changes
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      disabled={props.busy}
+      onClick={props.onPublish}
+      data-testid={props.testId}
+      className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-3.5 py-2 text-[13px] font-medium text-white hover:bg-ink-800 disabled:opacity-60"
+    >
+      <Save size={14} /> {props.busy ? 'Publishing…' : props.label}
+    </button>
+  );
+}
+
+export function PublishNotice({ notice, testId }: { notice: Notice | null; testId: string }) {
+  if (!notice) return null;
+  const Icon = notice.ok ? CheckCircle2 : AlertCircle;
+  return (
+    <p
+      role={notice.ok ? 'status' : 'alert'}
+      data-testid={notice.ok ? testId : `${testId}-error`}
+      className={`fade-in flex items-start gap-2 rounded-xl px-3.5 py-2 text-[13px] ${
+        notice.ok ? 'bg-approved-soft text-approved' : 'bg-declined-soft text-declined'
+      }`}
+    >
+      <Icon size={14} className="mt-[3px] shrink-0" />
+      {notice.text}
+    </p>
+  );
+}

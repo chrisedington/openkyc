@@ -1,4 +1,4 @@
-import { Eye, Plus, Save, Trash2 } from 'lucide-react';
+import { Eye, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   evaluateQuestionnaire,
@@ -9,6 +9,7 @@ import {
   type QuestionnaireTemplate,
 } from '@openkyc/core/browser';
 import { apiFetch } from '../../lib/api.ts';
+import { PublishButton, PublishNotice, usePublish, withPublished } from '../Publishing.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 
 interface QuestionnaireRow {
@@ -20,19 +21,12 @@ interface QuestionnaireRow {
   definition: QuestionnaireTemplate;
 }
 
-export function QuestionnaireBuilder() {
+export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
   const [list, setList] = useState<QuestionnaireRow[]>([]);
   const [template, setTemplate] = useState<QuestionnaireTemplate>(STARTER_KYC_QUESTIONNAIRE);
   const [previewMode, setPreviewMode] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<QuestionnaireAnswers>({});
-  const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState('');
-
-  const load = async () => {
-    const res = await apiFetch<{ questionnaires: QuestionnaireRow[] }>('/api/v1/questionnaires');
-    setList(res.questionnaires);
-    if (res.questionnaires[0]) setTemplate(res.questionnaires[0].definition);
-  };
+  const { busy, notice, publish } = usePublish();
 
   useEffect(() => {
     let active = true;
@@ -83,20 +77,17 @@ export function QuestionnaireBuilder() {
     });
   };
 
-  const publish = async () => {
-    setSaving(true);
-    setSavedMsg('');
-    try {
+  const publishQuestionnaire = async () => {
+    const row = await publish(async () => {
       const res = await apiFetch<{ questionnaire: QuestionnaireRow }>('/api/v1/questionnaires', {
         method: 'POST',
         body: JSON.stringify(template),
       });
-      setTemplate(res.questionnaire.definition);
-      setSavedMsg(`Published ${res.questionnaire.slug} v${res.questionnaire.version}`);
-      await load();
-    } finally {
-      setSaving(false);
-    }
+      return res.questionnaire;
+    });
+    if (!row) return;
+    setTemplate(row.definition);
+    setList((rows) => withPublished(rows, row));
   };
 
   const previewEval = evaluateQuestionnaire(template, previewAnswers);
@@ -110,6 +101,7 @@ export function QuestionnaireBuilder() {
             key={q.id}
             type="button"
             data-testid={`select-questionnaire-${q.slug}`}
+            aria-pressed={template.id === q.id}
             onClick={() => {
               setTemplate(q.definition);
               setPreviewAnswers({});
@@ -152,21 +144,17 @@ export function QuestionnaireBuilder() {
             >
               <Eye size={14} /> {previewMode ? 'Back to builder' : 'Live preview'}
             </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={publish}
-              data-testid="publish-questionnaire-button"
-              className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-3.5 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
-            >
-              <Save size={14} /> {saving ? 'Publishing…' : 'Publish version'}
-            </button>
+            <PublishButton
+              canPublish={canPublish}
+              busy={busy}
+              label="Publish version"
+              testId="publish-questionnaire-button"
+              onPublish={publishQuestionnaire}
+            />
           </div>
         </div>
 
-        {savedMsg && (
-          <div className="rounded-xl bg-approved-soft px-3.5 py-2 text-[13px] text-approved">{savedMsg}</div>
-        )}
+        <PublishNotice notice={notice} testId="questionnaire-published" />
 
         {previewMode ? (
           <div className="space-y-5" data-testid="questionnaire-live-preview">

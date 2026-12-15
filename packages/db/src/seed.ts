@@ -115,7 +115,6 @@ export async function seedDemoData(connectionString?: string): Promise<void> {
             version: 1,
             name: DEFAULT_KYC_POLICY.name,
             subjectType: 'person',
-            status: 'active',
             config: DEFAULT_KYC_POLICY,
             createdByUserId: mayaId,
             publishedAt: now,
@@ -127,7 +126,6 @@ export async function seedDemoData(connectionString?: string): Promise<void> {
             version: 1,
             name: DEFAULT_KYB_POLICY.name,
             subjectType: 'business',
-            status: 'active',
             config: DEFAULT_KYB_POLICY,
             createdByUserId: mayaId,
             publishedAt: now,
@@ -172,7 +170,6 @@ export async function seedDemoData(connectionString?: string): Promise<void> {
             mode: 'simple',
             policyId: DEFAULT_KYC_POLICY.id,
             definition: STARTER_KYC_WORKFLOW,
-            active: true,
           },
           {
             id: STARTER_KYB_WORKFLOW.id,
@@ -184,7 +181,6 @@ export async function seedDemoData(connectionString?: string): Promise<void> {
             mode: 'advanced',
             policyId: DEFAULT_KYB_POLICY.id,
             definition: STARTER_KYB_WORKFLOW,
-            active: true,
           },
         ])
         .onConflictDoNothing();

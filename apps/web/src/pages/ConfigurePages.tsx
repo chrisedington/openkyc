@@ -1,9 +1,17 @@
-import { CheckCircle2, Plug, Save, ScrollText } from 'lucide-react';
+import { CheckCircle2, Plug, ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { PolicyConfig } from '@openkyc/core/browser';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
+import type { MePayload } from '../components/AppShell.tsx';
+import {
+  isAdminRole,
+  PublishButton,
+  PublishNotice,
+  usePublish,
+  withPublished,
+} from '../components/Publishing.tsx';
 
 interface PolicyRow {
   id: string;
@@ -45,16 +53,10 @@ function PolicyToggle(props: {
   );
 }
 
-export function PoliciesPage() {
+export function PoliciesPage({ me }: { me: MePayload }) {
   const [list, setList] = useState<PolicyRow[]>([]);
   const [selected, setSelected] = useState<PolicyConfig | null>(null);
-  const [savedMsg, setSavedMsg] = useState('');
-
-  const load = async () => {
-    const res = await apiFetch<{ policies: PolicyRow[] }>('/api/v1/policies');
-    setList(res.policies);
-    if (res.policies[0]) setSelected((prev) => prev ?? res.policies[0]!.config);
-  };
+  const { busy, notice, publish } = usePublish();
 
   useEffect(() => {
     let active = true;
@@ -70,17 +72,18 @@ export function PoliciesPage() {
     };
   }, []);
 
-  const publish = async () => {
+  const publishPolicy = async () => {
     if (!selected) return;
-    const res = await apiFetch<{ policy: PolicyRow }>('/api/v1/policies', {
-      method: 'POST',
-      body: JSON.stringify(selected),
+    const row = await publish(async () => {
+      const res = await apiFetch<{ policy: PolicyRow }>('/api/v1/policies', {
+        method: 'POST',
+        body: JSON.stringify(selected),
+      });
+      return res.policy;
     });
-    setSelected(res.policy.config);
-    setSavedMsg(
-      `Published ${res.policy.slug} v${res.policy.version}. New cases use it; open cases keep the version they started with.`,
-    );
-    await load();
+    if (!row) return;
+    setSelected(row.config);
+    setList((rows) => withPublished(rows, row));
   };
 
   return (
@@ -97,6 +100,8 @@ export function PoliciesPage() {
             <button
               key={p.id}
               type="button"
+              data-testid={`select-policy-${p.slug}`}
+              aria-pressed={selected?.id === p.id}
               onClick={() => setSelected(p.config)}
               className={`w-full rounded-xl p-2.5 text-left transition-colors ${
                 selected?.id === p.id ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
@@ -121,21 +126,16 @@ export function PoliciesPage() {
                   v{selected.version}
                 </StatusChip>
               </div>
-              <button
-                type="button"
-                onClick={publish}
-                data-testid="publish-policy-button"
-                className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white"
-              >
-                <Save size={14} /> Publish v{selected.version + 1}
-              </button>
+              <PublishButton
+                canPublish={isAdminRole(me.user.role)}
+                busy={busy}
+                label={`Publish v${selected.version + 1}`}
+                testId="publish-policy-button"
+                onPublish={publishPolicy}
+              />
             </div>
 
-            {savedMsg && (
-              <div className="rounded-xl bg-approved-soft px-3.5 py-2 text-[13px] text-approved">
-                {savedMsg}
-              </div>
-            )}
+            <PublishNotice notice={notice} testId="policy-published" />
 
             <div className="grid gap-4 sm:grid-cols-2">
               <PolicyToggle

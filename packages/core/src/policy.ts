@@ -10,7 +10,7 @@ export const DEFAULT_KYC_POLICY: PolicyConfig = {
   id: 'pol-kyc-standard-v1',
   slug: 'kyc-standard',
   version: 1,
-  name: 'KYC Standard v1',
+  name: 'KYC Standard',
   subjectType: 'person',
   requiredChecks: ['id_document', 'liveness_face', 'questionnaire', 'sanctions_pep', 'device_ip'],
   uboThresholdPercent: 25,
@@ -45,7 +45,7 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
   id: 'pol-kyb-standard-v1',
   slug: 'kyb-standard',
   version: 1,
-  name: 'KYB Standard v1',
+  name: 'KYB Standard',
   subjectType: 'business',
   requiredChecks: [
     'company_registry',

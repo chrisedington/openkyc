@@ -8,6 +8,8 @@ import { searchPeople } from './directory.ts';
 import { importListFromConsole } from './lists.ts';
 import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
+import { allowApiDeclines } from './policies.ts';
+import { publishKeepsTheEditor } from './publishing.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
@@ -275,6 +277,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('publish-workflow-button').click();
     await expect(page.getByTestId('workflow-saved-banner')).toBeVisible();
     await maybeShot(page, '11-flows-builder-desktop.png');
+    await publishKeepsTheEditor(page);
 
     await page.getByTestId('flows-tab-questionnaires').click();
     await expect(page.getByTestId('questionnaire-builder')).toBeVisible();
@@ -388,25 +391,11 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await mobileCtx.close();
   });
 
-  test('4. An admin lets the business decline through the API, and the policy keeps it', async ({ page }) => {
+  test('4. An admin lets the business decline through the API, and the next case uses it', async ({
+    page,
+  }) => {
     await signIn(page);
-    await page.goto('/policies');
-    await expect(page.getByTestId('policies-page')).toBeVisible();
-    const declines = page.getByTestId('policy-api-decisions');
-    const approvals = page.getByTestId('policy-api-approvals');
-    await expect(declines).not.toBeChecked();
-    // Approving through the API is a second choice, open only once declines are allowed.
-    await expect(approvals).toBeDisabled();
-    await declines.check();
-    await expect(approvals).toBeEnabled();
-    await expect(approvals).not.toBeChecked();
-    await page.getByTestId('publish-policy-button').click();
-    await expect(page.getByText(/Published .* v\d+/)).toBeVisible();
-    await maybeShot(page, '16-policy-api-decisions-desktop.png');
-
-    await page.reload();
-    await expect(page.getByTestId('policy-api-decisions')).toBeChecked();
-    await expect(page.getByTestId('policy-api-approvals')).not.toBeChecked();
+    await allowApiDeclines(page);
   });
 
   test('5. A workspace with more cases than fit on a page shows them a page at a time', async ({ page }) => {
