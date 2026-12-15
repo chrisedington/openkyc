@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEnvVars, checkFile, checkTrackedFile } from './run.mjs';
+import { checkEnvVars, checkFile, checkTrackedFile, isTestFile } from './run.mjs';
 
 const rules = (path, text) => checkFile(path, text).map((f) => f.rule);
 
@@ -106,4 +106,11 @@ test('flags environment variables nothing reads', () => {
     code,
   }).map((f) => f.match);
   assert.deepEqual(found, ['docker-compose.yml passes OLD_KEY', '.env.example lists FORGOTTEN']);
+});
+
+test('counts no test as reading a variable', () => {
+  assert.equal(isTestFile('packages/adapters/test/model-endpoints.test.ts'), true);
+  assert.equal(isTestFile('apps/web/server/providers.test.ts'), true);
+  assert.equal(isTestFile('packages/db/src/testing.ts'), false);
+  assert.equal(isTestFile('apps/web/server/routes-config.ts'), false);
 });
