@@ -87,6 +87,8 @@ export async function importListFromConsole(page: Page, listName: string, rows: 
   await page.goto('/providers');
   await expect(page.getByTestId('providers-lists-link')).toHaveText('Manage lists · 1 entry');
   await maybeShot(page, '02e-providers-desktop.png', { fullPage: false });
+  await page.getByTestId('provider-openrouter').scrollIntoViewIfNeeded();
+  await maybeShot(page, '02g-providers-models-desktop.png', { fullPage: false });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('providers-lists-link').scrollIntoViewIfNeeded();
   await maybeShot(page, '02f-providers-mobile.png', { fullPage: false });
