@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planModels, type ProviderSetup } from '../src/index.ts';
+import { planModels, TextModelSettingsSchema, type ProviderSetup } from '../src/index.ts';
 
 const setup = (over: Partial<ProviderSetup> & Pick<ProviderSetup, 'family' | 'provider'>): ProviderSetup => ({
   enabled: true,
@@ -70,5 +70,31 @@ describe('who judges and who writes summaries', () => {
     ]);
     // A provider without its key does not write summaries either.
     expect(plan.summary).toBeNull();
+  });
+
+  it('asks no model from a provider that is not a text-model provider', () => {
+    expect(
+      planModels([
+        setup({
+          family: 'model',
+          provider: 'somewhere-else',
+          settings: { modelId: 'x', judgeModelIds: ['x'] },
+        }),
+      ]),
+    ).toEqual({ judges: [], summary: null });
+  });
+});
+
+describe('what a workspace sets on a text model', () => {
+  it('is its summary model and judging models, and never where requests go', () => {
+    expect(TextModelSettingsSchema.parse({ modelId: ' llama3.2 ', judgeModelIds: ['a'] })).toEqual({
+      modelId: 'llama3.2',
+      judgeModelIds: ['a'],
+    });
+    const withAddress = TextModelSettingsSchema.safeParse({ modelId: 'a', baseUrl: 'http://elsewhere.test' });
+    expect(withAddress.success).toBe(false);
+    expect(withAddress.error?.issues[0]?.message).toBe(
+      'A text model takes only a summary model and judging models.',
+    );
   });
 });

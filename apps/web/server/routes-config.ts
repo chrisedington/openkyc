@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { and, count, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ADMIN_ROLES, isAdminRole, JudgeModelIdsSchema, needsApiKey, planModels } from '@openkyc/core';
+import {
+  ADMIN_ROLES,
+  isAdminRole,
+  isTextModelProvider,
+  needsApiKey,
+  planModels,
+  TextModelSettingsSchema,
+} from '@openkyc/core';
 import {
   appendAuditEvent,
   getOrCreateTenantDek,
@@ -193,16 +200,26 @@ export function registerConfigRoutes(
     if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
     const { family, provider, enabled, credentials } = parsed.data;
 
-    const settings = { ...parsed.data.settings };
+    let settings: Record<string, unknown> = parsed.data.settings;
     let judgeModelIds: string[] = [];
-    if (settings['judgeModelIds'] !== undefined) {
-      const judges = family === 'model' ? JudgeModelIdsSchema.safeParse(settings['judgeModelIds']) : null;
-      if (!judges?.success) {
-        const message = judges?.error.issues[0]?.message ?? 'Only a text-model provider can judge.';
-        return c.json({ error: 'validation_error', message: `Judging models: ${message}` }, 400);
+    if (family === 'model') {
+      if (!isTextModelProvider(provider)) {
+        return c.json({ error: 'validation_error', message: 'This is not a text-model provider.' }, 400);
       }
-      judgeModelIds = judges.data;
-      settings['judgeModelIds'] = judgeModelIds;
+      const model = TextModelSettingsSchema.safeParse(settings);
+      if (!model.success) {
+        const issue = model.error.issues[0];
+        const message =
+          issue?.path[0] === 'judgeModelIds' ? `Judging models: ${issue.message}` : issue?.message;
+        return c.json({ error: 'validation_error', message }, 400);
+      }
+      settings = model.data;
+      judgeModelIds = model.data.judgeModelIds ?? [];
+    } else if (settings['judgeModelIds'] !== undefined) {
+      return c.json(
+        { error: 'validation_error', message: 'Judging models: Only a text-model provider can judge.' },
+        400,
+      );
     }
 
     const saved = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
