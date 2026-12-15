@@ -1,22 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import {
-  ADMIN_ROLES,
-  PolicyConfigSchema,
-  QuestionnaireTemplateSchema,
-  WorkflowDefinitionSchema,
-} from '@openkyc/core';
+import { ADMIN_ROLES } from '@openkyc/core';
 import {
   appendAuditEvent,
   getOrCreateTenantDek,
-  policies,
   providerConfigs,
-  questionnaires,
   sanctionsEntries,
   withTenant,
-  workflows,
   type DbRuntime,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
@@ -24,6 +16,7 @@ import type { ServerConfig } from './config.ts';
 import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
 import { registerOpsRoutes } from './routes-ops.ts';
 import { registerSanctionsRoutes } from './routes-sanctions.ts';
+import { registerVersionRoutes } from './routes-versions.ts';
 
 const PROVIDER_CATALOG = [
   {
@@ -125,171 +118,6 @@ export function registerConfigRoutes(
   config: ServerConfig,
 ): void {
   const guard = createGuard(runtime, auth);
-
-  app.get('/api/v1/workflows', guard({ scope: 'workflows:manage' }), async (c) => {
-    const authCtx = c.get('auth');
-    const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
-      tx
-        .select()
-        .from(workflows)
-        .where(eq(workflows.tenantId, authCtx.tenantId))
-        .orderBy(desc(workflows.updatedAt)),
-    );
-    return c.json({ workflows: rows });
-  });
-
-  app.post('/api/v1/workflows', guard({ scope: 'workflows:manage', roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = c.get('auth');
-    const parsed = WorkflowDefinitionSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
-
-    const def = parsed.data;
-    const id = `wf_${randomUUID().slice(0, 12)}`;
-    const row = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const existing = await tx
-        .select()
-        .from(workflows)
-        .where(and(eq(workflows.tenantId, authCtx.tenantId), eq(workflows.slug, def.slug)))
-        .orderBy(desc(workflows.version))
-        .limit(1);
-      const nextVer = (existing[0]?.version ?? 0) + 1;
-
-      const [inserted] = await tx
-        .insert(workflows)
-        .values({
-          id,
-          tenantId: authCtx.tenantId,
-          slug: def.slug,
-          version: nextVer,
-          name: def.name,
-          subjectType: def.subjectType,
-          mode: def.mode,
-          policyId: def.policyId || null,
-          definition: { ...def, id, version: nextVer },
-          active: true,
-        })
-        .returning();
-
-      await appendAuditEvent(tx, {
-        tenantId: authCtx.tenantId,
-        action: 'workflow.published',
-        actorKind: 'operator',
-        actorUserId: userIdOf(authCtx),
-        metadata: { workflowId: id, slug: def.slug, version: nextVer, mode: def.mode },
-      });
-      return inserted;
-    });
-    return c.json({ workflow: row }, 201);
-  });
-
-  app.get('/api/v1/questionnaires', guard({ scope: 'workflows:manage' }), async (c) => {
-    const authCtx = c.get('auth');
-    const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
-      tx
-        .select()
-        .from(questionnaires)
-        .where(eq(questionnaires.tenantId, authCtx.tenantId))
-        .orderBy(desc(questionnaires.updatedAt)),
-    );
-    return c.json({ questionnaires: rows });
-  });
-
-  app.post('/api/v1/questionnaires', guard({ scope: 'workflows:manage', roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = c.get('auth');
-    const parsed = QuestionnaireTemplateSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
-
-    const def = parsed.data;
-    const id = `q_${randomUUID().slice(0, 12)}`;
-    const row = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const existing = await tx
-        .select()
-        .from(questionnaires)
-        .where(and(eq(questionnaires.tenantId, authCtx.tenantId), eq(questionnaires.slug, def.slug)))
-        .orderBy(desc(questionnaires.version))
-        .limit(1);
-      const nextVer = (existing[0]?.version ?? 0) + 1;
-
-      const [inserted] = await tx
-        .insert(questionnaires)
-        .values({
-          id,
-          tenantId: authCtx.tenantId,
-          slug: def.slug,
-          version: nextVer,
-          name: def.name,
-          subjectType: def.subjectType,
-          definition: { ...def, id, version: nextVer },
-        })
-        .returning();
-
-      await appendAuditEvent(tx, {
-        tenantId: authCtx.tenantId,
-        action: 'questionnaire.published',
-        actorKind: 'operator',
-        actorUserId: userIdOf(authCtx),
-        metadata: { questionnaireId: id, slug: def.slug, version: nextVer },
-      });
-      return inserted;
-    });
-    return c.json({ questionnaire: row }, 201);
-  });
-
-  app.get('/api/v1/policies', guard({ scope: 'workflows:manage' }), async (c) => {
-    const authCtx = c.get('auth');
-    const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
-      tx
-        .select()
-        .from(policies)
-        .where(eq(policies.tenantId, authCtx.tenantId))
-        .orderBy(desc(policies.createdAt)),
-    );
-    return c.json({ policies: rows });
-  });
-
-  app.post('/api/v1/policies', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = sessionAuth(c);
-    const parsed = PolicyConfigSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
-
-    const pol = parsed.data;
-    const id = `pol_${randomUUID().slice(0, 12)}`;
-    const row = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const existing = await tx
-        .select()
-        .from(policies)
-        .where(and(eq(policies.tenantId, authCtx.tenantId), eq(policies.slug, pol.slug)))
-        .orderBy(desc(policies.version))
-        .limit(1);
-      const nextVer = (existing[0]?.version ?? 0) + 1;
-
-      const [inserted] = await tx
-        .insert(policies)
-        .values({
-          id,
-          tenantId: authCtx.tenantId,
-          slug: pol.slug,
-          version: nextVer,
-          name: pol.name,
-          subjectType: pol.subjectType,
-          status: 'active',
-          config: { ...pol, id, version: nextVer },
-          createdByUserId: userIdOf(authCtx),
-          publishedAt: new Date(),
-        })
-        .returning();
-
-      await appendAuditEvent(tx, {
-        tenantId: authCtx.tenantId,
-        action: 'policy.published',
-        actorKind: 'operator',
-        actorUserId: userIdOf(authCtx),
-        metadata: { policyId: id, slug: pol.slug, version: nextVer },
-      });
-      return inserted;
-    });
-    return c.json({ policy: row }, 201);
-  });
 
   app.get('/api/v1/providers', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
     const authCtx = sessionAuth(c);
@@ -402,6 +230,7 @@ export function registerConfigRoutes(
     });
   });
 
+  registerVersionRoutes(app, runtime, auth);
   registerSanctionsRoutes(app, runtime, auth);
   registerOpsRoutes(app, runtime, auth, config);
 }

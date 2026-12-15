@@ -1,0 +1,24 @@
+# 0026. New cases use the newest published version of a flow, policy and questionnaire
+
+Status: accepted
+Date: 2026-12-15
+
+## Context
+
+Flows, policies and questionnaires are published as numbered versions of a slug: each publish adds a row with a new id and the next version number. Nothing chose between the versions. A case opened without a flow took any row marked active, with no order, and every version stayed active; a flow named its policy and its questionnaire by one version's id. In practice a new case got the first version of everything, so publishing a policy that accepts declines through the API, a flow with a new branch or a reworded questionnaire changed nothing, while the console said new cases would use it.
+
+## Decision
+
+- The newest version of a slug, the highest version number in the workspace, is the one new cases use. Nothing else marks it, so `workflows.active` and `policies.status` are dropped.
+- An id names its slug, not one version. A case opened with a `workflowId` or `policyId` gets the newest version of that flow or policy, and a flow's policy and questionnaire steps resolve the same way when a case is opened. An integration keeps one id in its configuration while the flow is edited.
+- A case opened without a flow uses the subject type's first-published flow: the starter flow in a new workspace. Publishing another flow does not change it; name that flow's id to use it.
+- The case stores what it was opened with, in `policySnapshot` and `workflowSnapshot`, with each questionnaire step pointing at the version resolved then. An open case keeps those versions when something is published later.
+- Publishing takes a lock on the workspace and slug, so versions published at the same time are numbered one after the other. A flow that names a policy or questionnaire the workspace does not have is refused (`unknown_policy`, `unknown_questionnaire`), where the database used to answer with an error.
+- `GET /api/v1/workflows`, `/policies` and `/questionnaires` list the newest version of each slug, once.
+
+## Consequences
+
+- Publishing is now a live control. A policy published in the console applies to every case opened afterwards; the console needs no step-up to publish one, which the maintainers may want to add.
+- There is no way to keep new cases on an older version except publishing it again as the newest.
+- Older versions stay in the database, and cases opened under them keep pointing at them. The lists no longer show them.
+- Choosing a default flow other than the first-published one would need a setting; nothing in the console creates a second flow for a subject type today.

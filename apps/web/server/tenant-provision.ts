@@ -44,7 +44,6 @@ export async function provisionTenantDefaults(
           version: 1,
           name: DEFAULT_KYC_POLICY.name,
           subjectType: 'person',
-          status: 'active',
           config: { ...DEFAULT_KYC_POLICY, id: kycPolicyId },
           createdByUserId: ownerUserId,
           publishedAt: now,
@@ -56,7 +55,6 @@ export async function provisionTenantDefaults(
           version: 1,
           name: DEFAULT_KYB_POLICY.name,
           subjectType: 'business',
-          status: 'active',
           config: { ...DEFAULT_KYB_POLICY, id: kybPolicyId },
           createdByUserId: ownerUserId,
           publishedAt: now,
@@ -108,7 +106,6 @@ export async function provisionTenantDefaults(
               s.kind === 'questionnaire' ? { ...s, questionnaireId: kycQId } : s,
             ),
           },
-          active: true,
         },
         {
           id: `wf_${randomUUID().slice(0, 10)}`,
@@ -127,7 +124,6 @@ export async function provisionTenantDefaults(
               s.kind === 'questionnaire' ? { ...s, questionnaireId: kybQId } : s,
             ),
           },
-          active: true,
         },
       ])
       .onConflictDoNothing();

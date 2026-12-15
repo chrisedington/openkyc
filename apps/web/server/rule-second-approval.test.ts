@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { applyCaseTransition, auditEvents, cases, policies, withTenant } from '@openkyc/db';
-import { STARTER_KYC_WORKFLOW } from '@openkyc/core';
+import type { WorkflowDefinition } from '@openkyc/core';
 import { agreeToNotice } from './applicant-test-helpers.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
@@ -150,18 +150,15 @@ describe('a rule that asks for a second reviewer', () => {
   });
 
   it('comes from the applicant’s answers through a real investigation, and goes when they change', async () => {
-    // A flow of the starter's rules and questionnaire, with nothing to photograph.
-    const [kycPolicy] = await withTenant(t.testDb.runtime.db, tenant, (tx) =>
-      tx
-        .select({ id: policies.id })
-        .from(policies)
-        .where(and(eq(policies.tenantId, tenant), eq(policies.subjectType, 'person'))),
-    );
+    // The workspace's own flow for people, with nothing to photograph.
+    const listed = await t.request('/api/v1/workflows', withAuth({ apiKey: key }));
+    const { workflows } = (await listed.json()) as { workflows: Array<{ definition: WorkflowDefinition }> };
+    const starter = workflows.find((w) => w.definition.subjectType === 'person')?.definition;
+    if (!starter) throw new Error('The workspace has no flow for people.');
     const flow = {
-      ...STARTER_KYC_WORKFLOW,
+      ...starter,
       slug: 'questions-only',
-      policyId: kycPolicy?.id,
-      steps: STARTER_KYC_WORKFLOW.steps.map((step) =>
+      steps: starter.steps.map((step) =>
         step.kind === 'id_document' || step.kind === 'liveness_selfie'
           ? { ...step, enabled: false, required: false }
           : step,
@@ -171,7 +168,7 @@ describe('a rule that asks for a second reviewer', () => {
       '/api/v1/workflows',
       withAuth({ apiKey: key }, { method: 'POST', body: flow }),
     );
-    expect(published.status).toBeLessThan(300);
+    expect(published.status).toBe(201);
     const workflowId = ((await published.json()) as { workflow: { id: string } }).workflow.id;
     const created = (await (
       await t.request(

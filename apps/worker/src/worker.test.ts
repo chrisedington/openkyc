@@ -73,7 +73,6 @@ describe('@openkyc/worker job handlers', () => {
         version: 1,
         name: DEFAULT_KYC_POLICY.name,
         subjectType: 'person',
-        status: 'active',
         config: DEFAULT_KYC_POLICY,
       });
     });
