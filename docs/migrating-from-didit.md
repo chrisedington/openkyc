@@ -1,0 +1,100 @@
+# Moving from Didit
+
+A map from Didit's session API to OpenKYC, for a business that uses Didit's hosted verification today. It covers the calls a typical integration makes. Read [Integrating OpenKYC](integrating.md) first: this page only lists what changes.
+
+## Calls
+
+| Didit | OpenKYC |
+| --- | --- |
+| `POST /v3/session/` | `POST /api/v1/cases` |
+| `GET /v3/session/{id}/decision/` | `GET /api/v1/cases/{id}/decision` |
+| `PATCH /v3/session/{id}/update-status/` | `POST /api/v1/cases/{id}/decision`, once the policy allows it |
+| `POST /v3/sessions/{id}/reviews/` | `POST /api/v1/cases/{id}/notes` |
+| `DELETE /v3/session/{id}/delete/` | `POST /api/v1/cases/{id}/withdraw` (cancels; does not erase) |
+| `GET /v3/sessions/?vendor_data=…` | `GET /api/v1/cases?externalRef=…` |
+| `x-api-key: …` | `Authorization: Bearer …` |
+
+## Creating a session
+
+| Didit field | OpenKYC field |
+| --- | --- |
+| `workflow_id` | `workflowId`, or leave it out for the workspace's active workflow |
+| `vendor_data` | `externalRef` |
+| `callback` | `returnUrl` |
+| `metadata` (a JSON string) | `metadata` (an object of flat values) |
+| `contact_details.email` | `person.email` |
+| `expected_details.first_name` + `last_name` | `person.fullName` |
+| `expected_details.date_of_birth` | `person.dateOfBirth` |
+| `expected_details.identification_number` | `person.idNumber` |
+| `expected_details.id_country` | `person.idCountry` (ICAO alpha-3) |
+| `expected_details.nationality` | `person.nationality` |
+| `language` | Not yet: the applicant pages are in English. |
+| `contact_details.send_notification_emails` | Not needed: OpenKYC does not email the customer. |
+
+| Didit response | OpenKYC response |
+| --- | --- |
+| `session_id` | `id` |
+| `url` | `applicantUrl` |
+| `session_token` | `applicantToken` |
+| `status: "Not Started"` | `status: "awaiting_applicant"` |
+
+The return redirect carries `caseId` and `status` where Didit's carried `verificationSessionId` and `status`.
+
+## Statuses
+
+| Didit | OpenKYC `status` |
+| --- | --- |
+| Not Started, In Progress | `awaiting_applicant`, then `processing` |
+| In Review | `in_review` |
+| Approved | `approved` |
+| Declined | `declined` |
+| Resubmitted | `awaiting_applicant`, with `requestedSteps` set |
+| Abandoned, Expired | `expired` |
+
+Two differences matter for state handling:
+
+- **Final means final.** Didit's update-status can change a session that is already decided. OpenKYC never changes an approved or declined case; reopening means a new case.
+- **Fewer in-between events.** OpenKYC sends a webhook only when the public status changes, not when a reviewer opens a case.
+
+## Decisions
+
+Didit's decision lists `id_verifications`, `poa_verifications` and so on, each with a `status` and `warnings[].risk`. OpenKYC's lists `checks`, each with a `kind`, a `status` and `reasonCodes`.
+
+| Didit warning | OpenKYC reason code |
+| --- | --- |
+| `NAME_MISMATCH_WITH_PROVIDED` | `NAME_MISMATCH` (also `DATE_OF_BIRTH_MISMATCH`, `ID_NUMBER_MISMATCH`, `ISSUING_COUNTRY_MISMATCH`) |
+| `POOR_DOCUMENT_QUALITY` | `DOCUMENT_PHOTO_QUALITY_POOR` |
+| `ADDRESS_MISMATCH_WITH_PROVIDED` | `PROOF_OF_ADDRESS_NOT_READ`: a person checks proof of address in this release. |
+
+The full list is `CHECK_REASON_CODES` in `packages/core/src/reason-codes.ts`.
+
+## Setting a status
+
+| Didit `new_status` | OpenKYC |
+| --- | --- |
+| `Declined` | `POST /api/v1/cases/{id}/decision` with `"outcome": "declined"`, for a case in the review queue. Before it gets there, withdraw it instead: the customer's link stops working and the status becomes `withdrawn`. |
+| `Approved` | The same call with `"outcome": "approved"`, once the policy allows approvals too. Refused when screening did not run or a match is open. |
+| `Resubmitted` | No API call: a reviewer asks the customer for more in the console, and the status goes back to `awaiting_applicant`. |
+
+Didit refuses a repeated status with HTTP 400. OpenKYC answers `409` with `"error": "same_status"`. Every refusal is in the error table in [Integrating OpenKYC](integrating.md#5-decide-in-your-own-system-optional).
+
+Turn **Accept declines through the API** on before you open the cases you want to decide this way. A case keeps the policy version it was opened under.
+
+## Webhooks
+
+| Didit | OpenKYC |
+| --- | --- |
+| `webhook_type: "status.updated"` | `event: "case.status_changed"` |
+| `webhook_type: "data.updated"` | None. Read the decision when the status changes. |
+| `session_id`, `status`, `vendor_data` | `caseId`, `status`, `externalRef` |
+| `decision` inside the payload | None. Read `GET /api/v1/cases/{id}/decision` when the status changes. |
+| `X-Signature-V2` with `X-Timestamp`: HMAC-SHA256 of `<timestamp>:<body with keys sorted>` | `X-OpenKYC-Signature: t=…,v1=…`: HMAC-SHA256 of `<t>.<raw body>` |
+| Retried twice, over about five minutes | Retried for about a day |
+
+OpenKYC signs the raw body as sent, so there is no JSON canonicalising to match. Keep the raw body, verify, then parse. Both refuse timestamps older than five minutes.
+
+## What is different underneath
+
+- **It runs on your servers.** Document reading, face matching and liveness run in your container. Nothing is sent to a verification vendor unless you configure a screening or registry provider.
+- **Built-in liveness is a guided head turn.** No lab has tested it against presentation attacks. By default a person confirms every selfie, so most cases go to review. Read the limitations in [self-hosting](self-hosting.md#limitations) before turning on `trustBuiltInLiveness`.
+- **Proof of address is checked by a person.** Didit reads and matches it automatically.

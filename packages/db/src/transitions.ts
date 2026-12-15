@@ -10,6 +10,10 @@ import {
 } from '@openkyc/core';
 import type { TenantTx } from './client.ts';
 import { cancelCaseTimers, enqueueJob, type JobType } from './jobs.ts';
+
+// With the job backoff (doubling from 20 seconds, at most an hour apart) this keeps trying for about
+// a day, so a receiver that is down for an afternoon still hears about every change.
+export const WEBHOOK_DELIVERY_ATTEMPTS = 30;
 import { cases, subjects } from './schema-cases.ts';
 import { auditEvents, decisions, webhooks } from './schema-ops.ts';
 
@@ -272,6 +276,7 @@ export async function applyCaseTransition(
             tenantId,
             caseId,
             payload: { webhookId: wh.id, event: effect.event, body },
+            maxAttempts: WEBHOOK_DELIVERY_ATTEMPTS,
           });
         }
         break;

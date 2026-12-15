@@ -109,7 +109,11 @@ export const subjects = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('subjects_tenant_idx').on(t.tenantId), index('subjects_kind_idx').on(t.tenantId, t.kind)],
+  (t) => [
+    index('subjects_tenant_idx').on(t.tenantId),
+    index('subjects_kind_idx').on(t.tenantId, t.kind),
+    index('subjects_external_ref_idx').on(t.tenantId, t.externalRef),
+  ],
 );
 
 export const cases = pgTable(
@@ -159,6 +163,7 @@ export const cases = pgTable(
     uniqueIndex('cases_tenant_ref_uidx').on(t.tenantId, t.referenceCode),
     index('cases_tenant_state_idx').on(t.tenantId, t.state),
     index('cases_claimed_by_idx').on(t.tenantId, t.claimedByUserId),
+    index('cases_tenant_updated_idx').on(t.tenantId, t.updatedAt, t.id),
   ],
 );
 

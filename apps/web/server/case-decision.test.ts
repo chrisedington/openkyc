@@ -93,14 +93,28 @@ describe('reading a case decision and hearing about status changes', () => {
       reason: 'The applicant asked to start again.',
     });
     expect(withdraw.status).toBe(200);
+    expect(await withdraw.json()).toEqual({ status: 'withdrawn', state: 'withdrawn' });
+
+    // Withdrawing again, or a case that does not exist, is answered plainly.
+    const again = await api.call(api.keyA, 'POST', `/api/v1/cases/${created.id}/withdraw`, {
+      reason: 'The applicant asked to start again.',
+    });
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as { error: string }).error).toBe('final_state');
+    const missing = await api.call(api.keyA, 'POST', '/api/v1/cases/case_missing/withdraw', {
+      reason: 'The applicant asked to start again.',
+    });
+    expect(missing.status).toBe(404);
 
     const queued = await withTenant(api.runtime.db, api.tenantA, (tx) =>
       tx
-        .select({ payload: jobs.payload })
+        .select({ payload: jobs.payload, maxAttempts: jobs.maxAttempts })
         .from(jobs)
         .where(and(eq(jobs.caseId, created.id), eq(jobs.type, 'webhook.deliver'))),
     );
     expect(queued).toHaveLength(1);
+    // A receiver that is down for hours still gets the event.
+    expect(queued[0]?.maxAttempts).toBe(30);
     expect(queued[0]?.payload['body']).toMatchObject({
       id: expect.stringMatching(/^evt_/),
       event: 'case.status_changed',
@@ -231,6 +245,26 @@ describe('reading a case decision and hearing about status changes', () => {
       const res = await decide(id, { outcome: 'approved' });
       expect(res.status).toBe(200);
       expect(((await res.json()) as { status: string }).status).toBe('approved');
+    });
+
+    it('takes a note from the business’s system for the case record', async () => {
+      const id = await queuedCase();
+      const added = await api.call(api.keyA, 'POST', `/api/v1/cases/${id}/notes`, {
+        body: 'Account restricted by staff_42 after our own review.',
+      });
+      expect(added.status).toBe(201);
+      const detail = (await (await api.call(api.keyA, 'GET', `/api/v1/cases/${id}`)).json()) as {
+        notes: Array<{ body: string; authorName: string | null }>;
+      };
+      expect(detail.notes).toEqual([
+        expect.objectContaining({
+          body: 'Account restricted by staff_42 after our own review.',
+          authorName: null,
+        }),
+      ]);
+      expect(
+        (await api.call(api.keyB, 'POST', `/api/v1/cases/${id}/notes`, { body: 'Elsewhere' })).status,
+      ).toBe(404);
     });
 
     it('needs the person who decided', async () => {

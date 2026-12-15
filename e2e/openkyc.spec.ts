@@ -378,4 +378,24 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('policy-api-decisions')).toBeChecked();
     await expect(page.getByTestId('policy-api-approvals')).not.toBeChecked();
   });
+
+  test('5. A workspace with more cases than fit on a page shows them a page at a time', async ({ page }) => {
+    await signIn(page);
+    const before = (await (await page.request.get('/api/v1/cases?limit=200')).json()) as { cases: unknown[] };
+    for (let i = before.cases.length; i < 55; i++) {
+      const res = await page.request.post('/api/v1/cases', {
+        data: { subjectType: 'person', person: { fullName: `Invented Applicant ${i}`, nationality: 'UTO' } },
+      });
+      expect(res.status()).toBe(201);
+    }
+
+    await page.goto('/cases');
+    const rows = page.locator('[data-testid^="case-row-"]');
+    await expect(rows).toHaveCount(50);
+    await page.getByTestId('cases-load-more').scrollIntoViewIfNeeded();
+    await maybeShot(page, '17-cases-show-more-desktop.png');
+    await page.getByTestId('cases-load-more').click();
+    await expect(rows).toHaveCount(55);
+    await expect(page.getByTestId('cases-load-more')).toHaveCount(0);
+  });
 });

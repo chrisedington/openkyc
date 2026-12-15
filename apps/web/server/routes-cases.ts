@@ -22,6 +22,7 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
+import { ListCasesQuery, listCases } from './case-list.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
@@ -64,77 +65,15 @@ export function registerCaseRoutes(
 
   app.get('/api/v1/cases', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
-    const queue = c.req.query('queue');
-    const state = c.req.query('state');
-    const subjectType = c.req.query('subjectType');
-    const search = (c.req.query('q') ?? '').trim().toLowerCase();
-
-    const rows = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const list = await tx
-        .select({
-          caseRow: cases,
-          subject: {
-            id: subjects.id,
-            displayName: subjects.displayName,
-            jurisdiction: subjects.jurisdiction,
-            registrationNumber: subjects.registrationNumber,
-            kind: subjects.kind,
-          },
-        })
-        .from(cases)
-        .innerJoin(subjects, eq(cases.subjectId, subjects.id))
-        .where(eq(cases.tenantId, authCtx.tenantId))
-        .orderBy(desc(cases.updatedAt));
-
-      return list
-        .filter(({ caseRow, subject }) => {
-          if (state && caseRow.state !== state) return false;
-          if (subjectType && caseRow.subjectType !== subjectType) return false;
-          if (
-            queue === 'needs_review' &&
-            caseRow.state !== 'ready_for_review' &&
-            caseRow.state !== 'awaiting_second_approval'
-          ) {
-            return false;
-          }
-          if (
-            queue === 'assigned' &&
-            (caseRow.state !== 'in_review' || caseRow.claimedByUserId !== userIdOf(authCtx))
-          ) {
-            return false;
-          }
-          if (queue === 'waiting' && caseRow.state !== 'awaiting_applicant') return false;
-          if (queue === 'alerts' && caseRow.monitoringAlertCount === 0 && caseRow.riskLevel !== 'high')
-            return false;
-          if (search) {
-            const hay =
-              `${caseRow.referenceCode} ${subject.displayName} ${subject.registrationNumber ?? ''} ${subject.jurisdiction ?? ''}`.toLowerCase();
-            if (!hay.includes(search)) return false;
-          }
-          return true;
-        })
-        .map(({ caseRow, subject }) => ({
-          id: caseRow.id,
-          referenceCode: caseRow.referenceCode,
-          subjectType: caseRow.subjectType,
-          state: caseRow.state,
-          riskLevel: caseRow.riskLevel,
-          riskScore: caseRow.riskScore,
-          incomplete: caseRow.incomplete,
-          policySlug: caseRow.policySnapshot.slug,
-          policyVersion: caseRow.policySnapshot.version,
-          claimedByUserId: caseRow.claimedByUserId,
-          pendingOutcome: caseRow.pendingOutcome,
-          monitoringEnabled: caseRow.monitoringEnabled,
-          monitoringAlertCount: caseRow.monitoringAlertCount,
-          tags: caseRow.tags,
-          createdAt: caseRow.createdAt,
-          updatedAt: caseRow.updatedAt,
-          subject,
-        }));
-    });
-
-    return c.json({ cases: rows });
+    const query = ListCasesQuery.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: 'validation_error', issues: query.error.issues }, 400);
+    const page = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      listCases(tx, authCtx.tenantId, userIdOf(authCtx), query.data),
+    );
+    if (!page.ok) {
+      return c.json({ error: 'invalid_cursor', message: 'Start again without a cursor.' }, 400);
+    }
+    return c.json({ cases: page.cases, nextCursor: page.nextCursor });
   });
 
   app.post('/api/v1/cases', guard({ scope: 'cases:write', roles: REVIEWER_ROLES }), async (c) => {

@@ -1,0 +1,2 @@
+CREATE INDEX "cases_tenant_updated_idx" ON "cases" USING btree ("tenant_id","updated_at","id");--> statement-breakpoint
+CREATE INDEX "subjects_external_ref_idx" ON "subjects" USING btree ("tenant_id","external_ref");

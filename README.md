@@ -147,6 +147,8 @@ scripts/checks/ Repository checks run in CI
 | [Product definition](PRODUCT.md) | Concepts, checks, surfaces, the case lifecycle |
 | [Architecture](docs/architecture.md) | Components, data, jobs, agents, adapters |
 | [Self-hosting](docs/self-hosting.md) | Docker Compose, TLS, health checks, what leaves the server, upgrades, backups, limitations |
+| [Integrating](docs/integrating.md) | Open cases, send customers, verify webhooks, read decisions, all with an API key |
+| [Moving from Didit](docs/migrating-from-didit.md) | Each session API call, field, status and webhook, and its OpenKYC equivalent |
 | [Case lifecycle](docs/case-lifecycle.md) | States, transitions, timeouts |
 | [Threat model](docs/threat-model.md) | What we protect, from whom, and how |
 | [Data handling](docs/data-handling.md) | Rules for contributors and for the product |
