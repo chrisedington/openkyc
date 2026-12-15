@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { reviewPersonCase } from './case-review.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
-import { expectAccessible, nextStep } from './accessibility.ts';
+import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
@@ -53,7 +53,6 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const applicantCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const applicantPage = await applicantCtx.newPage();
     await applicantPage.goto(kybApplicantUrl);
-    await expect(applicantPage.getByTestId('applicant-flow-page')).toBeVisible();
     await agreeToNotice(applicantPage);
     await expect(applicantPage.getByTestId('step-company-details')).toBeVisible();
 
@@ -205,13 +204,14 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     });
     const mobilePage = await mobileCtx.newPage();
     await mobilePage.goto(phoneUrl);
-    await expect(mobilePage.getByTestId('step-id-document')).toBeVisible();
+    await expectAccessibleScreen(mobilePage, 'step-id-document', 'ID document');
     await maybeShot(mobilePage, '10-applicant-kyc-mobile.png');
     // The server reads the photo itself: the applicant sends nothing but the image.
     await mobilePage
       .getByTestId('capture-id_front-file-input')
       .setInputFiles(fixture('specimen-passport-photo'));
     await expect(mobilePage.getByTestId('capture-id_front-done')).toBeVisible({ timeout: 30_000 });
+    await expectAccessible(mobilePage, 'ID document, read');
     await maybeShot(mobilePage, '10b-applicant-id-read-mobile.png');
     // The computer ticks the photo off as soon as the phone has sent it.
     await expect(desktopPage.getByTestId('handoff-step-id_document')).toHaveAttribute('data-done', 'true', {
@@ -222,10 +222,9 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     // A reload on the phone, as after its camera app, picks up where the person was.
     await mobilePage.getByTestId('applicant-next-button').click();
     await mobilePage.reload();
-    await expectAccessible(mobilePage, 'selfie');
 
     // Selfie: the fake camera plays an invented person looking straight, then turning each way.
-    await expect(mobilePage.getByTestId('step-selfie')).toBeVisible();
+    await expectAccessibleScreen(mobilePage, 'step-selfie', 'selfie');
     await maybeShot(mobilePage, '10c-applicant-selfie-intro-mobile.png');
     await mobilePage.getByTestId('liveness-start').click();
     await expect(mobilePage.getByTestId('liveness-instruction')).toHaveText(/turn your head/, {
@@ -335,8 +334,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await applicant.goto(created.applicantUrl);
     await expectBrandedApplicantPage(applicant);
     // Saying no first sends nothing, and the notice is still there to come back to.
-    await applicant.getByTestId('consent-decline').click();
-    await expect(applicant.getByTestId('consent-declined')).toContainText('Nothing has been sent');
+    await declineNotice(applicant);
     await maybeShot(applicant, '19-0-applicant-consent-declined-mobile.png', { fullPage: false });
     await applicant.getByTestId('consent-reread').click();
     await agreeToNotice(applicant, '19-applicant-consent-mobile.png');
@@ -384,6 +382,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
       'withdrawn',
     );
     await expect(applicant.getByText('This verification was cancelled')).toBeVisible();
+    await expectAccessible(applicant, 'withdrawn');
     await expect(applicant.getByTestId('applicant-return-countdown')).toHaveCount(0);
     await maybeShot(applicant, '15-applicant-withdrawn-mobile.png');
     await mobileCtx.close();

@@ -48,6 +48,7 @@ export async function agreeToNotice(page: Page, shot?: string): Promise<void> {
   await page.getByTestId('consent-agree').click();
   await expect(page.getByTestId('consent-screen')).toBeHidden();
   await expectScreenAnnounced(page);
+  await expectAccessible(page, 'first after the notice');
 }
 
 /** The mail log the server under test writes: a file locally, the container's output for the image. */
