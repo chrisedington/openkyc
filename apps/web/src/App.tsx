@@ -114,7 +114,7 @@ function ProtectedApp() {
         <Route path="/policies" element={<PoliciesPage me={me} />} />
         <Route path="/flows" element={<FlowsPage me={me} />} />
         <Route path="/agents" element={<AgentsPage />} />
-        <Route path="/providers" element={<ProvidersPage />} />
+        <Route path="/providers" element={<ProvidersPage me={me} />} />
         <Route path="/lists" element={<ListsPage me={me} />} />
         <Route path="/audit" element={<AuditLogPage />} />
         <Route path="/retention" element={<RetentionPage me={me} />} />
