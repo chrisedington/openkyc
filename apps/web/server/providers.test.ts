@@ -260,4 +260,14 @@ describe('saving a provider', () => {
       logged.mockRestore();
     }
   });
+
+  it('takes credentials only as one API key with something in it', async () => {
+    const k = await workspace('Judges K');
+    const refused: Record<string, string>[] = [{}, { apiKey: '   ' }, { apiKey: 'k', token: 't' }];
+    for (const credentials of refused) {
+      expect((await save(k.admin, openRouter({}, credentials))).status).toBe(400);
+    }
+    expect(await configuredFor(k.admin)).toEqual([]);
+    expect((await save(k.admin, openRouter({}, { apiKey: ' sk-k ' }))).status).toBe(200);
+  });
 });

@@ -36,3 +36,12 @@ export function readCredentials(
     return null;
   }
 }
+
+/**
+ * The API key in a provider's credentials, if there is a usable one. The investigation asks a
+ * provider only with this, and the Providers page counts a key only by it, so both agree.
+ */
+export function apiKeyOf(credentials: Record<string, string> | null): string | undefined {
+  const key = credentials?.['apiKey']?.trim();
+  return key || undefined;
+}

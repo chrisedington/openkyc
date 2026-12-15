@@ -3,7 +3,7 @@ export { FACE_REVIEW_BELOW, verifyFaces, type FaceInputs } from './face-verifica
 export { investigateCase, type InvestigationOutcome, type PipelineDeps } from './investigate.ts';
 export { loadInvestigationInput, type LoadedCase } from './load-input.ts';
 export { persistInvestigation } from './persist.ts';
-export { readCredentials, type StoredProvider } from './provider-credentials.ts';
+export { apiKeyOf, readCredentials, type StoredProvider } from './provider-credentials.ts';
 export {
   isUploadSlot,
   parseReading,
