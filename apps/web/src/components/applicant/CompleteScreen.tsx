@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Clock3, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock3, Monitor, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { publicCaseStatus, type CaseState } from '@openkyc/core/browser';
 
@@ -59,6 +59,8 @@ export function CompleteScreen(props: {
   returnUrl: string | null;
   /** True right after submitting, when going back by itself is what the person expects. */
   autoReturn: boolean;
+  /** This is the phone a computer handed the flow to: the computer takes the person back. */
+  handedOff?: boolean;
 }) {
   const copy = copyFor(props.state);
   const href = props.returnUrl ? returnHref(props.returnUrl, props.caseId, props.state) : null;
@@ -98,8 +100,17 @@ export function CompleteScreen(props: {
       </h1>
       <p className="body-pretty mt-2 max-w-[34ch] text-[13.5px] leading-relaxed text-ink-500">
         {copy.body(props.brandName)}
-        {!href && copy.tone !== 'closed' && ' You can close this page.'}
+        {!href && copy.tone !== 'closed' && (props.handedOff ? '' : ' You can close this page.')}
       </p>
+
+      {props.handedOff && copy.tone !== 'closed' && (
+        <p
+          className="fade-in mt-4 flex items-center gap-2 rounded-xl bg-brand-soft px-3.5 py-2.5 text-[13px] font-medium text-brand"
+          data-testid="applicant-back-to-computer"
+        >
+          <Monitor size={15} /> Go back to your computer to carry on
+        </p>
+      )}
 
       {copy.tone !== 'closed' && (
         <dl className="mt-7 w-full space-y-2 rounded-2xl bg-surface-2 p-4 text-left text-[12.5px]">

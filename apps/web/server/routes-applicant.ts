@@ -124,6 +124,19 @@ export function registerApplicantRoutes(
     return c.json(data);
   });
 
+  // A computer that handed the flow to a phone asks how it is going until the phone finishes. Its
+  // own limit keeps that from using up the phone's on a shared connection, and it returns no
+  // personal data, so asking often costs nothing to the person.
+  const statusLimiter = createRateLimiter(config)({ name: 'applicant-status', max: 40, windowMs: 60_000 });
+  app.get('/api/applicant/:token/status', statusLimiter, async (c) => {
+    const found = await resolveApplicantCase(runtime, c.req.param('token'));
+    if (!found) {
+      return c.json({ error: 'not_found', message: 'Verification link is invalid or expired.' }, 404);
+    }
+    const progress = await withTenant(runtime.db, found.tenantId, (tx) => applicantProgress(tx, found));
+    return c.json({ state: found.state, progress, missingSteps: missingSteps(found, progress) });
+  });
+
   app.post('/api/applicant/:token/profile', limiter, async (c) => {
     const token = c.req.param('token');
     const found = await resolveApplicantCase(runtime, token);
