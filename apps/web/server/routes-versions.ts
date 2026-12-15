@@ -44,7 +44,8 @@ async function unknownReference(
 
 /**
  * Lists and publishes flows, questionnaires and policies. Each publish is a new version of its slug,
- * and lists show the newest version of each, the one new cases use.
+ * and lists show the newest version of each, the one new cases use. A key with `workflows:manage`
+ * reads the lists; publishing takes a signed-in admin.
  */
 export function registerVersionRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -59,8 +60,9 @@ export function registerVersionRoutes(
     return c.json({ workflows: rows });
   });
 
-  app.post('/api/v1/workflows', guard({ scope: 'workflows:manage', roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = c.get('auth');
+  // Each publish changes what every new case is held to, so only an admin, signed in, publishes.
+  app.post('/api/v1/workflows', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const { tenantId } = authCtx;
     const parsed = WorkflowDefinitionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
@@ -104,8 +106,8 @@ export function registerVersionRoutes(
     return c.json({ questionnaires: rows });
   });
 
-  app.post('/api/v1/questionnaires', guard({ scope: 'workflows:manage', roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = c.get('auth');
+  app.post('/api/v1/questionnaires', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+    const authCtx = sessionAuth(c);
     const { tenantId } = authCtx;
     const parsed = QuestionnaireTemplateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);

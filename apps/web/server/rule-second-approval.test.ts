@@ -166,7 +166,7 @@ describe('a rule that asks for a second reviewer', () => {
     };
     const published = await t.request(
       '/api/v1/workflows',
-      withAuth({ apiKey: key }, { method: 'POST', body: flow }),
+      withAuth({ cookie: (await t.signInMember(tenant, 'admin')).cookie }, { method: 'POST', body: flow }),
     );
     expect(published.status).toBe(201);
     const workflowId = ((await published.json()) as { workflow: { id: string } }).workflow.id;

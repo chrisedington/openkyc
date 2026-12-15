@@ -306,4 +306,22 @@ describe('publishing', () => {
     expect((await open({ workflowId: theirFlow.id })).status).toBe(404);
     expect((await open({ policyId: theirPolicy.id })).status).toBe(404);
   });
+
+  it('takes a signed-in admin: neither a key nor a reviewer can publish', async () => {
+    const { cookie: reviewer } = await t.signInMember(ws.tenant, 'reviewer');
+    for (const kind of ['workflows', 'policies', 'questionnaires'] as const) {
+      const current = (await listed<unknown>(ws, kind))[0];
+      const body = current?.definition ?? current?.config;
+      const asKey = await t.request(
+        `/api/v1/${kind}`,
+        withAuth({ apiKey: ws.key }, { method: 'POST', body }),
+      );
+      const asReviewer = await t.request(
+        `/api/v1/${kind}`,
+        withAuth({ cookie: reviewer }, { method: 'POST', body }),
+      );
+      expect([kind, asKey.status, asReviewer.status]).toEqual([kind, 403, 403]);
+      expect((await listed<unknown>(ws, kind))[0]?.version).toBe(current?.version);
+    }
+  });
 });
