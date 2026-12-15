@@ -103,3 +103,23 @@ export class LocalEncryptedStorageAdapter implements StorageAdapter {
     await rm(this.safePath(key), { force: true });
   }
 }
+
+/**
+ * The evidence store the environment configures: any S3-compatible bucket when its bucket and
+ * keys are set, otherwise a directory on a local volume. Files are encrypted before either sees them.
+ */
+export function storageFromEnv(env: NodeJS.ProcessEnv = process.env): StorageAdapter {
+  const bucket = env['S3_BUCKET'];
+  const accessKeyId = env['S3_ACCESS_KEY_ID'];
+  const secretAccessKey = env['S3_SECRET_ACCESS_KEY'];
+  if (bucket && accessKeyId && secretAccessKey) {
+    return new S3StorageAdapter({
+      bucket,
+      region: env['S3_REGION'] || 'us-east-1',
+      endpoint: env['S3_ENDPOINT'] || undefined,
+      accessKeyId,
+      secretAccessKey,
+    });
+  }
+  return new LocalEncryptedStorageAdapter(resolve(env['OPENKYC_STORAGE_DIR'] || './data/storage'));
+}
