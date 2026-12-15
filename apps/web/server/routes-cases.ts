@@ -30,7 +30,7 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
-import { listCases } from './case-list.ts';
+import { countQueues, listCases } from './case-list.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { listedEvidence, openChecks } from './case-records.ts';
@@ -50,27 +50,9 @@ export function registerCaseRoutes(
 
   app.get('/api/v1/queues', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
-    const counts = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const allCases = await tx.select().from(cases).where(eq(cases.tenantId, authCtx.tenantId));
-      const pendingMatches = await tx
-        .select({ id: screeningMatches.id })
-        .from(screeningMatches)
-        .where(and(eq(screeningMatches.tenantId, authCtx.tenantId), eq(screeningMatches.status, 'pending')));
-
-      return {
-        needsReview: allCases.filter(
-          (r) => r.state === 'ready_for_review' || r.state === 'awaiting_second_approval',
-        ).length,
-        assignedToMe: allCases.filter(
-          (r) => r.state === 'in_review' && r.claimedByUserId === userIdOf(authCtx),
-        ).length,
-        waitingOnApplicant: allCases.filter((r) => r.state === 'awaiting_applicant').length,
-        monitoringAlerts:
-          allCases.reduce((sum, r) => sum + r.monitoringAlertCount, 0) + pendingMatches.length,
-        investigating: allCases.filter((r) => r.state === 'investigating').length,
-        totalCases: allCases.length,
-      };
-    });
+    const counts = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      countQueues(tx, authCtx.tenantId, userIdOf(authCtx)),
+    );
     return c.json(counts);
   });
 
