@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import {
+  FINAL_CASE_STATES,
   transition,
   type CaseEvent,
   type CaseState,
@@ -86,6 +87,9 @@ export async function applyCaseTransition(
           : current.rfiMessage;
 
   const isFinalDecision = result.state === 'approved' || result.state === 'declined';
+  // A case keeps what it holds about the person for its policy's period, counted from closing.
+  const closes = FINAL_CASE_STATES.has(result.state) && !FINAL_CASE_STATES.has(current.state);
+  const retentionDays = current.policySnapshot.retention.extractedDataDays;
 
   const updated = await tx
     .update(cases)
@@ -99,6 +103,9 @@ export async function applyCaseTransition(
       requestedSteps,
       rfiMessage,
       decidedAt: isFinalDecision ? now : current.decidedAt,
+      dataRetainedUntil: closes
+        ? new Date(now.getTime() + retentionDays * 86_400_000)
+        : current.dataRetainedUntil,
       updatedAt: now,
     })
     .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId), eq(cases.state, expectedState)))

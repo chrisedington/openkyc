@@ -29,8 +29,11 @@ Collect what the tenant's policy requires and nothing more. Each field and docum
 
 ### Retention and deletion
 
-- Each policy sets retention for images, extracted data and the case record. Defaults are conservative and must be set before a policy goes live.
-- Deletion runs on schedule as a durable job and writes an audit entry, keeping the decision and its reasons where the policy and law require.
+- Each policy sets two periods, and each case keeps those of the policy version it was opened under:
+  - photos and files the applicant sends (documents, selfies, proof of address, company papers) are deleted `retention.documentImagesDays` after they are sent (90 by default);
+  - everything else a case holds about the person or business is removed `retention.extractedDataDays` after the case closes (1,825 by default, about five years): what was read from documents, check findings, questionnaire answers, device reports, ownership details, the recommendation and the agent trace. The person or business record goes too once none of their cases is open or still holds their data.
+- Photos and files go on their date even while their case is open; everything else stays until the case closes and its period passes. After removal, the case keeps the record of what was decided: its state and outcome, each check's kind, status and reason codes, decisions, notes and the audit log, which is append-only and holds IDs rather than names. See [ADR 0027](decisions/0027-closed-cases-lose-personal-data-after-their-period.md).
+- The worker removes what is due every hour, as a durable job that writes an audit entry. **Data retention** in the console shows each policy's periods and what is held now; an admin can erase a person sooner from **People** or **Businesses**.
 - Subject access requests are answered with the case export. An admin erases a person from **People** in the console once their cases are closed: files, profile, findings and reports go, and the outcome, reason codes, decisions and audit log stay ([ADR 0016](decisions/0016-erasure-keeps-the-decision.md)).
 
 ### Logging

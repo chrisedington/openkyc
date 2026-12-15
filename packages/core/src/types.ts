@@ -211,8 +211,8 @@ export const PolicyConfigSchema = z.object({
   }),
   retention: z.object({
     documentImagesDays: z.number().int().min(1).max(3650).default(90),
+    /** Days a closed case keeps what it holds about the person, counted from when it closed. */
     extractedDataDays: z.number().int().min(30).max(3650).default(1825),
-    caseRecordDays: z.number().int().min(365).max(3650).default(2555),
   }),
   highRiskCountries: z.array(z.string().refine(isCountryCode, COUNTRY_CODE_HINT)).default([]),
 });

@@ -199,8 +199,12 @@ describe('erasing a person', () => {
     expect(entry?.erasedAt).toEqual(expect.any(String));
     const after = (await (await api(ws, `/api/v1/cases/${created.id}`)).json()) as {
       checks: Array<{ data: Record<string, unknown> }>;
+      case: { dataRemovedAt: string | null; dataRetainedUntil: string | null };
     };
     expect(after.checks.every((c) => Object.keys(c.data).length === 0)).toBe(true);
+    // The case says its data is gone, so the retention sweep has nothing left to do with it.
+    expect(after.case.dataRemovedAt).toEqual(expect.any(String));
+    expect(after.case.dataRetainedUntil).toBeNull();
     expect(await ruleReasons()).toEqual([]);
     const leftovers = await withTenant(t.testDb.runtime.db, ws.tenant, async (tx) => [
       ...(await tx.select().from(agentTraces).where(eq(agentTraces.caseId, created.id))),
