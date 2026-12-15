@@ -23,6 +23,7 @@ import {
   validatePasswordStrength,
   validatePlainTextName,
   verifyAuditChain,
+  WorkflowDefinitionSchema,
   verifyWebhookSignature,
 } from '../src/index.ts';
 
@@ -139,6 +140,25 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
     });
     expect(evalOut.eligibleForAutoApprove).toBe(true);
     expect(evalOut.riskLevel).toBe('low');
+  });
+});
+
+describe('Flow branch actions', () => {
+  it('refuses an action the investigation would not carry out', () => {
+    // A branch that "requires" a step after the applicant has finished cannot ask them for it.
+    const flow = {
+      ...STARTER_KYC_WORKFLOW,
+      branches: [
+        {
+          id: 'br-poa',
+          name: 'High risk asks for proof of address',
+          sourceNodeId: 's-id',
+          condition: { kind: 'risk_score_gte', threshold: 50 },
+          action: { kind: 'require_step', stepKind: 'proof_of_address' },
+        },
+      ],
+    };
+    expect(WorkflowDefinitionSchema.safeParse(flow).success).toBe(false);
   });
 });
 
