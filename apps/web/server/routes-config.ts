@@ -91,7 +91,7 @@ const PROVIDER_CATALOG = [
     name: 'OpenRouter LLM Gateway',
     costTier: 'low_cost',
     requiresKey: true,
-    description: 'Multi-provider LLM gateway for document extraction and reviewer summaries.',
+    description: 'Multi-provider gateway for the model that writes reviewer summaries.',
   },
   {
     family: 'model',

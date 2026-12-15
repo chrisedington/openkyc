@@ -105,6 +105,7 @@ export function ProvidersPage() {
           return (
             <div
               key={`${item.family}:${item.provider}`}
+              data-testid={`provider-${item.provider}`}
               className="surface-card p-5 flex flex-col justify-between gap-4"
             >
               <div>

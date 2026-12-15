@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
-  DeterministicModelAdapter,
   EuViesVatAdapter,
   FranceEntreprisesAdapter,
   GdeltMediaAdapter,
@@ -253,13 +252,6 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
       programs: ['SDN'],
     });
     expect(sj.falsePositiveProbability).toBeGreaterThan(0.75);
-
-    const llm = new DeterministicModelAdapter();
-    const extracted = await llm.extractDocumentFields({
-      documentKind: 'proof_of_address',
-      untrustedText: 'Issuer: Example Power Co\nName: Anna Eriksson\nAddress: 12 Oak Rd\n2026-11-20',
-    });
-    expect(extracted.issueDate).toBe('2026-11-20');
 
     const devIp = await new BuiltinDeviceIpAdapter().analyze({
       ipAddress: '127.0.0.1',
