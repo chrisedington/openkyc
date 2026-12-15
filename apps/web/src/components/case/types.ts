@@ -1,11 +1,13 @@
-import type {
-  AgentRecommendation,
-  DeviceIpSnapshot,
-  PolicyConfig,
-  QuestionnaireAnswers,
-  QuestionnaireTemplate,
-  TraceStep,
-  WorkflowDefinition,
+import {
+  FINAL_CASE_STATES,
+  type AgentRecommendation,
+  type CaseState,
+  type DeviceIpSnapshot,
+  type PolicyConfig,
+  type QuestionnaireAnswers,
+  type QuestionnaireTemplate,
+  type TraceStep,
+  type WorkflowDefinition,
 } from '@openkyc/core/browser';
 
 export interface EvidenceRow {
@@ -31,6 +33,8 @@ export interface CheckRow {
   evidenceIds: string[];
   riskPoints: number;
   warnings: string[];
+  /** Why the check did not pass, as `CHECK_REASON_CODES` names it. */
+  reasonCodes: string[];
   data: Record<string, unknown>;
 }
 
@@ -73,7 +77,7 @@ export interface CaseDetailPayload {
     id: string;
     referenceCode: string;
     subjectType: 'person' | 'business';
-    state: string;
+    state: CaseState;
     riskLevel: string;
     riskScore: number;
     incomplete: boolean;
@@ -150,3 +154,6 @@ export interface CaseDetailPayload {
     createdAt: string;
   }>;
 }
+
+/** Approved, declined, expired or withdrawn: nothing more will arrive for the case. */
+export const isClosed = (state: CaseState) => FINAL_CASE_STATES.has(state);

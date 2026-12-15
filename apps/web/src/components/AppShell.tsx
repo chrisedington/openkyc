@@ -394,7 +394,7 @@ export function AppShell({
           </div>
         )}
 
-        <main className="min-w-0 flex-1 overflow-x-hidden bg-ink-50/35">{children}</main>
+        <main className="min-w-0 flex-1 overflow-x-clip bg-ink-50/35">{children}</main>
       </div>
 
       {searchOpen && (

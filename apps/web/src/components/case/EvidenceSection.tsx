@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react';
+import { ChevronDown, FileSearch, Loader2 } from 'lucide-react';
+import { ApiError, apiFetch } from '../../lib/api.ts';
+import { DataView } from './DataView.tsx';
+import { EvidenceDownload, EvidencePhoto, isImage } from './EvidenceFile.tsx';
+import { Section } from './Section.tsx';
+import type { CaseDetailPayload, EvidenceRow } from './types.ts';
+
+type Loaded =
+  { state: 'loading' } | { state: 'ready'; payload: unknown } | { state: 'failed'; message: string };
+
+function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: EvidenceRow }) {
+  const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ evidence: { payload: unknown } }>(`/api/v1/cases/${caseId}/evidence/${evidence.id}`)
+      .then(
+        (res): Loaded => ({ state: 'ready', payload: res.evidence.payload }),
+        (e: unknown): Loaded => ({
+          state: 'failed',
+          message: e instanceof ApiError ? e.message : 'This source could not be opened.',
+        }),
+      )
+      .then((next) => {
+        if (active) setLoaded(next);
+      });
+    return () => {
+      active = false;
+    };
+  }, [caseId, evidence.id]);
+
+  const shown =
+    loaded.state === 'ready' && loaded.payload !== null && loaded.payload !== undefined
+      ? loaded.payload
+      : evidence.metadata;
+
+  return (
+    <div
+      className="fade-in space-y-3 border-t border-border bg-ink-50/50 px-4 py-3.5"
+      data-testid={`evidence-detail-${evidence.citationNumber}`}
+    >
+      <p className="text-[11.5px] text-ink-400">
+        {evidence.source} · fetched {new Date(evidence.fetchedAt).toLocaleString()} · opening a source is
+        recorded in the audit log
+      </p>
+      {evidence.hasFile &&
+        (isImage(evidence) ? (
+          <div className="max-w-sm">
+            <EvidencePhoto caseId={caseId} evidence={evidence} caption={evidence.title} />
+          </div>
+        ) : (
+          <EvidenceDownload caseId={caseId} evidence={evidence} />
+        ))}
+      {loaded.state === 'loading' ? (
+        <p className="flex items-center gap-2 text-ink-400">
+          <Loader2 size={13} className="animate-spin" /> Opening…
+        </p>
+      ) : loaded.state === 'failed' ? (
+        <p className="text-declined">{loaded.message}</p>
+      ) : (
+        <DataView value={shown} />
+      )}
+      {evidence.sha256 && (
+        <p className="font-mono text-[10.5px] break-all text-ink-400">sha256 {evidence.sha256}</p>
+      )}
+    </div>
+  );
+}
+
+/** Every source the checks used, numbered as the recommendation cites them. Opens in place. */
+export function EvidenceSection({
+  caseId,
+  data,
+  openId,
+  onToggle,
+}: {
+  caseId: string;
+  data: CaseDetailPayload;
+  openId: string | null;
+  onToggle: (id: string) => void;
+}) {
+  return (
+    <Section id="evidence" title="Sources">
+      <div className="surface-card overflow-hidden" data-testid="evidence-list">
+        {data.evidence.length === 0 ? (
+          <div className="flex items-center gap-3 p-4 text-ink-500">
+            <FileSearch size={18} className="shrink-0 text-ink-300" />
+            Sources appear here as the checks run: registry records, list entries, the applicant’s files.
+          </div>
+        ) : (
+          data.evidence.map((ev) => {
+            const open = openId === ev.id;
+            return (
+              <div
+                key={ev.id}
+                id={`evidence-${ev.id}`}
+                className={`scroll-mt-40 border-b border-border last:border-0 ${open ? 'ring-1 ring-brand/30 ring-inset' : ''}`}
+              >
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  data-testid={`evidence-item-${ev.citationNumber}`}
+                  onClick={() => onToggle(ev.id)}
+                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-ink-50"
+                >
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded bg-brand-soft font-mono text-[10px] font-semibold text-brand tabular">
+                    {ev.citationNumber}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-ink-900">{ev.title}</span>
+                    <span className="block truncate text-[12px] text-ink-400">{ev.source}</span>
+                  </span>
+                  <ChevronDown
+                    size={15}
+                    className={`shrink-0 text-ink-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                {open && <EvidenceDetail caseId={caseId} evidence={ev} />}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </Section>
+  );
+}

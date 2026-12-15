@@ -1,483 +1,334 @@
-import { Building2, Check, Download, FileText, UserRound, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router';
+import { AlertCircle, ArrowLeft, ChevronDown } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { REVIEWER_ROLES } from '@openkyc/core/browser';
+import type { MePayload } from '../components/AppShell.tsx';
 import { AgentTracePanel } from '../components/case/AgentTracePanel.tsx';
-import {
-  CaseIdentityTab,
-  CaseNotesAndAuditTab,
-  CaseQuestionnaireTab,
-  CaseScreeningTab,
-} from '../components/case/CaseExtraTabs.tsx';
-import { CaseOverviewTab } from '../components/case/CaseOverviewTab.tsx';
+import { ActionButtons, CaseHeader, caseAbilities } from '../components/case/CaseHeader.tsx';
+import { CompanySection } from '../components/case/CompanySection.tsx';
+import type { ComposerMode } from '../components/case/DecisionComposer.tsx';
 import { DeviceIpPanel } from '../components/case/DeviceIpPanel.tsx';
-import { OwnershipTreePanel } from '../components/case/OwnershipTreePanel.tsx';
-import type { CaseDetailPayload, EvidenceRow } from '../components/case/types.ts';
-import { CaseStateChip, SubjectBadge } from '../components/StatusChip.tsx';
-import { apiFetch, ApiError } from '../lib/api.ts';
+import { EvidenceSection } from '../components/case/EvidenceSection.tsx';
+import { IdentitySection, identityContent } from '../components/case/IdentitySection.tsx';
+import { ActivitySection, NotesSection, QuestionnaireSection } from '../components/case/RecordSections.tsx';
+import { ScreeningSection } from '../components/case/ScreeningSection.tsx';
+import { Section, SectionNav, type SectionLink } from '../components/case/Section.tsx';
+import { SummarySection } from '../components/case/SummarySection.tsx';
+import { isClosed, type CaseDetailPayload } from '../components/case/types.ts';
+import { ApiError, apiFetch } from '../lib/api.ts';
 
-type DetailTab =
-  'overview' | 'identity' | 'ownership' | 'screening' | 'questionnaire' | 'device' | 'trace' | 'audit';
+type Load =
+  | { state: 'loading' }
+  | { state: 'failed'; message: string; notFound: boolean }
+  | { state: 'ready'; data: CaseDetailPayload };
 
-export function CaseDetailPage({ onCrumbs }: { onCrumbs?: (crumbs: string[]) => void }) {
-  const { id } = useParams();
-  const [data, setData] = useState<CaseDetailPayload | null>(null);
-  const [tab, setTab] = useState<DetailTab>('overview');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [busyAction, setBusyAction] = useState(false);
-
-  const [actionModal, setActionModal] = useState<null | 'approve' | 'decline' | 'rfi'>(null);
-  const [reason, setReason] = useState('');
-  const [rfiSteps, setRfiSteps] = useState<string[]>(['proof_of_address']);
-  const [selectedEvidence, setSelectedEvidence] = useState<(EvidenceRow & { payload?: unknown }) | null>(
-    null,
+const fetchCase = (id: string): Promise<Load> =>
+  apiFetch<CaseDetailPayload>(`/api/v1/cases/${id}`).then(
+    (data) => ({ state: 'ready', data }),
+    (e: unknown) => ({
+      state: 'failed',
+      message: e instanceof ApiError ? e.message : 'The case could not be loaded.',
+      notFound: e instanceof ApiError && e.status === 404,
+    }),
   );
 
-  const load = useCallback(async () => {
-    if (!id) return;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await apiFetch<CaseDetailPayload>(`/api/v1/cases/${id}`);
-      setData(res);
-      onCrumbs?.(['Cases', res.case.referenceCode]);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to load case.');
-    } finally {
-      setLoading(false);
-    }
-  }, [id, onCrumbs]);
+/** How often to look again while the case is changing without the reviewer. */
+const POLL_MS: Partial<Record<string, number>> = { investigating: 3000, awaiting_applicant: 15000 };
+
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+function CaseSkeleton() {
+  return (
+    <div className="animate-pulse" data-testid="case-loading" aria-busy="true">
+      <div className="border-b border-border bg-white px-6 py-6">
+        <div className="mx-auto flex max-w-6xl items-center gap-4">
+          <div className="size-10 rounded-xl bg-ink-100" />
+          <div className="space-y-2">
+            <div className="h-4 w-56 rounded bg-ink-100" />
+            <div className="h-3 w-80 rounded bg-ink-100" />
+          </div>
+        </div>
+      </div>
+      <div className="mx-auto grid max-w-6xl gap-4 p-6 lg:grid-cols-[7fr_5fr]">
+        <div className="h-56 rounded-xl bg-ink-100/70" />
+        <div className="h-56 rounded-xl bg-ink-100/70" />
+        <div className="h-64 rounded-xl bg-ink-100/70 lg:col-span-2" />
+      </div>
+    </div>
+  );
+}
+
+export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (crumbs: string[]) => void }) {
+  const { id = '' } = useParams();
+  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [composing, setComposing] = useState<ComposerMode | null>(null);
+  const [openEvidence, setOpenEvidence] = useState<string | null>(null);
+  const [showTrace, setShowTrace] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
+  const [headerInView, setHeaderInView] = useState(true);
+
+  const reload = useCallback(async () => {
+    const next = await fetchCase(id);
+    // Keep showing the case if a refresh fails; the next action reports its own error.
+    setLoad((prev) => (next.state === 'ready' || prev.state !== 'ready' ? next : prev));
+  }, [id]);
 
   useEffect(() => {
-    if (!id) return;
     let active = true;
-    apiFetch<CaseDetailPayload>(`/api/v1/cases/${id}`)
-      .then((res) => {
-        if (!active) return;
-        setData(res);
-        setError('');
-        onCrumbs?.(['Cases', res.case.referenceCode]);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof ApiError ? err.message : 'Unable to load case.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    fetchCase(id).then((next) => {
+      if (active) setLoad(next);
+    });
     return () => {
       active = false;
     };
-  }, [id, onCrumbs]);
+  }, [id]);
 
-  const openEvidence = async (evId: string) => {
-    if (!id) return;
-    try {
-      const res = await apiFetch<{ evidence: EvidenceRow & { payload?: unknown } }>(
-        `/api/v1/cases/${id}/evidence/${evId}`,
-      );
-      setSelectedEvidence(res.evidence);
-    } catch {
-      const fallback = data?.evidence.find((e) => e.id === evId);
-      if (fallback) setSelectedEvidence(fallback);
-    }
-  };
+  const data = load.state === 'ready' ? load.data : null;
+  const caseState = data?.case.state;
 
-  const handleResolveMatch = async (
-    matchId: string,
-    status: 'false_positive' | 'confirmed_match' | 'escalated',
-  ) => {
-    if (!id) return;
-    setBusyAction(true);
-    try {
-      await apiFetch(`/api/v1/cases/${id}/screening/${matchId}/resolve`, {
-        method: 'POST',
-        body: JSON.stringify({
-          status,
-          reason:
-            status === 'false_positive'
-              ? 'Reviewer confirmed biographical mismatch (birth year / nationality differ).'
-              : status === 'confirmed_match'
-                ? 'Reviewer confirmed identity match against watchlist entry.'
-                : 'Escalated to senior compliance reviewer.',
-        }),
-      });
-      await load();
-    } finally {
-      setBusyAction(false);
-    }
-  };
+  useEffect(() => {
+    if (data) onCrumbs?.(['Cases', data.case.referenceCode]);
+  }, [data, onCrumbs]);
 
-  const submitActionModal = async () => {
-    if (!id || !actionModal || reason.trim().length < 3) return;
-    setBusyAction(true);
-    setError('');
-    try {
-      if (actionModal === 'rfi') {
-        await apiFetch(`/api/v1/cases/${id}/request-info`, {
-          method: 'POST',
-          body: JSON.stringify({ reason: reason.trim(), requestedSteps: rfiSteps }),
-        });
-      } else {
-        await apiFetch(`/api/v1/cases/${id}/decide`, {
-          method: 'POST',
-          body: JSON.stringify({
-            outcome: actionModal === 'approve' ? 'approved' : 'declined',
-            reason: reason.trim(),
-          }),
-        });
+  useEffect(() => {
+    const every = caseState ? POLL_MS[caseState] : undefined;
+    if (!every) return;
+    const timer = window.setInterval(() => void reload(), every);
+    return () => window.clearInterval(timer);
+  }, [caseState, reload]);
+
+  // Once the header's buttons scroll away, a smaller copy follows the reader.
+  useEffect(() => {
+    if (!headerEl) return;
+    const observer = new IntersectionObserver(([entry]) => setHeaderInView(entry?.isIntersecting ?? true), {
+      rootMargin: '-52px 0px 0px 0px',
+    });
+    observer.observe(headerEl);
+    return () => observer.disconnect();
+  }, [headerEl]);
+
+  const canAct = (REVIEWER_ROLES as readonly string[]).includes(me.user.role);
+  const abilities = useMemo(
+    () => (data ? caseAbilities(data, me.user.id, canAct) : null),
+    [data, me.user.id, canAct],
+  );
+
+  const compose = useCallback((mode: ComposerMode | null) => {
+    setComposing(mode);
+    setNotice('');
+    if (mode) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    if (!abilities) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || composing) return;
+      const key = e.key.toLowerCase();
+      if (abilities.decide && (key === 'a' || key === 'd' || key === 'r')) {
+        e.preventDefault();
+        compose(key === 'a' ? 'approve' : key === 'd' ? 'decline' : 'request_info');
+      } else if (key === 'n') {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>('[data-testid="case-note-input"]')?.focus();
       }
-      setActionModal(null);
-      setReason('');
-      await load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action failed.');
-    } finally {
-      setBusyAction(false);
-    }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [abilities, composing, compose]);
+
+  const cite = (evidenceId: string) => {
+    setOpenEvidence(evidenceId);
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`evidence-${evidenceId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    );
   };
 
-  const handleSecondApproval = async (action: 'confirmed' | 'disagreed') => {
-    if (!id) return;
-    setBusyAction(true);
+  const exportCase = async () => {
+    setExporting(true);
     try {
-      await apiFetch(`/api/v1/cases/${id}/second-approval`, {
-        method: 'POST',
-        body: JSON.stringify({
-          action,
-          reason:
-            action === 'confirmed'
-              ? 'Second approver confirmed decision.'
-              : 'Returned for further evidence check.',
-        }),
-      });
-      await load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Second approval failed.');
+      const bundle = await apiFetch<Record<string, unknown>>(`/api/v1/cases/${id}/export`);
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }),
+      );
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${data?.case.referenceCode ?? id}-export.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setNotice(e instanceof ApiError ? e.message : 'The export failed. Try again.');
     } finally {
-      setBusyAction(false);
+      setExporting(false);
     }
   };
 
-  const handleExport = async () => {
-    if (!id) return;
-    const bundle = await apiFetch<Record<string, unknown>>(`/api/v1/cases/${id}/export`);
-    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${data?.case.referenceCode ?? id}-export.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  if (load.state === 'loading') return <CaseSkeleton />;
+  if (load.state === 'failed') {
+    return (
+      <div className="mx-auto max-w-md px-6 py-20 text-center" data-testid="case-load-error">
+        <AlertCircle size={24} className="mx-auto text-ink-300" />
+        <p className="mt-3 font-medium text-ink-900">
+          {load.notFound ? 'This case does not exist in this workspace.' : load.message}
+        </p>
+        <div className="mt-4 flex justify-center gap-2">
+          {!load.notFound && (
+            <button
+              type="button"
+              onClick={() => {
+                setLoad({ state: 'loading' });
+                void reload();
+              }}
+              data-testid="case-retry"
+              className="btn-press rounded-lg bg-ink-950 px-3.5 py-1.5 text-[13px] font-medium text-white"
+            >
+              Try again
+            </button>
+          )}
+          <Link
+            to="/cases"
+            className="btn-press flex items-center gap-1.5 rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-medium text-ink-700"
+          >
+            <ArrowLeft size={14} /> Back to cases
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
-  if (loading && !data) return <div className="p-8 text-ink-400">Loading case file…</div>;
-  if (!data || !id) return <div className="p-8 text-declined">{error || 'Case not found.'}</div>;
-
-  const { case: cRow, subject, screeningMatches } = data;
-  const isFinal = ['approved', 'declined', 'expired', 'withdrawn'].includes(cRow.state);
-  const pendingCount = screeningMatches.filter(
+  const d = load.data;
+  const business = d.case.subjectType === 'business';
+  // A business case shows identity documents only when a director's or the business's were sent.
+  const showIdentity = !business || !identityContent(d).empty;
+  const closed = isClosed(d.case.state);
+  const hasStep = (kind: string) => d.case.workflowSnapshot.steps.some((s) => s.kind === kind);
+  const openMatches = d.screeningMatches.filter(
     (m) => m.status === 'pending' || m.status === 'escalated',
   ).length;
+  const investigating = d.case.state === 'investigating';
+  const ab = abilities ?? caseAbilities(d, me.user.id, canAct);
 
-  const tabs: Array<{ id: DetailTab; label: string; badge?: number }> = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'identity', label: cRow.subjectType === 'person' ? 'Identity & PoA' : 'Documents' },
-    ...(cRow.subjectType === 'business'
-      ? [{ id: 'ownership' as const, label: 'Ownership', badge: data.ownershipNodes.length }]
+  const links: SectionLink[] = [
+    { id: 'summary', label: 'Summary' },
+    ...(business ? [{ id: 'company', label: 'Company' }] : []),
+    ...(showIdentity ? [{ id: 'identity', label: 'Identity' }] : []),
+    { id: 'screening', label: 'Screening', badge: openMatches, attention: true },
+    ...(d.questionnaireResponse || hasStep('questionnaire')
+      ? [{ id: 'questionnaire', label: 'Questionnaire' }]
       : []),
-    { id: 'screening', label: 'Screening', badge: pendingCount > 0 ? pendingCount : undefined },
-    { id: 'questionnaire', label: 'Questionnaire' },
-    { id: 'device', label: 'Device & IP' },
-    { id: 'trace', label: 'Agent trace', badge: data.agentTraces.length || undefined },
-    { id: 'audit', label: 'Notes & Audit', badge: data.auditEvents.length },
+    ...(d.deviceIpReport || (hasStep('device_ip') && !closed) ? [{ id: 'device', label: 'Device' }] : []),
+    { id: 'evidence', label: 'Sources', badge: d.evidence.length },
+    { id: 'notes', label: 'Notes', badge: d.notes.length },
+    { id: 'activity', label: 'Activity' },
+    { id: 'trace', label: 'Agent trace' },
   ];
 
   return (
-    <div className="flex flex-col" data-testid="case-detail-page">
-      <div className="border-b border-border bg-white px-6 pt-5 pb-4">
-        {error && (
-          <div className="mb-3 rounded-lg bg-declined-soft px-3.5 py-2 text-[13px] text-declined">
-            {error}
-          </div>
-        )}
-        {subject?.erasedAt && (
-          <div
-            className="mb-3 rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-600"
-            data-testid="case-subject-erased"
-          >
-            This {cRow.subjectType === 'business' ? 'business' : 'person'}’s data was erased on{' '}
-            {new Date(subject.erasedAt).toLocaleDateString()}. The outcome, the checks’ results, decisions,
-            notes and the audit log remain.
-          </div>
-        )}
+    <div className="pb-16" data-testid="case-detail-page">
+      <div ref={setHeaderEl}>
+        <CaseHeader
+          data={d}
+          abilities={ab}
+          composing={composing}
+          exporting={exporting}
+          onCompose={compose}
+          onComposed={(mode) => {
+            setComposing(null);
+            setNotice(
+              mode === 'request_info'
+                ? 'Request sent. The applicant sees your message the next time they open their link.'
+                : mode === 'withdraw'
+                  ? 'Case withdrawn.'
+                  : '',
+            );
+            void reload();
+          }}
+          onStale={() => void reload()}
+          onExport={exportCase}
+        />
+      </div>
 
-        <div className="flex flex-wrap items-start gap-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink-100 text-ink-700">
-            {cRow.subjectType === 'business' ? <Building2 size={20} /> : <UserRound size={20} />}
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1
-                className="text-[18px] font-semibold tracking-tight text-ink-950"
-                data-testid="case-subject-name"
-              >
-                {subject?.displayName ?? cRow.referenceCode}
-              </h1>
-              <SubjectBadge type={cRow.subjectType} />
-              <CaseStateChip state={cRow.state} />
-            </div>
-            <p className="mt-1 text-[12.5px] text-ink-500">
-              {subject?.registrationNumber ? (
-                <>
-                  Company no. <span className="tabular font-mono">{subject.registrationNumber}</span> ·{' '}
-                </>
-              ) : null}
-              {subject?.jurisdiction ? `${subject.jurisdiction} · ` : ''}
-              <span className="font-mono">{cRow.referenceCode}</span> ·{' '}
-              <span className="font-mono text-[12px]">
-                {cRow.policySnapshot.slug} v{cRow.policySnapshot.version}
-              </span>
-            </p>
+      <div className="sticky top-13 z-20 border-b border-border bg-white/90 px-4 py-2 backdrop-blur-sm sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <SectionNav links={links} />
           </div>
-
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExport}
-              data-testid="export-case-button"
-              className="btn-press flex items-center gap-1.5 rounded-xl border border-border bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-600 hover:bg-ink-50"
-            >
-              <Download size={13} /> Export
-            </button>
-
-            {!isFinal && cRow.state !== 'awaiting_second_approval' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setActionModal('rfi')}
-                  data-testid="request-info-button"
-                  className="btn-press rounded-xl border border-border bg-white px-3 py-1.5 text-[13px] font-medium text-ink-700 hover:bg-ink-50"
-                >
-                  Request info
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActionModal('decline')}
-                  data-testid="decline-case-button"
-                  className="btn-press rounded-xl border border-border bg-white px-3 py-1.5 text-[13px] font-medium text-declined hover:bg-declined-soft/60"
-                >
-                  Decline
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActionModal('approve')}
-                  data-testid="approve-case-button"
-                  className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-ink-800"
-                >
-                  <Check size={14} strokeWidth={2.25} /> Approve
-                </button>
-              </>
+          <div className="hidden lg:block">
+            {!composing && !headerInView && (
+              <ActionButtons abilities={ab} placement="sticky" onCompose={compose} />
             )}
           </div>
         </div>
-
-        {cRow.state === 'awaiting_second_approval' && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-review/30 bg-review-soft/60 px-4 py-3">
-            <p className="text-[13px] font-medium text-review">
-              Awaiting second approval for proposed outcome:{' '}
-              <span className="uppercase">{cRow.pendingOutcome}</span>. A different senior reviewer must
-              confirm.
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => handleSecondApproval('disagreed')}
-                data-testid="second-approval-disagree"
-                className="btn-press rounded-lg border border-border bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-700"
-              >
-                Disagree & return
-              </button>
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => handleSecondApproval('confirmed')}
-                data-testid="second-approval-confirm"
-                className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white"
-              >
-                Confirm decision
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-4 flex gap-1 overflow-x-auto border-t border-border pt-3" role="tablist">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              data-testid={`case-tab-${t.id}`}
-              onClick={() => setTab(t.id)}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap ${
-                tab === t.id ? 'bg-ink-950 text-white' : 'text-ink-600 hover:bg-ink-100/70'
-              }`}
-            >
-              {t.label}
-              {t.badge !== undefined && (
-                <span
-                  className={`rounded-full px-1.5 font-mono text-[10.5px] tabular ${
-                    tab === t.id ? 'bg-white/20 text-white' : 'bg-ink-100 text-ink-600'
-                  }`}
-                >
-                  {t.badge}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
       </div>
 
-      <div className="p-4 sm:p-6">
-        {tab === 'overview' && (
-          <CaseOverviewTab
-            data={data}
-            busyAction={busyAction}
-            onOpenEvidence={openEvidence}
-            onResolveMatch={handleResolveMatch}
-          />
-        )}
-        {tab === 'identity' && <CaseIdentityTab data={data} />}
-        {tab === 'ownership' && (
-          <OwnershipTreePanel
-            nodes={data.ownershipNodes}
-            thresholdPercent={cRow.policySnapshot.uboThresholdPercent}
-          />
-        )}
-        {tab === 'screening' && <CaseScreeningTab data={data} />}
-        {tab === 'questionnaire' && <CaseQuestionnaireTab data={data} />}
-        {tab === 'device' && <DeviceIpPanel report={data.deviceIpReport} />}
-        {tab === 'trace' && <AgentTracePanel run={data.agentRun} traces={data.agentTraces} />}
-        {tab === 'audit' && <CaseNotesAndAuditTab caseId={id} data={data} onReload={load} />}
-      </div>
-
-      {actionModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/35 p-4"
-          data-testid="decision-modal"
-        >
-          <div className="surface-float w-full max-w-md p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold text-ink-950">
-                {actionModal === 'approve'
-                  ? 'Approve verification case'
-                  : actionModal === 'decline'
-                    ? 'Decline verification case'
-                    : 'Request more information'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setActionModal(null)}
-                className="text-ink-400 hover:text-ink-700"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <p className="mt-1 text-[13px] text-ink-500">
-              Your written reason is recorded permanently in the append-only audit log.
-            </p>
-
-            {actionModal === 'rfi' && (
-              <div className="mt-4 space-y-1.5">
-                <p className="text-[12px] font-medium text-ink-700">
-                  Steps to resubmit (applicant skips everything else)
-                </p>
-                {(
-                  [
-                    'id_document',
-                    'liveness_selfie',
-                    'proof_of_address',
-                    'corporate_documents',
-                    'questionnaire',
-                  ] as const
-                ).map((step) => (
-                  <label key={step} className="flex items-center gap-2 text-[13px] text-ink-700">
-                    <input
-                      type="checkbox"
-                      checked={rfiSteps.includes(step)}
-                      onChange={(e) =>
-                        setRfiSteps((prev) =>
-                          e.target.checked ? [...prev, step] : prev.filter((s) => s !== step),
-                        )
-                      }
-                    />
-                    {step.replace(/_/g, ' ')}
-                  </label>
-                ))}
-              </div>
-            )}
-
-            <textarea
-              rows={3}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Write your clear compliance reason…"
-              data-testid="decision-reason-input"
-              className="mt-4 w-full rounded-xl border border-border p-3 text-[13px] text-ink-950"
-            />
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setActionModal(null)}
-                className="rounded-xl border border-border px-4 py-2 text-[13px] font-medium text-ink-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={busyAction || reason.trim().length < 3}
-                onClick={submitActionModal}
-                data-testid="confirm-decision-button"
-                className={`btn-press rounded-xl px-4 py-2 text-[13px] font-medium text-white disabled:opacity-50 ${
-                  actionModal === 'decline' ? 'bg-declined' : 'bg-ink-950'
-                }`}
-              >
-                {busyAction ? 'Saving…' : 'Confirm'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {selectedEvidence && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-ink-950/25"
-          onClick={() => setSelectedEvidence(null)}
-          data-testid="evidence-drawer"
-        >
-          <div
-            className="flex h-full w-full max-w-md flex-col bg-white p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+      <div className="mx-auto max-w-6xl space-y-8 px-4 pt-6 sm:px-6">
+        {notice && (
+          <p
+            className="fade-in rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-700"
+            role="status"
+            data-testid="case-notice"
           >
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="flex items-center gap-2">
-                <span className="flex size-6 items-center justify-center rounded bg-brand-soft font-mono text-[11px] font-semibold text-brand">
-                  {selectedEvidence.citationNumber}
-                </span>
-                <h3 className="font-semibold text-ink-950">{selectedEvidence.title}</h3>
-              </div>
-              <button type="button" onClick={() => setSelectedEvidence(null)} className="text-ink-400">
-                <X size={16} />
+            {notice}
+          </p>
+        )}
+        <SummarySection data={d} investigating={investigating} onCite={cite} />
+        {business && <CompanySection caseId={id} data={d} />}
+        {showIdentity && <IdentitySection caseId={id} data={d} />}
+        <ScreeningSection caseId={id} data={d} canAct={canAct} onChanged={reload} />
+        {links.some((l) => l.id === 'questionnaire') && <QuestionnaireSection data={d} />}
+        {links.some((l) => l.id === 'device') && (
+          <Section id="device" title="Device and network">
+            <DeviceIpPanel report={d.deviceIpReport} />
+          </Section>
+        )}
+        <EvidenceSection
+          caseId={id}
+          data={d}
+          openId={openEvidence}
+          onToggle={(evId) => setOpenEvidence(openEvidence === evId ? null : evId)}
+        />
+        <NotesSection caseId={id} data={d} onChanged={reload} />
+        <ActivitySection caseId={id} data={d} />
+        <Section
+          id="trace"
+          title="Agent trace"
+          aside={
+            d.agentTraces.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowTrace(!showTrace)}
+                aria-expanded={showTrace}
+                data-testid="trace-toggle"
+                className="btn-press flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-brand hover:bg-brand-soft"
+              >
+                {showTrace ? 'Hide' : `Show the ${d.agentTraces.length} steps`}
+                <ChevronDown size={14} className={`transition-transform ${showTrace ? 'rotate-180' : ''}`} />
               </button>
-            </div>
-            <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-500">
-              <FileText size={13} /> {selectedEvidence.source} · Viewed event recorded in audit log
+            ) : undefined
+          }
+        >
+          {showTrace || d.agentTraces.length === 0 ? (
+            <AgentTracePanel run={d.agentRun} traces={d.agentTraces} />
+          ) : (
+            <p className="text-[12.5px] text-ink-500">
+              Every step the agent took, with the tool it called and what came back.
             </p>
-            <pre className="mt-4 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-ink-50 p-4 font-mono text-[11.5px] text-ink-700">
-              {JSON.stringify(selectedEvidence.payload ?? selectedEvidence.metadata, null, 2)}
-            </pre>
-          </div>
+          )}
+        </Section>
+        <p className="hidden text-center text-[11.5px] text-ink-400 lg:block">
+          Shortcuts: <kbd className="font-mono">A</kbd> approve · <kbd className="font-mono">D</kbd> decline ·{' '}
+          <kbd className="font-mono">R</kbd> request info · <kbd className="font-mono">N</kbd> note
+        </p>
+      </div>
+
+      {!composing && !headerInView && (ab.decide || ab.secondApprove) && (
+        <div className="fade-in fixed inset-x-0 bottom-0 z-30 flex justify-end border-t border-border bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
+          <ActionButtons abilities={ab} placement="dock" onCompose={compose} />
         </div>
       )}
     </div>

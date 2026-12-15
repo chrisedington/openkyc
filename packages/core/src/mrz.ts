@@ -169,14 +169,31 @@ function normalizeMrzName(s: string): string {
     .trim();
 }
 
-/** The application fields the MRZ is compared with, named as in `PersonProfile`. */
-export type MrzProfileField = 'fullName' | 'dateOfBirth' | 'nationality' | 'idCountry' | 'idNumber';
+/** The application fields a document is compared with, named as in `PersonProfile`. */
+export const DOCUMENT_PROFILE_FIELDS = [
+  'fullName',
+  'dateOfBirth',
+  'nationality',
+  'idCountry',
+  'idNumber',
+] as const;
+export type MrzProfileField = (typeof DOCUMENT_PROFILE_FIELDS)[number];
+
+/** One application field set against what the document says, as a reviewer reads it. */
+export interface FieldComparison {
+  field: MrzProfileField;
+  inApplication: string;
+  onDocument: string;
+  matches: boolean;
+}
 
 export interface MrzProfileCrossCheck {
   matched: boolean;
   mismatches: string[];
   /** The application field behind each entry of `mismatches`, in the same order. */
   mismatchedFields: MrzProfileField[];
+  /** Every field that both the application and the document have, matching or not. */
+  comparisons: FieldComparison[];
 }
 
 /** Germany writes its ICAO code as a single `D` in the MRZ. */
@@ -190,59 +207,83 @@ export function crossCheckMrzAgainstProfile(
   declared: Partial<Record<MrzProfileField, string>>,
 ): MrzProfileCrossCheck {
   const found: Array<{ field: MrzProfileField; message: string }> = [];
+  const comparisons: FieldComparison[] = [];
+  const compare = (
+    field: MrzProfileField,
+    inApplication: string,
+    onDocument: string,
+    mismatch: string | null,
+  ) => {
+    comparisons.push({ field, inApplication, onDocument, matches: mismatch === null });
+    if (mismatch !== null) found.push({ field, message: mismatch });
+  };
 
   if (declared.fullName && (mrzResult.firstName || mrzResult.lastName)) {
     const declaredTokens = new Set(normalizeMrzName(declared.fullName).split(' ').filter(Boolean));
     const mrzName = normalizeMrzName(`${mrzResult.firstName ?? ''} ${mrzResult.lastName ?? ''}`);
     const mrzTokens = mrzName.split(' ').filter(Boolean);
     const matchedTokens = mrzTokens.filter((token) => declaredTokens.has(token));
-    if (mrzTokens.length > 0 && matchedTokens.length < Math.min(2, mrzTokens.length)) {
-      found.push({ field: 'fullName', message: `Declared name does not match MRZ name (${mrzName})` });
-    }
+    const differs = mrzTokens.length > 0 && matchedTokens.length < Math.min(2, mrzTokens.length);
+    compare(
+      'fullName',
+      declared.fullName,
+      mrzName,
+      differs ? `Declared name does not match MRZ name (${mrzName})` : null,
+    );
   }
 
-  if (declared.dateOfBirth && mrzResult.birthDate && declared.dateOfBirth !== mrzResult.birthDate) {
-    found.push({
-      field: 'dateOfBirth',
-      message: `Declared date of birth (${declared.dateOfBirth}) differs from MRZ (${mrzResult.birthDate})`,
-    });
+  if (declared.dateOfBirth && mrzResult.birthDate) {
+    compare(
+      'dateOfBirth',
+      declared.dateOfBirth,
+      mrzResult.birthDate,
+      declared.dateOfBirth !== mrzResult.birthDate
+        ? `Declared date of birth (${declared.dateOfBirth}) differs from MRZ (${mrzResult.birthDate})`
+        : null,
+    );
   }
 
   if (declared.nationality && mrzResult.nationality) {
     const a = icaoCountry(declared.nationality);
     const b = icaoCountry(mrzResult.nationality);
-    if (a !== b && !(a.length === 2 && b.startsWith(a))) {
-      found.push({ field: 'nationality', message: `Declared nationality (${a}) differs from MRZ (${b})` });
-    }
+    const differs = a !== b && !(a.length === 2 && b.startsWith(a));
+    compare(
+      'nationality',
+      declared.nationality,
+      b,
+      differs ? `Declared nationality (${a}) differs from MRZ (${b})` : null,
+    );
   }
 
   if (declared.idCountry && mrzResult.issuingState) {
     const expected = icaoCountry(declared.idCountry);
     const issuer = icaoCountry(mrzResult.issuingState);
-    if (expected !== issuer) {
-      found.push({
-        field: 'idCountry',
-        message: `Expected a document issued by ${expected}, but the MRZ shows ${issuer}`,
-      });
-    }
+    compare(
+      'idCountry',
+      declared.idCountry,
+      issuer,
+      expected !== issuer ? `Expected a document issued by ${expected}, but the MRZ shows ${issuer}` : null,
+    );
   }
 
   // The number given may be the document's own number or a national ID number in its optional data.
   const declaredNumber = declared.idNumber?.replace(/[\s-]/g, '').toUpperCase();
-  if (
-    declaredNumber &&
-    mrzResult.documentNumber &&
-    ![mrzResult.documentNumber, ...mrzResult.optionalData].includes(declaredNumber)
-  ) {
-    found.push({
-      field: 'idNumber',
-      message: 'The ID number given matches neither the document number nor any number in its MRZ.',
-    });
+  if (declaredNumber && mrzResult.documentNumber) {
+    const onDocument = new Set([mrzResult.documentNumber, ...mrzResult.optionalData]).has(declaredNumber);
+    compare(
+      'idNumber',
+      declared.idNumber ?? declaredNumber,
+      onDocument ? declaredNumber : mrzResult.documentNumber,
+      onDocument
+        ? null
+        : 'The ID number given matches neither the document number nor any number in its MRZ.',
+    );
   }
 
   return {
     matched: found.length === 0,
     mismatches: found.map((f) => f.message),
     mismatchedFields: found.map((f) => f.field),
+    comparisons,
   };
 }
