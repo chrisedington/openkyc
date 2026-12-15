@@ -40,6 +40,7 @@ Status: **proposed**, for the design in [`architecture.md`](architecture.md). It
 | **SSRF** through operator-configured URLs (webhooks, custom registries) | Outbound requests through one client that blocks private and link-local ranges and re-checks after redirects. |
 | **Credential theft** | Secrets encrypted at rest, never logged, never sent to the browser; keys scoped per tenant and permission; rotation without downtime. |
 | **Supply chain** | Lockfile and exact versions; CI installs with `--frozen-lockfile`; dependency updates reviewed, with a cooldown before new versions are taken; signed releases with an SBOM before 1.0. |
+| **Cross-site request forgery**: a page on another site, or another subdomain of the same one, sends a write with a signed-in reviewer's cookies | Session cookies are `SameSite=Lax` and HTTP-only; every API write whose `Origin` is not one of the server's trusted origins is refused, plain-text posts included. Browsers name the sending page in `Origin`; requests without one, from API clients and providers, rely on their own credentials. |
 | **Account takeover of reviewers** | SSO and second factors; session lifetimes set per tenant; second approvals for decisions the policy marks. |
 
 ## Out of scope
