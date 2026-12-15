@@ -128,8 +128,9 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
             <input
               value={template.name}
               onChange={(e) => setTemplate({ ...template, name: e.target.value })}
+              disabled={!canPublish}
               data-testid="questionnaire-name-input"
-              className="w-full max-w-lg rounded-lg border border-transparent px-1 -ml-1 text-[17px] font-semibold text-ink-950 hover:border-border"
+              className="w-full max-w-lg rounded-lg border border-transparent bg-transparent px-1 -ml-1 text-[17px] font-semibold text-ink-950 enabled:hover:border-border"
             />
             <p className="mt-0.5 text-[12.5px] text-ink-500">
               Sections, 10 field types, AND/OR conditional visibility, and compliance routing rules.
@@ -183,6 +184,7 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                       </label>
                       {field.type === 'single_choice' && (
                         <select
+                          data-testid={`preview-answer-${field.id}`}
                           value={String(previewAnswers[field.id] ?? '')}
                           onChange={(e) =>
                             setPreviewAnswers({ ...previewAnswers, [field.id]: e.target.value })
@@ -208,6 +210,8 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                               <button
                                 key={o.value}
                                 type="button"
+                                aria-pressed={checked}
+                                data-testid={`preview-answer-${field.id}-${o.value}`}
                                 onClick={() =>
                                   setPreviewAnswers({
                                     ...previewAnswers,
@@ -232,6 +236,8 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                             <button
                               key={String(val)}
                               type="button"
+                              aria-pressed={previewAnswers[field.id] === val}
+                              data-testid={`preview-answer-${field.id}-${val ? 'yes' : 'no'}`}
                               onClick={() => setPreviewAnswers({ ...previewAnswers, [field.id]: val })}
                               className={`rounded-lg border px-3 py-1 text-[12.5px] ${
                                 previewAnswers[field.id] === val
@@ -250,6 +256,7 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                         field.type === 'date' ||
                         field.type === 'country') && (
                         <input
+                          data-testid={`preview-answer-${field.id}`}
                           type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
                           value={String(previewAnswers[field.id] ?? '')}
                           onChange={(e) =>
@@ -268,19 +275,22 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
             ))}
           </div>
         ) : (
-          <div className="space-y-5">
+          // Read-only for anyone who cannot publish it; the live preview above stays open to all.
+          <fieldset disabled={!canPublish} data-testid="questionnaire-editor" className="min-w-0 space-y-5">
             {template.sections.map((sec) => (
               <div key={sec.id} className="rounded-xl border border-border bg-ink-50/40 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-semibold text-ink-950">{sec.title}</h4>
-                  <button
-                    type="button"
-                    data-testid={`add-field-${sec.id}`}
-                    onClick={() => addField(sec.id)}
-                    className="btn-press flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[12px] font-medium text-ink-800"
-                  >
-                    <Plus size={12} /> Add question
-                  </button>
+                  {canPublish && (
+                    <button
+                      type="button"
+                      data-testid={`add-field-${sec.id}`}
+                      onClick={() => addField(sec.id)}
+                      className="btn-press flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[12px] font-medium text-ink-800"
+                    >
+                      <Plus size={12} /> Add question
+                    </button>
+                  )}
                 </div>
 
                 {sec.fields.map((field) => (
@@ -291,13 +301,17 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                     <input
                       value={field.label}
                       onChange={(e) => updateField(sec.id, field.id, { label: e.target.value })}
-                      className="min-w-[200px] flex-1 rounded-lg border border-border px-2.5 py-1.5 text-[13px] font-medium"
+                      aria-label="Question"
+                      data-testid={`question-label-${field.id}`}
+                      className="min-w-[200px] flex-1 rounded-lg border border-border px-2.5 py-1.5 text-[13px] font-medium disabled:border-transparent disabled:bg-transparent"
                     />
                     <select
                       value={field.type}
                       onChange={(e) =>
                         updateField(sec.id, field.id, { type: e.target.value as QuestionField['type'] })
                       }
+                      aria-label="Answer type"
+                      data-testid={`question-type-${field.id}`}
                       className="rounded-lg border border-border bg-ink-50 px-2.5 py-1.5 font-mono text-[11.5px]"
                     >
                       {QUESTION_FIELD_TYPES.map((ft) => (
@@ -311,6 +325,7 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                         type="checkbox"
                         checked={field.required}
                         onChange={(e) => updateField(sec.id, field.id, { required: e.target.checked })}
+                        data-testid={`question-required-${field.id}`}
                       />
                       Required
                     </label>
@@ -319,13 +334,17 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                         Conditional
                       </StatusChip>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => removeField(sec.id, field.id)}
-                      className="rounded-lg p-1.5 text-ink-400 hover:bg-declined-soft hover:text-declined"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {canPublish && (
+                      <button
+                        type="button"
+                        onClick={() => removeField(sec.id, field.id)}
+                        aria-label={`Remove ${field.label}`}
+                        data-testid={`remove-question-${field.id}`}
+                        className="rounded-lg p-1.5 text-ink-400 hover:bg-declined-soft hover:text-declined"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -348,7 +367,7 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                 ))}
               </div>
             </div>
-          </div>
+          </fieldset>
         )}
       </div>
     </div>
