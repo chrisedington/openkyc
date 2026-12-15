@@ -107,7 +107,7 @@ function DocumentFacts({ findings }: { findings: DocumentFindings }) {
     <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3" data-testid="document-facts">
       {facts.map(([label, value, bad]) => (
         <div key={label} className="min-w-0">
-          <dt className="text-[11px] text-ink-400">{label}</dt>
+          <dt className="text-[11px] text-ink-500">{label}</dt>
           <dd
             className={`break-words font-medium sm:truncate ${bad ? 'text-declined' : 'text-ink-900'}`}
             title={value}
@@ -153,7 +153,7 @@ function SimilarityMeter({ match }: { match: FaceFindings['match'] }) {
           style={{ left: pct(match.similarity) }}
         />
       </div>
-      <p className="mt-1.5 text-[11.5px] text-ink-400 tabular">
+      <p className="mt-1.5 text-[11.5px] text-ink-500 tabular">
         Below {match.threshold.toFixed(2)} different people · below {match.reviewBelow.toFixed(2)} a person
         compares
       </p>
@@ -203,7 +203,7 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
       )}
       {empty ? (
         <div className="surface-card flex items-center gap-3 p-5 text-ink-500" data-testid="identity-empty">
-          <ScanFace size={20} className="shrink-0 text-ink-300" />
+          <ScanFace size={20} className="shrink-0 text-ink-500" />
           <p>
             {erased
               ? 'The photos and what was read from them were removed.'
@@ -266,7 +266,7 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
                   {faceFindings?.success && (
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="rounded-xl bg-ink-50/70 p-3.5">
-                        <p className="text-[11px] text-ink-400">Liveness</p>
+                        <p className="text-[11px] text-ink-500">Liveness</p>
                         <p
                           className={`mt-0.5 font-medium ${
                             faceFindings.data.liveness.status === 'passed'
@@ -285,7 +285,7 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
                         <p className="mt-1 text-[12px] text-ink-500">{faceFindings.data.liveness.detail}</p>
                       </div>
                       <div className="rounded-xl bg-ink-50/70 p-3.5">
-                        <p className="mb-1 text-[11px] text-ink-400">Face against the document</p>
+                        <p className="mb-1 text-[11px] text-ink-500">Face against the document</p>
                         <SimilarityMeter match={faceFindings.data.match} />
                       </div>
                     </div>

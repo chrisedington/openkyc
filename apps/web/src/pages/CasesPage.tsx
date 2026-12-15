@@ -190,7 +190,7 @@ export function CasesPage() {
               aria-label="Show every case"
               title="Show every case"
               data-testid="cases-clear-subject"
-              className="rounded-lg p-1 text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-800"
+              className="rounded-lg p-1 text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-800"
             >
               <X size={13} />
             </button>
@@ -259,7 +259,7 @@ export function CasesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead className="hidden sm:table-header-group">
-                <tr className="border-b border-border bg-ink-50/60 font-mono text-[10.5px] tracking-wider text-ink-400 uppercase">
+                <tr className="border-b border-border bg-ink-50/60 font-mono text-[10.5px] tracking-wider text-ink-500 uppercase">
                   {QUEUE_COLUMNS.map((column) => (
                     <th key={column.label} className={`px-4 py-2.5 font-medium ${column.className}`}>
                       {column.label}
@@ -275,7 +275,7 @@ export function CasesPage() {
             </table>
             {shown && (
               <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5">
-                <p className="hidden text-[11.5px] text-ink-400 lg:block">
+                <p className="hidden text-[11.5px] text-ink-500 lg:block">
                   <kbd className="font-mono">J</kbd> <kbd className="font-mono">K</kbd> to move,{' '}
                   <kbd className="font-mono">Enter</kbd> to open
                 </p>
@@ -294,7 +294,7 @@ export function CasesPage() {
                         : 'Show more cases'}
                   </button>
                 ) : (
-                  <p className="mx-auto text-[11.5px] text-ink-400 lg:mx-0">
+                  <p className="mx-auto text-[11.5px] text-ink-500 lg:mx-0">
                     {plural(shown.items.length, 'case', 'cases')}
                   </p>
                 )}

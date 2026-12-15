@@ -203,7 +203,7 @@ export function WorkspaceSettings(props: {
                   data-testid="workspace-logo-preview"
                 />
               ) : (
-                <ImagePlus size={18} className="text-ink-300" />
+                <ImagePlus size={18} className="text-ink-500" />
               )}
             </span>
             {isAdmin && (

@@ -75,7 +75,7 @@ export function EvidenceDownload({ caseId, evidence }: { caseId: string; evidenc
       <FileDown size={16} className="shrink-0 text-ink-500" />
       <span className="min-w-0">
         <span className="block truncate font-medium text-ink-900">{evidence.title}</span>
-        <span className="block text-[12px] text-ink-400">{evidence.mimeType ?? 'File'} · download</span>
+        <span className="block text-[12px] text-ink-500">{evidence.mimeType ?? 'File'} · download</span>
       </span>
     </a>
   );

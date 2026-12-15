@@ -17,7 +17,7 @@ export function periodText(days: number): string {
 function Stat(props: { label: string; value: number; note: string; testId: string }) {
   return (
     <div className="surface-card p-5" data-testid={props.testId}>
-      <p className="font-mono text-[10.5px] text-ink-400 uppercase">{props.label}</p>
+      <p className="font-mono text-[10.5px] text-ink-500 uppercase">{props.label}</p>
       <p className="mt-1 font-mono text-[24px] font-semibold text-ink-950 tabular">
         {props.value.toLocaleString('en')}
       </p>
@@ -152,7 +152,7 @@ export function RetentionPage({ me }: { me: MePayload }) {
       </div>
 
       <div className="surface-card overflow-hidden">
-        <p className="flex items-center gap-2 border-b border-border px-4 py-3 font-mono text-[10.5px] text-ink-400 uppercase">
+        <p className="flex items-center gap-2 border-b border-border px-4 py-3 font-mono text-[10.5px] text-ink-500 uppercase">
           <Timer size={13} /> How long each policy keeps it
         </p>
         <div className="divide-y divide-border">
@@ -164,20 +164,20 @@ export function RetentionPage({ me }: { me: MePayload }) {
             >
               <div>
                 <p className="font-medium text-ink-950">{p.name}</p>
-                <p className="font-mono text-[11.5px] text-ink-400">
+                <p className="font-mono text-[11.5px] text-ink-500">
                   {p.slug} v{p.version}
                 </p>
               </div>
               <ul className="space-y-1 text-ink-700">
                 <li className="flex items-start gap-2">
-                  <FileImage size={14} className="mt-[3px] shrink-0 text-ink-400" />
+                  <FileImage size={14} className="mt-[3px] shrink-0 text-ink-500" />
                   <span>
                     Photos and files the applicant sends: <strong>{periodText(p.documentImagesDays)}</strong>{' '}
                     after they are sent.
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <UserRound size={14} className="mt-[3px] shrink-0 text-ink-400" />
+                  <UserRound size={14} className="mt-[3px] shrink-0 text-ink-500" />
                   <span>
                     Everything else a case holds about the{' '}
                     {p.subjectType === 'business' ? 'business' : 'person'}:{' '}

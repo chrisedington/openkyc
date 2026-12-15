@@ -58,7 +58,7 @@ export function ModelAnswers({
                 {nameOf(answer.modelId)}
               </span>
               <span className={answer.cautious ? 'text-review' : 'text-ink-700'}>{finding.says}</span>
-              <span className="font-mono text-[11px] text-ink-400 tabular">
+              <span className="font-mono text-[11px] text-ink-500 tabular">
                 {finding.measure} {Math.round(answer.probability * 100)}%
               </span>
             </li>

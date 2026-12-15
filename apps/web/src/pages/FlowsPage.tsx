@@ -216,7 +216,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
         <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
           {/* Saved workflow list */}
           <div className="surface-card p-3 space-y-1.5 self-start">
-            <p className="px-2 py-1 font-mono text-[10px] tracking-wider text-ink-400 uppercase">
+            <p className="px-2 py-1 font-mono text-[10px] tracking-wider text-ink-500 uppercase">
               Saved workflows
             </p>
             {list.map((wf) => (
@@ -338,7 +338,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
                       <div>
                         <p className="font-medium text-ink-950">{opt.label}</p>
                         <p className="mt-0.5 text-[12px] text-ink-500">{opt.desc}</p>
-                        <span className="mt-1.5 inline-block font-mono text-[10px] text-ink-400 uppercase">
+                        <span className="mt-1.5 inline-block font-mono text-[10px] text-ink-500 uppercase">
                           {opt.interactive ? 'Applicant step' : 'Automatic backend check'}
                         </span>
                       </div>
@@ -384,12 +384,12 @@ export function FlowsPage({ me }: { me: MePayload }) {
                     .map((s, idx, arr) => (
                       <div key={s.id} className="flex items-center gap-2">
                         <div className="rounded-lg border border-border bg-white px-3 py-2 shadow-sm">
-                          <p className="font-mono text-[10px] text-ink-400 uppercase">
+                          <p className="font-mono text-[10px] text-ink-500 uppercase">
                             {s.interactive ? 'Collect' : 'Check'}
                           </p>
                           <p className="text-[12.5px] font-medium text-ink-950">{s.label}</p>
                         </div>
-                        {idx < arr.length - 1 && <span className="text-ink-300">→</span>}
+                        {idx < arr.length - 1 && <span className="text-ink-500">→</span>}
                       </div>
                     ))}
                 </div>
@@ -426,7 +426,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
                           onClick={() => removeBranch(br.id)}
                           aria-label={`Remove ${br.name}`}
                           data-testid={`remove-workflow-branch-${br.id}`}
-                          className="rounded-lg p-1.5 text-ink-400 hover:bg-declined-soft hover:text-declined"
+                          className="rounded-lg p-1.5 text-ink-500 hover:bg-declined-soft hover:text-declined"
                         >
                           <Trash2 size={14} />
                         </button>

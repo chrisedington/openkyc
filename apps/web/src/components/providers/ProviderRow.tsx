@@ -15,7 +15,7 @@ import {
 } from './types.ts';
 
 const FIELD =
-  'w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-[12px] text-ink-900 transition-colors placeholder:text-ink-400 hover:border-border-strong focus:border-brand disabled:bg-ink-50 disabled:text-ink-500';
+  'w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-[12px] text-ink-900 transition-colors placeholder:text-ink-500 hover:border-border-strong focus:border-brand disabled:bg-ink-50 disabled:text-ink-500';
 
 type SaveState =
   | { status: 'idle' }

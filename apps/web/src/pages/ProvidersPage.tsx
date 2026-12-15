@@ -34,7 +34,7 @@ function Section(props: { title: string; intro?: string; children: ReactNode }) 
   return (
     <section className="space-y-2">
       <div>
-        <h2 className="font-mono text-[10.5px] text-ink-400 uppercase">{props.title}</h2>
+        <h2 className="font-mono text-[10.5px] text-ink-500 uppercase">{props.title}</h2>
         {props.intro && <p className="mt-0.5 text-[12.5px] text-ink-500">{props.intro}</p>}
       </div>
       <div className="surface-card divide-y divide-border overflow-hidden">{props.children}</div>

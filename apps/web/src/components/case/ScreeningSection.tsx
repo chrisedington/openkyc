@@ -49,7 +49,7 @@ function Party({
 }) {
   return (
     <div className="min-w-0 rounded-lg bg-ink-50 p-2.5">
-      <p className="text-[11px] text-ink-400">{label}</p>
+      <p className="text-[11px] text-ink-500">{label}</p>
       <p className="mt-0.5 truncate font-medium text-ink-900">{name}</p>
       <p className="text-[12px] text-ink-500">
         {year ? `Born ${year}` : 'Birth year not known'}
@@ -135,7 +135,7 @@ function MatchCard({
       />
       {match.resolutionReason && (
         <p className="mt-2.5 text-[12.5px] text-ink-600">
-          <span className="text-ink-400">Reason: </span>
+          <span className="text-ink-500">Reason: </span>
           {match.resolutionReason}
         </p>
       )}

@@ -40,7 +40,7 @@ function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: Eviden
       className="fade-in space-y-3 border-t border-border bg-ink-50/50 px-4 py-3.5"
       data-testid={`evidence-detail-${evidence.citationNumber}`}
     >
-      <p className="text-[11.5px] text-ink-400">
+      <p className="text-[11.5px] text-ink-500">
         {evidence.source} · fetched {new Date(evidence.fetchedAt).toLocaleString()} · opening a source is
         recorded in the audit log
       </p>
@@ -53,7 +53,7 @@ function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: Eviden
           <EvidenceDownload caseId={caseId} evidence={evidence} />
         ))}
       {loaded.state === 'loading' ? (
-        <p className="flex items-center gap-2 text-ink-400">
+        <p className="flex items-center gap-2 text-ink-500">
           <Loader2 size={13} className="animate-spin" /> Opening…
         </p>
       ) : loaded.state === 'failed' ? (
@@ -62,7 +62,7 @@ function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: Eviden
         <DataView value={shown} />
       )}
       {evidence.sha256 && (
-        <p className="font-mono text-[10.5px] break-all text-ink-400">sha256 {evidence.sha256}</p>
+        <p className="font-mono text-[10.5px] break-all text-ink-500">sha256 {evidence.sha256}</p>
       )}
     </div>
   );
@@ -85,7 +85,7 @@ export function EvidenceSection({
       <div className="surface-card overflow-hidden" data-testid="evidence-list">
         {data.evidence.length === 0 ? (
           <div className="flex items-center gap-3 p-4 text-ink-500">
-            <FileSearch size={18} className="shrink-0 text-ink-300" />
+            <FileSearch size={18} className="shrink-0 text-ink-500" />
             Sources appear here as the checks run: registry records, list entries, the applicant’s files.
           </div>
         ) : (
@@ -109,11 +109,11 @@ export function EvidenceSection({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-ink-900">{ev.title}</span>
-                    <span className="block truncate text-[12px] text-ink-400">{ev.source}</span>
+                    <span className="block truncate text-[12px] text-ink-500">{ev.source}</span>
                   </span>
                   <ChevronDown
                     size={15}
-                    className={`shrink-0 text-ink-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+                    className={`shrink-0 text-ink-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
                   />
                 </button>
                 {open && <EvidenceDetail caseId={caseId} evidence={ev} />}

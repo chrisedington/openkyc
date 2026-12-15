@@ -4,7 +4,7 @@ import { MAX_JUDGE_MODELS } from '@openkyc/core/browser';
 import type { JudgeRow } from './types.ts';
 
 const FIELD =
-  'w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-[12px] text-ink-900 transition-colors placeholder:text-ink-400 hover:border-border-strong focus:border-brand disabled:bg-ink-50 disabled:text-ink-500';
+  'w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-[12px] text-ink-900 transition-colors placeholder:text-ink-500 hover:border-border-strong focus:border-brand disabled:bg-ink-50 disabled:text-ink-500';
 
 /** The models a text-model provider asks to judge, up to three. A blank row is dropped on save. */
 export function JudgingModels(props: {
@@ -20,7 +20,7 @@ export function JudgingModels(props: {
     <div className="space-y-1.5" data-testid={`provider-judges-${provider}`}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[12px] font-medium text-ink-800">Judging models</span>
-        <span className="font-mono text-[11px] text-ink-400 tabular-nums">
+        <span className="font-mono text-[11px] text-ink-500 tabular-nums">
           {rows.length} of {MAX_JUDGE_MODELS}
         </span>
       </div>
@@ -48,7 +48,7 @@ export function JudgingModels(props: {
                 aria-label={`Remove judging model ${index + 1}`}
                 onClick={() => props.onChange(rows.filter((r) => r.key !== row.key))}
                 data-testid={`provider-judge-remove-${provider}-${index}`}
-                className="btn-press grid size-8 shrink-0 place-items-center rounded-lg text-ink-400 transition-colors hover:bg-ink-50 hover:text-ink-800"
+                className="btn-press grid size-8 shrink-0 place-items-center rounded-lg text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink-800"
               >
                 <X size={14} aria-hidden />
               </button>

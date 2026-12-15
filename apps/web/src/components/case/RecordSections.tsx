@@ -57,7 +57,7 @@ export function QuestionnaireSection({ data }: { data: CaseDetailPayload }) {
           className="surface-card flex items-center gap-3 p-4 text-ink-500"
           data-testid="case-questionnaire-tab"
         >
-          <ClipboardList size={18} className="shrink-0 text-ink-300" />
+          <ClipboardList size={18} className="shrink-0 text-ink-500" />
           {isClosed(data.case.state)
             ? 'No questionnaire was answered before the case closed.'
             : 'The applicant has not answered the questionnaire yet.'}
@@ -105,7 +105,7 @@ export function QuestionnaireSection({ data }: { data: CaseDetailPayload }) {
               </dl>
             </div>
           ))}
-          <p className="text-[11.5px] text-ink-400">Answered {new Date(qr.submittedAt).toLocaleString()}</p>
+          <p className="text-[11.5px] text-ink-500">Answered {new Date(qr.submittedAt).toLocaleString()}</p>
         </div>
       )}
     </Section>
@@ -172,14 +172,14 @@ export function NotesSection({
           </p>
         )}
         {data.notes.length === 0 ? (
-          <p className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-400">
+          <p className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-500">
             <MessageSquare size={14} /> No notes yet.
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
             {data.notes.map((n) => (
               <li key={n.id} className="fade-in rounded-lg bg-ink-50 px-3 py-2.5">
-                <p className="flex justify-between gap-3 text-[11.5px] text-ink-400">
+                <p className="flex justify-between gap-3 text-[11.5px] text-ink-500">
                   <span className="font-medium text-ink-700">{n.authorName ?? 'Reviewer'}</span>
                   <time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>
                 </p>
@@ -261,7 +261,7 @@ export function ActivitySection({ caseId, data }: { caseId: string; data: CaseDe
                 <span className="absolute top-1.5 -left-[21px] size-2 rounded-full border-2 border-white bg-ink-300" />
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="font-medium text-ink-900">{rowLabel(row)}</span>
-                  <time className="text-[11.5px] text-ink-400 tabular" dateTime={ev.createdAt}>
+                  <time className="text-[11.5px] text-ink-500 tabular" dateTime={ev.createdAt}>
                     {new Date(ev.createdAt).toLocaleString()}
                   </time>
                 </div>
@@ -270,7 +270,7 @@ export function ActivitySection({ caseId, data }: { caseId: string; data: CaseDe
                   {ev.newState && ev.previousState !== ev.newState
                     ? ` · now ${ev.newState.replace(/_/g, ' ')}`
                     : ''}
-                  <span className="ml-2 font-mono text-[10.5px] text-ink-300">
+                  <span className="ml-2 font-mono text-[10.5px] text-ink-500">
                     {ev.entryHash.slice(0, 10)}
                   </span>
                 </p>

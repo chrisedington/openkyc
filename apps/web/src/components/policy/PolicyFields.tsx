@@ -5,7 +5,7 @@ export function PolicySection(props: { title: string; note?: ReactNode; children
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-mono text-[10.5px] text-ink-400 uppercase">{props.title}</h2>
+        <h2 className="font-mono text-[10.5px] text-ink-500 uppercase">{props.title}</h2>
         {props.note && <p className="text-[12px] text-ink-500">{props.note}</p>}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">{props.children}</div>
@@ -112,7 +112,7 @@ export function PolicyNumber(props: {
           {props.error}
         </p>
       ) : (
-        props.hint && <p className="mt-1.5 text-[11.5px] text-ink-400 sm:text-right">{props.hint}</p>
+        props.hint && <p className="mt-1.5 text-[11.5px] text-ink-500 sm:text-right">{props.hint}</p>
       )}
     </div>
   );

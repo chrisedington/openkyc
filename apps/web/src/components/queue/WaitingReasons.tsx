@@ -37,7 +37,7 @@ function Chip({ serious, title, children }: { serious: boolean; title?: string; 
 
 function Quiet({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-400">
+    <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-500">
       {icon}
       {children}
     </span>
@@ -90,7 +90,7 @@ export function WaitingReasons({ item, testId }: { item: CaseListItem; testId?: 
         ))}
         {hidden.length > 0 && (
           <span
-            className="text-[11.5px] font-medium text-ink-400"
+            className="text-[11.5px] font-medium text-ink-500"
             title={hidden.map((code) => CHECK_REASON_LABELS[code]).join(', ')}
           >
             +{hidden.length}

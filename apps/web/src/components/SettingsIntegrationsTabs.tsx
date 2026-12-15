@@ -46,10 +46,10 @@ export function ApiKeysTab(props: {
         {props.apiKeys.map((k) => (
           <div key={k.id} className="flex items-center justify-between py-2.5 text-[13px]">
             <div className="flex items-center gap-2.5">
-              <KeyRound size={14} className="text-ink-400" />
+              <KeyRound size={14} className="text-ink-500" />
               <div>
                 <p className="font-medium text-ink-950">{k.name}</p>
-                <p className="font-mono text-[11.5px] text-ink-400">{k.keyPrefix}…</p>
+                <p className="font-mono text-[11.5px] text-ink-500">{k.keyPrefix}…</p>
               </div>
             </div>
             {k.revokedAt ? (

@@ -25,7 +25,7 @@ function keyedItems(items: unknown[]) {
 }
 
 function Scalar({ value }: { value: unknown }) {
-  if (value === null || value === undefined || value === '') return <span className="text-ink-300">—</span>;
+  if (value === null || value === undefined || value === '') return <span className="text-ink-500">—</span>;
   if (typeof value === 'boolean') return <>{value ? 'Yes' : 'No'}</>;
   if (typeof value === 'string' && /^https?:\/\//.test(value)) {
     return (
@@ -43,7 +43,7 @@ function Scalar({ value }: { value: unknown }) {
  */
 export function DataView({ value, depth = 0 }: { value: unknown; depth?: number }) {
   if (Array.isArray(value)) {
-    if (value.length === 0) return <span className="text-ink-300">None</span>;
+    if (value.length === 0) return <span className="text-ink-500">None</span>;
     if (value.every((v) => !isRecord(v) && !Array.isArray(v))) {
       return <span className="break-words">{value.map(String).join(', ')}</span>;
     }
@@ -55,14 +55,14 @@ export function DataView({ value, depth = 0 }: { value: unknown; depth?: number 
           </div>
         ))}
         {value.length > MAX_ITEMS && (
-          <p className="text-[12px] text-ink-400">and {value.length - MAX_ITEMS} more in the export</p>
+          <p className="text-[12px] text-ink-500">and {value.length - MAX_ITEMS} more in the export</p>
         )}
       </div>
     );
   }
   if (isRecord(value)) {
     const entries = Object.entries(value);
-    if (entries.length === 0) return <span className="text-ink-300">None</span>;
+    if (entries.length === 0) return <span className="text-ink-500">None</span>;
     if (depth > 3) {
       return (
         <code className="block font-mono text-[11px] break-all whitespace-pre-wrap text-ink-600">
@@ -74,7 +74,7 @@ export function DataView({ value, depth = 0 }: { value: unknown; depth?: number 
       <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
         {entries.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-[12px] text-ink-400">{humanizeKey(k)}</dt>
+            <dt className="text-[12px] text-ink-500">{humanizeKey(k)}</dt>
             <dd className="min-w-0 text-[12.5px] break-words text-ink-900">
               <DataView value={v} depth={depth + 1} />
             </dd>

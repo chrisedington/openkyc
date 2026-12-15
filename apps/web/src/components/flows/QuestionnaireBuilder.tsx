@@ -104,7 +104,7 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_1fr]" data-testid="questionnaire-builder">
       <div className="surface-card p-3 space-y-1.5 self-start">
-        <p className="px-2 py-1 font-mono text-[10px] tracking-wider text-ink-400 uppercase">Templates</p>
+        <p className="px-2 py-1 font-mono text-[10px] tracking-wider text-ink-500 uppercase">Templates</p>
         {list.map((q) => (
           <button
             key={q.id}
@@ -358,7 +358,7 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
                         onClick={() => removeField(sec.id, field.id)}
                         aria-label={`Remove ${field.label}`}
                         data-testid={`remove-question-${field.id}`}
-                        className="rounded-lg p-1.5 text-ink-400 hover:bg-declined-soft hover:text-declined"
+                        className="rounded-lg p-1.5 text-ink-500 hover:bg-declined-soft hover:text-declined"
                       >
                         <Trash2 size={14} />
                       </button>

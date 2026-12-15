@@ -64,7 +64,7 @@ function MatchRow({ match }: { match: ScreeningQueueItem }) {
         <StatusChip tone={status.tone} size="xs">
           {status.label}
         </StatusChip>
-        <span className="text-[11.5px] text-ink-400 tabular">
+        <span className="text-[11.5px] text-ink-500 tabular">
           {timeAgo(match.resolvedAt ?? match.createdAt)}
         </span>
       </div>
@@ -145,7 +145,7 @@ export function ScreeningPage() {
           >
             {VIEWS[v].tab}
             {counts && (
-              <span className={`tabular ${view === v ? 'text-white/70' : 'text-ink-400'}`}>{counts[v]}</span>
+              <span className={`tabular ${view === v ? 'text-white/70' : 'text-ink-500'}`}>{counts[v]}</span>
             )}
           </button>
         ))}
@@ -195,7 +195,7 @@ export function ScreeningPage() {
             </div>
           ) : (
             <div className="flex flex-col items-center px-6 py-14 text-center" data-testid="screening-empty">
-              <ShieldCheck size={24} className="text-ink-300" />
+              <ShieldCheck size={24} className="text-ink-500" />
               <p className="mt-3 font-medium text-ink-950">{copy.emptyTitle}</p>
               <p className="mt-1 max-w-md text-[13px] text-ink-500">{copy.emptyAbout}</p>
               {counts && counts[other] > 0 && (

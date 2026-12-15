@@ -45,7 +45,7 @@ export function AgentTracePanel({
         </span>
         <div>
           <p className="font-semibold text-ink-950">Replayable case agent trace</p>
-          <p className="font-mono text-[11.5px] text-ink-400">
+          <p className="font-mono text-[11.5px] text-ink-500">
             LLM: {run?.modelId ?? '—'} · Decision model: {run?.decisionModelId ?? '—'} · Prompt:{' '}
             {run?.promptVersion ?? '—'}
           </p>
@@ -79,7 +79,7 @@ export function AgentTracePanel({
                 <span className="rounded bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 uppercase">
                   {step.specialist}
                 </span>
-                <span className="ml-auto font-mono text-[11px] text-ink-400 tabular">
+                <span className="ml-auto font-mono text-[11px] text-ink-500 tabular">
                   {step.durationMs}ms
                 </span>
               </div>

@@ -177,7 +177,7 @@ export function TeamSettings(props: {
       {isAdmin && !team.signIn.emailCode && !team.signIn.google ? (
         <div className="surface-card p-5" data-testid="team-invite-unavailable">
           <div className="flex items-center gap-2 font-semibold text-ink-950">
-            <MailPlus size={16} className="text-ink-400" /> Invite someone
+            <MailPlus size={16} className="text-ink-500" /> Invite someone
           </div>
           <p className="body-pretty mt-1.5 text-[13px] leading-relaxed text-ink-600">
             Someone you invite proves they own their address with a code sent by email, or with Google. This
@@ -325,7 +325,7 @@ export function TeamSettings(props: {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-ink-950">
                     {m.name}
-                    {you && <span className="ml-1.5 font-normal text-ink-400">(you)</span>}
+                    {you && <span className="ml-1.5 font-normal text-ink-500">(you)</span>}
                   </p>
                   <p className="truncate text-[12px] text-ink-500">{m.email}</p>
                 </div>
@@ -388,7 +388,7 @@ export function TeamSettings(props: {
                       onClick={() => setConfirmRemove(m.id)}
                       aria-label={`Remove ${m.name}`}
                       data-testid={`team-member-remove-${m.userId}`}
-                      className="btn-press rounded-lg p-1.5 text-ink-400 hover:bg-declined-soft hover:text-declined"
+                      className="btn-press rounded-lg p-1.5 text-ink-500 hover:bg-declined-soft hover:text-declined"
                     >
                       <UserMinus size={15} />
                     </button>

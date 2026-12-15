@@ -43,7 +43,7 @@ export function ReasonList({ check }: { check: CheckRow }) {
         <li key={code} className="flex gap-2 text-[12.5px] text-ink-600">
           <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${DOT[check.status] ?? 'bg-review'}`} />
           <span>
-            {CHECK_REASON_CODES[code]} <code className="font-mono text-[10.5px] text-ink-400">{code}</code>
+            {CHECK_REASON_CODES[code]} <code className="font-mono text-[10.5px] text-ink-500">{code}</code>
           </span>
         </li>
       ))}

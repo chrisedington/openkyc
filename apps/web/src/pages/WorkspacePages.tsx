@@ -79,7 +79,7 @@ export function AgentsPage() {
               <div key={r.name} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
                 <div>
                   <p className="font-medium text-ink-900">{r.name}</p>
-                  <p className="font-mono text-[11.5px] text-ink-400">{r.details}</p>
+                  <p className="font-mono text-[11.5px] text-ink-500">{r.details}</p>
                 </div>
                 <StatusChip tone={r.passed ? 'approved' : 'declined'} size="xs">
                   {r.passed ? 'Pass' : 'Fail'}
@@ -91,11 +91,11 @@ export function AgentsPage() {
       )}
 
       <div className="surface-card overflow-hidden">
-        <p className="border-b border-border px-4 py-2.5 font-mono text-[10.5px] text-ink-400 uppercase">
+        <p className="border-b border-border px-4 py-2.5 font-mono text-[10.5px] text-ink-500 uppercase">
           Recent agent runs ({runs.length})
         </p>
         {runs.length === 0 ? (
-          <p className="p-8 text-center text-ink-400">No agent runs recorded yet.</p>
+          <p className="p-8 text-center text-ink-500">No agent runs recorded yet.</p>
         ) : (
           <div className="divide-y divide-border">
             {runs.map((run) => (
@@ -108,7 +108,7 @@ export function AgentsPage() {
                   <p className="font-mono text-[12.5px] font-medium text-ink-950">
                     {run.modelId} + {run.decisionModelId}
                   </p>
-                  <p className="text-[12px] text-ink-400">
+                  <p className="text-[12px] text-ink-500">
                     {run.toolCallCount} tool calls · {(run.durationMs / 1000).toFixed(2)}s
                   </p>
                 </div>
@@ -171,10 +171,10 @@ export function AuditLogPage() {
             >
               <div>
                 <span className="font-mono font-medium text-ink-950">{ev.action}</span>
-                <span className="ml-2 text-ink-400">by {ev.actorKind}</span>
+                <span className="ml-2 text-ink-500">by {ev.actorKind}</span>
                 {ev.reason && <p className="mt-0.5 text-ink-600">{ev.reason}</p>}
               </div>
-              <div className="text-right font-mono text-[11px] text-ink-400 tabular">
+              <div className="text-right font-mono text-[11px] text-ink-500 tabular">
                 <p>{ev.entryHash.slice(0, 16)}…</p>
                 <p>{new Date(ev.createdAt).toLocaleString()}</p>
               </div>
