@@ -28,7 +28,17 @@ export function SwitchWorkspacePage() {
   // Until the switch settles, nothing leaves this page, Back included: the console would come back
   // naming the old workspace while the session moved to the new one.
   const switching = useRef(target !== null);
-  useBlocker(useCallback(() => switching.current, []));
+  const [heldBack, setHeldBack] = useState(false);
+  const blocker = useBlocker(
+    useCallback(() => {
+      if (!switching.current) return false;
+      setHeldBack(true);
+      return true;
+    }, []),
+  );
+  useEffect(() => {
+    if (blocker.state === 'blocked') blocker.reset();
+  }, [blocker]);
 
   useEffect(() => {
     if (!target) return;
@@ -75,7 +85,14 @@ export function SwitchWorkspacePage() {
           </Link>
         </>
       ) : (
-        <p role="status">Opening workspace…</p>
+        <p role="status">
+          Opening workspace…
+          {heldBack && (
+            <span className="mt-1 block text-ink-600" data-testid="switch-workspace-held">
+              It opens first, so the page you go to shows the workspace you are in.
+            </span>
+          )}
+        </p>
       )}
     </div>
   );

@@ -89,7 +89,7 @@ test.describe.serial('Cloud sign-up', () => {
     await page.getByTestId('leave-guard-leave').click();
     await expect(page.getByTestId('switch-workspace')).toBeVisible();
     await page.evaluate(() => history.back());
-    await expect(page.getByTestId('switch-workspace')).toBeVisible();
+    await expect(page.getByTestId('switch-workspace-held')).toBeVisible();
     release();
     await expect(page).toHaveURL(/\/cases$/);
     await page.unroute('**/api/security/switch-workspace');
