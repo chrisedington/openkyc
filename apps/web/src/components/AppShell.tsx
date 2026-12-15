@@ -18,9 +18,10 @@ import {
   X,
   ShieldAlert,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { apiFetch, authClient } from '../lib/api.ts';
+import { useLiveRefresh } from '../lib/use-live-refresh.ts';
 import { Logo } from './Logo.tsx';
 
 export interface MePayload {
@@ -76,18 +77,15 @@ export function AppShell({
 
   const routeKey = `${location.pathname}${location.search}`;
 
+  const loadCounts = useCallback(() => {
+    apiFetch<QueueCounts>('/api/v1/queues').then(setQueues, () => {});
+  }, []);
   useEffect(() => {
-    let active = true;
-    if (!routeKey) return;
-    apiFetch<QueueCounts>('/api/v1/queues')
-      .then((q) => {
-        if (active) setQueues(q);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [routeKey]);
+    if (routeKey) loadCounts();
+  }, [routeKey, loadCounts]);
+  // The counts and the agents-working pill follow the work without a reload: a page left open shows
+  // the pill go once the checks finish, and the case it left waiting in Needs review.
+  useLiveRefresh(loadCounts, { busy: queues.investigating > 0 });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
