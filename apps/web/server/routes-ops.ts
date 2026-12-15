@@ -2,20 +2,11 @@ import { desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { runPublicEvalSuite } from '@openkyc/agents';
 import { ADMIN_ROLES, EraseSubjectSchema, type EraseSubjectResponse } from '@openkyc/core';
-import {
-  agentRuns,
-  auditEvents,
-  enqueueJob,
-  evidence,
-  policies,
-  verifyAuditLog,
-  withTenant,
-  type DbRuntime,
-} from '@openkyc/db';
+import { agentRuns, auditEvents, enqueueJob, verifyAuditLog, withTenant, type DbRuntime } from '@openkyc/db';
 import { refusalResponse } from './action-response.ts';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
-import { newestOfEach } from './config-versions.ts';
+import { retentionSummary } from './retention-summary.ts';
 import { eraseSubject } from './erasure.ts';
 import { createGuard, sessionAuth, type AppVariables } from './middleware.ts';
 
@@ -68,28 +59,11 @@ export function registerOpsRoutes(
   });
 
   app.get('/api/v1/retention', guard({ sessionOnly: true }), async (c) => {
-    const authCtx = sessionAuth(c);
-    const data = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const pols = await newestOfEach(tx, policies, authCtx.tenantId);
-      const evs = await tx
-        .select({ id: evidence.id, expiresAt: evidence.expiresAt })
-        .from(evidence)
-        .where(eq(evidence.tenantId, authCtx.tenantId));
-      return {
-        policies: pols.map((p) => ({
-          id: p.id,
-          name: p.name,
-          slug: p.slug,
-          version: p.version,
-          retention: p.config.retention,
-        })),
-        storedEvidenceCount: evs.length,
-        expiringSoonCount: evs.filter(
-          (e) => e.expiresAt && e.expiresAt.getTime() < Date.now() + 7 * 86_400_000,
-        ).length,
-      };
-    });
-    return c.json(data);
+    const { tenantId } = sessionAuth(c);
+    const summary = await withTenant(runtime.db, tenantId, (tx) =>
+      retentionSummary(tx, tenantId, new Date()),
+    );
+    return c.json(summary);
   });
 
   app.post('/api/v1/retention/purge', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {

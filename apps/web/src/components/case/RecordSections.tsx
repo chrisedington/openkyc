@@ -33,6 +33,7 @@ const ACTION_LABELS: Record<string, string> = {
   'screening.false_positive': 'Match marked not a match',
   'screening.confirmed_match': 'Match confirmed',
   'screening.escalated': 'Match escalated',
+  'retention.case_data_removed': 'Personal data removed at the end of its retention period',
 };
 
 const actionLabel = (action: string) => ACTION_LABELS[action] ?? humanizeKey(action.replace(/^[a-z]+\./, ''));

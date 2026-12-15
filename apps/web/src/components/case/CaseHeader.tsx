@@ -291,13 +291,13 @@ export function CaseHeader({
   return (
     <div className="border-b border-border bg-white px-4 pt-5 pb-4 sm:px-6">
       <div className="mx-auto max-w-6xl">
-        {subject?.erasedAt && (
+        {c.dataRemovedAt && (
           <div
             className="mb-3 rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-600"
             data-testid="case-subject-erased"
           >
-            This {c.subjectType === 'business' ? 'business' : 'person'}’s data was erased on{' '}
-            {new Date(subject.erasedAt).toLocaleDateString()}. The outcome, the checks’ results, decisions,
+            What this case held about the {c.subjectType === 'business' ? 'business' : 'person'} was removed
+            on {new Date(c.dataRemovedAt).toLocaleDateString()}. The outcome, the checks’ results, decisions,
             notes and the audit log remain.
           </div>
         )}

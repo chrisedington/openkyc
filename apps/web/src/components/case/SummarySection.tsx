@@ -94,8 +94,8 @@ export function SummarySection({
             </p>
           ) : (
             <p className="mt-3 text-ink-500" data-testid="recommendation-missing">
-              {data.subject?.erasedAt
-                ? 'The recommendation was removed when the data was erased. The checks’ results remain.'
+              {data.case.dataRemovedAt
+                ? 'The recommendation was removed with the case’s personal data. The checks’ results remain.'
                 : isClosed(data.case.state)
                   ? checks.length > 0
                     ? 'No recommendation is kept for this case.'
