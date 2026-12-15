@@ -252,23 +252,31 @@ export function FlowsPage({ me }: { me: MePayload }) {
             className="surface-card min-w-0 p-6 space-y-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-              {/* The name keeps room to be read; the controls move under it when there is not enough. */}
+              {/* The name keeps room to be read; the controls move under it when there is not enough. The note on
+                  unpublished changes sits under the name, so it never moves Publish. */}
               <div className="min-w-0 flex-[1_1_22rem]">
                 <div className="flex items-center gap-2">
                   <input
                     value={selected.name}
                     onChange={(e) => setSelected({ ...selected, name: e.target.value })}
                     data-testid="workflow-name-input"
-                    className="w-full min-w-0 max-w-lg field-sizing-content supports-[field-sizing:content]:w-auto rounded-lg border border-transparent bg-transparent text-[17px] font-semibold text-ink-950 enabled:hover:border-border focus:border-brand px-1 -ml-1"
+                    aria-label="Workflow name"
+                    placeholder="Name this workflow"
+                    className="w-full min-w-[12ch] max-w-lg field-sizing-content supports-[field-sizing:content]:w-auto rounded-lg border border-transparent bg-transparent text-[17px] font-semibold text-ink-950 enabled:hover:border-border focus:border-brand px-1 -ml-1"
                   />
                   <StatusChip tone="brand" size="xs">
                     v{selected.version}
                   </StatusChip>
                 </div>
-                <p className="mt-0.5 text-[12.5px] text-ink-500">
-                  Slug: <span className="font-mono">{selected.slug}</span> · Subject:{' '}
-                  <span className="uppercase font-mono">{selected.subjectType}</span>
-                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] text-ink-500">
+                  <p>
+                    Slug: <span className="font-mono">{selected.slug}</span> · Subject:{' '}
+                    <span className="uppercase font-mono">{selected.subjectType}</span>
+                  </p>
+                  {drafts.changed(drafts.slug) && (
+                    <UnpublishedChanges onDiscard={drafts.discard} testId="workflow-unpublished" />
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -295,9 +303,6 @@ export function FlowsPage({ me }: { me: MePayload }) {
                   </button>
                 </div>
 
-                {drafts.changed(drafts.slug) && (
-                  <UnpublishedChanges onDiscard={drafts.discard} testId="workflow-unpublished" />
-                )}
                 <PublishButton
                   canPublish={canPublish}
                   busy={busy}

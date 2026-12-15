@@ -90,17 +90,20 @@ export function PublishNotice({ notice, testId }: { notice: Notice | null; testI
   );
 }
 
-/** The item being edited has changes that are not published yet; they can be dropped. */
+/**
+ * Says the item being edited has changes that are not published yet, with a way to drop them. It sits in
+ * a line of small text, and Discard's padding does not make that line taller.
+ */
 export function UnpublishedChanges({ onDiscard, testId }: { onDiscard: () => void; testId: string }) {
   return (
-    <span className="fade-in flex items-center gap-1.5 text-[12.5px] text-review" data-testid={testId}>
+    <span className="fade-in inline-flex items-center gap-1.5 text-[12.5px] text-review" data-testid={testId}>
       <span className="size-1.5 shrink-0 rounded-full bg-review" aria-hidden />
       Unpublished changes
       <button
         type="button"
         onClick={onDiscard}
         data-testid={`${testId}-discard`}
-        className="rounded-lg px-2 py-1 font-medium text-ink-600 transition-colors hover:bg-ink-50 hover:text-ink-950"
+        className="-my-1 rounded-lg px-2 py-1 font-medium text-ink-600 transition-colors hover:bg-ink-50 hover:text-ink-950"
       >
         Discard
       </button>

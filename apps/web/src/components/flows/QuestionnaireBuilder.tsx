@@ -143,16 +143,18 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
               onChange={(e) => setTemplate({ ...template, name: e.target.value })}
               disabled={!canPublish}
               data-testid="questionnaire-name-input"
+              aria-label="Questionnaire name"
+              placeholder="Name this questionnaire"
               className="w-full max-w-lg rounded-lg border border-transparent bg-transparent px-1 -ml-1 text-[17px] font-semibold text-ink-950 enabled:hover:border-border"
             />
-            <p className="mt-0.5 text-[12.5px] text-ink-500">
-              Sections, 10 field types, AND/OR conditional visibility, and compliance routing rules.
-            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] text-ink-500">
+              <p>Questions, and the rules for their answers.</p>
+              {drafts.changed(drafts.slug) && (
+                <UnpublishedChanges onDiscard={drafts.discard} testId="questionnaire-unpublished" />
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {drafts.changed(drafts.slug) && (
-              <UnpublishedChanges onDiscard={drafts.discard} testId="questionnaire-unpublished" />
-            )}
             <button
               type="button"
               data-testid="toggle-questionnaire-preview"
