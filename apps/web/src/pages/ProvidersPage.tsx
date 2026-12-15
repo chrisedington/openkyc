@@ -162,10 +162,10 @@ function Sections(props: {
                     <Link
                       to="/lists"
                       data-testid="providers-lists-link"
-                      className="btn-press shrink-0 rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-ink-800 transition-colors hover:bg-ink-50"
+                      className="btn-press shrink-0 self-start rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-ink-800 transition-colors hover:bg-ink-50"
                     >
-                      Manage lists · {sanctionsIndexCount.toLocaleString()}{' '}
-                      {sanctionsIndexCount === 1 ? 'entry' : 'entries'}
+                      {props.canManage ? 'Manage lists' : 'See lists'} ·{' '}
+                      {sanctionsIndexCount.toLocaleString()} {sanctionsIndexCount === 1 ? 'entry' : 'entries'}
                     </Link>
                   }
                 />

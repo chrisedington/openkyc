@@ -1,4 +1,5 @@
 import { Plus, X } from 'lucide-react';
+import { useRef } from 'react';
 import { MAX_JUDGE_MODELS } from '@openkyc/core/browser';
 import type { JudgeRow } from './types.ts';
 
@@ -13,6 +14,7 @@ export function JudgingModels(props: {
   error?: string;
 }) {
   const { provider, rows } = props;
+  const added = useRef(0);
   const full = rows.length >= MAX_JUDGE_MODELS;
   return (
     <div className="space-y-1.5" data-testid={`provider-judges-${provider}`}>
@@ -66,7 +68,10 @@ export function JudgingModels(props: {
       {!full && (
         <button
           type="button"
-          onClick={() => props.onChange([...rows, { key: `new-${crypto.randomUUID()}`, value: '' }])}
+          onClick={() => {
+            added.current += 1;
+            props.onChange([...rows, { key: `new-${added.current}`, value: '' }]);
+          }}
           data-testid={`provider-judge-add-${provider}`}
           className="btn-press inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium text-brand transition-colors hover:bg-brand-soft"
         >
