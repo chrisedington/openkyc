@@ -1,0 +1,121 @@
+---
+import Base from '../../layouts/Base.astro';
+import Section from '../../components/sections/Section.astro';
+import DraftNotice from '../../components/DraftNotice.astro';
+---
+
+<Base
+  title="Privacy notice for OpenKYC Cloud"
+  description="What the hosted OpenKYC service collects, why, where it goes and how long it is kept."
+  noindex
+>
+  <Section>
+    <article class="max-w-2xl">
+      <DraftNotice />
+      <p class="eyebrow">OpenKYC Cloud</p>
+      <h1 class="h2 mt-4 text-ink-950">Privacy notice</h1>
+      <p class="mt-4 text-base text-muted-foreground">Effective [date]. Draft of 15 December 2026.</p>
+
+      <div class="mt-8 space-y-5 text-lg leading-relaxed text-ink-700">
+        <p>
+          This notice covers OpenKYC Cloud, the hosted service at app.openkyc.dev, run by [operator's legal
+          name], [address] ("we"). The <a href="/privacy">website's own notice</a> covers openkyc.dev.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">
+          Two kinds of people, two roles
+        </h2>
+        <ul class="list-disc space-y-2 pl-6">
+          <li>
+            <strong>People with an account</strong>, who run checks for a business. We decide how their data
+            is used, so we are its controller, and this notice says how.
+          </li>
+          <li>
+            <strong>Applicants</strong>, the people a business asks to verify themselves. The business that
+            asked you decides how your data is used and is its controller. We process it for them. Their own
+            privacy notice applies, and requests about your data go to them first. If you write to us, we pass
+            your request on.
+          </li>
+        </ul>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">If you have an account</h2>
+        <p>We collect:</p>
+        <ul class="list-disc space-y-2 pl-6">
+          <li>your email address, your name, and the workspaces you belong to and your role in each;</li>
+          <li>
+            how you sign in: hashed passwords, passkeys and two-factor settings if you set them up, and
+            sign-in codes while they are valid;
+          </li>
+          <li>for each signed-in session, the IP address and browser it came from;</li>
+          <li>a record of what you do in a workspace, in that workspace's audit log;</li>
+          <li>the terms and privacy notice you agreed to when you created a workspace.</li>
+        </ul>
+        <p>
+          We use this to run your account, keep it secure, and show your team who did what. The legal basis is
+          our contract with you, and our legitimate interest in keeping the service secure. We email you
+          sign-in codes, invitations and notices about the service. We do not send marketing.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">If you are an applicant</h2>
+        <p>
+          Depending on what the business asks for, we process for them: your name, date of birth and the other
+          details on your identity document; images of the document; selfies and the face measurements made
+          from them to compare against the document; your answers to their questions; documents about a
+          company you represent; and the IP address and browser of the device you used, to detect fraud. We
+          use this only to run the checks the business asked for, and keep it for the period its policy sets.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">Cookies</h2>
+        <p>
+          The service sets only the cookies it needs to keep you signed in, or to keep an applicant's
+          verification going. There are no analytics, advertising or third-party cookies.
+        </p>
+
+        <h2 id="subprocessors" class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">
+          Where data goes
+        </h2>
+        <ul class="list-disc space-y-2 pl-6">
+          <li>
+            <strong>[Hosting provider]</strong>, [country]: the server that runs the service and stores its
+            database, files and backups.
+          </li>
+          <li>
+            <strong>Amazon Web Services (Amazon SES)</strong>, Ireland: sends our email. It receives the
+            recipient's address and the message.
+          </li>
+          <li>
+            <strong>Providers a workspace connects</strong>, such as a model provider, with the workspace's
+            own key: they receive the parts of a case a step needs, under that business's agreement with them.
+            None are connected by default.
+          </li>
+        </ul>
+        <p>
+          We do not sell personal data, and we do not use anyone's data to train models. If data leaves the UK
+          or the European Economic Area, we rely on the safeguards the law provides, such as standard
+          contractual clauses.
+        </p>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">How long we keep it</h2>
+        <ul class="list-disc space-y-2 pl-6">
+          <li>Account data: while your account exists, then deleted within 30 days of your request.</li>
+          <li>Sign-in codes: until they are used or expire. Sessions: until they expire or you sign out.</li>
+          <li>
+            Applicant data: for the period the business's policy sets, after which a closed case loses it.
+          </li>
+          <li>Backups: [14] days.</li>
+        </ul>
+
+        <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">Your rights</h2>
+        <p>
+          You can ask to see, correct, delete or take a copy of your data, object to how we use it, or ask us
+          to restrict it. Write to [contact email]. We answer within one month. You can also complain to your
+          data protection authority, such as the [supervisory authority].
+        </p>
+        <p>
+          If we change this notice in a way that matters, we will email account holders before it takes
+          effect.
+        </p>
+      </div>
+    </article>
+  </Section>
+</Base>
