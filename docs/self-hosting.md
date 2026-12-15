@@ -189,7 +189,11 @@ pnpm test:e2e:image
 2. A boot in production mode.
 3. The full end-to-end suite against the container.
 
-It needs the development Postgres from `docker-compose.dev.yml` and the Playwright browser (`pnpm exec playwright install chromium`). CI runs the same steps on every pull request.
+It needs the development Postgres from `docker-compose.dev.yml` and the Playwright browser (`pnpm exec playwright install chromium`).
+
+`pnpm test:e2e:compose` then tests `docker-compose.yml` itself, as an operator runs it: production mode, generated secrets, its own Postgres, and the web and the worker in their own containers sharing the evidence volume. The owner claims the instance and opens a KYC case, the applicant finishes it on a phone, and the worker checks it. The stack and its volumes are removed afterwards, whatever the outcome. It uses port 3180 (`E2E_COMPOSE_PORT` to change it).
+
+CI runs both on every pull request.
 
 ## Self-hosted and cloud mode
 

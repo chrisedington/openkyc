@@ -1,5 +1,5 @@
-import { defineConfig, devices } from '@playwright/test';
-import { FAKE_CAMERA_PATH } from './e2e/fake-camera.ts';
+import { defineConfig } from '@playwright/test';
+import { CHROMIUM_WITH_FAKE_CAMERA } from './e2e/browser.ts';
 import { E2E_DB_URL, E2E_MODEL_STUB_PORT, E2E_SERVER_ENV } from './e2e/settings.ts';
 
 const E2E_PORT = 3105;
@@ -8,6 +8,8 @@ const EXTERNAL_BASE_URL = process.env['E2E_BASE_URL'];
 
 export default defineConfig({
   testDir: './e2e',
+  // The compose journey runs on its own, against docker-compose.yml: pnpm test:e2e:compose.
+  testIgnore: 'compose/**',
   globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
@@ -20,23 +22,7 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
-  projects: [
-    {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1440, height: 900 },
-        // The applicant's selfie step uses the camera: feed it a generated video of an invented person.
-        launchOptions: {
-          args: [
-            '--use-fake-device-for-media-stream',
-            '--use-fake-ui-for-media-stream',
-            `--use-file-for-fake-video-capture=${FAKE_CAMERA_PATH}`,
-          ],
-        },
-      },
-    },
-  ],
+  projects: [CHROMIUM_WITH_FAKE_CAMERA],
   // The image runner starts its own stub model server, where its containers can reach it.
   webServer: EXTERNAL_BASE_URL
     ? undefined

@@ -113,6 +113,8 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Test the image (offline vision self-check, production boot, end-to-end)
         run: pnpm test:e2e:image
+      - name: Test docker-compose.yml (a production journey through web, worker and Postgres)
+        run: pnpm test:e2e:compose
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
