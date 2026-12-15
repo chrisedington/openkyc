@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Response } from '@playwright/test';
 
 /** The applicant flow's status region: what a screen reader last heard without moving focus. */
 export const announcer = (page: Page) => page.getByTestId('applicant-announcer');
@@ -35,16 +35,31 @@ export async function recordAnnouncements(page: Page): Promise<() => Promise<str
 
 /**
  * The selfie's first frames say the face comes and goes, faster than once a second, then that it
- * has gone for about two seconds; after that the server's own answers pass through.
+ * has gone for about two seconds; after that the frames reach the server and its answers count.
+ * Those first answers are made up here rather than sent on to the server, because WebKit hands an
+ * intercepted upload over without its file part.
  */
 export async function unsteadyFaceHints(page: Page): Promise<void> {
+  let steps: unknown = [];
+  const readChallenge = (response: Response) => {
+    if (response.request().method() !== 'POST' || !new URL(response.url()).pathname.endsWith('/liveness'))
+      return;
+    void response
+      .json()
+      .then((body: { steps?: unknown }) => {
+        steps = body.steps ?? steps;
+      })
+      .catch(() => undefined);
+  };
+  page.on('response', readChallenge);
   let frame = 0;
   await page.route('**/liveness/*/frames', async (route) => {
-    const response = await route.fetch();
-    const answer: unknown = await response.json();
     frame += 1;
-    const hint = frame <= 4 ? (frame % 2 === 1 ? 'no_face' : 'hold_still') : frame <= 10 ? 'no_face' : null;
-    const json = hint && typeof answer === 'object' && answer !== null ? { ...answer, hint } : answer;
-    await route.fulfill({ response, json });
+    const hint = frame <= 4 && frame % 2 === 0 ? 'hold_still' : 'no_face';
+    await route.fulfill({ json: { state: 'active', hint, steps, stepIndex: 0 } });
+    if (frame === 10) {
+      page.off('response', readChallenge);
+      await page.unroute('**/liveness/*/frames');
+    }
   });
 }

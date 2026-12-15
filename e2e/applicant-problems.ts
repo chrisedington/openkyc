@@ -2,6 +2,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { expectAccessible, expectAccessibleScreen } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot } from './helpers.ts';
 import { announcer, sendPhotoWith } from './announcements.ts';
+import { contextWithCamera } from './camera.ts';
 
 /**
  * What an applicant on a phone meets when something goes wrong: a link that does not work, a file
@@ -15,10 +16,10 @@ export async function applicantProblemsSayWhatToDo(page: Page, browser: Browser)
   expect(res.status()).toBe(201);
   const { applicantUrl } = (await res.json()) as { applicantUrl: string };
 
-  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['camera'] });
+  const phone = await contextWithCamera(browser, { viewport: { width: 390, height: 844 } });
   // A camera the person refuses: the browser rejects the request as it does when access is blocked.
   await phone.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () =>
+    MediaDevices.prototype.getUserMedia = () =>
       Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
   });
   const applicant = await phone.newPage();
