@@ -105,6 +105,8 @@ export const footerNav: { title: string; links: NavLink[] }[] = [
       { label: 'Threat model', href: site.links.threatModel },
       { label: 'Report a vulnerability', href: site.links.securityReport },
       { label: 'Privacy', href: '/privacy' },
+      { label: 'Cloud terms', href: '/cloud/terms' },
+      { label: 'Cloud privacy', href: '/cloud/privacy' },
     ],
   },
 ];
