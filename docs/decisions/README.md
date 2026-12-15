@@ -55,3 +55,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0027](0027-closed-cases-lose-personal-data-after-their-period.md) | Closed cases lose their personal data after their policy's period | Accepted |
 | [0028](0028-decision-models-answer-together.md) | Several decision models can answer together, and the most cautious answer counts | Accepted |
 | [0029](0029-model-requests-go-where-the-instance-says.md) | Model requests go only where the instance says, with the workspace's own key | Accepted |
+| [0030](0030-automatic-approval-can-need-two-models.md) | A policy can approve on its own only when two or more models judge | Accepted |
