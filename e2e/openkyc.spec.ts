@@ -3,7 +3,14 @@ import { askAgainAndWithdraw, reviewPersonCase } from './case-review.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
-import { announcer, expectAnnouncerReady, sendPhotoWith } from './announcements.ts';
+import {
+  announcer,
+  expectAnnouncerReady,
+  recordAnnouncements,
+  sendPhotoWith,
+  unsteadyFaceHints,
+} from './announcements.ts';
+import { finishBusinessSteps, stayHereKeepsThePage } from './business-applicant.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
@@ -192,6 +199,9 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     // Selfie: the fake camera plays an invented person looking straight, then turning each way.
     await expectAccessibleScreen(mobilePage, 'step-selfie', 'selfie');
     await maybeShot(mobilePage, '10c-applicant-selfie-intro-mobile.png');
+    // Frames that lose the face for less than a second are not read out; two seconds of it is, once.
+    const heard = await recordAnnouncements(mobilePage);
+    await unsteadyFaceHints(mobilePage);
     await mobilePage.getByTestId('liveness-start').click();
     await expect(mobilePage.getByTestId('liveness-instruction')).toHaveText(/turn your head/, {
       timeout: 20_000,
@@ -199,6 +209,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(announcer(mobilePage)).toContainText(/turn your head/);
     await maybeShot(mobilePage, '10d-applicant-selfie-camera-mobile.png');
     await expect(mobilePage.getByTestId('liveness-passed')).toBeVisible({ timeout: 45_000 });
+    expect((await heard()).filter((said) => said === 'We can’t see your face')).toHaveLength(1);
+    await mobilePage.unroute('**/liveness/*/frames');
     // The start button has gone: focus waits on the step's heading, not the top of the page.
     await expect(announcer(mobilePage)).toHaveText('Selfie done. That’s all we need from the camera.');
     await expect(mobilePage.getByRole('heading', { level: 1 })).toBeFocused();
@@ -308,22 +320,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await maybeShot(applicant, '19-0-applicant-consent-declined-mobile.png', { fullPage: false });
     await applicant.getByTestId('consent-reread').click();
     await agreeToNotice(applicant, '19-applicant-consent-mobile.png');
-    await applicant.getByTestId('applicant-registry-lookup').click();
-    await applicant.getByTestId('applicant-next-button').click();
-    await expect(applicant.getByTestId('step-ownership')).toBeVisible();
-    await applicant.getByTestId('applicant-next-button').click();
-    await applicant.getByTestId('capture-corporate_document-file-input').setInputFiles({
-      name: 'certificate-of-incorporation.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('%PDF-1.4\n% Fictional certificate for an invented company\n%%EOF\n'),
-    });
-    await expect(applicant.getByTestId('capture-corporate_document-done')).toBeVisible();
-    await applicant.getByTestId('applicant-next-button').click();
-    await applicant.getByTestId('q-field-industry').selectOption('logistics');
-    await applicant.getByTestId('q-field-operating_countries').fill('GB, NL');
-    await applicant.getByTestId('q-field-expected_annual_volume_usd').fill('250000');
-    await applicant.getByTestId('q-bool-regulated_entity-false').click();
-    await applicant.getByTestId('applicant-next-button').click();
+    await finishBusinessSteps(applicant);
 
     // The last screen offers the way back and counts down to it.
     await expect(applicant.getByTestId('applicant-return')).toHaveText(/Continue to/, { timeout: 20_000 });
@@ -342,6 +339,9 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const view = (await decision.json()) as { externalRef: string; metadata: Record<string, string> };
     expect(view).toMatchObject({ externalRef: 'acct_e2e_1', metadata: { accountId: 'acct_e2e_1' } });
     expect(JSON.stringify(view)).not.toContain('Kestrelmoor');
+
+    // Another applicant chooses to stay, and is not taken back.
+    await stayHereKeepsThePage(browser, (await open()).applicantUrl);
 
     // A withdrawn link explains itself instead of thanking the applicant.
     const withdrawn = await open();

@@ -260,7 +260,10 @@ export function DocumentCapture(props: {
           <p className="flex items-center gap-1.5 text-[13px] font-semibold text-review">
             <AlertTriangle size={14} /> This photo may be hard to check
           </p>
-          <ul className="mt-1.5 space-y-0.5 text-[12.5px] leading-relaxed text-ink-700">
+          <ul
+            id={`${inputId}-advice`}
+            className="mt-1.5 space-y-0.5 text-[12.5px] leading-relaxed text-ink-700"
+          >
             {advice.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -270,6 +273,8 @@ export function DocumentCapture(props: {
               ref={retakeRef}
               type="button"
               aria-label={`Retake: ${props.title}`}
+              // Focus lands here as the advice appears, which can cut the advice off: say it again.
+              aria-describedby={`${inputId}-advice`}
               onClick={() => pick(isTouch() ? cameraRef.current : fileRef.current)}
               data-testid={`capture-${props.slot}-retake`}
               className="btn-press flex items-center gap-1.5 rounded-lg bg-ink-950 px-3 py-2 text-[12.5px] font-medium text-white hover:bg-ink-800"

@@ -55,6 +55,9 @@ export async function applicantProblemsSayWhatToDo(page: Page, browser: Browser)
   await expect(applicant.getByTestId('capture-id_front-retake-advice')).toBeVisible({ timeout: 30_000 });
   await expect(announcer(applicant)).toHaveText(/^This photo may be hard to check\..*two lines of code/);
   await expect(applicant.getByTestId('capture-id_front-retake')).toBeFocused();
+  await expect(applicant.getByTestId('capture-id_front-retake')).toHaveAccessibleDescription(
+    /two lines of code/,
+  );
   await expectAccessible(applicant, 'ID document, retake');
   await maybeShot(applicant, '24b-applicant-retake-mobile.png');
 
