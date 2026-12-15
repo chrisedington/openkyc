@@ -148,6 +148,32 @@ describe('signing up in cloud mode', () => {
     );
   });
 
+  it('finds the workspace a request created even after its creator stops owning it', async () => {
+    const userId = 'usr_retry_0001';
+    const db = t.testDb.runtime.db;
+    await db
+      .insert(users)
+      .values({ id: userId, name: 'Ravi Menon', email: 'ravi.menon@example.com', emailVerified: true });
+    const input = {
+      name: 'Menon Capital',
+      ownerUserId: userId,
+      plan: 'cloud_starter',
+      maxOwned: 3,
+      requestKey: '3c9d8e7f-6a5b-4c3d-8e2f-1a0b9c8d7e6f',
+    };
+    const first = await createOwnedWorkspace(t.testDb.runtime, input);
+    // Another owner made them an admin.
+    await db.update(members).set({ role: 'admin' }).where(eq(members.userId, userId));
+
+    expect(await createOwnedWorkspace(t.testDb.runtime, input)).toEqual({
+      tenantId: first.tenantId,
+      created: false,
+    });
+    expect(await db.select().from(organizations).where(eq(organizations.name, 'Menon Capital'))).toHaveLength(
+      1,
+    );
+  });
+
   it('lets only one of several requests at once take the last place', async () => {
     const userId = 'usr_race_0001';
     await t.testDb.runtime.db
@@ -280,9 +306,9 @@ describe('what sign-up asks of a new owner', () => {
     expect((await asJson<{ error: string }>(third)).error).toBe('workspace_limit');
   });
 
-  it('refuses a form shown to another account or with other terms', async () => {
+  it('refuses a form shown to another account, other terms or another privacy notice', async () => {
     const who = await t.signInByCode('ines.duarte@example.com');
-    const call = client(t, who.cookie);
+    const call = client(t, who.cookie, '198.51.100.8');
     const body = { workspaceName: 'Duarte Exchange', name: 'Ines Duarte', acceptedTerms: terms };
 
     const otherAccount = await call('POST', '/api/workspaces', {
@@ -298,6 +324,13 @@ describe('what sign-up asks of a new owner', () => {
     });
     expect(oldTerms.status).toBe(409);
     expect((await asJson<{ error: string }>(oldTerms)).error).toBe('terms_changed');
+
+    // A page opened before terms were set showed none; one that showed a privacy notice the server
+    // no longer links showed something else.
+    for (const shown of [{ acceptedTerms: null }, { privacyNotice: 'https://openkyc.example/privacy' }]) {
+      const res = await call('POST', '/api/workspaces', { ...body, ...shown });
+      expect((await asJson<{ error: string }>(res)).error).toBe('terms_changed');
+    }
 
     const ok = await call('POST', '/api/workspaces', { ...body, accountEmail: 'Ines.Duarte@example.com' });
     expect(ok.status).toBe(201);
@@ -315,11 +348,21 @@ describe('what sign-up asks of a new owner', () => {
 
     const first = await call('POST', '/api/workspaces', body);
     expect(first.status).toBe(201);
+    const { tenantId } = await asJson<{ tenantId: string }>(first);
+    // The person moves on to a second workspace before the first answer's retry arrives.
+    const second = await call('POST', '/api/workspaces', {
+      workspaceName: 'Farouk Freight',
+      acceptedTerms: terms,
+      requestKey: '0b6c2d1e-7f3a-4c5b-9d8e-1a2b3c4d5e6f',
+    });
+    const secondId = (await asJson<{ tenantId: string }>(second)).tenantId;
+
     const again = await call('POST', '/api/workspaces', body);
     expect(again.status).toBe(200);
-    expect(await asJson<{ tenantId: string }>(again)).toEqual(await asJson<{ tenantId: string }>(first));
-    const owned = await asJson<{ owned: number }>(await call('GET', '/api/workspaces/new'));
-    expect(owned.owned).toBe(1);
+    expect(await asJson<{ tenantId: string }>(again)).toEqual({ tenantId });
+    const me = await asJson<Me>(await call('GET', '/api/security/me'));
+    expect(me.tenant?.id).toBe(secondId);
+    expect(me.workspaces).toHaveLength(2);
   });
 });
 

@@ -8,8 +8,7 @@ import {
   STARTER_KYC_WORKFLOW,
   type DeploymentMode,
 } from '@openkyc/core';
-import { and, eq, sql } from 'drizzle-orm';
-import { z } from 'zod';
+import { and, count, eq, sql } from 'drizzle-orm';
 import {
   appendAuditEvent,
   getOrCreateTenantDek,
@@ -197,17 +196,9 @@ export class WorkspaceLimitReached extends Error {
   }
 }
 
-const CreationMetadata = z.object({ creationRequest: z.string() });
-
-/** The request key a workspace was created under, kept in its metadata. */
-function creationRequestOf(metadata: string | null): string | undefined {
-  if (!metadata) return undefined;
-  try {
-    return CreationMetadata.safeParse(JSON.parse(metadata)).data?.creationRequest;
-  } catch {
-    return undefined;
-  }
-}
+/** Kept in a workspace's metadata: who created it, under which request key. */
+const creationMarker = (userId: string, requestKey: string) =>
+  JSON.stringify({ createdBy: userId, creationRequest: requestKey });
 
 /**
  * Creates a workspace with its starter setup, makes `ownerUserId` its owner, and opens it: in the
@@ -215,9 +206,10 @@ function creationRequestOf(metadata: string | null): string | undefined {
  *
  * Everything is one transaction: the workspace, its owner, its setup, the owner's name, the session
  * and the `workspace.created` record. A failure leaves nothing behind, so a retry is safe. With
- * `maxOwned` or `requestKey`, the transaction first takes a lock on the person and reads what they
- * own, so two requests at once cannot both pass the limit, and a repeat of a request whose answer
- * was lost returns the workspace it created instead of making another.
+ * `maxOwned` or `requestKey`, the transaction first takes a lock on the person, so two requests at
+ * once cannot both pass the limit. A repeat of a request whose answer was lost returns the workspace
+ * it created instead of making another, whatever the person's role there now, and leaves the session
+ * in whichever workspace they have chosen since.
  */
 export async function createOwnedWorkspace(
   runtime: DbRuntime,
@@ -246,20 +238,20 @@ export async function createOwnedWorkspace(
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`workspace-owner:${input.ownerUserId}`}, 0))`,
       );
-      const owned = await tx
-        .select({ id: organizations.id, metadata: organizations.metadata })
-        .from(members)
-        .innerJoin(organizations, eq(organizations.id, members.organizationId))
-        .where(and(eq(members.userId, input.ownerUserId), eq(members.role, 'owner')));
-      const earlier = input.requestKey
-        ? owned.find((o) => creationRequestOf(o.metadata) === input.requestKey)
-        : undefined;
-      if (earlier) {
-        await open(earlier.id);
-        return { tenantId: earlier.id, created: false };
+      if (input.requestKey) {
+        const [earlier] = await tx
+          .select({ id: organizations.id })
+          .from(organizations)
+          .where(eq(organizations.metadata, creationMarker(input.ownerUserId, input.requestKey)))
+          .limit(1);
+        if (earlier) return { tenantId: earlier.id, created: false };
       }
-      if (input.maxOwned !== undefined && owned.length >= input.maxOwned) {
-        throw new WorkspaceLimitReached(input.maxOwned);
+      if (input.maxOwned !== undefined) {
+        const [owned] = await tx
+          .select({ n: count() })
+          .from(members)
+          .where(and(eq(members.userId, input.ownerUserId), eq(members.role, 'owner')));
+        if ((owned?.n ?? 0) >= input.maxOwned) throw new WorkspaceLimitReached(input.maxOwned);
       }
     }
 
@@ -269,7 +261,7 @@ export async function createOwnedWorkspace(
         name: input.name,
         slug: workspaceSlug(input.name),
         plan: input.plan,
-        metadata: input.requestKey ? JSON.stringify({ creationRequest: input.requestKey }) : null,
+        metadata: input.requestKey ? creationMarker(input.ownerUserId, input.requestKey) : null,
       }),
     );
     await tx.insert(members).values({

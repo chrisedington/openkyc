@@ -16,8 +16,10 @@ import { createOwnedWorkspace, WorkspaceLimitReached, workspacePlan } from './te
 const CreateBody = z.object({
   workspaceName: z.string().trim().min(1).max(120),
   name: z.string().trim().min(1).max(80).optional(),
-  /** The address of the terms the form asked the person to agree to. */
-  acceptedTerms: z.string().max(2048).optional(),
+  /** The terms address the person agreed to, or null when the form showed no terms. */
+  acceptedTerms: z.string().max(2048).nullable().optional(),
+  /** The privacy notice address the form showed, or null when it showed none. */
+  privacyNotice: z.string().max(2048).nullable().optional(),
   /** The account the form was shown to. */
   accountEmail: z.string().max(320).optional(),
   /** One per form, sent with every try of it. */
@@ -91,7 +93,7 @@ export function registerSignUpRoutes(
     if (!parsed.success) {
       return refuse(c, { status: 400, error: 'validation_error', message: 'Name your workspace.' });
     }
-    const { workspaceName, name, acceptedTerms, accountEmail, requestKey } = parsed.data;
+    const { workspaceName, name, acceptedTerms, privacyNotice, accountEmail, requestKey } = parsed.data;
     // A form left open while the browser signed in as someone else, or while the terms changed,
     // did not show what it would now record.
     if (accountEmail !== undefined && accountEmail.toLowerCase() !== user.email.toLowerCase()) {
@@ -101,11 +103,15 @@ export function registerSignUpRoutes(
         message: 'You signed in as someone else since this page opened. Check the account, then try again.',
       });
     }
-    if (signUp.termsUrl && acceptedTerms !== undefined && acceptedTerms !== signUp.termsUrl) {
+    const shownChanged =
+      (acceptedTerms !== undefined && acceptedTerms !== (signUp.termsUrl ?? null)) ||
+      (privacyNotice !== undefined && privacyNotice !== (signUp.privacyUrl ?? null));
+    if (shownChanged) {
       return refuse(c, {
         status: 409,
         error: 'terms_changed',
-        message: 'The terms changed since this page opened. Read them again, then agree to continue.',
+        message:
+          'The terms or privacy notice changed since this page opened. Read them again, then agree to continue.',
       });
     }
     const workspaceCheck = validatePlainTextName(workspaceName);
@@ -134,7 +140,7 @@ export function registerSignUpRoutes(
         });
       }
     }
-    if (signUp.termsUrl && acceptedTerms === undefined) {
+    if (signUp.termsUrl && !acceptedTerms) {
       return refuse(c, { status: 400, error: 'terms_required', message: 'Agree to the terms to continue.' });
     }
     let result: { tenantId: string; created: boolean };

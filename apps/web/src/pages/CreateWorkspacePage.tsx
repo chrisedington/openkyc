@@ -1,17 +1,19 @@
 import { ArrowLeft, Building2, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { z } from 'zod';
 import { AuthFrame } from '../components/AuthFrame.tsx';
 import { ApiError, apiFetch, authClient } from '../lib/api.ts';
 
-interface NewWorkspaceContext {
-  email: string;
-  needsName: boolean;
-  owned: number;
-  limit: number;
-  termsUrl: string | null;
-  privacyUrl: string | null;
-}
+const NewWorkspaceContextSchema = z.object({
+  email: z.string(),
+  needsName: z.boolean(),
+  owned: z.number().int(),
+  limit: z.number().int(),
+  termsUrl: z.string().nullable(),
+  privacyUrl: z.string().nullable(),
+});
+type NewWorkspaceContext = z.infer<typeof NewWorkspaceContextSchema>;
 
 type View =
   | { kind: 'loading' }
@@ -41,24 +43,27 @@ export function CreateWorkspacePage() {
 
   const load = useCallback(
     (isActive: () => boolean = () => true) =>
-      apiFetch<NewWorkspaceContext>('/api/workspaces/new').then(
-        (context) => {
-          if (isActive()) setView({ kind: 'ready', context });
-        },
-        (e: unknown) => {
-          if (!isActive()) return;
-          if (e instanceof ApiError && e.code === 'unauthorized') {
-            navigate(SIGN_UP, { replace: true });
-          } else if (e instanceof ApiError && e.code === 'email_unverified') {
-            setView({ kind: 'unverified', message: e.message });
-          } else {
-            setView({
-              kind: 'closed',
-              message: e instanceof ApiError ? e.message : 'This page could not load. Try again in a moment.',
-            });
-          }
-        },
-      ),
+      apiFetch<unknown>('/api/workspaces/new')
+        .then((body) => NewWorkspaceContextSchema.parse(body))
+        .then(
+          (context) => {
+            if (isActive()) setView({ kind: 'ready', context });
+          },
+          (e: unknown) => {
+            if (!isActive()) return;
+            if (e instanceof ApiError && e.code === 'unauthorized') {
+              navigate(SIGN_UP, { replace: true });
+            } else if (e instanceof ApiError && e.code === 'email_unverified') {
+              setView({ kind: 'unverified', message: e.message });
+            } else {
+              setView({
+                kind: 'closed',
+                message:
+                  e instanceof ApiError ? e.message : 'This page could not load. Try again in a moment.',
+              });
+            }
+          },
+        ),
     [navigate],
   );
 
@@ -80,7 +85,9 @@ export function CreateWorkspacePage() {
         body: JSON.stringify({
           workspaceName: workspaceName.trim(),
           ...(context.needsName ? { name: name.trim() } : {}),
-          ...(context.termsUrl && agreed ? { acceptedTerms: context.termsUrl } : {}),
+          // What the page showed, so a change since it opened is caught rather than recorded.
+          acceptedTerms: context.termsUrl === null ? null : agreed ? context.termsUrl : undefined,
+          privacyNotice: context.privacyUrl,
           accountEmail: context.email,
           requestKey,
         }),
