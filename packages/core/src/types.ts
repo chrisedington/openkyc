@@ -55,6 +55,9 @@ export type TenantRole = (typeof TENANT_ROLES)[number];
 export const REVIEWER_ROLES = ['owner', 'admin', 'reviewer', 'senior_reviewer'] as const;
 /** Session roles that may change workspace configuration. */
 export const ADMIN_ROLES = ['owner', 'admin'] as const;
+
+/** An owner or admin: may change how the workspace verifies. */
+export const isAdminRole = (role: string): boolean => (ADMIN_ROLES as readonly string[]).includes(role);
 /** Who may confirm or return a decision that needs a second reviewer. */
 export const SECOND_APPROVER_ROLES = ['owner', 'admin', 'senior_reviewer'] as const;
 
