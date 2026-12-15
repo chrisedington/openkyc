@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Loader2, Smartphone } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Link2Off, Loader2, Smartphone } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import type {
@@ -134,6 +134,9 @@ export function ApplicantFlowPage() {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-ink-50 p-4">
         <div className="surface-card max-w-sm p-7 text-center" data-testid="applicant-link-unavailable">
+          <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-surface-2 text-ink-500">
+            <Link2Off size={22} aria-hidden="true" />
+          </span>
           <ScreenHeading className="text-[15px] font-semibold text-ink-950">
             This link isn’t working
           </ScreenHeading>
