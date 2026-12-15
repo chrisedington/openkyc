@@ -93,6 +93,20 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   await nina.goto('/settings');
   await expect(nina.getByTestId('step-up-password-input')).toHaveCount(0);
   await maybeShot(nina, '14g-step-up-without-password-mobile.png');
+  // A sign-in too old to confirm her sends her to sign in again, without ending the one she has.
+  await nina.route('**/api/security/confirm', (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'sign_in_again', message: 'Sign in again to confirm it is you.' }),
+    }),
+  );
+  await nina.getByTestId('step-up-confirm-button').click();
+  await nina.getByTestId('step-up-sign-in-again').click();
+  await expect(nina).toHaveURL(/\/login\?next=%2Fsettings$/);
+  await nina.unroute('**/api/security/confirm');
+  await nina.goto('/settings');
+  await expect(nina.getByTestId('settings-page')).toBeVisible();
   await nina.getByTestId('step-up-confirm-button').click();
   await expect(nina.getByTestId('step-up-unlocked')).toBeVisible();
   await expectListsReadOnly(nina, 'EU Consolidated Sanctions (Fixture)');
