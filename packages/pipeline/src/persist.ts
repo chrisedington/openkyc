@@ -13,11 +13,21 @@ import {
   type TenantTx,
 } from '@openkyc/db';
 
-/** Writes an investigation's findings for a case, replacing the checks and ownership of earlier runs. */
+/** Seals a value with the tenant's key, for anything that may hold personal data. */
+export type Seal = (value: unknown) => string;
+
+const sealIfAny = (seal: Seal, value: Record<string, unknown>) =>
+  Object.keys(value).length > 0 ? seal(value) : null;
+
+/**
+ * Writes an investigation's findings for a case, replacing the checks and ownership of earlier runs.
+ * What checks found and what evidence says about the person are sealed before they are stored.
+ */
 export async function persistInvestigation(
   tx: TenantTx,
   scope: { tenantId: string; caseId: string; evidenceCount: number; tags: string[] },
   output: CaseInvestigationOutput,
+  seal: Seal,
 ): Promise<void> {
   const { tenantId, caseId } = scope;
   if (output.evidence.length > 0) {
@@ -30,7 +40,7 @@ export async function persistInvestigation(
         kind: ev.kind,
         title: ev.title,
         source: ev.source,
-        metadata: ev.metadata,
+        encryptedPayload: sealIfAny(seal, ev.metadata),
         fetchedAt: new Date(ev.fetchedAt),
       })),
     );
@@ -51,7 +61,7 @@ export async function persistInvestigation(
         riskPoints: c.riskPoints,
         warnings: c.warnings,
         reasonCodes: c.reasonCodes,
-        data: c.data,
+        encryptedData: sealIfAny(seal, c.data),
       })),
     );
   }

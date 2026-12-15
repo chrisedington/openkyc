@@ -57,6 +57,20 @@
       "when": 1797291983926,
       "tag": "0007_audit_chain_order",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797293051070,
+      "tag": "0008_drop_plain_check_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797293051534,
+      "tag": "0009_encrypt_check_findings",
+      "breakpoints": true
     }
   ]
 }

@@ -300,7 +300,7 @@ export function registerApplicantLivenessRoutes(
                 mimeType: 'image/jpeg',
                 sha256,
               },
-              { livenessSessionId: row.id, pose: acceptedPose },
+              { metadata: { livenessSessionId: row.id, pose: acceptedPose } },
             );
             kept = [...kept, { pose: acceptedPose, evidenceId, sha256 }];
           } else {

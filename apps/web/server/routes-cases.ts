@@ -31,6 +31,7 @@ import type { OpenKycAuth } from './auth.ts';
 import { listCases } from './case-list.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
+import { listedEvidence, openChecks } from './case-records.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
 import { registerCaseDecisionRoutes } from './routes-case-decision.ts';
 import { registerEvidenceFileRoutes } from './routes-evidence-files.ts';
@@ -208,12 +209,10 @@ export function registerCaseRoutes(
       return {
         case: { ...caseRow, applicantTokenHash: undefined },
         subject: subjectRow ? { ...subjectRow, encryptedProfile: undefined, profile } : null,
-        // Where a file is stored stays on the server; the console asks for it by ID.
-        evidence: evRows.map(({ encryptedPayload: _payload, storageKey, ...e }) => ({
-          ...e,
-          hasFile: storageKey !== null,
-        })),
-        checks: chkRows,
+        evidence: listedEvidence(evRows),
+        checks: openChecks(chkRows, (sealed) =>
+          runtime.crypto.decryptJson<Record<string, unknown>>(dek, authCtx.tenantId, sealed),
+        ),
         ownershipNodes: ownRows,
         screeningMatches: matchRows,
         questionnaireResponse: qRows[0] ?? null,

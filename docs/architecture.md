@@ -61,7 +61,7 @@ The core runs on a single host with Postgres 17, S3-compatible storage (MinIO or
 ## Data and security
 
 - Postgres 17 with Drizzle ORM and versioned SQL migrations. Tenant isolation is enforced in the application: the tenant comes from the session or API key and every query filters on it. See [ADR 0009](decisions/0009-application-layer-tenant-isolation.md).
-- Sensitive subject profiles, evidence payloads and provider credentials use AES-256-GCM envelope encryption with per-tenant data keys wrapped by `OPENKYC_MASTER_KEY`, with tenant-bound additional authenticated data (AAD) and zero-downtime key rotation via `OPENKYC_MASTER_KEY_READ_KEYS`.
+- Sensitive subject profiles, evidence payloads, what checks found (ADR 0015) and provider credentials use AES-256-GCM envelope encryption with per-tenant data keys wrapped by `OPENKYC_MASTER_KEY`, with tenant-bound additional authenticated data (AAD) and zero-downtime key rotation via `OPENKYC_MASTER_KEY_READ_KEYS`.
 - `audit_events` is enforced append-only by a PostgreSQL trigger (`audit_events_no_update`) rejecting `UPDATE` and `DELETE`. Each case's entries, and the workspace's own, form a SHA-256 hash chain, written one at a time under a lock and ordered by `seq`. `/api/v1/audit/verify` checks every chain, or one case's with `?caseId=`. See [ADR 0014](decisions/0014-audit-chains.md).
 - Outbound fetches and webhook deliveries pass through `safeFetch()` SSRF guards that block loopback, private, link-local and cloud metadata targets across redirects.
 

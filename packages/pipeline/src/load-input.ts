@@ -39,7 +39,10 @@ const SLOT_KINDS: Record<UploadSlot, SubmittedDocumentInput['kind']> = {
  * The newest upload for each slot counts, so a retake replaces the photo it retakes; company
  * documents are all kept.
  */
-function latestDocuments(rows: EvidenceRow[]): SubmittedDocumentInput[] {
+function latestDocuments(
+  rows: EvidenceRow[],
+  open: (sealed: string) => { reading?: unknown },
+): SubmittedDocumentInput[] {
   const bySlot = new Map<UploadSlot, SubmittedDocumentInput>();
   const corporate: SubmittedDocumentInput[] = [];
   for (const row of rows) {
@@ -49,7 +52,7 @@ function latestDocuments(rows: EvidenceRow[]): SubmittedDocumentInput[] {
       id: row.id,
       kind: SLOT_KINDS[slot],
       filename: row.title,
-      reading: parseReading(row.metadata['reading']),
+      reading: parseReading(row.encryptedPayload ? open(row.encryptedPayload).reading : undefined),
     };
     if (slot === 'corporate_document') corporate.push(document);
     else bySlot.set(slot, document);
@@ -141,7 +144,9 @@ export async function loadInvestigationInput(
     .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)))
     .orderBy(asc(evidence.createdAt), asc(evidence.citationNumber));
 
-  const uploads = latestDocuments(caseEvidence);
+  const uploads = latestDocuments(caseEvidence, (sealed) =>
+    runtime.crypto.decryptJson<{ reading?: unknown }>(dek, tenantId, sealed),
+  );
   const faceInputs = await loadFaceInputs(tx, tenantId, caseId, caseEvidence, uploads);
   const documents: SubmittedDocumentInput[] = faceInputs?.selfie
     ? [...uploads, { id: faceInputs.selfie.evidenceId, kind: 'selfie', filename: 'Liveness selfie' }]

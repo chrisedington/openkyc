@@ -211,7 +211,9 @@ export const evidence = pgTable(
     mimeType: text('mime_type'),
     storageKey: text('storage_key'),
     sha256: text('sha256'),
+    /** Personal details about the item, such as what was read from a photo, sealed with the tenant's key. */
     encryptedPayload: text('encrypted_payload'),
+    /** Only what is not personal, such as the upload slot. */
     metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
     fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
@@ -242,7 +244,11 @@ export const checks = pgTable(
     warnings: jsonb('warnings').$type<string[]>().notNull().default([]),
     /** Stable codes for why the check did not pass, for API clients. See CHECK_REASON_CODES. */
     reasonCodes: jsonb('reason_codes').$type<string[]>().notNull().default([]),
-    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    /**
+     * What the check found, sealed with the tenant's key: names, numbers and dates read from
+     * documents and registries are personal data. Null when the check recorded nothing.
+     */
+    encryptedData: text('encrypted_data'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

@@ -29,7 +29,12 @@ export async function storeApplicantEvidence(
   tx: TenantTx,
   found: ApplicantCase,
   file: { kind: string; title: string; bytes: Buffer; mimeType: string; sha256: string },
-  metadata: Record<string, unknown>,
+  details: {
+    /** Not personal: kept in the clear so the pipeline can find uploads by slot. */
+    metadata: Record<string, unknown>;
+    /** Personal, such as what was read from the photo: sealed. */
+    payload?: unknown;
+  },
 ): Promise<string> {
   const dek = await getOrCreateTenantDek(tx, runtime.crypto, found.tenantId);
   const id = `ev_${randomUUID().slice(0, 12)}`;
@@ -56,7 +61,9 @@ export async function storeApplicantEvidence(
     mimeType: file.mimeType,
     storageKey,
     sha256: file.sha256,
-    metadata,
+    metadata: details.metadata,
+    encryptedPayload:
+      details.payload === undefined ? null : runtime.crypto.encryptJson(dek, found.tenantId, details.payload),
     expiresAt: new Date(Date.now() + found.policySnapshot.retention.documentImagesDays * 86_400_000),
   });
   return id;
