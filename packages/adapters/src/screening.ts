@@ -1,4 +1,4 @@
-import { normalizeEntityName, scoreWatchlistCandidate } from '@openkyc/core';
+import { countryCode, normalizeEntityName, scoreWatchlistCandidate } from '@openkyc/core';
 import type {
   AdapterDescriptor,
   ScreeningAdapter,
@@ -141,7 +141,8 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
 
     const properties: Record<string, string[]> = { name: [query.name] };
     if (query.birthYear) properties['birthDate'] = [String(query.birthYear)];
-    if (query.nationality) properties['nationality'] = [query.nationality];
+    const nationality = countryCode(query.nationality);
+    if (nationality) properties['nationality'] = [nationality.toLowerCase()];
 
     const body = JSON.stringify({
       queries: {

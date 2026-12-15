@@ -194,10 +194,19 @@ export async function runCaseInvestigation(
   }
 
   const prelimScore = allChecks.reduce((acc, c) => acc + c.riskPoints, extraRiskPoints);
-  const subjectCountry = input.business?.jurisdiction ?? input.person?.nationality ?? docRes.documentCountry;
+  // A person can hold one passport, declare another nationality and live in a third country, and a
+  // business can be owned from abroad; a high-risk list or a country branch applies if any is on it.
+  const subjectCountries = [
+    input.business?.jurisdiction,
+    input.person?.nationality,
+    input.person?.idCountry,
+    input.person?.address?.country,
+    docRes.documentCountry,
+    ...regRes.ownershipNodes.map((node) => node.jurisdiction),
+  ];
 
   const branchResult = evaluateWorkflowBranches(input.workflow, {
-    country: subjectCountry,
+    countries: subjectCountries,
     riskScore: Math.min(100, prelimScore),
     questionnaireFlags: qFlags,
     checkStatuses,
@@ -214,7 +223,7 @@ export async function runCaseInvestigation(
     policy: input.policy,
     checks: allChecks,
     matches: screenRes.matches,
-    subjectCountry,
+    subjectCountries,
     extraRiskPoints,
     forceReviewReasons: reviewReasons,
   });

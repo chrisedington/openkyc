@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CheckReasonCodeSchema } from './reason-codes.ts';
+import { COUNTRY_CODE_HINT, isCountryCode } from './countries.ts';
 
 export const CASE_STATES = [
   'awaiting_applicant',
@@ -112,11 +113,12 @@ export const PersonProfileSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
-  nationality: z.string().min(2).max(3).optional(),
+  nationality: z.string().min(2).max(3).refine(isCountryCode, COUNTRY_CODE_HINT).optional(),
   /** ICAO alpha-3 code of the country that issued the identity document the applicant is expected to use. */
   idCountry: z
     .string()
     .regex(/^[A-Z]{3}$/)
+    .refine(isCountryCode, COUNTRY_CODE_HINT)
     .optional(),
   /** The national ID or document number the applicant gave, compared with what the server reads. */
   idNumber: z.string().min(1).max(40).optional(),
@@ -129,7 +131,7 @@ export const PersonProfileSchema = z.object({
       city: z.string().min(1).max(120),
       region: z.string().max(120).optional(),
       postalCode: z.string().max(32).optional(),
-      country: z.string().min(2).max(3),
+      country: z.string().min(2).max(3).refine(isCountryCode, COUNTRY_CODE_HINT),
     })
     .optional(),
 });
@@ -138,7 +140,7 @@ export type PersonProfile = z.infer<typeof PersonProfileSchema>;
 export const BusinessProfileSchema = z.object({
   legalName: z.string().min(1).max(240),
   registrationNumber: z.string().min(1).max(80).optional(),
-  jurisdiction: z.string().min(2).max(12),
+  jurisdiction: z.string().min(2).max(12).refine(isCountryCode, COUNTRY_CODE_HINT),
   lei: z.string().length(20).optional(),
   vatNumber: z.string().max(32).optional(),
   website: z.string().url().optional(),
@@ -212,7 +214,7 @@ export const PolicyConfigSchema = z.object({
     extractedDataDays: z.number().int().min(30).max(3650).default(1825),
     caseRecordDays: z.number().int().min(365).max(3650).default(2555),
   }),
-  highRiskCountries: z.array(z.string()).default([]),
+  highRiskCountries: z.array(z.string().refine(isCountryCode, COUNTRY_CODE_HINT)).default([]),
 });
 export type PolicyConfig = z.infer<typeof PolicyConfigSchema>;
 

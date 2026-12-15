@@ -5,6 +5,7 @@ import {
   type RiskLevel,
   type ScreeningMatchRecord,
 } from './types.ts';
+import { countriesIn } from './countries.ts';
 
 export const DEFAULT_KYC_POLICY: PolicyConfig = {
   id: 'pol-kyc-standard-v1',
@@ -89,7 +90,8 @@ export interface PolicyEvaluationInput {
   policy: PolicyConfig;
   checks: readonly CheckResult[];
   matches: readonly ScreeningMatchRecord[];
-  subjectCountry?: string;
+  /** Every country the case names: nationality, document, residence or jurisdiction, in any form. */
+  subjectCountries?: readonly (string | undefined)[];
   extraRiskPoints?: number;
   forceReviewReasons?: readonly string[];
 }
@@ -120,10 +122,11 @@ export function evaluatePolicy(input: PolicyEvaluationInput): PolicyEvaluationOu
     if (check.status === 'review') riskScore += 12;
   }
 
-  if (input.subjectCountry && input.policy.highRiskCountries.includes(input.subjectCountry.toUpperCase())) {
+  const highRisk = countriesIn(input.subjectCountries ?? [], input.policy.highRiskCountries);
+  if (highRisk.length > 0) {
     riskScore += 35;
     notes.push(
-      `Jurisdiction ${input.subjectCountry.toUpperCase()} is marked high risk in policy ${input.policy.slug} v${input.policy.version}.`,
+      `${highRisk.join(', ')} ${highRisk.length > 1 ? 'are' : 'is'} marked high risk in policy ${input.policy.slug} v${input.policy.version}.`,
     );
   }
 
