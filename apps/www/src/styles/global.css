@@ -46,14 +46,24 @@ body {
   background: color-mix(in oklab, var(--brand) 22%, transparent);
 }
 
-* {
-  border-color: var(--border);
+/*
+ * Defaults go in the base layer, so a utility such as border-transparent or rounded-xl overrides
+ * them. Outside a layer they would beat every utility, whatever its specificity.
+ */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  :focus-visible {
+    border-radius: 6px;
+  }
 }
 
+/* The focus ring stays outside the layers on purpose: an outline-none utility cannot remove it. */
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-  border-radius: 6px;
 }
 
 /* ---------- Layout ---------- */
