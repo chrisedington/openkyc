@@ -3,8 +3,6 @@ import { expectAccessible } from './accessibility.ts';
 import { maybeShot } from './helpers.ts';
 import { openBusinessCase } from './kyb-case.ts';
 
-// Only what a decline adds is scanned: the rest of the case page has contrast failures of its own.
-const COMPOSER = '[data-testid="decision-composer"]';
 const radios = (page: Page) => page.locator('[data-testid^="decline-reason-"][type="radio"]');
 
 const openCaseInReview = async (page: Page, browser: Browser) => {
@@ -42,7 +40,7 @@ export async function declineWithAReason(page: Page, browser: Browser): Promise<
     'We could not confirm who owns or controls your business.',
   );
   await expect(page.getByTestId('confirm-decision-button')).toBeEnabled();
-  await expectAccessible(page, 'decline reason', COMPOSER);
+  await expectAccessible(page, 'decline reason');
   await maybeShot(page, '25a-decline-reason-desktop.png', { fullPage: false });
   await page.setViewportSize({ width: 390, height: 844 });
   await composer.scrollIntoViewIfNeeded();
@@ -81,7 +79,7 @@ export async function declineAConfirmedMatch(page: Page, browser: Browser): Prom
   await page
     .getByTestId('decision-reason-input')
     .fill('Confirmed match on a director against the sanctions list.');
-  await expectAccessible(page, 'decline reason after a confirmed match', COMPOSER);
+  await expectAccessible(page, 'decline reason after a confirmed match');
   await maybeShot(page, '25d-decline-reason-sanctions-desktop.png', { fullPage: false });
   await page.getByTestId('confirm-decision-button').click();
 
