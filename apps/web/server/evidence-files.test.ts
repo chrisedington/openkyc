@@ -67,6 +67,29 @@ describe('evidence files', () => {
     expect(await viewsOf(api.tenantB)).toHaveLength(0);
   });
 
+  it('offers a PDF as a download named as one, never shown in the page', async () => {
+    const created = await api.createKycCase(api.keyA);
+    const sent = await api.uploadDocument(
+      created.applicantToken,
+      'proof_of_address',
+      Buffer.from('%PDF-1.7 statement'),
+    );
+    expect(sent.status).toBe(201);
+    const [row] = await withTenant(api.runtime.db, api.tenantA, (tx) =>
+      tx
+        .select({ id: evidence.id })
+        .from(evidence)
+        .where(and(eq(evidence.caseId, created.id), eq(evidence.kind, 'proof_of_address'))),
+    );
+    if (!row) throw new Error('The upload stored no evidence.');
+    const res = await fileOf(api.keyA, created.id, row.id);
+    expect(res.status).toBe(200);
+    expect(Object.fromEntries(res.headers)).toMatchObject({
+      'content-type': 'application/octet-stream',
+      'content-disposition': `attachment; filename="${row.id}.pdf"`,
+    });
+  });
+
   it('answers 404 for evidence that has no file', async () => {
     expect((await fileOf(api.keyA, caseId, 'ev_missing')).status).toBe(404);
   });

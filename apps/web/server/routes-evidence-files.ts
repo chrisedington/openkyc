@@ -13,6 +13,9 @@ const INLINE_TYPES: Readonly<Record<string, string>> = {
   'image/webp': 'webp',
 };
 
+/** Types offered as a download under their own extension. Still never rendered in the page. */
+const DOWNLOAD_EXTENSIONS: Readonly<Record<string, string>> = { 'application/pdf': 'pdf' };
+
 /**
  * The applicant's own files (document photos, selfies) for a reviewer to look at. Each fetch is
  * recorded in the case's audit log. Files are checked against the hash taken when they arrived.
@@ -75,10 +78,11 @@ export function registerEvidenceFileRoutes(
       );
     }
 
-    const extension = found.mimeType ? INLINE_TYPES[found.mimeType] : undefined;
+    const inline = found.mimeType ? INLINE_TYPES[found.mimeType] : undefined;
+    const extension = inline ?? (found.mimeType ? DOWNLOAD_EXTENSIONS[found.mimeType] : undefined) ?? 'bin';
     return c.body(new Uint8Array(bytes), 200, {
-      'Content-Type': extension && found.mimeType ? found.mimeType : 'application/octet-stream',
-      'Content-Disposition': `${extension ? 'inline' : 'attachment'}; filename="${evidenceId}.${extension ?? 'bin'}"`,
+      'Content-Type': inline && found.mimeType ? found.mimeType : 'application/octet-stream',
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${evidenceId}.${extension}"`,
       'Content-Length': String(bytes.length),
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
