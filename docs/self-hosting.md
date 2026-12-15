@@ -73,6 +73,12 @@ docker compose ps
 
 The worker's health check passes while its job loop has reached the database in the last five minutes.
 
+## Add your team
+
+The first owner invites everyone else from **Settings → Team**. Each invitation has a role and works for 48 hours. Only someone who proves they own the invited address can use it, by an emailed sign-in code or a verified Google account. Without `SMTP_HOST` the server sends no email; the console then shows the invitation link to pass on yourself.
+
+Second approvals need someone other than the first reviewer, with the senior reviewer, admin or owner role. Invite at least one before turning on a policy that asks for them.
+
 ## What leaves the server
 
 OpenKYC sends nothing to its authors and runs no analytics. Outbound connections go only where you configure them:

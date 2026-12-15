@@ -2,12 +2,26 @@ import { Fingerprint, Laptop, Lock, ShieldCheck } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import type { MePayload } from '../components/AppShell.tsx';
-import { ApiKeysTab, TeamTab, WebhooksTab } from '../components/SettingsIntegrationsTabs.tsx';
+import { ApiKeysTab, WebhooksTab } from '../components/SettingsIntegrationsTabs.tsx';
+import { TeamSettings } from '../components/settings/TeamSettings.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { ApiError, apiFetch, authClient, confirmIdentity } from '../lib/api.ts';
 
+const SETTINGS_TABS = ['security', 'api_keys', 'webhooks', 'team'] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+/** Brings the step-up password box into view and puts the cursor in it. */
+function focusStepUp() {
+  const input = document.querySelector<HTMLInputElement>('[data-testid="step-up-password-input"]');
+  input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  input?.focus({ preventScroll: true });
+}
+
 export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: () => void }) {
-  const [tab, setTab] = useState<'security' | 'api_keys' | 'webhooks' | 'team'>('security');
+  const [tab, setTab] = useState<SettingsTab>(() => {
+    const asked = new URLSearchParams(window.location.search).get('tab');
+    return SETTINGS_TABS.find((t) => t === asked) ?? 'security';
+  });
   const [sessions, setSessions] = useState<
     Array<{
       id: string;
@@ -22,9 +36,6 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
   >([]);
   const [webhooks, setWebhooks] = useState<
     Array<{ id: string; url: string; events: string[]; active: boolean }>
-  >([]);
-  const [team, setTeam] = useState<
-    Array<{ id: string; name: string; email: string; role: string; twoFactorEnabled: boolean }>
   >([]);
 
   // Security / Step-up / 2FA state
@@ -44,16 +55,14 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
   const [createdWebhookSecret, setCreatedWebhookSecret] = useState('');
 
   const loadAll = async () => {
-    const [sRes, kRes, wRes, tRes] = await Promise.all([
+    const [sRes, kRes, wRes] = await Promise.all([
       apiFetch<{ sessions: typeof sessions }>('/api/security/sessions'),
       apiFetch<{ apiKeys: typeof apiKeys }>('/api/v1/api-keys'),
       apiFetch<{ webhooks: typeof webhooks }>('/api/v1/webhooks'),
-      apiFetch<{ members: typeof team }>('/api/v1/team'),
     ]);
     setSessions(sRes.sessions);
     setApiKeys(kRes.apiKeys);
     setWebhooks(wRes.webhooks);
-    setTeam(tRes.members);
   };
 
   useEffect(() => {
@@ -62,14 +71,12 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
       apiFetch<{ sessions: typeof sessions }>('/api/security/sessions'),
       apiFetch<{ apiKeys: typeof apiKeys }>('/api/v1/api-keys'),
       apiFetch<{ webhooks: typeof webhooks }>('/api/v1/webhooks'),
-      apiFetch<{ members: typeof team }>('/api/v1/team'),
     ])
-      .then(([sRes, kRes, wRes, tRes]) => {
+      .then(([sRes, kRes, wRes]) => {
         if (!active) return;
         setSessions(sRes.sessions);
         setApiKeys(kRes.apiKeys);
         setWebhooks(wRes.webhooks);
-        setTeam(tRes.members);
       })
       .catch(() => {});
     return () => {
@@ -180,7 +187,11 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
               key={id}
               type="button"
               data-testid={`settings-tab-${id}`}
-              onClick={() => setTab(id)}
+              onClick={() => {
+                setTab(id);
+                setErr('');
+                setMsg('');
+              }}
               className={`rounded-lg px-3 py-1.5 font-medium ${
                 tab === id ? 'bg-ink-950 text-white' : 'text-ink-600 hover:text-ink-950'
               }`}
@@ -205,7 +216,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
                 : 'Confirm identity for sensitive changes'}
             </p>
             <p className="text-[12px] text-ink-500">
-              Required before creating API keys or webhook endpoints.
+              Needed to create API keys and webhooks, invite people and change their roles.
             </p>
           </div>
         </div>
@@ -406,7 +417,14 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
         />
       )}
 
-      {tab === 'team' && <TeamTab team={team} />}
+      {tab === 'team' && (
+        <TeamSettings
+          meUserId={me.user.id}
+          meRole={me.user.role}
+          stepUpOk={stepUpOk}
+          onStepUpNeeded={focusStepUp}
+        />
+      )}
     </div>
   );
 }

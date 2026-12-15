@@ -1,0 +1,245 @@
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LogMailAdapter } from '@openkyc/adapters';
+import { auditEvents, invitations, members } from '@openkyc/db';
+import {
+  TEST_MEMBER_PASSWORD,
+  cookieFrom,
+  createTestServer,
+  withAuth,
+  type TestServer,
+} from './test-harness.ts';
+
+// A workspace grows by invitation: an admin invites an address with a role, and only someone who
+// proves they own that address can join. Roles change and members leave the same way, audited.
+
+let t: TestServer;
+
+beforeAll(async () => {
+  t = await createTestServer();
+}, 60_000);
+
+afterAll(async () => {
+  await t?.close();
+});
+
+interface Member {
+  cookie: string;
+  userId: string;
+}
+
+const call = (who: Member, method: string, path: string, body?: unknown) =>
+  t.request(path, withAuth({ cookie: who.cookie }, { method, body }));
+
+const confirm = (who: Member) =>
+  call(who, 'POST', '/api/security/confirm', { method: 'password', password: TEST_MEMBER_PASSWORD });
+
+const mail = () => {
+  const adapter = t.server.config.mail;
+  if (!(adapter instanceof LogMailAdapter)) throw new Error('Tests expect the log mailer.');
+  return adapter.sent;
+};
+
+/** Signs in by emailed code, as an invited person with no account would: proves the mailbox. */
+async function signInByCode(email: string): Promise<Member> {
+  await t.server.auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+  const code = mail()
+    .findLast((m) => m.to === email)
+    ?.text.match(/code (\d{6})/)?.[1];
+  if (!code) throw new Error('No sign-in code was sent.');
+  const res = await t.server.auth.api.signInEmailOTP({ body: { email, otp: code }, asResponse: true });
+  if (!res.ok) throw new Error(`Sign-in failed: ${await res.text()}`);
+  const { user } = (await res.json()) as { user: { id: string } };
+  return { cookie: cookieFrom(res), userId: user.id };
+}
+
+async function invite(owner: Member, email: string, role: string) {
+  const res = await call(owner, 'POST', '/api/v1/team/invitations', { email, role });
+  return {
+    res,
+    body: (await res.json()) as { invitation: { id: string }; inviteUrl: string; error?: string },
+  };
+}
+
+const teamOf = async (who: Member) =>
+  (await (await call(who, 'GET', '/api/v1/team')).json()) as {
+    members: { id: string; userId: string; role: string }[];
+    invitations: { id: string; email: string }[];
+  };
+
+describe('inviting a teammate', () => {
+  it('lets the invited address join with its role, and no one else', async () => {
+    const { tenantId } = await t.createTenant('Invite Ltd');
+    const owner = await t.signInMember(tenantId, 'owner');
+
+    // Inviting widens access, so it needs step-up.
+    expect((await invite(owner, 'nina.berg@example.com', 'reviewer')).res.status).toBe(403);
+    await confirm(owner);
+    const { res, body } = await invite(owner, 'Nina.Berg@example.com', 'reviewer');
+    expect(res.status).toBe(201);
+    expect(body.inviteUrl).toBe(`https://verify.openkyc.dev/invite/${body.invitation.id}`);
+    expect(mail().findLast((m) => m.to === 'nina.berg@example.com')?.text).toContain(body.inviteUrl);
+    expect((await teamOf(owner)).invitations.map((i) => i.email)).toEqual(['nina.berg@example.com']);
+
+    // Before signing in, the page can show what the invitation is for.
+    const page = await t.request(`/api/invitations/${body.invitation.id}`);
+    expect(await page.json()).toMatchObject({
+      workspace: 'Invite Ltd',
+      role: 'reviewer',
+      email: 'nina.berg@example.com',
+      state: 'pending',
+      signedInAs: null,
+    });
+
+    // Someone else who has the link cannot use it.
+    const other = await signInByCode('someone.else@example.com').catch((e: Error) => e);
+    expect(other).toBeInstanceOf(Error); // invite only: no invitation, no account
+
+    const nina = await signInByCode('nina.berg@example.com');
+    const accepted = await call(nina, 'POST', `/api/invitations/${body.invitation.id}/accept`);
+    expect(accepted.status).toBe(200);
+    const me = (await (await call(nina, 'GET', '/api/security/me')).json()) as {
+      user: { role: string };
+      tenant: { id: string };
+    };
+    expect(me).toMatchObject({ user: { role: 'reviewer' }, tenant: { id: tenantId } });
+
+    // The link is spent: a second use is not a second membership.
+    expect((await call(nina, 'POST', `/api/invitations/${body.invitation.id}/accept`)).status).toBe(200);
+    const memberships = await t.testDb.runtime.db
+      .select({ id: members.id })
+      .from(members)
+      .where(and(eq(members.organizationId, tenantId), eq(members.userId, nina.userId)));
+    expect(memberships).toHaveLength(1);
+    expect((await teamOf(owner)).invitations).toHaveLength(0);
+
+    const actions = (
+      await t.testDb.runtime.db
+        .select({ action: auditEvents.action })
+        .from(auditEvents)
+        .where(eq(auditEvents.tenantId, tenantId))
+    ).map((a) => a.action);
+    expect(actions).toEqual(expect.arrayContaining(['team.invited', 'team.joined']));
+  });
+
+  it('refuses a signed-in person whose address is not the invited one', async () => {
+    const { tenantId } = await t.createTenant('Mismatch Ltd');
+    const owner = await t.signInMember(tenantId, 'owner');
+    await confirm(owner);
+    const { body } = await invite(owner, 'invited.person@example.com', 'viewer');
+    const stranger = await t.signInMember((await t.createTenant('Elsewhere Ltd')).tenantId, 'owner');
+    const res = await call(stranger, 'POST', `/api/invitations/${body.invitation.id}/accept`);
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: string }).error).toBe('email_mismatch');
+  });
+
+  it('cannot be used once revoked or run out, and a new invitation replaces the old link', async () => {
+    const { tenantId } = await t.createTenant('Lifecycle Ltd');
+    const owner = await t.signInMember(tenantId, 'owner');
+    await confirm(owner);
+    const first = await invite(owner, 'omar.haddad@example.com', 'reviewer');
+    const second = await invite(owner, 'omar.haddad@example.com', 'senior_reviewer');
+    const omar = await signInByCode('omar.haddad@example.com');
+    const replaced = await call(omar, 'POST', `/api/invitations/${first.body.invitation.id}/accept`);
+    expect(replaced.status).toBe(410);
+
+    expect(
+      (await call(owner, 'POST', `/api/v1/team/invitations/${second.body.invitation.id}/revoke`)).status,
+    ).toBe(200);
+    const revoked = await call(omar, 'POST', `/api/invitations/${second.body.invitation.id}/accept`);
+    expect(((await revoked.json()) as { error: string }).error).toBe('invitation_revoked');
+
+    const third = await invite(owner, 'omar.haddad@example.com', 'reviewer');
+    await t.testDb.runtime.db
+      .update(invitations)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(invitations.id, third.body.invitation.id));
+    const late = await call(omar, 'POST', `/api/invitations/${third.body.invitation.id}/accept`);
+    expect(late.status).toBe(410);
+    expect(((await late.json()) as { error: string }).error).toBe('invitation_expired');
+    const [row] = await t.testDb.runtime.db
+      .select({ status: invitations.status })
+      .from(invitations)
+      .where(eq(invitations.id, third.body.invitation.id));
+    expect(row?.status).toBe('expired');
+  });
+
+  it('lets only admins invite, and only owners invite owners', async () => {
+    const { tenantId } = await t.createTenant('Roles Ltd');
+    const admin = await t.signInMember(tenantId, 'admin');
+    const reviewer = await t.signInMember(tenantId, 'reviewer');
+    await confirm(admin);
+    await confirm(reviewer);
+    expect((await invite(reviewer, 'x@example.com', 'viewer')).res.status).toBe(403);
+    const asOwner = await invite(admin, 'y@example.com', 'owner');
+    expect(asOwner.res.status).toBe(403);
+    expect(asOwner.body.error).toBe('owner_only');
+    expect((await invite(admin, 'y@example.com', 'admin')).res.status).toBe(201);
+  });
+});
+
+describe('changing and removing members', () => {
+  it('keeps one owner, lets only owners touch owners, and audits each change', async () => {
+    const { tenantId } = await t.createTenant('Members Ltd');
+    const owner = await t.signInMember(tenantId, 'owner');
+    const admin = await t.signInMember(tenantId, 'admin');
+    const reviewer = await t.signInMember(tenantId, 'reviewer');
+    const idOf = async (userId: string) => (await teamOf(owner)).members.find((m) => m.userId === userId)?.id;
+    const ownerId = await idOf(owner.userId);
+    const reviewerId = await idOf(reviewer.userId);
+
+    // Changing a role needs step-up.
+    expect(
+      (await call(admin, 'PATCH', `/api/v1/team/members/${reviewerId}`, { role: 'senior_reviewer' })).status,
+    ).toBe(403);
+    await confirm(admin);
+    await confirm(owner);
+    expect(
+      (await call(admin, 'PATCH', `/api/v1/team/members/${reviewerId}`, { role: 'senior_reviewer' })).status,
+    ).toBe(200);
+    const adminOnOwner = await call(admin, 'DELETE', `/api/v1/team/members/${ownerId}`);
+    expect(adminOnOwner.status).toBe(403);
+    const lastOwner = await call(owner, 'PATCH', `/api/v1/team/members/${ownerId}`, { role: 'admin' });
+    expect(lastOwner.status).toBe(409);
+    expect(((await lastOwner.json()) as { error: string }).error).toBe('last_owner');
+
+    // A removed member loses access on their next request.
+    expect((await call(admin, 'DELETE', `/api/v1/team/members/${reviewerId}`)).status).toBe(200);
+    expect((await call(reviewer, 'GET', '/api/v1/cases')).status).toBe(403);
+
+    const changes = await t.testDb.runtime.db
+      .select({ action: auditEvents.action, metadata: auditEvents.metadata })
+      .from(auditEvents)
+      .where(eq(auditEvents.tenantId, tenantId));
+    expect(changes.map((c) => c.action)).toEqual(
+      expect.arrayContaining(['team.role_changed', 'team.member_removed']),
+    );
+  });
+
+  it('cannot reach another workspace’s members or invitations', async () => {
+    const a = await t.createTenant('Tenant A Team');
+    const b = await t.createTenant('Tenant B Team');
+    const ownerA = await t.signInMember(a.tenantId, 'owner');
+    const ownerB = await t.signInMember(b.tenantId, 'owner');
+    const reviewerB = await t.signInMember(b.tenantId, 'reviewer');
+    await confirm(ownerA);
+    await confirm(ownerB);
+    const memberB = (await teamOf(ownerB)).members.find((m) => m.userId === reviewerB.userId)?.id;
+    const inviteB = await invite(ownerB, 'b.only@example.com', 'viewer');
+
+    expect((await call(ownerA, 'PATCH', `/api/v1/team/members/${memberB}`, { role: 'admin' })).status).toBe(
+      404,
+    );
+    expect((await call(ownerA, 'DELETE', `/api/v1/team/members/${memberB}`)).status).toBe(404);
+    expect(
+      (await call(ownerA, 'POST', `/api/v1/team/invitations/${inviteB.body.invitation.id}/revoke`)).status,
+    ).toBe(404);
+    expect((await teamOf(ownerA)).members.map((m) => m.userId)).not.toContain(reviewerB.userId);
+    expect((await teamOf(ownerA)).invitations).toHaveLength(0);
+    const [still] = await t.testDb.runtime.db
+      .select({ role: members.role })
+      .from(members)
+      .where(eq(members.id, memberB ?? ''));
+    expect(still?.role).toBe('reviewer');
+  });
+});
