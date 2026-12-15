@@ -9,13 +9,20 @@ import { appUrl } from '@openkyc/core';
 import type { OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
-import { assertSignUpAllowed, SignUpRefused } from './signup-policy.ts';
+import { createWindowCounter } from './middleware.ts';
+import {
+  assertSignUpAllowed,
+  codeWithheld,
+  CODES_PER_ADDRESS_PER_HOUR,
+  SignUpRefused,
+} from './signup-policy.ts';
 
 /** Header the server sets from the real client address; any client-sent value is replaced. */
 export const CLIENT_IP_HEADER = 'x-openkyc-client-ip';
 
 export function createAuth(db: OpenKycDb, config: ServerConfig) {
   const parsedOrigin = new URL(config.appUrl);
+  const countCode = createWindowCounter({ max: CODES_PER_ADDRESS_PER_HOUR, windowMs: 60 * 60 * 1000 });
 
   return betterAuth({
     appName: 'OpenKYC',
@@ -103,6 +110,12 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         otpLength: 6,
         expiresIn: 600,
         async sendVerificationOTP({ email, otp, type }) {
+          const withheld = await codeWithheld(db, config.registrationMode, email, countCode);
+          if (withheld) {
+            // The caller is told it was sent either way, so no one learns which addresses have accounts.
+            console.info(JSON.stringify({ event: 'auth.code_withheld', reason: withheld }));
+            return;
+          }
           const subject =
             type === 'sign-in'
               ? `Your OpenKYC sign-in code: ${otp}`

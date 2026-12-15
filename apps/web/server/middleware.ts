@@ -158,15 +158,47 @@ export function rateLimitKey(raw: string): string {
 }
 
 /**
- * Fixed-window limiter keyed on route and client address. State is per process, which matches
- * the single web container of a self-hosted deployment. The map is bounded: expired windows are
- * pruned at most once a second, and when it is still full the oldest window is dropped. Sending
- * new clients to a shared window instead would let a flood lock everyone new out; an attacker
- * with more addresses than the map holds is beyond what an in-process limiter can stop.
+ * Counts events in fixed windows per key, and says whether each is within `max`. State is per
+ * process, which matches the single web container of a self-hosted deployment. The map is bounded:
+ * expired windows are pruned at most once a second, and when it is still full the oldest window is
+ * dropped. Sending new keys to a shared window instead would let a flood lock everyone new out; an
+ * attacker with more keys than the map holds is beyond what an in-process limiter can stop.
  */
-export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) {
+export function createWindowCounter(options: { max: number; windowMs: number }) {
   const MAX_BUCKETS = 50_000;
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  let lastPrune = 0;
 
+  function bucketFor(key: string, now: number): { count: number; resetAt: number } {
+    const existing = buckets.get(key);
+    if (existing && existing.resetAt > now) return existing;
+    buckets.delete(key);
+    if (buckets.size >= MAX_BUCKETS && now - lastPrune >= 1000) {
+      lastPrune = now;
+      for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
+    }
+    while (buckets.size >= MAX_BUCKETS) {
+      const oldest = buckets.keys().next().value;
+      if (oldest === undefined) break;
+      buckets.delete(oldest);
+    }
+    const fresh = { count: 0, resetAt: now + options.windowMs };
+    buckets.set(key, fresh);
+    return fresh;
+  }
+
+  /** Counts one more event for `key`. */
+  return (key: string, now = Date.now()): { allowed: boolean; resetAt: number } => {
+    const bucket = bucketFor(key, now);
+    bucket.count += 1;
+    return { allowed: bucket.count <= options.max, resetAt: bucket.resetAt };
+  };
+}
+
+export type WindowCounter = ReturnType<typeof createWindowCounter>;
+
+/** Fixed-window limiter keyed on route and client address, by default. */
+export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) {
   return (options: {
     name: string;
     max: number;
@@ -174,33 +206,12 @@ export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) 
     /** What the limit is per; the client's address unless given. */
     keyOf?: (c: Context) => string;
   }): MiddlewareHandler => {
-    const buckets = new Map<string, { count: number; resetAt: number }>();
-    let lastPrune = 0;
-
-    function bucketFor(key: string, now: number): { count: number; resetAt: number } {
-      const existing = buckets.get(key);
-      if (existing && existing.resetAt > now) return existing;
-      buckets.delete(key);
-      if (buckets.size >= MAX_BUCKETS && now - lastPrune >= 1000) {
-        lastPrune = now;
-        for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
-      }
-      while (buckets.size >= MAX_BUCKETS) {
-        const oldest = buckets.keys().next().value;
-        if (oldest === undefined) break;
-        buckets.delete(oldest);
-      }
-      const fresh = { count: 0, resetAt: now + options.windowMs };
-      buckets.set(key, fresh);
-      return fresh;
-    }
-
+    const count = createWindowCounter(options);
     return async (c, next) => {
       const now = Date.now();
-      const bucket = bucketFor(options.keyOf?.(c) ?? rateLimitKey(clientIp(c, config)), now);
-      bucket.count += 1;
-      if (bucket.count > options.max) {
-        c.header('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+      const { allowed, resetAt } = count(options.keyOf?.(c) ?? rateLimitKey(clientIp(c, config)), now);
+      if (!allowed) {
+        c.header('Retry-After', String(Math.ceil((resetAt - now) / 1000)));
         return c.json({ error: 'rate_limited', message: 'Too many requests. Please wait a moment.' }, 429);
       }
       await next();

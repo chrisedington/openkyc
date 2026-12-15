@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { and, eq, gt, sql } from 'drizzle-orm';
-import { invitations, type OpenKycDb } from '@openkyc/db';
+import { invitations, users, type OpenKycDb } from '@openkyc/db';
 import type { RegistrationMode } from './config.ts';
 
 const setupClaimGrant = new AsyncLocalStorage<true>();
@@ -50,4 +50,35 @@ export async function assertSignUpAllowed(
     )
     .limit(1);
   if (!invite) throw new SignUpRefused('registration_invite_only');
+}
+
+/** Codes one address may be sent in an hour, however many clients ask. */
+export const CODES_PER_ADDRESS_PER_HOUR = 5;
+
+/**
+ * Why a sign-in code should not be emailed to this address, or null to send it. A code goes only
+ * to an address that has an account or may create one, and only so often: otherwise anyone could
+ * have the server email any address, from its domain, as many times as they liked.
+ */
+export async function codeWithheld(
+  db: OpenKycDb,
+  registrationMode: RegistrationMode,
+  email: string,
+  countCode: (key: string) => { allowed: boolean },
+): Promise<'no_account' | 'too_many_codes' | null> {
+  const address = email.trim().toLowerCase();
+  const [account] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${address}`)
+    .limit(1);
+  if (!account) {
+    try {
+      await assertSignUpAllowed(db, registrationMode, { email: address, emailVerified: true });
+    } catch (error) {
+      if (error instanceof SignUpRefused) return 'no_account';
+      throw error;
+    }
+  }
+  return countCode(address).allowed ? null : 'too_many_codes';
 }
