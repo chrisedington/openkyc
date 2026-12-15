@@ -1,9 +1,8 @@
 import { AlertCircle, CheckCircle2, FileImage, RotateCw, Timer, Trash2, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import type { RetentionSummary } from '@openkyc/core/browser';
+import { isAdminRole, type RetentionSummary } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
-import { isAdminRole } from '../components/Publishing.tsx';
 import { ApiError, apiFetch } from '../lib/api.ts';
 
 type Load = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; summary: RetentionSummary };

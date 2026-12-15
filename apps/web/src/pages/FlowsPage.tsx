@@ -1,6 +1,7 @@
 import { GitBranch, Layers, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
+  isAdminRole,
   STARTER_KYC_WORKFLOW,
   type WorkflowBranchRule,
   type WorkflowDefinition,
@@ -10,13 +11,7 @@ import { QuestionnaireBuilder } from '../components/flows/QuestionnaireBuilder.t
 import { StatusChip, SubjectBadge } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
 import type { MePayload } from '../components/AppShell.tsx';
-import {
-  isAdminRole,
-  PublishButton,
-  PublishNotice,
-  usePublish,
-  withPublished,
-} from '../components/Publishing.tsx';
+import { PublishButton, PublishNotice, usePublish, withPublished } from '../components/Publishing.tsx';
 
 interface WorkflowRecord {
   id: string;
