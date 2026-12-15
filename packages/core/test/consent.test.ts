@@ -16,11 +16,22 @@ const PINNED: Record<number, { person: string; business: string }> = {
     person: '09cd2ada1c56ad3f803bc10f4f475f7886da71dd3b30e65f50a588d9a6b18dd5',
     business: '3d7b1fff9478db313512bec0785599a4db84fe417b7f384a0e3a7d494de8e98a',
   },
+  // Adds the business's privacy policy link.
+  2: {
+    person: '7e29c4398785dca68a0037812ff325bc7872ccdf171ec53f3cc43769afb502f1',
+    business: '88e38e4026457bb7c737d9bced5423305e013a719ffbefabdcdf838d33998ba7',
+  },
 };
 
 const hashOf = (subjectType: 'person' | 'business') =>
   consentNoticeSha256(
-    consentNotice({ business: 'Acme Pay', subjectType, steps: WORKFLOW_STEP_KINDS, retentionDays: 90 }),
+    consentNotice({
+      business: 'Acme Pay',
+      subjectType,
+      steps: WORKFLOW_STEP_KINDS,
+      retentionDays: 90,
+      privacyPolicyUrl: 'https://acme-pay.example.com/privacy',
+    }),
   );
 
 describe('consent notice', () => {
@@ -28,6 +39,19 @@ describe('consent notice', () => {
     expect({ person: hashOf('person'), business: hashOf('business') }).toEqual(
       PINNED[CONSENT_NOTICE_VERSION],
     );
+  });
+
+  it('links the business’s privacy policy only when it gave one', () => {
+    const base = {
+      business: 'Acme Pay',
+      subjectType: 'person' as const,
+      steps: ['id_document' as const],
+      retentionDays: 30,
+    };
+    expect(consentNotice(base).privacyPolicy).toBeNull();
+    expect(
+      consentNotice({ ...base, privacyPolicyUrl: 'https://acme-pay.example.com/privacy' }).privacyPolicy,
+    ).toBe('https://acme-pay.example.com/privacy');
   });
 
   it('mentions the face only when the workflow takes a selfie', () => {

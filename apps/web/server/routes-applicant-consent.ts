@@ -15,9 +15,22 @@ import type { ServerConfig } from './config.ts';
 import { createRateLimiter, type AppVariables } from './middleware.ts';
 
 /** The notice a case's applicant is shown, and the hash their agreement is recorded with. */
-export function noticeOf(found: ApplicantCase, business: string): { notice: ConsentNotice; sha256: string } {
+/** The business as the notice names it: its workspace name, and its privacy policy if it gave one. */
+export interface NoticeBusiness {
+  name: string;
+  privacyPolicyUrl: string | null;
+}
+
+const UNNAMED: NoticeBusiness = { name: 'OpenKYC', privacyPolicyUrl: null };
+
+export function noticeOf(
+  found: ApplicantCase,
+  business: NoticeBusiness | undefined,
+): { notice: ConsentNotice; sha256: string } {
+  const { name, privacyPolicyUrl } = business ?? UNNAMED;
   const notice = consentNotice({
-    business,
+    business: name,
+    privacyPolicyUrl,
     subjectType: found.subjectType,
     steps: found.workflowSnapshot.steps.filter((s) => s.enabled).map((s) => s.kind),
     retentionDays: found.policySnapshot.retention.documentImagesDays,
@@ -27,11 +40,11 @@ export function noticeOf(found: ApplicantCase, business: string): { notice: Cons
 
 async function noticeFor(tx: TenantTx, found: ApplicantCase) {
   const [org] = await tx
-    .select({ name: organizations.name })
+    .select({ name: organizations.name, privacyPolicyUrl: organizations.privacyPolicyUrl })
     .from(organizations)
     .where(eq(organizations.id, found.tenantId))
     .limit(1);
-  return noticeOf(found, org?.name ?? 'OpenKYC');
+  return noticeOf(found, org);
 }
 
 const ConsentBody = z.object({ noticeSha256: z.string().regex(/^[0-9a-f]{64}$/) });
