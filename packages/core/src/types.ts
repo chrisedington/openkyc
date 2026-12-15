@@ -197,7 +197,6 @@ export const PolicyConfigSchema = z.object({
     requiredOnDecline: z.boolean().default(false),
     requiredOnConfirmedSanctions: z.boolean().default(true),
   }),
-  allowAutomaticRfi: z.boolean().default(false),
   /**
    * Whether a person in the business's own system may decide a case through the API, for a case
    * waiting in the review queue. Off unless set; absent in policies written before it existed.
