@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConsensusDecisionAdapter, DecisionModelUnavailableError } from '@openkyc/adapters';
 import { getOrCreateTenantDek, organizations, providerConfigs, withTenant } from '@openkyc/db';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
@@ -11,6 +11,8 @@ interface SavedProvider {
   enabled?: boolean;
   settings?: Record<string, unknown>;
   apiKey?: string;
+  /** Stored as is, in place of an encrypted apiKey: a key that cannot be read. */
+  storedCredentials?: string;
 }
 
 // A workspace of its own with these providers saved, and the adapters an investigation would use.
@@ -28,9 +30,9 @@ async function adaptersWith(testDb: TestDatabase, providers: SavedProvider[]) {
         provider: p.provider,
         enabled: p.enabled ?? true,
         settings: p.settings ?? {},
-        encryptedCredentials: p.apiKey
-          ? runtime.crypto.encryptJson(dek, tenantId, { apiKey: p.apiKey })
-          : null,
+        encryptedCredentials:
+          p.storedCredentials ??
+          (p.apiKey ? runtime.crypto.encryptJson(dek, tenantId, { apiKey: p.apiKey }) : null),
       });
     }
     return buildTenantAdapters(runtime, tx, tenantId, { allowFixtures: false });
@@ -156,5 +158,47 @@ describe('who answers the decision-model questions', () => {
     await expect(invalidList.decisionModel.judgeAdverseMedia(media)).rejects.toBeInstanceOf(
       DecisionModelUnavailableError,
     );
+  });
+});
+
+describe('a saved key that cannot be read', () => {
+  let testDb: TestDatabase;
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+  });
+
+  afterAll(async () => {
+    await testDb?.drop();
+  });
+
+  it('counts as no key, and is logged by provider without the key', async () => {
+    const media = { subjectName: 'Invented Person', articleTitle: 't', articleSnippet: 's' };
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const adapters = await adaptersWith(testDb, [
+        { family: 'registry', provider: 'uk-companies-house', storedCredentials: 'not-a-ciphertext' },
+        {
+          family: 'model',
+          provider: 'openrouter',
+          settings: { judgeModelIds: ['vendor/a'] },
+          storedCredentials: 'not-a-ciphertext',
+        },
+      ]);
+      expect(adapters.registries).toHaveLength(0);
+      await expect(adapters.decisionModel.judgeAdverseMedia(media)).rejects.toBeInstanceOf(
+        DecisionModelUnavailableError,
+      );
+
+      const events = logged.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+      const unreadable = events.filter((e) => e['event'] === 'provider.credentials_unreadable');
+      expect(unreadable.map((e) => `${String(e['family'])}:${String(e['provider'])}`).toSorted()).toEqual([
+        'model:openrouter',
+        'registry:uk-companies-house',
+      ]);
+      expect(JSON.stringify(logged.mock.calls)).not.toContain('not-a-ciphertext');
+    } finally {
+      logged.mockRestore();
+    }
   });
 });

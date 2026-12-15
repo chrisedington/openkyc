@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auditEvents, withTenant } from '@openkyc/db';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { auditEvents, providerConfigs, withTenant } from '@openkyc/db';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // Saving a provider: what the judging-model list accepts, that every save is recorded, and who may.
@@ -226,5 +226,38 @@ describe('saving a provider', () => {
     expect(await messageOf(notText)).toBe('This is not a text-model provider.');
 
     expect((await save(g.admin, ollama({ modelId: ' llama3.2 ' }))).status).toBe(200);
+  });
+
+  it('reports a saved key that cannot be read as no key, as the investigation finds it', async () => {
+    const h = await workspace('Judges H');
+    await save(h.admin, openRouter({ judgeModelIds: ['vendor/h'] }, { apiKey: 'sk-h' }));
+    await withTenant(t.server.runtime.db, h.tenantId, (tx) =>
+      tx
+        .update(providerConfigs)
+        .set({ encryptedCredentials: 'not-a-ciphertext' })
+        .where(and(eq(providerConfigs.tenantId, h.tenantId), eq(providerConfigs.provider, 'openrouter'))),
+    );
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const read = async (cookie: string) =>
+        (await (await t.request('/api/v1/providers', withAuth({ cookie }))).json()) as {
+          configured: Array<{ provider: string; hasCredentials: boolean; keyUnreadable?: boolean }>;
+          models: { judges: Array<{ id: string; kind: string }> };
+        };
+      const admin = await read(h.admin);
+      expect(admin.configured).toEqual([
+        expect.objectContaining({ provider: 'openrouter', hasCredentials: false, keyUnreadable: true }),
+      ]);
+      expect(admin.models.judges.map((j) => [j.id, j.kind])).toEqual([
+        ['judge:openrouter:vendor/h', 'unavailable'],
+      ]);
+
+      const reviewer = await read(h.reviewer);
+      expect(reviewer.configured[0]).not.toHaveProperty('keyUnreadable');
+      expect(logged).toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
