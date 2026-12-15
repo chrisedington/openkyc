@@ -4,6 +4,18 @@ import { useNavigate } from 'react-router';
 import { ApiError, authClient, confirmIdentity } from '../../lib/api.ts';
 
 /**
+ * Brings the banner into view and focuses its first control: the password box, or for someone
+ * without a password, the button that confirms with their sign-in.
+ */
+export function focusStepUp() {
+  const control = document.querySelector<HTMLElement>(
+    '[data-testid="step-up-password-input"], [data-testid="step-up-confirm-button"]',
+  );
+  control?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  control?.focus({ preventScroll: true });
+}
+
+/**
  * Confirms the signed-in person before sensitive changes, for five minutes. A password confirms it;
  * so does a sign-in from the last five minutes, for people without a password and for those who
  * have forgotten theirs. When that sign-in is older, the banner offers to sign in again.

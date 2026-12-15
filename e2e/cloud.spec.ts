@@ -54,6 +54,16 @@ test.describe.serial('Cloud sign-up', () => {
     await nameWorkspace(page, 'Duarte Payments', 'Inês Duarte');
     await maybeShot(page, 'cloud-first-cases.png', { fullPage: false });
 
+    // She has no password: a sensitive change points her to confirming with the sign-in she just made.
+    await page.goto('/settings?tab=workspace');
+    await page.getByTestId('workspace-privacy-url').fill('https://duarte-payments.example/privacy');
+    await page.getByTestId('workspace-save').click();
+    await expect(page.getByTestId('step-up-confirm-button')).toBeFocused();
+    await page.getByTestId('step-up-confirm-button').click();
+    await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
+    await page.getByTestId('workspace-save').click();
+    await expect(page.getByTestId('workspace-saved')).toBeVisible();
+
     // Another starts from the switcher, opens in its place, and both stay on the switcher.
     await page.getByTestId('workspace-switcher').click();
     await page.getByTestId('new-workspace-link').click();

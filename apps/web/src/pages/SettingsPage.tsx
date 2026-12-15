@@ -2,7 +2,7 @@ import { Fingerprint, Laptop, ShieldCheck } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { hasPassword, type MePayload } from '../components/AppShell.tsx';
-import { StepUpBanner } from '../components/settings/StepUpBanner.tsx';
+import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
 import { ApiKeysTab } from '../components/SettingsIntegrationsTabs.tsx';
 import { TeamSettings } from '../components/settings/TeamSettings.tsx';
 import { WebhookSettings } from '../components/settings/WebhookSettings.tsx';
@@ -12,13 +12,6 @@ import { ApiError, apiFetch, authClient } from '../lib/api.ts';
 
 const SETTINGS_TABS = ['security', 'workspace', 'team', 'api_keys', 'webhooks'] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
-
-/** Brings the step-up password box into view and puts the cursor in it. */
-function focusStepUp() {
-  const input = document.querySelector<HTMLInputElement>('[data-testid="step-up-password-input"]');
-  input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  input?.focus({ preventScroll: true });
-}
 
 interface SessionRow {
   id: string;
