@@ -18,7 +18,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
-import { readCredentials } from '@openkyc/pipeline';
+import { apiKeyOf, readCredentials } from '@openkyc/pipeline';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
@@ -149,7 +149,8 @@ const ProviderSaveSchema = z.object({
   provider: z.string().min(1),
   enabled: z.boolean(),
   settings: z.record(z.string(), z.unknown()).default({}),
-  credentials: z.record(z.string(), z.string()).optional(),
+  // Every provider that takes credentials takes one API key.
+  credentials: z.strictObject({ apiKey: z.string().trim().min(1) }).optional(),
 });
 
 export function registerConfigRoutes(
@@ -191,7 +192,7 @@ export function registerConfigRoutes(
           : {};
         return {
           ...row,
-          hasCredentials: Boolean(encryptedCredentials) && credentials !== null,
+          hasCredentials: Boolean(apiKeyOf(credentials)),
           keyUnreadable: credentials === null,
         };
       });

@@ -25,7 +25,7 @@ import {
 } from '@openkyc/adapters';
 import type { AgentAdapters } from '@openkyc/agents';
 import { planModels, type TextModelProvider } from '@openkyc/core';
-import { readCredentials } from './provider-credentials.ts';
+import { apiKeyOf, readCredentials } from './provider-credentials.ts';
 import {
   getOrCreateTenantDek,
   providerConfigs,
@@ -89,16 +89,16 @@ export async function buildTenantAdapters(
   const rows = await tx.select().from(providerConfigs).where(eq(providerConfigs.tenantId, tenantId));
   const enabled = rows.filter((r) => r.enabled);
   // Each row's key is read once, so one that cannot be read is logged once.
-  const credentials = new Map(
-    rows.map((r) => [r.id, readCredentials(runtime.crypto, dek, tenantId, r) ?? {}]),
+  const apiKeys = new Map(
+    rows.map((r) => [r.id, apiKeyOf(readCredentials(runtime.crypto, dek, tenantId, r))]),
   );
-  const credentialsOf = (row: { id: string }): Record<string, string> => credentials.get(row.id) ?? {};
+  const apiKeyFor = (row: { id: string }): string | undefined => apiKeys.get(row.id);
 
   const registries: RegistryAdapter[] = [];
   for (const cfg of enabled.filter((c) => c.family === 'registry')) {
-    const creds = credentialsOf(cfg);
-    if (cfg.provider === 'uk-companies-house' && creds['apiKey']) {
-      registries.push(new UkCompaniesHouseAdapter({ apiKey: creds['apiKey'] }));
+    const apiKey = apiKeyFor(cfg);
+    if (cfg.provider === 'uk-companies-house' && apiKey) {
+      registries.push(new UkCompaniesHouseAdapter({ apiKey }));
     } else if (cfg.provider === 'gleif') {
       registries.push(new GleifAdapter());
     } else if (cfg.provider === 'france-annuaire') {
@@ -113,7 +113,7 @@ export async function buildTenantAdapters(
   const screening: ScreeningAdapter = openSanctions
     ? new OpenSanctionsAdapter({
         baseUrl: stringSetting(openSanctions.settings, 'baseUrl'),
-        apiKey: credentialsOf(openSanctions)['apiKey'],
+        apiKey: apiKeyFor(openSanctions),
       })
     : localSanctions(runtime.db, tenantId);
 
@@ -125,7 +125,7 @@ export async function buildTenantAdapters(
       : null;
 
   // Who judges and who summarises comes from planModels, the same function the Providers page shows.
-  const keys = new Map(rows.map((r) => [`${r.family}:${r.provider}`, credentialsOf(r)['apiKey']]));
+  const keys = new Map(rows.map((r) => [`${r.family}:${r.provider}`, apiKeyFor(r)]));
   const keyOf = (family: string, provider: string) => keys.get(`${family}:${provider}`);
   // The plan only names a hosted provider that has a key, so the empty fallback is never sent.
   const textModel = (provider: TextModelProvider, modelId: string): AiSdkModelConfig =>
