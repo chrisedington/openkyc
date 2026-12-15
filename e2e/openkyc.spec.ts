@@ -3,6 +3,7 @@ import { askAgainAndWithdraw, reviewPersonCase } from './case-review.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
+import { announcer, expectAnnouncerReady, sendPhotoWith } from './announcements.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
@@ -167,12 +168,14 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const mobilePage = await mobileCtx.newPage();
     await mobilePage.goto(phoneUrl);
     await expectAccessibleScreen(mobilePage, 'step-id-document', 'ID document');
+    await expectAnnouncerReady(mobilePage);
     await maybeShot(mobilePage, '10-applicant-kyc-mobile.png');
-    // The server reads the photo itself: the applicant sends nothing but the image.
-    await mobilePage
-      .getByTestId('capture-id_front-file-input')
-      .setInputFiles(fixture('specimen-passport-photo'));
+    // The server reads the photo itself: the applicant sends nothing but the image. A screen reader
+    // hears how it went, and focus stays on the button that sent it.
+    await sendPhotoWith(mobilePage, 'capture-id_front-choose-file', fixture('specimen-passport-photo'));
     await expect(mobilePage.getByTestId('capture-id_front-done')).toBeVisible({ timeout: 30_000 });
+    await expect(announcer(mobilePage)).toHaveText('Your passport photo page: looks good');
+    await expect(mobilePage.getByTestId('capture-id_front-choose-file')).toBeFocused();
     await expectAccessible(mobilePage, 'ID document, read');
     await maybeShot(mobilePage, '10b-applicant-id-read-mobile.png');
     // The computer ticks the photo off as soon as the phone has sent it.
@@ -180,6 +183,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
       timeout: 15_000,
     });
     await expect(desktopPage.getByTestId('handoff-status')).toHaveText('Keep going on your phone');
+    await expect(announcer(desktopPage)).toHaveText('Done on your phone: Photo of your ID');
     await maybeShot(desktopPage, '10-1-applicant-handoff-progress-desktop.png', { fullPage: false });
     // A reload on the phone, as after its camera app, picks up where the person was.
     await mobilePage.getByTestId('applicant-next-button').click();
@@ -192,10 +196,15 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(mobilePage.getByTestId('liveness-instruction')).toHaveText(/turn your head/, {
       timeout: 20_000,
     });
+    await expect(announcer(mobilePage)).toContainText(/turn your head/);
     await maybeShot(mobilePage, '10d-applicant-selfie-camera-mobile.png');
     await expect(mobilePage.getByTestId('liveness-passed')).toBeVisible({ timeout: 45_000 });
+    // The start button has gone: focus waits on the step's heading, not the top of the page.
+    await expect(announcer(mobilePage)).toHaveText('Selfie done. That’s all we need from the camera.');
+    await expect(mobilePage.getByRole('heading', { level: 1 })).toBeFocused();
     await maybeShot(mobilePage, '10e-applicant-selfie-done-mobile.png');
     await nextStep(mobilePage, 'proof of address');
+    await expect(announcer(mobilePage)).toHaveText('');
 
     // Proof of address is optional in the starter workflow.
     await expect(mobilePage.getByTestId('step-poa')).toBeVisible();
@@ -319,8 +328,11 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     // The last screen offers the way back and counts down to it.
     await expect(applicant.getByTestId('applicant-return')).toHaveText(/Continue to/, { timeout: 20_000 });
     await expect(applicant.getByTestId('applicant-return-countdown')).toBeVisible();
+    await expect(announcer(applicant)).toHaveText(
+      /^Taking you back to .+ in 20 seconds\. Choose Stay here to stay on this page\.$/,
+    );
     await maybeShot(applicant, '14-applicant-return-mobile.png');
-    await applicant.waitForURL(/\/returned-from-kyc\?/, { timeout: 15_000 });
+    await applicant.waitForURL(/\/returned-from-kyc\?/, { timeout: 30_000 });
     const back = new URL(applicant.url());
     expect(back.searchParams.get('caseId')).toBe(created.id);
     expect(['processing', 'in_review', 'approved']).toContain(back.searchParams.get('status'));

@@ -126,13 +126,14 @@ export function ApplicantFlowPage() {
         className="flex min-h-dvh items-center justify-center bg-ink-50 text-ink-500"
         data-testid="applicant-loading"
       >
-        <Loader2 size={22} className="animate-spin" />
+        <Loader2 size={22} className="animate-spin" aria-hidden="true" />
+        <span className="sr-only">Loading your verification…</span>
       </div>
     );
   }
   if (!flow || !token) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-ink-50 p-4">
+      <main className="flex min-h-dvh items-center justify-center bg-ink-50 p-4">
         <div className="surface-card max-w-sm p-7 text-center" data-testid="applicant-link-unavailable">
           <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-surface-2 text-ink-500">
             <Link2Off size={22} aria-hidden="true" />
@@ -144,7 +145,7 @@ export function ApplicantFlowPage() {
             {error || 'It may have expired or been withdrawn.'} Ask the business that sent it for a new one.
           </p>
         </div>
-      </div>
+      </main>
     );
   }
 

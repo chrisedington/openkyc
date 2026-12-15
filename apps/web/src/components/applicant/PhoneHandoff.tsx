@@ -5,6 +5,7 @@ import { apiFetch } from '../../lib/api.ts';
 import { QrCode } from './QrCode.tsx';
 import { STEP_COPY, stepDone, type ApplicantProgress } from './steps.ts';
 import { ScreenHeading } from './ApplicantShell.tsx';
+import { useAnnounceChange } from './announcer.tsx';
 
 const COMPUTER_QUERY = '(hover: hover) and (pointer: fine) and (min-width: 640px)';
 const POLL_MS = 4_000;
@@ -26,6 +27,7 @@ export function useIsComputer(): boolean {
 
 /** Steps with something to send, which a checklist can tick off as they arrive. */
 const tracked = (step: WorkflowStep) => step.kind !== 'company_details' && step.kind !== 'registry_ownership';
+const labelOf = (step: WorkflowStep) => STEP_COPY[step.kind]?.short ?? step.label;
 
 interface Status {
   state: CaseState;
@@ -81,7 +83,10 @@ export function PhoneHandoff(props: {
   };
 
   const checklist = props.steps.filter(tracked);
-  const started = checklist.some((step) => stepDone(step.kind, progress));
+  const sent = checklist.filter((step) => stepDone(step.kind, progress));
+  const started = sent.length > 0;
+  // The checklist ticks itself off as the phone sends things; say so as it does.
+  useAnnounceChange(started ? `Done on your phone: ${sent.map(labelOf).join(', ')}` : null);
 
   return (
     <div className="fade-in flex flex-1 flex-col" data-testid="phone-handoff" data-handoff-link={link}>
@@ -98,7 +103,7 @@ export function PhoneHandoff(props: {
         <p className="mt-3 text-[12.5px] text-ink-500">Open your phone’s camera and point it at the code</p>
       </div>
 
-      <div className="mt-5" aria-live="polite">
+      <div className="mt-5">
         <p
           className="flex items-center gap-2 text-[12.5px] font-medium text-ink-600"
           data-testid="handoff-status"
@@ -126,9 +131,7 @@ export function PhoneHandoff(props: {
                 >
                   {done && <Check size={12} strokeWidth={2.5} />}
                 </span>
-                <span className={done ? 'text-ink-900' : 'text-ink-500'}>
-                  {STEP_COPY[step.kind]?.short ?? step.label}
-                </span>
+                <span className={done ? 'text-ink-900' : 'text-ink-500'}>{labelOf(step)}</span>
                 {done && <span className="sr-only">done</span>}
               </li>
             );

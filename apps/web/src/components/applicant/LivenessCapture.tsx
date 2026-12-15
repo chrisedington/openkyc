@@ -2,6 +2,8 @@ import { Check, ChevronLeft, ChevronRight, RotateCcw, ScanFace, UserCheck, Video
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LivenessHint, LivenessPose, LivenessState } from '@openkyc/core/browser';
 import { apiFetch, ApiError } from '../../lib/api.ts';
+import { useKeepFocus } from '../../lib/use-keep-focus.ts';
+import { useAnnounceChange } from './announcer.tsx';
 
 interface FrameAnswer {
   state: LivenessState;
@@ -218,11 +220,30 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
     }
   };
 
+  const handedOff = phase.kind === 'handed_off' || (phase.kind === 'retry' && props.progress.settled);
+  // The camera's instructions and corrections, said as they change; a problem is an alert of its own.
+  useAnnounceChange(
+    phase.kind === 'starting'
+      ? 'Starting the camera…'
+      : phase.kind === 'running'
+        ? [HINT_COPY[phase.hint], INSTRUCTION[phase.steps[phase.stepIndex] ?? 'center']]
+            .filter(Boolean)
+            .join('. ')
+        : phase.kind === 'passed'
+          ? 'Selfie done. That’s all we need from the camera.'
+          : handedOff
+            ? 'You can carry on. A person will compare your photos instead.'
+            : null,
+  );
+  const startRef = useRef<HTMLButtonElement>(null);
+  const keepFocus = useKeepFocus(() => startRef.current);
+
   if (phase.kind === 'passed') {
     return (
       <div
         className="fade-in flex flex-col items-center rounded-2xl bg-approved-soft px-6 py-8 text-center"
         data-testid="liveness-passed"
+        onFocus={keepFocus.onFocus}
       >
         <span className="capture-pop flex size-14 items-center justify-center rounded-full bg-approved text-white">
           <Check size={28} strokeWidth={2.5} />
@@ -234,11 +255,12 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
   }
 
   // Out of attempts after an expiry: the server has settled the step.
-  if (phase.kind === 'handed_off' || (phase.kind === 'retry' && props.progress.settled)) {
+  if (handedOff) {
     return (
       <div
         className="fade-in flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-8 text-center"
         data-testid="liveness-handed-off"
+        onFocus={keepFocus.onFocus}
       >
         <span className="capture-pop flex size-14 items-center justify-center rounded-full bg-white text-brand shadow-sm">
           <UserCheck size={26} />
@@ -256,7 +278,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
     const pose = phase.steps[phase.stepIndex] ?? 'center';
     const hint = HINT_COPY[phase.hint];
     return (
-      <div className="space-y-3" data-testid="liveness-running">
+      <div className="space-y-3" data-testid="liveness-running" onFocus={keepFocus.onFocus}>
         <div className="relative mx-auto aspect-[3/4] w-full max-w-[340px] overflow-hidden rounded-3xl bg-ink-950">
           <video
             ref={videoRef}
@@ -298,11 +320,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
             </div>
           )}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-950/85 to-transparent px-4 pt-10 pb-4 text-center">
-            <p
-              className="text-[16px] font-semibold text-white"
-              aria-live="polite"
-              data-testid="liveness-instruction"
-            >
+            <p className="text-[16px] font-semibold text-white" data-testid="liveness-instruction">
               {INSTRUCTION[pose]}
             </p>
             <p className="mt-0.5 h-4 text-[12.5px] text-amber-200" data-testid="liveness-hint">
@@ -314,6 +332,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
           {phase.steps.map((step, i) => (
             <li
               key={step}
+              aria-current={i === phase.stepIndex ? 'step' : undefined}
               className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors duration-300 ${
                 i < phase.stepIndex
                   ? 'bg-approved-soft text-approved'
@@ -324,6 +343,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
             >
               {i < phase.stepIndex && <Check size={11} strokeWidth={3} />}
               {POSE_LABEL[step]}
+              {i < phase.stepIndex && <span className="sr-only">, done</span>}
             </li>
           ))}
         </ol>
@@ -333,7 +353,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
 
   const problem = phase.kind === 'retry' || phase.kind === 'camera_error' ? phase.reason : null;
   return (
-    <div className="space-y-4" data-testid="liveness-intro">
+    <div className="space-y-4" data-testid="liveness-intro" onFocus={keepFocus.onFocus}>
       <div className="flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-7 text-center">
         <span className="flex size-14 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">
           {phase.kind === 'camera_error' ? <VideoOff size={26} /> : <ScanFace size={28} />}
@@ -363,12 +383,14 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
           {problem}
         </p>
       )}
+      {/* Busy rather than disabled while the camera starts, so it keeps focus. */}
       <button
+        ref={startRef}
         type="button"
-        onClick={() => void start()}
-        disabled={phase.kind === 'starting'}
+        onClick={phase.kind === 'starting' ? undefined : () => void start()}
+        aria-disabled={phase.kind === 'starting' || undefined}
         data-testid="liveness-start"
-        className="btn-press flex w-full items-center justify-center gap-2 rounded-xl bg-ink-950 py-3 text-[13.5px] font-medium text-white hover:bg-ink-800 disabled:opacity-60"
+        className="btn-press flex w-full items-center justify-center gap-2 rounded-xl bg-ink-950 py-3 text-[13.5px] font-medium text-white hover:bg-ink-800 aria-disabled:opacity-60"
       >
         {phase.kind === 'retry' || phase.kind === 'camera_error' ? (
           <RotateCcw size={15} />

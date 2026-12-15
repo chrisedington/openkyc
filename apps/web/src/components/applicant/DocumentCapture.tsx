@@ -2,6 +2,8 @@ import { AlertTriangle, Camera, Check, FileText, RotateCcw, Upload } from 'lucid
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ApiError, uploadForm } from '../../lib/api.ts';
 import { prepareForUpload } from '../../lib/images.ts';
+import { useKeepFocus } from '../../lib/use-keep-focus.ts';
+import { useAnnounceChange } from './announcer.tsx';
 
 export type UploadSlot = 'id_front' | 'id_back' | 'proof_of_address' | 'corporate_document';
 
@@ -136,16 +138,34 @@ export function DocumentCapture(props: {
 
   const accept = `image/jpeg,image/png,image/webp${props.acceptPdf ? ',application/pdf' : ''}`;
   const needsRetake = phase.kind === 'done' && phase.feedback && !phase.kept;
+  const advice = phase.kind === 'done' && phase.feedback ? adviceFor(phase.feedback, props.expects) : [];
+  const sending = phase.kind === 'sending';
+
+  // What sighted people see on the photo, said to screen readers. A failure is an alert of its own.
+  useAnnounceChange(
+    phase.kind === 'sending'
+      ? phase.progress < 1
+        ? 'Uploading…'
+        : 'Reading your document…'
+      : phase.kind === 'done' && phase.feedback
+        ? phase.kept
+          ? `${props.title}: ${advice.length === 0 ? 'looks good' : 'uploaded'}`
+          : `This photo may be hard to check. ${advice.join(' ')}`
+        : null,
+  );
+  const retakeRef = useRef<HTMLButtonElement>(null);
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  const keepFocus = useKeepFocus(() => retakeRef.current ?? buttonsRef.current?.querySelector('button'));
 
   return (
-    <div className="space-y-2.5" data-testid={`capture-${props.slot}`}>
+    <div className="space-y-2.5" data-testid={`capture-${props.slot}`} onFocus={keepFocus.onFocus}>
       <input
         ref={cameraRef}
         id={`${inputId}-camera`}
         type="file"
         accept="image/*"
         capture="environment"
-        aria-label={`Take a photo: ${props.title}`}
+        aria-hidden
         className="sr-only"
         tabIndex={-1}
         data-testid={`capture-${props.slot}-camera-input`}
@@ -156,7 +176,7 @@ export function DocumentCapture(props: {
         id={`${inputId}-file`}
         type="file"
         accept={accept}
-        aria-label={`Choose a file: ${props.title}`}
+        aria-hidden
         className="sr-only"
         tabIndex={-1}
         data-testid={`capture-${props.slot}-file-input`}
@@ -201,7 +221,7 @@ export function DocumentCapture(props: {
           ))}
 
         {phase.kind === 'sending' && (
-          <div className="absolute inset-0 overflow-hidden" aria-live="polite">
+          <div className="absolute inset-0 overflow-hidden">
             <div className="absolute inset-0 bg-ink-950/45" />
             <div className="capture-scan absolute inset-x-0 h-1/4 bg-gradient-to-b from-transparent via-verdigris-300/45 to-transparent" />
             <div className="absolute inset-x-4 bottom-4 rounded-xl bg-ink-950/75 px-3.5 py-2.5 text-white backdrop-blur">
@@ -227,9 +247,7 @@ export function DocumentCapture(props: {
             data-testid={`capture-${props.slot}-done`}
           >
             <Check size={13} strokeWidth={2.5} />{' '}
-            {phase.feedback && adviceFor(phase.feedback, props.expects).length === 0
-              ? 'Looks good'
-              : 'Uploaded'}
+            {phase.feedback && advice.length === 0 ? 'Looks good' : 'Uploaded'}
           </span>
         )}
       </div>
@@ -243,13 +261,15 @@ export function DocumentCapture(props: {
             <AlertTriangle size={14} /> This photo may be hard to check
           </p>
           <ul className="mt-1.5 space-y-0.5 text-[12.5px] leading-relaxed text-ink-700">
-            {(phase.feedback ? adviceFor(phase.feedback, props.expects) : []).map((line) => (
+            {advice.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
           <div className="mt-3 flex gap-2">
             <button
+              ref={retakeRef}
               type="button"
+              aria-label={`Retake: ${props.title}`}
               onClick={() => pick(isTouch() ? cameraRef.current : fileRef.current)}
               data-testid={`capture-${props.slot}-retake`}
               className="btn-press flex items-center gap-1.5 rounded-lg bg-ink-950 px-3 py-2 text-[12.5px] font-medium text-white hover:bg-ink-800"
@@ -278,21 +298,26 @@ export function DocumentCapture(props: {
         </p>
       )}
 
-      {phase.kind !== 'sending' && !needsRetake && (
-        <div className="flex gap-2">
+      {/* Kept while a photo is sending, so the button the person pressed keeps focus. */}
+      {!needsRetake && (
+        <div className="flex gap-2" ref={buttonsRef}>
           {isTouch() && (
             <CaptureButton
+              busy={sending}
               primary={phase.kind === 'empty' || phase.kind === 'error'}
               onClick={() => pick(cameraRef.current)}
               testId={`capture-${props.slot}-take-photo`}
+              of={props.title}
               icon={<Camera size={15} />}
               label={phase.kind === 'empty' ? 'Take a photo' : 'Retake'}
             />
           )}
           <CaptureButton
+            busy={sending}
             primary={!isTouch() && (phase.kind === 'empty' || phase.kind === 'error')}
             onClick={() => pick(fileRef.current)}
             testId={`capture-${props.slot}-choose-file`}
+            of={props.title}
             icon={<Upload size={15} />}
             label={phase.kind === 'empty' || phase.kind === 'error' ? 'Choose a file' : 'Replace'}
           />
@@ -303,18 +328,24 @@ export function DocumentCapture(props: {
 }
 
 function CaptureButton(props: {
+  /** A photo is sending: the button stays focusable, so focus is not lost, but does nothing. */
+  busy: boolean;
   primary: boolean;
   onClick: () => void;
   testId: string;
+  /** The document it is for, so two slots on one screen are told apart when heard. */
+  of: string;
   icon: ReactNode;
   label: string;
 }) {
   return (
     <button
       type="button"
-      onClick={props.onClick}
+      aria-label={`${props.label}: ${props.of}`}
+      aria-disabled={props.busy || undefined}
+      onClick={props.busy ? undefined : props.onClick}
       data-testid={props.testId}
-      className={`btn-press flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-[13px] font-medium ${
+      className={`btn-press flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-[13px] font-medium aria-disabled:pointer-events-none aria-disabled:opacity-50 ${
         props.primary
           ? 'bg-ink-950 text-white hover:bg-ink-800'
           : 'border border-border bg-white text-ink-800 hover:bg-ink-50'

@@ -1,9 +1,13 @@
 import { ArrowRight, CheckCircle2, Clock3, Monitor, XCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { publicCaseStatus, type CaseState } from '@openkyc/core/browser';
+import { useKeepFocus } from '../../lib/use-keep-focus.ts';
 import { ScreenHeading } from './ApplicantShell.tsx';
+import { useAnnounce } from './announcer.tsx';
 
-const RETURN_DELAY_SECONDS = 5;
+// Going back by itself is a time limit on reading this screen. WCAG 2.2.1 asks for at least twenty
+// seconds to stop it with one action, which is what Stay here does.
+const RETURN_DELAY_SECONDS = 20;
 
 interface Copy {
   tone: 'approved' | 'waiting' | 'closed';
@@ -79,6 +83,19 @@ export function CompleteScreen(props: {
     return () => window.clearTimeout(timer);
   }, [secondsLeft, href]);
 
+  // Said once, after the heading: a number read out every second would talk over the screen.
+  const announce = useAnnounce();
+  const countsDown = href !== null && props.autoReturn;
+  useEffect(() => {
+    if (countsDown) {
+      announce(
+        `Taking you back to ${props.brandName} in ${RETURN_DELAY_SECONDS} seconds. Choose Stay here to stay on this page.`,
+      );
+    }
+  }, [countsDown, announce, props.brandName]);
+  const returnRef = useRef<HTMLAnchorElement>(null);
+  const keepFocus = useKeepFocus(() => returnRef.current);
+
   const Icon = copy.tone === 'approved' ? CheckCircle2 : copy.tone === 'closed' ? XCircle : Clock3;
   const badge =
     copy.tone === 'approved'
@@ -92,6 +109,7 @@ export function CompleteScreen(props: {
       className="fade-in flex flex-1 flex-col items-center justify-center py-10 text-center"
       data-testid="applicant-complete-screen"
       data-state={props.state}
+      onFocus={keepFocus.onFocus}
     >
       <span className={`capture-pop flex size-16 items-center justify-center rounded-full ${badge}`}>
         <Icon size={copy.tone === 'approved' ? 30 : 28} />
@@ -131,6 +149,7 @@ export function CompleteScreen(props: {
       {href && (
         <div className="mt-6 flex w-full flex-col items-center gap-2.5">
           <a
+            ref={returnRef}
             href={href}
             className="btn-press flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-ink-950 text-[14px] font-medium text-white hover:bg-ink-800"
             data-testid="applicant-return"
@@ -139,11 +158,7 @@ export function CompleteScreen(props: {
             <ArrowRight size={15} />
           </a>
           {secondsLeft !== null && (
-            <p
-              className="text-[12.5px] text-ink-500"
-              aria-live="polite"
-              data-testid="applicant-return-countdown"
-            >
+            <p className="text-[12.5px] text-ink-500" data-testid="applicant-return-countdown">
               Taking you back in {secondsLeft}s ·{' '}
               <button
                 type="button"
