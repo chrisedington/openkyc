@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { MediaArticle } from '@openkyc/adapters';
+import type { JudgmentFailure, MediaArticle } from '@openkyc/adapters';
 import type { CheckReasonCode, CheckResult, RecommendationClaim, ScreeningMatchRecord } from '@openkyc/core';
-import { judge, JUDGMENT_UNAVAILABLE_WARNING, type Judged } from './judge.ts';
+import { judge, judgmentUnavailableWarning, type Judged } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import type { ScreeningTarget } from './specialist-registry.ts';
 import type { AgentAdapters } from './types.ts';
@@ -67,7 +67,7 @@ export async function runScreeningAndMediaSpecialist(
     });
   } else {
     const failedNames: string[] = [];
-    let unjudgedMatches = 0;
+    const unjudgedBy: JudgmentFailure[] = [];
     for (const target of uniqueTargets) {
       let candidates: Awaited<ReturnType<typeof adapters.screening.screen>>;
       try {
@@ -95,7 +95,7 @@ export async function runScreeningAndMediaSpecialist(
             programs: cand.programs,
           }),
         );
-        if (!judged.ok) unjudgedMatches += 1;
+        if (!judged.ok) unjudgedBy.push(...judged.failures);
 
         matches.push({
           id: `sm_${randomUUID().slice(0, 10)}`,
@@ -135,12 +135,12 @@ export async function runScreeningAndMediaSpecialist(
       warnings: [
         ...(failedNames.length > 0 ? ['Screening failed for some names; run it again before deciding.'] : []),
         ...(matches.length > 0 ? ['A person must confirm or dismiss every possible match.'] : []),
-        ...(unjudgedMatches > 0 ? [JUDGMENT_UNAVAILABLE_WARNING] : []),
+        ...(unjudgedBy.length > 0 ? [judgmentUnavailableWarning(unjudgedBy)] : []),
       ],
       reasonCodes: [
         ...(failedNames.length > 0 ? ['PROVIDER_UNREACHABLE' as const] : []),
         ...new Set(matches.map((m) => MATCH_CODES[m.listCategory])),
-        ...(unjudgedMatches > 0 ? ['DECISION_MODEL_UNAVAILABLE' as const] : []),
+        ...(unjudgedBy.length > 0 ? ['DECISION_MODEL_UNAVAILABLE' as const] : []),
       ],
       data: {
         screenedCount: uniqueTargets.length - failedNames.length,
@@ -239,6 +239,7 @@ async function judgeMedia(
     votes?: Array<{ modelId: string; probability: number; severity: string }>;
   }> = [];
   const unjudged: Array<{ title: string; url: string }> = [];
+  const unjudgedBy: JudgmentFailure[] = [];
   for (const art of articles) {
     const judged = await judge(adapters.decisionModel, (model) =>
       model.judgeAdverseMedia({
@@ -249,6 +250,7 @@ async function judgeMedia(
     );
     if (!judged.ok) {
       unjudged.push({ title: art.title, url: art.url });
+      unjudgedBy.push(...judged.failures);
       continue;
     }
     const j = judged.judgment;
@@ -292,7 +294,7 @@ async function judgeMedia(
     riskPoints: relevant.length > 0 ? 18 : 0,
     warnings: [
       ...relevant.map((r) => `Adverse media (${r.severity}): ${r.title}`),
-      ...(unjudged.length > 0 ? [JUDGMENT_UNAVAILABLE_WARNING] : []),
+      ...(unjudgedBy.length > 0 ? [judgmentUnavailableWarning(unjudgedBy)] : []),
     ],
     reasonCodes: [
       ...(relevant.length > 0 ? (['ADVERSE_MEDIA_FOUND'] as const) : []),

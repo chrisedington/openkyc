@@ -10,7 +10,7 @@ import {
   type FieldComparison,
 } from '@openkyc/core';
 import { identityImages } from './identity-images.ts';
-import { judge, JUDGMENT_UNAVAILABLE_WARNING } from './judge.ts';
+import { judge, judgmentUnavailableWarning } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import { proofOfAddressCheck } from './specialist-address.ts';
 import { livenessFaceCheck } from './specialist-face.ts';
@@ -64,13 +64,17 @@ async function fromMrz(
         mismatchedFields: [],
         comparisons: [],
       };
-  // The model is told whether a document number was read, not the number itself.
+  // The model is told which fields are wrong and whether a number was read, never the values.
   const holder = `${mrz.firstName ?? ''} ${mrz.lastName ?? ''}`.trim();
   const judged = await judge(adapters.decisionModel, (model) =>
     model.judgeDocumentQuality({
       documentType: mrz.format,
       mrzValid: mrz.checkDigitsValid && !mrz.isExpired,
-      mrzWarnings: [...mrz.warnings, ...cross.mismatches],
+      mrzWarnings: [
+        ...mrz.failedFields.map((field) => `${field} is not valid`),
+        ...(mrz.isExpired ? ['the document has expired'] : []),
+        ...cross.comparisons.filter((c) => !c.matches).map((c) => `${c.field} differs from the application`),
+      ],
       extractedTextSummary: `${holder} · ${mrz.documentNumber ? 'document number read' : 'no document number'}`,
       declaredName: person?.fullName,
     }),
@@ -85,7 +89,8 @@ async function fromMrz(
   };
   const country = mrz.issuingState ?? undefined;
   const tampered = judged.ok && judged.judgment.tamperRiskProbability >= 0.6;
-  const unjudged = !judged.ok;
+  const unjudgedBy = judged.ok ? [] : judged.failures;
+  const unjudged = unjudgedBy.length > 0;
   // Every finding, whichever one sets the detail. Fields read from an MRZ whose check digits fail
   // may be misread, so mismatches against them are left out. The tamper judgment is given the
   // other MRZ findings, so it counts as its own finding only when there were none.
@@ -153,7 +158,7 @@ async function fromMrz(
       ...review(
         reasonCodes,
         'The decision model did not answer, so a person must check the document for signs of editing.',
-        [JUDGMENT_UNAVAILABLE_WARNING],
+        [judgmentUnavailableWarning(unjudgedBy)],
         data,
         0,
       ),

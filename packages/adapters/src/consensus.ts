@@ -86,6 +86,8 @@ export interface JudgmentFailure {
   modelId: string;
   kind: string;
   status?: number;
+  /** Why a model set to judge cannot be asked at all, such as a missing API key. */
+  notSetUp?: string;
 }
 
 export function describeFailure(modelId: string, error: unknown): JudgmentFailure {
@@ -132,7 +134,9 @@ export class UnavailableDecisionAdapter implements DecisionModelAdapter {
 
   private fail(): Promise<never> {
     return Promise.reject(
-      new DecisionModelUnavailableError([{ modelId: this.descriptor.id, kind: `not set up: ${this.why}` }]),
+      new DecisionModelUnavailableError([
+        { modelId: this.descriptor.id, kind: 'NotSetUp', notSetUp: this.why },
+      ]),
     );
   }
 
