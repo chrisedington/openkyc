@@ -50,6 +50,10 @@ The return redirect carries `caseId` and `status` where Didit's carried `verific
 | Declined | `declined` |
 | Resubmitted | `awaiting_applicant`, with `requestedSteps` set |
 | Abandoned, Expired | `expired` |
+| Kyc Expired | None: an approved case stays approved. To verify someone again, open a new case. |
+| None | `withdrawn`: you withdrew the case before it was decided, and the link stopped working. |
+
+These are all seven values of `status` today.
 
 Two differences matter for state handling:
 
@@ -75,6 +79,14 @@ The full list is `CHECK_REASON_CODES` in `packages/core/src/reason-codes.ts`.
 | `Declined` | `POST /api/v1/cases/{id}/decision` with `"outcome": "declined"`, for a case in the review queue. Before it gets there, withdraw it instead: the customer's link stops working and the status becomes `withdrawn`. |
 | `Approved` | The same call with `"outcome": "approved"`, once the policy allows approvals too. Refused when screening did not run or a match is open. |
 | `Resubmitted` | No API call: a reviewer asks the customer for more in the console, and the status goes back to `awaiting_applicant`. |
+
+| Didit field | OpenKYC field |
+| --- | --- |
+| `comment` | `reason`, 3 to 1,000 characters |
+| None | `decidedBy`, required: your ID for the person who decided. It is recorded with the decision and never shown to the customer. |
+| `send_email` | Not needed: OpenKYC does not email the customer. |
+
+A review note (`POST /v3/sessions/{id}/reviews/` with `comment`) becomes `POST /api/v1/cases/{id}/notes` with `body`, up to 2,000 characters. Notes never change the status.
 
 Didit refuses a repeated status with HTTP 400. OpenKYC answers `409` with `"error": "same_status"`. Every refusal is in the error table in [Integrating OpenKYC](integrating.md#5-decide-in-your-own-system-optional).
 
