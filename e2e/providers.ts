@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test';
+import { Pool } from 'pg';
 import { maybeShot } from './helpers.ts';
+import { E2E_DB_URL } from './settings.ts';
 
 interface SavedProvider {
   provider: string;
@@ -92,6 +94,19 @@ export async function expectProviderSaveKeepsSettings(page: Page) {
   await page.goto('/cases');
 }
 
+/** Leaves a provider's stored key unreadable, as a damaged value or a partial restore would. */
+async function breakStoredKey(provider: string) {
+  const pool = new Pool({ connectionString: E2E_DB_URL, max: 1 });
+  try {
+    await pool.query(
+      "UPDATE provider_configs SET encrypted_credentials = 'not-a-ciphertext' WHERE provider = $1",
+      [provider],
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
 /**
  * Saving a key lets a provider be switched on, and a text-model provider's key and models save
  * together. Both stay off, so no case reaches them.
@@ -106,6 +121,19 @@ async function expectKeySaves(page: Page) {
     'placeholder',
     'Saved · type a new key to replace it',
   );
+
+  // A saved key the server cannot read counts as none, says so, and is fixed by saving it again.
+  await breakStoredKey('uk-companies-house');
+  await page.reload();
+  await expect(page.getByTestId('provider-key-unreadable-uk-companies-house')).toBeVisible();
+  await expect(page.getByTestId('provider-switch-uk-companies-house')).toBeDisabled();
+  await page.getByTestId('provider-uk-companies-house').scrollIntoViewIfNeeded();
+  await maybeShot(page, '02m-providers-key-unreadable-desktop.png', { fullPage: false });
+  await page.getByTestId('provider-key-uk-companies-house').fill('ch-test-key');
+  await page.getByTestId('provider-save-uk-companies-house').click();
+  await expect(page.getByTestId('provider-saved-uk-companies-house')).toBeVisible();
+  await expect(page.getByTestId('provider-key-unreadable-uk-companies-house')).toHaveCount(0);
+  await expect(page.getByTestId('provider-switch-uk-companies-house')).toBeEnabled();
 
   await page.getByTestId('provider-key-openrouter').fill('or-test-key');
   await page.getByTestId('provider-judge-add-openrouter').click();

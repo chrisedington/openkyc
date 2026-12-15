@@ -18,6 +18,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
+import { apiKeyOf, readCredentials } from '@openkyc/pipeline';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
@@ -148,7 +149,8 @@ const ProviderSaveSchema = z.object({
   provider: z.string().min(1),
   enabled: z.boolean(),
   settings: z.record(z.string(), z.unknown()).default({}),
-  credentials: z.record(z.string(), z.string()).optional(),
+  // Every provider that takes credentials takes one API key.
+  credentials: z.strictObject({ apiKey: z.string().trim().min(1) }).optional(),
 });
 
 export function registerConfigRoutes(
@@ -164,27 +166,41 @@ export function registerConfigRoutes(
   // the address of a self-hosted server.
   app.get('/api/v1/providers', guard({ sessionOnly: true }), async (c) => {
     const authCtx = sessionAuth(c);
-    const configured = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
-      tx
+    const rows = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+      const stored = await tx
         .select({
           id: providerConfigs.id,
           family: providerConfigs.family,
           provider: providerConfigs.provider,
           enabled: providerConfigs.enabled,
           settings: providerConfigs.settings,
-          hasCredentials: providerConfigs.encryptedCredentials,
+          encryptedCredentials: providerConfigs.encryptedCredentials,
           lastTestedAt: providerConfigs.lastTestedAt,
           lastTestStatus: providerConfigs.lastTestStatus,
           updatedAt: providerConfigs.updatedAt,
         })
         .from(providerConfigs)
-        .where(eq(providerConfigs.tenantId, authCtx.tenantId)),
-    );
+        .where(eq(providerConfigs.tenantId, authCtx.tenantId));
+      const dek = stored.some((r) => r.encryptedCredentials)
+        ? await getOrCreateTenantDek(tx, runtime.crypto, authCtx.tenantId)
+        : null;
+      // A key counts only if it can be read, as in the investigation, so the page and the plan
+      // say a key is missing exactly when the checks will find none.
+      return stored.map(({ encryptedCredentials, ...row }) => {
+        const credentials = dek
+          ? readCredentials(runtime.crypto, dek, authCtx.tenantId, { ...row, encryptedCredentials })
+          : {};
+        return {
+          ...row,
+          hasCredentials: Boolean(apiKeyOf(credentials)),
+          keyUnreadable: credentials === null,
+        };
+      });
+    });
     const [sanctions] = await runtime.db
       .select({ count: count() })
       .from(sanctionsEntries)
       .where(eq(sanctionsEntries.tenantId, authCtx.tenantId));
-    const rows = configured.map((r) => ({ ...r, hasCredentials: Boolean(r.hasCredentials) }));
     const admin = isAdminRole(authCtx.role);
     return c.json({
       catalog: PROVIDER_CATALOG,
