@@ -11,9 +11,7 @@ export type JobType =
   | 'timer.claim_lease'
   | 'timer.second_approval_sla'
   | 'webhook.deliver'
-  | 'sanctions.sync'
-  | 'retention.purge'
-  | 'monitoring.rescreen';
+  | 'retention.purge';
 
 export interface EnqueueJobInput {
   type: JobType;

@@ -132,7 +132,6 @@ export async function createCase(
           applicantTokenHash: hashSecret(applicantToken),
           returnUrl: data.returnUrl ?? null,
           metadata: data.metadata,
-          monitoringEnabled: data.monitoringEnabled,
         })
         .onConflictDoNothing({ target: [cases.tenantId, cases.referenceCode] })
         .returning({ id: cases.id });

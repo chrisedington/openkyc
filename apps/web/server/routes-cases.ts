@@ -70,7 +70,23 @@ export function registerCaseRoutes(
   });
 
   app.post('/api/v1/cases', guard({ scope: 'cases:write', roles: REVIEWER_ROLES }), async (c) => {
-    const parsed = CreateCaseSchema.safeParse(await c.req.json().catch(() => null));
+    const body: unknown = await c.req.json().catch(() => null);
+    // Asked for and quietly not done would be worse than refused: say so.
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'monitoringEnabled' in body &&
+      body.monitoringEnabled === true
+    ) {
+      return c.json(
+        {
+          error: 'monitoring_unavailable',
+          message: 'Ongoing monitoring is not built yet. To screen someone again, open a new case for them.',
+        },
+        400,
+      );
+    }
+    const parsed = CreateCaseSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
     const created = await createCase(runtime, config, c.get('auth'), parsed.data);

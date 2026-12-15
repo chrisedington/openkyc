@@ -166,4 +166,5 @@ It needs the development Postgres from `docker-compose.dev.yml` and the Playwrig
   - proof of address, which is stored but not read
   - any photo the server could not read
 - Document authenticity is judged from the MRZ check digits, expiry, specimen markers and image quality. Nothing inspects security features such as holograms or microprint.
+- **Ongoing monitoring is not built.** A person or company is screened when their case is investigated, and not again. Importing a new sanctions list does not re-screen anyone already decided. To screen someone again, open a new case for them. A create call that asks for `monitoringEnabled: true` is refused with `monitoring_unavailable` rather than accepted and ignored.
 - The applicant page converts photos to JPEG in the browser when the browser can decode them, which includes HEIC in Safari. A HEIC file that reaches the server unconverted is refused with a message asking for JPEG or PNG.

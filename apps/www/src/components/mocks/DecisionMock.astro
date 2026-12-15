@@ -5,7 +5,7 @@ import Icon from '../ui/Icon.astro';
 const log = [
   { who: 'Case agent', agent: true, what: 'Recommended approve, 6 sources cited', when: '10:45' },
   { who: 'Maya Osei', agent: false, what: 'Confirmed D. Reyes is a false positive', when: '11:02' },
-  { who: 'Maya Osei', agent: false, what: 'Approved, enhanced monitoring for 12 months', when: '11:03' },
+  { who: 'Maya Osei', agent: false, what: 'Approved, with the reason above', when: '11:03' },
   { who: 'Policy', agent: false, what: 'Second approval not required: risk medium', when: '11:03' },
 ];
 ---
@@ -22,7 +22,6 @@ const log = [
     <p class="text-[12px] text-ink-400">Reason, written by the reviewer</p>
     <p class="mt-1 leading-relaxed text-ink-800">
       Possible match is a different person (born 1961, other nationality). Ownership and directors verified.
-      Approve with enhanced monitoring.
     </p>
   </div>
   <p class="mt-5 font-mono text-[10px] tracking-wider text-ink-400 uppercase">Audit log · append-only</p>

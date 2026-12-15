@@ -30,7 +30,6 @@ export const CreateCaseSchema = z
     externalRef: z.string().min(1).max(120).optional(),
     returnUrl: ReturnUrlSchema.optional(),
     metadata: CaseMetadataSchema.default({}),
-    monitoringEnabled: z.boolean().default(false),
   })
   .refine((data) => data.subjectType !== 'person' || data.person, {
     path: ['person'],
@@ -54,7 +53,7 @@ export interface CreateCaseResponse {
 }
 
 /** The console's queues, as the sidebar links them. */
-export const CASE_QUEUES = ['needs_review', 'assigned', 'waiting', 'alerts'] as const;
+export const CASE_QUEUES = ['needs_review', 'assigned', 'waiting', 'high_risk'] as const;
 
 export const ListCasesQuerySchema = z.object({
   queue: z.enum(CASE_QUEUES).optional(),
@@ -83,8 +82,6 @@ export interface CaseListItem {
   policyVersion: number;
   claimedByUserId: string | null;
   pendingOutcome: string | null;
-  monitoringEnabled: boolean;
-  monitoringAlertCount: number;
   tags: string[];
   /** Checks that have run: zero until the case has been investigated. */
   checkCount: number;

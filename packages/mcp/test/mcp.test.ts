@@ -10,7 +10,7 @@ const queues: QueueCounts = {
   needsReview: 1,
   assignedToMe: 0,
   waitingOnApplicant: 1,
-  monitoringAlerts: 0,
+  highRisk: 0,
   investigating: 0,
   totalCases: 2,
 };
