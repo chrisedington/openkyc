@@ -122,68 +122,86 @@ async function executeWebhookDelivery(
   const bodyObj = (payload['body'] ?? {}) as Record<string, unknown>;
   if (!webhookId) return;
 
-  let deliveryFailureMessage: string | null = null;
-
-  await withTenant(runtime.db, tenantId, async (tx) => {
+  // Read the endpoint and its secret, then call the receiver with no transaction open: a slow
+  // receiver would otherwise hold a connection and a snapshot for as long as the call takes.
+  const endpoint = await withTenant(runtime.db, tenantId, async (tx) => {
     const [wh] = await tx
-      .select()
+      .select({ id: webhooks.id, url: webhooks.url, encryptedSecret: webhooks.encryptedSecret })
       .from(webhooks)
       .where(and(eq(webhooks.id, webhookId), eq(webhooks.tenantId, tenantId), eq(webhooks.active, true)))
       .limit(1);
-    if (!wh) return;
-
+    if (!wh) return null;
     const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
-    const secret = runtime.crypto.decryptString(dek, tenantId, wh.encryptedSecret);
-    const rawBody = JSON.stringify(bodyObj);
-    const timestampSec = Math.floor(Date.now() / 1000);
-    const sigHeader = signWebhookPayload(secret, timestampSec, rawBody);
+    return {
+      id: wh.id,
+      url: wh.url,
+      secret: runtime.crypto.decryptString(dek, tenantId, wh.encryptedSecret),
+    };
+  });
+  if (!endpoint) return;
 
-    let status = 'failed';
-    let httpStatus: number | null = null;
-    let preview = '';
-    const started = performance.now();
+  const rawBody = JSON.stringify(bodyObj);
+  const signature = signWebhookPayload(endpoint.secret, Math.floor(Date.now() / 1000), rawBody);
+  const started = performance.now();
+  const outcome = await postSigned(endpoint.url, eventName, signature, rawBody);
+  const durationMs = Math.round(performance.now() - started);
 
-    try {
-      const res = await safeFetch(wh.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-OpenKYC-Event': eventName,
-          'X-OpenKYC-Signature': sigHeader,
-        },
-        body: rawBody,
-        timeoutMs: 8_000,
-        // A receiver gives its final address; following a redirect would re-send the signed body elsewhere.
-        maxRedirects: 0,
-      });
-      httpStatus = res.status;
-      status = res.ok ? 'delivered' : 'failed';
-      preview = res.text.slice(0, 300);
-    } catch (err) {
-      preview = err instanceof Error ? err.message.slice(0, 300) : 'Delivery error';
-    }
-
+  const recorded = await withTenant(runtime.db, tenantId, async (tx) => {
+    // Removed while the call was out: its deliveries went with it, and there is nothing to retry.
+    const [still] = await tx
+      .select({ id: webhooks.id })
+      .from(webhooks)
+      .where(and(eq(webhooks.id, endpoint.id), eq(webhooks.tenantId, tenantId)))
+      .for('share')
+      .limit(1);
+    if (!still) return false;
     await tx.insert(webhookDeliveries).values({
       id: `whd_${randomUUID().slice(0, 12)}`,
       tenantId,
-      webhookId: wh.id,
+      webhookId: endpoint.id,
       event: eventName,
       payload: bodyObj,
-      status,
-      httpStatus,
+      status: outcome.delivered ? 'delivered' : 'failed',
+      httpStatus: outcome.httpStatus,
       attempts: job.attempts,
       jobId: job.id,
-      durationMs: Math.round(performance.now() - started),
-      responsePreview: preview,
-      deliveredAt: status === 'delivered' ? new Date() : null,
+      durationMs,
+      responsePreview: outcome.preview,
+      deliveredAt: outcome.delivered ? new Date() : null,
     });
-
-    if (status !== 'delivered') {
-      deliveryFailureMessage = `Webhook delivery failed with status ${httpStatus ?? 'network_error'}`;
-    }
+    return true;
   });
 
-  if (deliveryFailureMessage) {
-    throw new Error(deliveryFailureMessage);
+  if (recorded && !outcome.delivered) {
+    throw new Error(`Webhook delivery failed with status ${outcome.httpStatus ?? 'network_error'}`);
+  }
+}
+
+async function postSigned(
+  url: string,
+  eventName: string,
+  signature: string,
+  rawBody: string,
+): Promise<{ delivered: boolean; httpStatus: number | null; preview: string }> {
+  try {
+    const res = await safeFetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-OpenKYC-Event': eventName,
+        'X-OpenKYC-Signature': signature,
+      },
+      body: rawBody,
+      timeoutMs: 8_000,
+      // A receiver gives its final address; following a redirect would re-send the signed body elsewhere.
+      maxRedirects: 0,
+    });
+    return { delivered: res.ok, httpStatus: res.status, preview: res.text.slice(0, 300) };
+  } catch (err) {
+    return {
+      delivered: false,
+      httpStatus: null,
+      preview: err instanceof Error ? err.message.slice(0, 300) : 'Delivery error',
+    };
   }
 }
