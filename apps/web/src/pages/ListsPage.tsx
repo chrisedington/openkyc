@@ -187,7 +187,8 @@ export function ListsPage({ me }: { me: MePayload }) {
             <ShieldAlert size={24} className="text-ink-300" />
             <p className="mt-3 font-medium text-ink-950">No lists yet</p>
             <p className="mt-1 max-w-md text-[13px] text-ink-500">
-              Until there is one, screening has nothing to check names against and finds no matches.{' '}
+              Until there is one, screening cannot run, and every case&rsquo;s sanctions check waits for a
+              person.{' '}
               {canManage
                 ? 'Export each list you screen against to CSV and import it below.'
                 : 'An admin of this workspace imports them.'}

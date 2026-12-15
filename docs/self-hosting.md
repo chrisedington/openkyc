@@ -112,7 +112,7 @@ ONNX Runtime, which runs the face models, would send usage telemetry to Microsof
 
 ## Sanctions lists
 
-Screening runs against OpenSanctions or a self-hosted `yente` when a workspace turns one on in Providers. Without one, it uses the workspace's own lists, and one workspace's lists never affect another's screening. Until a workspace has a list, screening has nothing to check names against and finds no matches: the screening queue says so and links to the lists page.
+Screening runs against OpenSanctions or a self-hosted `yente` when a workspace turns one on in Providers. Without one, it uses the workspace's own lists, and one workspace's lists never affect another's screening. Until a workspace has a list, screening cannot run: each case's sanctions check goes to a person instead of passing, and the screening queue says so and links to the lists page.
 
 Nothing downloads lists for you. Export the lists you screen against to CSV and import each one under a name on the **Screening lists** page, which shows every list with its people, businesses and when it was last updated. Admins import and remove lists; everyone in the workspace can see them. The first row names the columns, in any order, separated by commas, semicolons or tabs. `id` and `name` are needed; the others are optional:
 
