@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Loader2, MessageSquare } from 'lucide-react';
 import { NOTE_MAX_LENGTH } from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
+import { useGrowToFit } from '../../lib/use-grow-to-fit.ts';
 import { Section } from './Section.tsx';
 import type { CaseDetailPayload } from './types.ts';
 
@@ -51,6 +52,8 @@ export function NotesSection({
   onChanged: () => Promise<void>;
 }) {
   const [body, setBody] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
+  useGrowToFit(input);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const remaining = NOTE_MAX_LENGTH - body.length;
@@ -82,6 +85,7 @@ export function NotesSection({
             New note
           </label>
           <textarea
+            ref={input}
             id="case-note-input"
             rows={2}
             value={body}
