@@ -155,6 +155,12 @@ export interface AdverseMediaJudgment {
 
 export interface DecisionModelAdapter {
   readonly descriptor: AdapterDescriptor;
+  /**
+   * How many models can answer this adapter's questions: none for the built-in rules or a model that
+   * cannot be asked, one for a single model, the sum of its members for a consensus. A policy can ask
+   * for two or more before approving on its own.
+   */
+  readonly judgingModels: number;
   judgeScreeningMatch(input: {
     subjectName: string;
     subjectBirthYear?: number;

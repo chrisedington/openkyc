@@ -52,6 +52,7 @@ export function askUntilFirstFailure(model: DecisionModelAdapter): DecisionModel
     };
   return {
     descriptor: model.descriptor,
+    judgingModels: model.judgingModels,
     judgeScreeningMatch: guard((input) => model.judgeScreeningMatch(input)),
     judgeDocumentQuality: guard((input) => model.judgeDocumentQuality(input)),
     judgeBusinessActivity: guard((input) => model.judgeBusinessActivity(input)),

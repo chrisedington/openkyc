@@ -7,6 +7,7 @@ import { PublishButton, PublishNotice, usePublish, withPublished } from '../comp
 import { StatusChip } from '../components/StatusChip.tsx';
 import { CountryCodesField } from '../components/policy/CountryCodesField.tsx';
 import { PolicyRules } from '../components/policy/PolicyRules.tsx';
+import type { ProvidersResponse } from '../components/providers/types.ts';
 import { apiFetch } from '../lib/api.ts';
 
 interface PolicyRow {
@@ -48,6 +49,29 @@ export function PoliciesPage({ me }: { me: MePayload }) {
   useEffect(() => {
     void fetchList();
   }, [fetchList]);
+
+  // How many models can judge, for the rule that asks for two or more, as the investigation counts
+  // them: a model set up that cannot be asked counts as none. Read again when the page comes back into
+  // view, since Providers opens in another tab. Left out if it cannot be read.
+  const [judgingModels, setJudgingModels] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    const read = () =>
+      apiFetch<Pick<ProvidersResponse, 'models'>>('/api/v1/providers')
+        .then((res) => {
+          if (active) setJudgingModels(res.models.judges.filter((j) => j.kind !== 'unavailable').length);
+        })
+        .catch(() => {});
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void read();
+    };
+    void read();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   const saved = list.find((p) => p.slug === slug);
   const draft = slug ? (drafts[slug] ?? saved?.config) : undefined;
@@ -206,7 +230,7 @@ export function PoliciesPage({ me }: { me: MePayload }) {
               )}
 
               <fieldset key={`${slug}:${resets}`} disabled={!canEdit} className="min-w-0 space-y-6">
-                <PolicyRules draft={draft} issues={issues} onChange={change}>
+                <PolicyRules draft={draft} issues={issues} onChange={change} judgingModels={judgingModels}>
                   <CountryCodesField
                     codes={draft.highRiskCountries}
                     readOnly={!canEdit}

@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BuiltinDeviceIpAdapter,
   ConsensusDecisionAdapter,
-  DeterministicDecisionAdapter,
-  DeterministicModelAdapter,
   FixtureMediaAdapter,
   FixtureRegistryAdapter,
-  LocalSanctionsAdapter,
-  type AdverseMediaJudgment,
   type DecisionModelAdapter,
 } from '@openkyc/adapters';
 import {
@@ -16,158 +11,24 @@ import {
   activityAnswers,
   adverseArticleAnswers,
   documentAnswers,
-  ICAO_SPECIMEN_MRZ_TD3,
   JUDGMENT_LINES,
   STARTER_KYB_WORKFLOW,
-  STARTER_KYC_WORKFLOW,
-  type WorkflowDefinition,
 } from '@openkyc/core';
-import { runCaseInvestigation, type AgentAdapters, type CaseInvestigationInput } from '../src/index.ts';
+import { runCaseInvestigation, type CaseInvestigationInput } from '../src/index.ts';
+import {
+  adaptersWith,
+  ARTICLE,
+  fakeJudge,
+  investigate,
+  mediaJudge,
+  mediaOnly,
+  NON_SPECIMEN_MRZ,
+  passport,
+} from './decision-fixtures.ts';
 import { expectEveryNonPassCoded } from './reason-code-assertions.ts';
 
 // Several decision models judging one case: one model's concern is enough to send it to a person,
 // and a model that does not answer sends the check to a person without failing the investigation.
-
-const ARTICLE = {
-  title: 'Local firm opens new office',
-  url: 'https://news.example.com/office',
-  domain: 'news.example.com',
-  snippet: 'Anna Maria Eriksson cut the ribbon.',
-};
-
-interface FakeJudge {
-  /** How relevant every article is, or the error the media question fails with. */
-  media?: number | Error;
-  screening?: Error;
-  document?: Error;
-  /** The tamper risk the model sees in every document. */
-  tamperRisk?: number;
-  /** How the model reads every website against its declared activity, or the error it fails with. */
-  activity?: Error | { matches: number; prohibited: number };
-  /** Sees what the document question was sent. */
-  onDocument?: (input: Parameters<DecisionModelAdapter['judgeDocumentQuality']>[0]) => void;
-}
-
-// A decision model with fixed answers, falling back to the built-in rules, that can fail by question.
-function fakeJudge(id: string, fake: FakeJudge): DecisionModelAdapter {
-  const rules = new DeterministicDecisionAdapter();
-  return {
-    descriptor: { ...rules.descriptor, id },
-    judgeScreeningMatch: async (input) => {
-      if (fake.screening) throw fake.screening;
-      return rules.judgeScreeningMatch(input);
-    },
-    judgeDocumentQuality: async (input) => {
-      fake.onDocument?.(input);
-      if (fake.document) throw fake.document;
-      const judgment = await rules.judgeDocumentQuality(input);
-      return fake.tamperRisk === undefined
-        ? judgment
-        : { ...judgment, tamperRiskProbability: fake.tamperRisk, modelId: id };
-    },
-    judgeBusinessActivity: async (input) => {
-      if (fake.activity instanceof Error) throw fake.activity;
-      const judgment = await rules.judgeBusinessActivity(input);
-      return fake.activity
-        ? {
-            ...judgment,
-            matchesDeclaredActivityProbability: fake.activity.matches,
-            prohibitedRiskProbability: fake.activity.prohibited,
-            modelId: id,
-          }
-        : judgment;
-    },
-    judgeAdverseMedia: async (input): Promise<AdverseMediaJudgment> => {
-      if (fake.media instanceof Error) throw fake.media;
-      if (fake.media === undefined) return rules.judgeAdverseMedia(input);
-      return {
-        relevantFinancialCrimeProbability: fake.media,
-        severity: fake.media > 0.5 ? 'moderate' : 'none',
-        modelId: id,
-      };
-    },
-  };
-}
-
-const mediaJudge = (id: string, relevance: number | Error) => fakeJudge(id, { media: relevance });
-
-const listed = (primaryName: string) => ({
-  id: `entry_${primaryName.length}`,
-  sourceList: 'Utopia list',
-  category: 'sanctions' as const,
-  entityType: 'person' as const,
-  primaryName,
-  aliases: [],
-  programs: ['TEST'],
-});
-
-// By default a loaded list with no one like the applicant on it, so screening runs and finds nothing.
-const adaptersWith = (
-  decisionModel: DecisionModelAdapter,
-  onList = 'Zebulon Quarrington',
-): AgentAdapters => ({
-  registries: [],
-  screening: new LocalSanctionsAdapter(async () => [listed(onList)]),
-  media: new FixtureMediaAdapter({ 'anna maria eriksson': [ARTICLE] }),
-  decisionModel,
-  llm: new DeterministicModelAdapter(),
-  deviceIp: new BuiltinDeviceIpAdapter(),
-});
-
-// A flow that runs only screening and adverse media, so the media judgment decides the outcome.
-const mediaOnly: WorkflowDefinition = {
-  ...STARTER_KYC_WORKFLOW,
-  steps: STARTER_KYC_WORKFLOW.steps.map((s) => ({
-    ...s,
-    enabled: s.kind === 'sanctions_screening' || s.kind === 'adverse_media',
-  })),
-  branches: [],
-};
-
-// The ICAO specimen with XXA (an ICAO code for no country) in place of Utopia, so it is read as a real
-// document rather than a specimen. Nationality is outside every check digit, which stay valid.
-const NON_SPECIMEN_MRZ = ICAO_SPECIMEN_MRZ_TD3.map((line) => line.replace('UTO', 'XXA'));
-
-const passport = (mrzLines: readonly string[]): CaseInvestigationInput['documents'] => [
-  {
-    id: 'doc_passport',
-    kind: 'id_document',
-    filename: 'passport.jpg',
-    reading: { mrzLines: [...mrzLines], qualityProblems: [] },
-  },
-];
-
-const investigate = (
-  decisionModel: DecisionModelAdapter,
-  extra: {
-    onList?: string;
-    documents?: CaseInvestigationInput['documents'];
-    person?: Partial<NonNullable<CaseInvestigationInput['person']>>;
-  } = {},
-) =>
-  runCaseInvestigation(
-    {
-      caseId: 'case_models',
-      tenantId: 'org_models',
-      subjectType: 'person',
-      person: {
-        fullName: 'Anna Maria Eriksson',
-        dateOfBirth: '1974-08-12',
-        nationality: 'UTO',
-        ...extra.person,
-      },
-      documents: extra.documents ?? [],
-      policy: {
-        ...DEFAULT_KYC_POLICY,
-        requiredChecks: extra.documents
-          ? ['id_document', 'sanctions_pep', 'adverse_media']
-          : ['sanctions_pep', 'adverse_media'],
-        autoApprove: { enabled: true, maxRiskLevel: 'medium', trustBuiltInLiveness: true },
-      },
-      workflow: mediaOnly,
-    },
-    adaptersWith(decisionModel, extra.onList),
-  );
 
 const offline = async (): Promise<Response> => {
   throw new Error('offline');

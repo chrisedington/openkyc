@@ -63,6 +63,15 @@ export async function expectEachModelsAnswer(page: Page, browser: Browser): Prom
   await maybeShot(page, '08c-match-model-answers-mobile.png', { fullPage: false });
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  // With two models set up to judge, the policy rule that asks for two or more is satisfied.
+  await page.goto('/policies');
+  const judging = page.getByTestId('policy-judging-models');
+  await expect(judging).toHaveAttribute('data-enough', 'true');
+  await expect(judging).toContainText('2 models can judge.');
+  await expect(page.getByTestId('policy-judging-models-link')).toHaveCount(0);
+  await judging.scrollIntoViewIfNeeded();
+  await maybeShot(page, '08e-policy-consensus-two-models-desktop.png', { fullPage: false });
+
   expect((await page.request.put('/api/v1/providers', { data: judges(false) })).ok()).toBe(true);
   const removed = await page.request.delete(`/api/v1/sanctions/lists/${encodeURIComponent(LIST)}`);
   expect(removed.ok()).toBe(true);

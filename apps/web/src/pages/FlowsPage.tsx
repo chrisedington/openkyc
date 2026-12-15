@@ -11,7 +11,15 @@ import { QuestionnaireBuilder } from '../components/flows/QuestionnaireBuilder.t
 import { StatusChip, SubjectBadge } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
 import type { MePayload } from '../components/AppShell.tsx';
-import { PublishButton, PublishNotice, usePublish, withPublished } from '../components/Publishing.tsx';
+import {
+  ChangedMark,
+  PublishButton,
+  PublishNotice,
+  UnpublishedChanges,
+  usePublish,
+  withPublished,
+} from '../components/Publishing.tsx';
+import { useDrafts } from '../lib/use-drafts.ts';
 
 interface WorkflowRecord {
   id: string;
@@ -90,7 +98,9 @@ const ALL_STEP_OPTIONS: Array<{ kind: WorkflowStepKind; label: string; interacti
 export function FlowsPage({ me }: { me: MePayload }) {
   const [section, setSection] = useState<'workflows' | 'questionnaires'>('workflows');
   const [list, setList] = useState<WorkflowRecord[]>([]);
-  const [selected, setSelected] = useState<WorkflowDefinition>(STARTER_KYC_WORKFLOW);
+  const drafts = useDrafts(list, STARTER_KYC_WORKFLOW);
+  const selected = drafts.current;
+  const setSelected = drafts.edit;
   const { busy, notice, publish } = usePublish();
   const canPublish = isAdminRole(me.user.role);
 
@@ -100,7 +110,6 @@ export function FlowsPage({ me }: { me: MePayload }) {
       .then((res) => {
         if (!active) return;
         setList(res.workflows);
-        if (res.workflows[0]) setSelected(res.workflows[0].definition);
       })
       .catch(() => {});
     return () => {
@@ -158,8 +167,8 @@ export function FlowsPage({ me }: { me: MePayload }) {
       return res.workflow;
     });
     if (!row) return;
-    setSelected(row.definition);
     setList((rows) => withPublished(rows, row));
+    drafts.published(row.slug);
   };
 
   return (
@@ -199,11 +208,11 @@ export function FlowsPage({ me }: { me: MePayload }) {
         </div>
       </div>
 
-      {section === 'questionnaires' ? (
-        <div className="mt-6">
-          <QuestionnaireBuilder canPublish={canPublish} />
-        </div>
-      ) : (
+      {/* Both editors stay mounted, so moving between them keeps what each has not published. */}
+      <div className="mt-6" hidden={section !== 'questionnaires'}>
+        <QuestionnaireBuilder canPublish={canPublish} />
+      </div>
+      <div hidden={section !== 'workflows'}>
         <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
           {/* Saved workflow list */}
           <div className="surface-card p-3 space-y-1.5 self-start">
@@ -215,14 +224,17 @@ export function FlowsPage({ me }: { me: MePayload }) {
                 key={wf.id}
                 type="button"
                 data-testid={`select-workflow-${wf.slug}`}
-                aria-pressed={selected.id === wf.id}
-                onClick={() => setSelected(wf.definition)}
+                aria-pressed={drafts.slug === wf.slug}
+                onClick={() => drafts.select(wf.slug)}
                 className={`w-full rounded-xl p-2.5 text-left transition-colors ${
-                  selected.id === wf.id ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
+                  drafts.slug === wf.slug ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium text-[13px]">{wf.name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-medium text-[13px]">{wf.name}</span>
+                    {drafts.changed(wf.slug) && <ChangedMark testId={`workflow-changed-${wf.slug}`} />}
+                  </span>
                   <span className="font-mono text-[11px] opacity-75">v{wf.version}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-1.5">
@@ -240,22 +252,31 @@ export function FlowsPage({ me }: { me: MePayload }) {
             className="surface-card min-w-0 p-6 space-y-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-              <div>
+              {/* The name keeps room to be read; the controls move under it when there is not enough. The note on
+                  unpublished changes sits under the name, so it never moves Publish. */}
+              <div className="min-w-0 flex-[1_1_22rem]">
                 <div className="flex items-center gap-2">
                   <input
                     value={selected.name}
                     onChange={(e) => setSelected({ ...selected, name: e.target.value })}
                     data-testid="workflow-name-input"
-                    className="rounded-lg border border-transparent bg-transparent text-[17px] font-semibold text-ink-950 enabled:hover:border-border focus:border-brand px-1 -ml-1"
+                    aria-label="Workflow name"
+                    placeholder="Name this workflow"
+                    className="w-full min-w-[12ch] max-w-lg field-sizing-content supports-[field-sizing:content]:w-auto rounded-lg border border-transparent bg-transparent text-[17px] font-semibold text-ink-950 enabled:hover:border-border focus:border-brand px-1 -ml-1"
                   />
                   <StatusChip tone="brand" size="xs">
                     v{selected.version}
                   </StatusChip>
                 </div>
-                <p className="mt-0.5 text-[12.5px] text-ink-500">
-                  Slug: <span className="font-mono">{selected.slug}</span> · Subject:{' '}
-                  <span className="uppercase font-mono">{selected.subjectType}</span>
-                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] text-ink-500">
+                  <p>
+                    Slug: <span className="font-mono">{selected.slug}</span> · Subject:{' '}
+                    <span className="uppercase font-mono">{selected.subjectType}</span>
+                  </p>
+                  {drafts.changed(drafts.slug) && (
+                    <UnpublishedChanges onDiscard={drafts.discard} testId="workflow-unpublished" />
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -417,7 +438,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
             )}
           </fieldset>
         </div>
-      )}
+      </div>
     </div>
   );
 }

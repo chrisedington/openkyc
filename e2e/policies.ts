@@ -38,6 +38,32 @@ async function editLimitsAndCountries(page: Page): Promise<void> {
 }
 
 /**
+ * With no model set up, the rule that asks for two or more judging models says every case would wait
+ * for a person, and links to Providers. Leaves the rule off.
+ */
+async function consensusNeedsModels(page: Page): Promise<void> {
+  const rule = page.getByTestId('policy-require-consensus');
+  const judges = page.getByTestId('policy-judging-models');
+  await expect(rule).not.toBeChecked();
+  await expect(judges).toHaveAttribute('data-enough', 'false');
+  await expect(judges).toHaveText(/^No model can judge; the built-in rules do\./);
+  await rule.check();
+  await expect(judges).toHaveAttribute('data-short', 'true');
+  await expect(judges).toHaveText(/^No model can judge, so every case waits for a person\./);
+  const link = page.getByTestId('policy-judging-models-link');
+  await expect(link).toHaveAttribute('href', '/providers');
+  // Providers opens in another tab, so the unpublished rule stays.
+  await expect(link).toHaveAttribute('target', '_blank');
+  await rule.scrollIntoViewIfNeeded();
+  await maybeShot(page, '16d-policy-consensus-no-models-desktop.png', { fullPage: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await rule.scrollIntoViewIfNeeded();
+  await maybeShot(page, '16e-policy-consensus-no-models-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await rule.uncheck();
+}
+
+/**
  * An admin lets the business decline through the API, keeps closed cases' data for seven years,
  * gives the applicant three days, changes the high-risk countries and publishes the policy. The page
  * keeps the choices, and a case opened afterwards is held to the version just published.
@@ -55,6 +81,7 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   await expect(approvals).toBeEnabled();
   await expect(approvals).not.toBeChecked();
   await page.getByTestId('policy-retention-closed').fill('2555');
+  await consensusNeedsModels(page);
   await editLimitsAndCountries(page);
   await page.getByTestId('publish-policy-button').click();
   const published = page.getByText(/Published kyc-standard v(\d+)\. New cases use it/);

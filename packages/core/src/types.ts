@@ -225,6 +225,11 @@ export const PolicyConfigSchema = z.object({
      * person confirms every selfie. The challenge is not tested against presentation attacks.
      */
     trustBuiltInLiveness: z.boolean().default(false),
+    /**
+     * Whether approving without a person needs two or more models judging. With fewer set up, the
+     * built-in rules included, every case goes to a person. Off in policies saved before it existed.
+     */
+    requireConsensus: z.boolean().default(false),
   }),
   secondApproval: z.object({
     requiredOnHighRisk: z.boolean().default(true),

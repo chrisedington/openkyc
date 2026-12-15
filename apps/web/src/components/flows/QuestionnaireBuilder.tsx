@@ -9,7 +9,15 @@ import {
   type QuestionnaireTemplate,
 } from '@openkyc/core/browser';
 import { apiFetch } from '../../lib/api.ts';
-import { PublishButton, PublishNotice, usePublish, withPublished } from '../Publishing.tsx';
+import { useDrafts } from '../../lib/use-drafts.ts';
+import {
+  ChangedMark,
+  PublishButton,
+  PublishNotice,
+  UnpublishedChanges,
+  usePublish,
+  withPublished,
+} from '../Publishing.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 
 interface QuestionnaireRow {
@@ -23,7 +31,9 @@ interface QuestionnaireRow {
 
 export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
   const [list, setList] = useState<QuestionnaireRow[]>([]);
-  const [template, setTemplate] = useState<QuestionnaireTemplate>(STARTER_KYC_QUESTIONNAIRE);
+  const drafts = useDrafts(list, STARTER_KYC_QUESTIONNAIRE);
+  const template = drafts.current;
+  const setTemplate = drafts.edit;
   const [previewMode, setPreviewMode] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<QuestionnaireAnswers>({});
   const { busy, notice, publish } = usePublish();
@@ -34,7 +44,6 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
       .then((res) => {
         if (!active) return;
         setList(res.questionnaires);
-        if (res.questionnaires[0]) setTemplate(res.questionnaires[0].definition);
       })
       .catch(() => {});
     return () => {
@@ -86,8 +95,8 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
       return res.questionnaire;
     });
     if (!row) return;
-    setTemplate(row.definition);
     setList((rows) => withPublished(rows, row));
+    drafts.published(row.slug);
   };
 
   const previewEval = evaluateQuestionnaire(template, previewAnswers);
@@ -101,17 +110,20 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
             key={q.id}
             type="button"
             data-testid={`select-questionnaire-${q.slug}`}
-            aria-pressed={template.id === q.id}
+            aria-pressed={drafts.slug === q.slug}
             onClick={() => {
-              setTemplate(q.definition);
+              drafts.select(q.slug);
               setPreviewAnswers({});
             }}
             className={`w-full rounded-xl p-2.5 text-left transition-colors ${
-              template.id === q.id ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
+              drafts.slug === q.slug ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="truncate font-medium text-[13px]">{q.name}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-medium text-[13px]">{q.name}</span>
+                {drafts.changed(q.slug) && <ChangedMark testId={`questionnaire-changed-${q.slug}`} />}
+              </span>
               <span className="font-mono text-[11px] opacity-75">v{q.version}</span>
             </div>
             <p className="mt-0.5 font-mono text-[11px] opacity-70">
@@ -124,19 +136,25 @@ export function QuestionnaireBuilder({ canPublish }: { canPublish: boolean }) {
 
       <div className="surface-card p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <div className="min-w-0 flex-1">
+          {/* The name keeps room to be read; the controls move under it when there is not enough. */}
+          <div className="min-w-0 flex-[1_1_22rem]">
             <input
               value={template.name}
               onChange={(e) => setTemplate({ ...template, name: e.target.value })}
               disabled={!canPublish}
               data-testid="questionnaire-name-input"
+              aria-label="Questionnaire name"
+              placeholder="Name this questionnaire"
               className="w-full max-w-lg rounded-lg border border-transparent bg-transparent px-1 -ml-1 text-[17px] font-semibold text-ink-950 enabled:hover:border-border"
             />
-            <p className="mt-0.5 text-[12.5px] text-ink-500">
-              Sections, 10 field types, AND/OR conditional visibility, and compliance routing rules.
-            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] text-ink-500">
+              <p>Questions, and the rules for their answers.</p>
+              {drafts.changed(drafts.slug) && (
+                <UnpublishedChanges onDiscard={drafts.discard} testId="questionnaire-unpublished" />
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-testid="toggle-questionnaire-preview"

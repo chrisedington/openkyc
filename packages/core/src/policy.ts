@@ -20,6 +20,7 @@ export const DEFAULT_KYC_POLICY: PolicyConfig = {
     enabled: true,
     maxRiskLevel: 'low',
     trustBuiltInLiveness: false,
+    requireConsensus: false,
   },
   secondApproval: {
     requiredOnHighRisk: true,
@@ -62,6 +63,7 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
     enabled: false,
     maxRiskLevel: 'low',
     trustBuiltInLiveness: false,
+    requireConsensus: false,
   },
   secondApproval: {
     requiredOnHighRisk: true,
@@ -176,4 +178,19 @@ export function evaluatePolicy(input: PolicyEvaluationInput): PolicyEvaluationOu
     eligibleForAutoApprove,
     policyNotes: notes,
   };
+}
+
+/** The fewest judging models a policy that asks for a consensus accepts before approving on its own. */
+export const CONSENSUS_MIN_MODELS = 2;
+
+/**
+ * Why a case waits for a person because too few models judged it, or null. It applies only to a
+ * policy that approves on its own and asks for a consensus, and it counts the models that can be asked
+ * in the investigation, whether or not the case had anything for them to judge.
+ */
+export function consensusReviewReason(policy: PolicyConfig, judgingModels: number): string | null {
+  if (!policy.autoApprove.enabled || !policy.autoApprove.requireConsensus) return null;
+  if (judgingModels >= CONSENSUS_MIN_MODELS) return null;
+  const can = judgingModels === 0 ? 'no model can' : `only ${judgingModels} can`;
+  return `Policy ${policy.slug} v${policy.version} approves on its own only when ${CONSENSUS_MIN_MODELS} or more models judge, and ${can}.`;
 }

@@ -117,6 +117,11 @@ export class DecisionModelUnavailableError extends Error {
  */
 export class UnavailableDecisionAdapter implements DecisionModelAdapter {
   readonly descriptor: AdapterDescriptor;
+  /**
+   * Set to judge but cannot be asked, so it counts as no model: it must not make up the number a
+   * policy asks for, or a case with nothing to judge could be approved on the strength of it.
+   */
+  readonly judgingModels = 0;
 
   constructor(
     id: string,
@@ -153,6 +158,7 @@ export class UnavailableDecisionAdapter implements DecisionModelAdapter {
  */
 export class ConsensusDecisionAdapter implements DecisionModelAdapter {
   readonly descriptor: AdapterDescriptor;
+  readonly judgingModels: number;
   private readonly members: readonly DecisionModelAdapter[];
 
   constructor(members: readonly DecisionModelAdapter[]) {
@@ -160,6 +166,7 @@ export class ConsensusDecisionAdapter implements DecisionModelAdapter {
     const ids = members.map((m) => m.descriptor.id);
     if (new Set(ids).size !== ids.length) throw new Error('Each decision model can take part once.');
     this.members = members;
+    this.judgingModels = members.reduce((n, m) => n + m.judgingModels, 0);
     this.descriptor = {
       id: `consensus(${ids.join(',')})`,
       family: 'decision_model',

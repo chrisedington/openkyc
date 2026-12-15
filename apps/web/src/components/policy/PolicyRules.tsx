@@ -2,6 +2,7 @@ import { ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { POLICY_LIMITS, type PolicyConfig } from '@openkyc/core/browser';
+import { JudgesSetUp } from './JudgesSetUp.tsx';
 import { PolicyChoice, PolicyNumber, PolicySection, PolicyToggle } from './PolicyFields.tsx';
 
 /** "14 days" for 336 hours, "1 hour" for 60 minutes: a length in the unit people think in. */
@@ -30,9 +31,13 @@ export function PolicyRules(props: {
   draft: PolicyConfig;
   issues: ReadonlyMap<string, string>;
   onChange: (next: PolicyConfig) => void;
+  /** How many models judge in this workspace; null until known. */
+  judgingModels: number | null;
   children: ReactNode;
 }) {
   const { draft: p, issues, onChange } = props;
+  // A policy saved before the rule existed has no value for it, which means off.
+  const requireConsensus = p.autoApprove.requireConsensus === true;
   const L = POLICY_LIMITS;
   const timeouts = (patch: Partial<PolicyConfig['timeouts']>) =>
     onChange({ ...p, timeouts: { ...p.timeouts, ...patch } });
@@ -72,6 +77,16 @@ export function PolicyRules(props: {
           onChange={(trustBuiltInLiveness) => auto({ trustBuiltInLiveness })}
           testId="policy-trust-liveness"
         />
+        <PolicyToggle
+          title="Only when two or more models judge"
+          help="Each model answers on its own, and the most cautious answer counts."
+          checked={requireConsensus}
+          disabled={!p.autoApprove.enabled}
+          onChange={(next) => auto({ requireConsensus: next })}
+          testId="policy-require-consensus"
+        >
+          <JudgesSetUp count={props.judgingModels} required={requireConsensus && p.autoApprove.enabled} />
+        </PolicyToggle>
       </PolicySection>
 
       <PolicySection title="A second person agrees">
