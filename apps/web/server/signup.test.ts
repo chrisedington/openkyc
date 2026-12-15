@@ -1,0 +1,234 @@
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { auditEvents } from '@openkyc/db';
+import { loadServerConfig } from './config.ts';
+import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
+
+// Cloud mode lets anyone who proves their address create a workspace and own it. Each workspace
+// is its own tenant: nothing in one is visible from another.
+
+interface Me {
+  user: { role: string };
+  tenant: { id: string; name: string; plan: string } | null;
+  workspaces: { id: string }[];
+  canCreateWorkspace: boolean;
+}
+
+const asJson = <T>(res: Response) => res.json() as Promise<T>;
+
+function client(t: TestServer, cookie: string) {
+  return (method: string, path: string, body?: unknown) =>
+    t.request(
+      path,
+      withAuth({ cookie }, { method, body, headers: { Origin: 'https://verify.openkyc.dev' } }),
+    );
+}
+
+describe('signing up in cloud mode', () => {
+  let t: TestServer;
+
+  beforeAll(async () => {
+    t = await createTestServer({ DEPLOYMENT_MODE: 'cloud' });
+  }, 60_000);
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it('lets someone who proved their address create a workspace and own it', async () => {
+    const status = await asJson<{ signUpOpen: boolean }>(await t.request('/api/setup/status'));
+    expect(status.signUpOpen).toBe(true);
+
+    const ana = await t.signInByCode('ana.silva@example.com');
+    const call = client(t, ana.cookie);
+    expect((await asJson<{ error: string }>(await call('GET', '/api/security/me'))).error).toBe(
+      'no_workspace',
+    );
+
+    const before = await asJson<{ needsName: boolean; owned: number; limit: number }>(
+      await call('GET', '/api/workspaces/new'),
+    );
+    expect(before).toMatchObject({ needsName: true, owned: 0, limit: 3 });
+
+    const created = await call('POST', '/api/workspaces', { workspaceName: 'Lumen Pay', name: 'Ana Silva' });
+    expect(created.status).toBe(201);
+    const { tenantId } = await asJson<{ tenantId: string }>(created);
+
+    const me = await asJson<Me>(await call('GET', '/api/security/me'));
+    expect(me.tenant).toMatchObject({ id: tenantId, name: 'Lumen Pay', plan: 'cloud_starter' });
+    expect(me.user.role).toBe('owner');
+    expect(me.canCreateWorkspace).toBe(true);
+
+    // It starts with the same flows a self-hosted workspace does.
+    const flows = await asJson<{ workflows: unknown[] }>(await call('GET', '/api/v1/workflows'));
+    expect(flows.workflows.length).toBeGreaterThan(0);
+
+    const [entry] = await t.testDb.runtime.db
+      .select()
+      .from(auditEvents)
+      .where(and(eq(auditEvents.tenantId, tenantId), eq(auditEvents.action, 'workspace.created')));
+    expect(entry?.actorUserId).toBe(ana.userId);
+  });
+
+  it("keeps each workspace's cases to its own people", async () => {
+    const owner = await t.signInByCode('owner.one@example.com');
+    const other = await t.signInByCode('owner.two@example.com');
+    const created = await Promise.all(
+      [owner, other].map(async (who, i) => {
+        const res = await client(t, who.cookie)('POST', '/api/workspaces', {
+          workspaceName: `Workspace ${i + 1}`,
+          name: `Owner ${i + 1}`,
+        });
+        return (await asJson<{ tenantId: string }>(res)).tenantId;
+      }),
+    );
+    const [first = ''] = created;
+
+    const key = await t.createApiKey(first, ['cases:read', 'cases:write']);
+    const made = await t.request(
+      '/api/v1/cases',
+      withAuth(
+        { apiKey: key },
+        { method: 'POST', body: { subjectType: 'person', person: { fullName: 'Lena Moreau' } } },
+      ),
+    );
+    expect(made.status).toBe(201);
+    const { id } = await asJson<{ id: string }>(made);
+
+    expect((await client(t, owner.cookie)('GET', `/api/v1/cases/${id}`)).status).toBe(200);
+    expect((await client(t, other.cookie)('GET', `/api/v1/cases/${id}`)).status).toBe(404);
+    const theirs = await asJson<{ cases: { id: string }[] }>(
+      await client(t, other.cookie)('GET', '/api/v1/cases'),
+    );
+    expect(theirs.cases.map((c) => c.id)).not.toContain(id);
+  });
+});
+
+describe('what sign-up asks of a new owner', () => {
+  let t: TestServer;
+  const terms = 'https://openkyc.example/terms';
+
+  beforeAll(async () => {
+    t = await createTestServer({
+      DEPLOYMENT_MODE: 'cloud',
+      CLOUD_TERMS_URL: terms,
+      CLOUD_MAX_WORKSPACES_PER_USER: '2',
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it('refuses an account made with a password for an address no one proved', async () => {
+    const res = await t.request(
+      '/api/auth/sign-up/email',
+      withAuth(
+        { cookie: '' },
+        {
+          method: 'POST',
+          body: { name: 'Someone', email: 'victim@example.com', password: 'AnotherPassphrase2026!' },
+          headers: { Origin: 'https://verify.openkyc.dev' },
+        },
+      ),
+    );
+    expect(res.ok).toBe(false);
+    expect(await res.text()).toMatch(/emailed/);
+    expect((await t.request('/api/workspaces/new')).status).toBe(401);
+  });
+
+  it('needs a name, plain text, agreement to the terms, and keeps to the limit', async () => {
+    const who = await t.signInByCode('noor.haddad@example.com');
+    const call = client(t, who.cookie);
+    const errorOf = async (body: unknown) =>
+      (await asJson<{ error: string }>(await call('POST', '/api/workspaces', body))).error;
+
+    expect(await errorOf({ workspaceName: 'Haddad Trading' })).toBe('name_required');
+    expect(await errorOf({ workspaceName: 'Haddad Trading', name: 'Noor Haddad' })).toBe('terms_required');
+    // Workspace names go into invitation emails, so a link in one could pass for a real one.
+    expect(
+      await errorOf({ workspaceName: 'Claim at www.example.com', name: 'Noor Haddad', acceptTerms: true }),
+    ).toBe('invalid_workspace_name');
+
+    const first = await call('POST', '/api/workspaces', {
+      workspaceName: 'Haddad Trading',
+      name: 'Noor Haddad',
+      acceptTerms: true,
+    });
+    expect(first.status).toBe(201);
+    const { tenantId } = await asJson<{ tenantId: string }>(first);
+    const [entry] = await t.testDb.runtime.db
+      .select({ metadata: auditEvents.metadata })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.tenantId, tenantId), eq(auditEvents.action, 'workspace.created')));
+    expect(entry?.metadata).toMatchObject({ termsAccepted: terms });
+
+    // A second one opens in this session, and both are on the switcher.
+    const second = await call('POST', '/api/workspaces', {
+      workspaceName: 'Haddad Imports',
+      acceptTerms: true,
+    });
+    expect(second.status).toBe(201);
+    const me = await asJson<Me>(await call('GET', '/api/security/me'));
+    expect(me.tenant?.name).toBe('Haddad Imports');
+    expect(me.workspaces).toHaveLength(2);
+
+    const third = await call('POST', '/api/workspaces', { workspaceName: 'Haddad Three', acceptTerms: true });
+    expect(third.status).toBe(409);
+    expect((await asJson<{ error: string }>(third)).error).toBe('workspace_limit');
+  });
+});
+
+describe('a self-hosted server', () => {
+  let t: TestServer;
+
+  beforeAll(async () => {
+    t = await createTestServer();
+  }, 60_000);
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it('takes no sign-ups: workspaces grow by invitation', async () => {
+    expect((await asJson<{ signUpOpen: boolean }>(await t.request('/api/setup/status'))).signUpOpen).toBe(
+      false,
+    );
+    const { tenantId } = await t.createTenant('Invite Only Co');
+    const member = await t.signInMember(tenantId, 'owner');
+    const res = await client(t, member.cookie)('POST', '/api/workspaces', { workspaceName: 'Another' });
+    expect(res.status).toBe(403);
+    expect((await asJson<{ error: string }>(res)).error).toBe('sign_up_closed');
+  });
+});
+
+describe('cloud mode settings', () => {
+  const base = { DATABASE_URL: 'postgres://openkyc:unused@127.0.0.1:5439/unused', DEPLOYMENT_MODE: 'cloud' };
+  const production = {
+    ...base,
+    APP_ENV: 'production',
+    APP_URL: 'https://verify.openkyc.dev',
+    BETTER_AUTH_SECRET: 'a-very-long-unique-random-production-secret-string-0001',
+    OPENKYC_MASTER_KEY: 'a-very-long-unique-random-production-master-key-0001',
+  };
+
+  it('needs email in production, since sign-up is by emailed code', () => {
+    expect(() => loadServerConfig(production)).toThrow(/SMTP_HOST/);
+    expect(loadServerConfig({ ...production, SMTP_HOST: 'smtp.example.com' }).signUp.open).toBe(true);
+    // Closing registration closes sign-up, and with it the need for email.
+    expect(loadServerConfig({ ...production, DISABLE_REGISTRATION: 'true' }).signUp.open).toBe(false);
+  });
+
+  it('refuses private networks for outbound calls, insecure links and an unusable limit', () => {
+    expect(() => loadServerConfig({ ...base, OUTBOUND_ALLOWED_NETWORKS: '10.0.0.0/8' })).toThrow(
+      /OUTBOUND_ALLOWED_NETWORKS/,
+    );
+    expect(() => loadServerConfig({ ...base, CLOUD_TERMS_URL: 'http://example.com/terms' })).toThrow(
+      /CLOUD_TERMS_URL/,
+    );
+    expect(() => loadServerConfig({ ...base, CLOUD_MAX_WORKSPACES_PER_USER: '0' })).toThrow(
+      /CLOUD_MAX_WORKSPACES_PER_USER/,
+    );
+    expect(loadServerConfig(base).signUp.maxWorkspacesPerUser).toBe(3);
+  });
+});

@@ -38,7 +38,7 @@ import {
   type AppVariables,
 } from './middleware.ts';
 import { withSetupClaimGrant } from './signup-policy.ts';
-import { createTenantWithDefaults } from './tenant-provision.ts';
+import { createOwnedWorkspace, workspacePlan } from './tenant-provision.ts';
 
 const STEP_UP_WINDOW_MS = 5 * 60 * 1000;
 
@@ -109,6 +109,7 @@ export function registerSetupAndSecurityRoutes(
       googleEnabled: Boolean(config.googleClientId && config.googleClientSecret),
       mailTransport: config.mail.descriptor.id,
       devDemoHint: config.appEnv !== 'production',
+      signUpOpen: config.signUp.open,
     });
   });
 
@@ -184,31 +185,11 @@ export function registerSetupAndSecurityRoutes(
       .set({ isPlatformAdmin: true, emailVerified: true })
       .where(eq(users.id, createdUser.id));
 
-    const slug = `${
-      parsed.data.workspaceName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'workspace'
-    }-${randomUUID().slice(0, 4)}`;
-
-    const tenantId = await createTenantWithDefaults(runtime, {
+    const tenantId = await createOwnedWorkspace(runtime, {
       name: parsed.data.workspaceName.trim(),
-      slug,
       ownerUserId: createdUser.id,
-      plan: config.deploymentMode === 'cloud' ? 'cloud_starter' : 'self_hosted',
+      plan: workspacePlan(config.deploymentMode),
     });
-
-    await runtime.db.insert(members).values({
-      id: `mem_${randomUUID().slice(0, 12)}`,
-      organizationId: tenantId,
-      userId: createdUser.id,
-      role: 'owner',
-    });
-
-    await runtime.db
-      .update(sessions)
-      .set({ activeOrganizationId: tenantId })
-      .where(eq(sessions.userId, createdUser.id));
 
     const response = c.json({ ok: true, tenantId, userId: createdUser.id }, 201);
     const setCookie = signUpRes.headers.get('set-cookie');
@@ -286,6 +267,7 @@ export function registerSetupAndSecurityRoutes(
         stepUpActive,
       },
       deploymentMode: config.deploymentMode,
+      canCreateWorkspace: config.signUp.open,
     });
   });
 

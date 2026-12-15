@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { LogMailAdapter } from '@openkyc/adapters';
 import { generateApiKey, type ApiScope, type TenantRole } from '@openkyc/core';
 import { apiKeys, members, users, withTenant } from '@openkyc/db';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
@@ -19,6 +20,8 @@ export interface TestServer {
   createApiKey: (tenantId: string, scopes: ApiScope[]) => Promise<string>;
   /** A signed-in member of the tenant: returns the session cookie and the user's ID. */
   signInMember: (tenantId: string, role: TenantRole) => Promise<{ cookie: string; userId: string }>;
+  /** Signs in by emailed code, creating the account if there is none: this proves the mailbox. */
+  signInByCode: (email: string) => Promise<{ cookie: string; userId: string }>;
   close: () => Promise<void>;
 }
 
@@ -84,6 +87,17 @@ export async function createTestServer(env: Record<string, string> = {}): Promis
         userId: user.id,
         role,
       });
+      return { cookie: cookieFrom(res), userId: user.id };
+    },
+    async signInByCode(email) {
+      const mail = server.config.mail;
+      if (!(mail instanceof LogMailAdapter)) throw new Error('Tests expect the log mailer.');
+      await server.auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+      const code = mail.sent.findLast((m) => m.to === email)?.text.match(/code (\d{6})/)?.[1];
+      if (!code) throw new Error('No sign-in code was sent.');
+      const res = await server.auth.api.signInEmailOTP({ body: { email, otp: code }, asResponse: true });
+      if (!res.ok) throw new Error(`Sign-in failed: ${await res.text()}`);
+      const { user } = (await res.json()) as { user: { id: string } };
       return { cookie: cookieFrom(res), userId: user.id };
     },
     close: () => testDb.drop(),

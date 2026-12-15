@@ -12,6 +12,20 @@ const DEV_AUTH_SECRET = 'openkyc-dev-insecure-auth-secret-do-not-use-in-producti
 
 export type RegistrationMode = 'invite_only' | 'false' | 'true';
 
+/** Self-service sign-up, which cloud mode offers: each person creates and owns their workspaces. */
+export interface SignUpSettings {
+  /** Anyone may create an account and a workspace: cloud mode with registration open. */
+  open: boolean;
+  /** The operator's terms, which a new workspace's owner agrees to when set. */
+  termsUrl?: string;
+  /** The operator's privacy notice, linked beside the terms. */
+  privacyUrl?: string;
+  /** How many workspaces one person may own. */
+  maxWorkspacesPerUser: number;
+}
+
+const DEFAULT_MAX_WORKSPACES_PER_USER = 3;
+
 export interface ServerConfig {
   appEnv: 'development' | 'test' | 'production';
   deploymentMode: DeploymentMode;
@@ -33,6 +47,7 @@ export interface ServerConfig {
   embedAllowedOrigins: string[];
   /** Fixed first-owner setup token for unattended installs; otherwise one is generated. */
   setupToken?: string;
+  signUp: SignUpSettings;
   pipeline: PipelineOptions;
 }
 
@@ -102,6 +117,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   // Read at each outbound call; parsed here too, so a typo stops the boot rather than the first webhook.
   parseAllowedNetworks(env['OUTBOUND_ALLOWED_NETWORKS'] ?? '');
 
+  const signUp = signUpFromEnv(env, deploymentMode, registrationMode, appEnv);
+
   const trustedOrigins = [
     ...new Set([
       appUrl,
@@ -130,7 +147,44 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     trustProxyHops,
     embedAllowedOrigins: list(env['EMBED_ALLOWED_ORIGINS']),
     setupToken,
+    signUp,
     pipeline: pipelineOptionsFromEnv(env),
+  };
+}
+
+function signUpFromEnv(
+  env: NodeJS.ProcessEnv,
+  deploymentMode: DeploymentMode,
+  registrationMode: RegistrationMode,
+  appEnv: ServerConfig['appEnv'],
+): SignUpSettings {
+  if (deploymentMode === 'cloud' && (env['OUTBOUND_ALLOWED_NETWORKS'] ?? '').trim()) {
+    throw new Error(
+      "Leave OUTBOUND_ALLOWED_NETWORKS empty in cloud mode: every workspace's webhooks could reach those networks.",
+    );
+  }
+  const open = deploymentMode === 'cloud' && registrationMode === 'false';
+  if (open && appEnv === 'production' && !env['SMTP_HOST']) {
+    throw new Error(
+      'Cloud mode signs people up with an emailed code: set SMTP_HOST, SMTP_USER, SMTP_PASS and SMTP_FROM.',
+    );
+  }
+  const url = (name: 'CLOUD_TERMS_URL' | 'CLOUD_PRIVACY_URL'): string | undefined => {
+    const value = env[name]?.trim();
+    if (!value) return undefined;
+    if (!isProductionAppUrl(value)) throw new Error(`${name} must be an https:// address.`);
+    return value;
+  };
+  const rawMax = env['CLOUD_MAX_WORKSPACES_PER_USER']?.trim();
+  const maxWorkspacesPerUser = rawMax ? Number.parseInt(rawMax, 10) : DEFAULT_MAX_WORKSPACES_PER_USER;
+  if (!Number.isInteger(maxWorkspacesPerUser) || maxWorkspacesPerUser < 1 || maxWorkspacesPerUser > 100) {
+    throw new Error('CLOUD_MAX_WORKSPACES_PER_USER must be a whole number from 1 to 100.');
+  }
+  return {
+    open,
+    termsUrl: url('CLOUD_TERMS_URL'),
+    privacyUrl: url('CLOUD_PRIVACY_URL'),
+    maxWorkspacesPerUser,
   };
 }
 

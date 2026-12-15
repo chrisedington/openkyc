@@ -6,12 +6,16 @@ import {
   STARTER_KYB_WORKFLOW,
   STARTER_KYC_QUESTIONNAIRE,
   STARTER_KYC_WORKFLOW,
+  type DeploymentMode,
 } from '@openkyc/core';
+import { eq } from 'drizzle-orm';
 import {
   getOrCreateTenantDek,
+  members,
   organizations,
   policies,
   questionnaires,
+  sessions,
   withTenant,
   workflows,
   type DbRuntime,
@@ -144,4 +148,47 @@ export async function createTenantWithDefaults(
   });
   await provisionTenantDefaults(runtime, id, input.ownerUserId);
   return id;
+}
+
+/** The plan a new workspace starts on. Nothing is metered or billed by it yet. */
+export function workspacePlan(mode: DeploymentMode): string {
+  return mode === 'cloud' ? 'cloud_starter' : 'self_hosted';
+}
+
+/** A URL-safe slug from a workspace's name, with a random suffix so two workspaces can share a name. */
+export function workspaceSlug(name: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48)
+    .replace(/-$/, '');
+  return `${base || 'workspace'}-${randomUUID().slice(0, 8)}`;
+}
+
+/**
+ * Creates a workspace with its starter setup, makes `ownerUserId` its owner, and opens it: in the
+ * one session given, or in all of theirs when none is (a brand-new account has only one).
+ */
+export async function createOwnedWorkspace(
+  runtime: DbRuntime,
+  input: { name: string; ownerUserId: string; plan: string; sessionId?: string },
+): Promise<string> {
+  const tenantId = await createTenantWithDefaults(runtime, {
+    name: input.name,
+    slug: workspaceSlug(input.name),
+    ownerUserId: input.ownerUserId,
+    plan: input.plan,
+  });
+  await runtime.db.insert(members).values({
+    id: `mem_${randomUUID().slice(0, 12)}`,
+    organizationId: tenantId,
+    userId: input.ownerUserId,
+    role: 'owner',
+  });
+  await runtime.db
+    .update(sessions)
+    .set({ activeOrganizationId: tenantId })
+    .where(input.sessionId ? eq(sessions.id, input.sessionId) : eq(sessions.userId, input.ownerUserId));
+  return tenantId;
 }
