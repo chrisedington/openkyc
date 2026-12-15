@@ -15,6 +15,9 @@ export interface EvidenceRow {
   title: string;
   source: string;
   mimeType: string | null;
+  sha256: string | null;
+  /** The applicant sent a file for this item: GET …/evidence/:id/file serves it. */
+  hasFile: boolean;
   fetchedAt: string;
   metadata: Record<string, unknown>;
 }

@@ -50,19 +50,6 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     await api?.drop();
   });
 
-  async function uploadDocument(
-    token: string,
-    slot: string,
-    bytes: Buffer,
-    extra: Record<string, string> = {},
-  ) {
-    const form = new FormData();
-    form.set('slot', slot);
-    form.set('file', new File([new Uint8Array(bytes)], 'upload.jpg', { type: 'image/jpeg' }));
-    for (const [k, v] of Object.entries(extra)) form.set(k, v);
-    return server.app.request(`/api/applicant/${token}/documents`, { method: 'POST', body: form });
-  }
-
   /** Runs the liveness challenge with photos of one person: straight, then each side as asked. */
   async function passLiveness(token: string) {
     const started = await server.app.request(`/api/applicant/${token}/liveness`, { method: 'POST' });
@@ -149,13 +136,13 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     expect(((await early.json()) as { missingSteps: string[] }).missingSteps).toContain('id_document');
 
     // A file that is not an image is refused; extra fields claiming results are ignored.
-    const notImage = await uploadDocument(
+    const notImage = await api.uploadDocument(
       created.applicantToken,
       'id_front',
       Buffer.from('%PDF-1.7 not a photo'),
     );
     expect(notImage.status).toBe(422);
-    const passport = await uploadDocument(
+    const passport = await api.uploadDocument(
       created.applicantToken,
       'id_front',
       fixture('specimen-passport-photo'),

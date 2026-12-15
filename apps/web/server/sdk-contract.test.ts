@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { signWebhookPayload } from '@openkyc/core';
 import { getOrCreateTenantDek, jobs, webhooks, withTenant } from '@openkyc/db';
 import { OpenKYCClient, OpenKYCSdkError, verifyWebhook } from '@openkyc/sdk';
-import { createApiFixture, type ApiFixture } from './api-test-fixture.ts';
+import { createApiFixture, fixturePhoto, type ApiFixture } from './api-test-fixture.ts';
 
 // The SDK against the real server, so the two cannot drift apart again.
 
@@ -143,6 +143,25 @@ describe('the SDK against the server', () => {
     // Every case's chain, and the workspace's own, at once.
     expect(await sdk.verifyAuditChain()).toMatchObject({ valid: true, chainCount: expect.any(Number) });
     expect((await sdk.listAudit(created.id)).events.length).toBeGreaterThan(0);
+  });
+
+  it('downloads a photo the applicant sent', async () => {
+    const created = await sdk.createCase({ subjectType: 'person', person: { fullName: 'Invented Person' } });
+    const upload = await api.uploadDocument(
+      created.applicantToken,
+      'id_front',
+      fixturePhoto('specimen-passport-photo'),
+    );
+    expect(upload.status).toBe(201);
+    const { document } = (await upload.json()) as { document: { id: string } };
+
+    const file = await sdk.downloadEvidenceFile(created.id, document.id);
+    expect(file.contentType).toBe('image/jpeg');
+    expect(file.bytes.length).toBeGreaterThan(1000);
+    expect(await refusalOf(sdk.downloadEvidenceFile(created.id, 'ev_missing'))).toEqual({
+      status: 404,
+      code: 'not_found',
+    });
   });
 
   it('keeps a key inside its own workspace', async () => {
