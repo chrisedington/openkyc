@@ -1,6 +1,7 @@
 import { CheckCircle2, Eye, XCircle } from 'lucide-react';
 import { CHECK_REASON_CODES, isCheckReasonCode } from '@openkyc/core/browser';
 import { StatusChip, type ChipTone } from '../StatusChip.tsx';
+import { CheckAnswers } from './ModelAnswers.tsx';
 import type { CheckRow } from './types.ts';
 
 export const checkTone = (status: string): ChipTone =>
@@ -68,6 +69,7 @@ export function CheckHeading({ check }: { check: CheckRow }) {
               {w}
             </p>
           ))}
+      <CheckAnswers check={check} />
     </div>
   );
 }
