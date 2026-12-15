@@ -1,52 +1,126 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Building2, CheckCircle2, RotateCw, UserRound } from 'lucide-react';
+import { Building2, CheckCircle2, RotateCw, SearchX, UserRound } from 'lucide-react';
 import {
   ADMIN_ROLES,
   type EraseSubjectResponse,
   type SubjectListItem,
+  type SubjectListPage,
   type SubjectType,
 } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
 import { EraseSubjectForm } from '../components/EraseSubject.tsx';
+import { SearchField } from '../components/SearchField.tsx';
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
+import { useDebouncedValue } from '../lib/use-debounced-value.ts';
 
-type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: SubjectListItem[] };
+type Outcome = { ok: true; rows: SubjectListItem[]; nextCursor: string | null } | { ok: false };
 
 const COPY = {
-  person: { title: 'People', noun: 'people', one: 'person', Icon: UserRound },
-  business: { title: 'Businesses', noun: 'businesses', one: 'business', Icon: Building2 },
+  person: {
+    title: 'People',
+    noun: 'people',
+    one: 'person',
+    Icon: UserRound,
+    search: 'Name, country or your reference',
+  },
+  business: {
+    title: 'Businesses',
+    noun: 'businesses',
+    one: 'business',
+    Icon: Building2,
+    search: 'Name, company number or LEI',
+  },
 } as const;
 
 const isAdminRole = (role: string) => (ADMIN_ROLES as readonly string[]).includes(role);
 
-const fetchSubjects = (kind: SubjectType): Promise<Load> =>
-  apiFetch<{ subjects: SubjectListItem[] }>(`/api/v1/subjects?kind=${kind}`).then(
-    (res): Load => ({ status: 'ready', rows: res.subjects }),
-    (): Load => ({ status: 'error' }),
-  );
-
 export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MePayload }) {
   const copy = COPY[kind];
-  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [query, setQuery] = useState('');
+  const search = useDebouncedValue(query.trim(), 250);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ key: string; outcome: Outcome } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
   const [erasingId, setErasingId] = useState<string | null>(null);
   const [lastErased, setLastErased] = useState<(EraseSubjectResponse & { name: string }) | null>(null);
   const [identityConfirmed, setIdentityConfirmed] = useState(me.security.stepUpActive);
   const canErase = isAdminRole(me.user.role);
   const hasPassword = me.security.methods.some((m) => m.providerId === 'credential');
 
-  const refresh = () => void fetchSubjects(kind).then(setLoad);
+  const fetchPage = useCallback(
+    (cursor?: string) => {
+      const qs = new URLSearchParams({ kind });
+      if (search) qs.set('q', search);
+      if (cursor) qs.set('cursor', cursor);
+      return apiFetch<SubjectListPage>(`/api/v1/subjects?${qs.toString()}`);
+    },
+    [kind, search],
+  );
 
   // The page is keyed by kind, so switching between people and businesses starts it afresh.
+  const key = `${search}|${attempt}`;
   useEffect(() => {
     let active = true;
-    void fetchSubjects(kind).then((next) => active && setLoad(next));
+    fetchPage().then(
+      (page) => {
+        if (active)
+          setResult({ key, outcome: { ok: true, rows: page.subjects, nextCursor: page.nextCursor } });
+      },
+      () => {
+        if (active) setResult({ key, outcome: { ok: false } });
+      },
+    );
     return () => {
       active = false;
     };
-  }, [kind]);
+  }, [fetchPage, key]);
 
+  const loadMore = async (cursor: string) => {
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const page = await fetchPage(cursor);
+      setResult((prev) =>
+        prev?.outcome.ok
+          ? {
+              key: prev.key,
+              outcome: {
+                ok: true,
+                rows: [...prev.outcome.rows, ...page.subjects],
+                nextCursor: page.nextCursor,
+              },
+            }
+          : prev,
+      );
+    } catch {
+      setMoreFailed(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  /** Marks a row erased where it stands, so whoever is paging keeps their place. */
+  const markErased = (id: string) =>
+    setResult((prev) =>
+      prev?.outcome.ok
+        ? {
+            key: prev.key,
+            outcome: {
+              ...prev.outcome,
+              rows: prev.outcome.rows.map((r) =>
+                r.id === id ? { ...r, erasedAt: new Date().toISOString(), openCaseCount: 0 } : r,
+              ),
+            },
+          }
+        : prev,
+    );
+
+  // While a new search runs, the last results stay on screen, dimmed.
+  const outcome = result?.outcome ?? null;
+  const refreshing = result !== null && result.key !== key;
   const columns = canErase ? 5 : 4;
 
   return (
@@ -71,8 +145,21 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
         </div>
       )}
 
-      <div className="surface-card mt-5 overflow-x-auto">
-        {load.status === 'loading' && (
+      <div className="mt-5 flex">
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder={copy.search}
+          label={`Search ${copy.noun}`}
+          testIdPrefix="directory"
+        />
+      </div>
+
+      <div
+        className={`surface-card mt-3 overflow-x-auto transition-opacity ${refreshing ? 'opacity-60' : ''}`}
+        aria-busy={refreshing}
+      >
+        {outcome === null && (
           <div className="divide-y divide-border" aria-busy="true" data-testid="directory-loading">
             {[0, 1, 2].map((i) => (
               <div key={i} className="flex items-center gap-4 px-4 py-3.5">
@@ -84,14 +171,14 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
           </div>
         )}
 
-        {load.status === 'error' && (
+        {outcome?.ok === false && (
           <div className="flex flex-col items-center gap-3 p-10 text-center" data-testid="directory-error">
             <p className="text-ink-600">The {copy.noun} could not be loaded.</p>
             <button
               type="button"
               onClick={() => {
-                setLoad({ status: 'loading' });
-                refresh();
+                setResult(null);
+                setAttempt((n) => n + 1);
               }}
               data-testid="directory-retry"
               className="btn-press inline-flex items-center gap-1.5 rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white"
@@ -101,7 +188,31 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
           </div>
         )}
 
-        {load.status === 'ready' && load.rows.length === 0 && (
+        {outcome?.ok && outcome.rows.length === 0 && search !== '' && (
+          <div
+            className="flex flex-col items-center gap-2 px-6 py-12 text-center"
+            data-testid="directory-no-match"
+          >
+            <SearchX size={22} className="text-ink-300" />
+            <p className="font-medium text-ink-950">
+              No {copy.noun} match “{search}”
+            </p>
+            <p className="max-w-sm text-[13px] text-ink-500">
+              The search looks at names, {kind === 'business' ? 'company numbers, LEIs' : 'countries'} and
+              your own references.
+            </p>
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              data-testid="directory-clear-search-empty"
+              className="btn-press mt-2 rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium text-ink-900 hover:bg-ink-50"
+            >
+              Clear the search
+            </button>
+          </div>
+        )}
+
+        {outcome?.ok && outcome.rows.length === 0 && search === '' && (
           <div
             className="flex flex-col items-center gap-2 px-6 py-12 text-center"
             data-testid="directory-empty"
@@ -121,7 +232,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
           </div>
         )}
 
-        {load.status === 'ready' && load.rows.length > 0 && (
+        {outcome?.ok && outcome.rows.length > 0 && (
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-border bg-ink-50/60 font-mono text-[10.5px] text-ink-400 uppercase">
@@ -139,7 +250,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {load.rows.map((s) => (
+              {outcome.rows.map((s) => (
                 <Fragment key={s.id}>
                   <tr className="hover:bg-ink-50/60" data-testid={`subject-row-${s.id}`}>
                     <td className="px-4 py-3">
@@ -194,10 +305,10 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
                           hasPassword={hasPassword}
                           onIdentityChange={setIdentityConfirmed}
                           onCancel={() => setErasingId(null)}
-                          onErased={(result) => {
+                          onErased={(erased) => {
                             setErasingId(null);
-                            setLastErased({ ...result, name: s.displayName });
-                            refresh();
+                            setLastErased({ ...erased, name: s.displayName });
+                            markErased(s.id);
                           }}
                         />
                       </td>
@@ -207,6 +318,30 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
               ))}
             </tbody>
           </table>
+        )}
+        {outcome?.ok && outcome.rows.length > 0 && (
+          <div className="flex items-center justify-center border-t border-border px-4 py-2.5">
+            {outcome.nextCursor ? (
+              <button
+                type="button"
+                onClick={() => outcome.nextCursor && void loadMore(outcome.nextCursor)}
+                disabled={loadingMore}
+                data-testid="directory-load-more"
+                className="btn-press rounded-xl px-4 py-1.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-ink-50 disabled:opacity-60"
+              >
+                {loadingMore
+                  ? 'Loading…'
+                  : moreFailed
+                    ? `Couldn’t load more ${copy.noun}. Try again`
+                    : `Show more ${copy.noun}`}
+              </button>
+            ) : (
+              <p className="text-[11.5px] text-ink-500" data-testid="directory-count">
+                {plural(outcome.rows.length, copy.one, copy.noun)}
+                {search && ` matching “${search}”`}
+              </p>
+            )}
+          </div>
         )}
       </div>
     </div>

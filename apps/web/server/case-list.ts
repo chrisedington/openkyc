@@ -13,29 +13,11 @@ import {
   type PublicCaseStatus,
 } from '@openkyc/core';
 import { cases, checks, screeningMatches, subjects, type TenantTx } from '@openkyc/db';
+import { after, containing, decodeCursor, encodeCursor, timestampText } from './keyset.ts';
 
 export type ListCasesQuery = z.infer<typeof ListCasesQuerySchema>;
 
-// The cursor carries Postgres's own timestamp text: a JavaScript Date drops the microseconds,
-// and comparing against a rounded time would skip or repeat rows.
-const CursorSchema = z.tuple([z.string().max(40), z.string().max(80)]);
-
-const encodeCursor = (updatedAt: string, id: string) =>
-  Buffer.from(JSON.stringify([updatedAt, id])).toString('base64url');
-
-function decodeCursor(cursor: string): [string, string] | null {
-  try {
-    const parsed = CursorSchema.safeParse(JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')));
-    return parsed.success && !Number.isNaN(Date.parse(parsed.data[0])) ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 const statesWith = (status: PublicCaseStatus) => CASE_STATES.filter((s) => publicCaseStatus(s) === status);
-
-/** `%` and `_` in a search are letters, not wildcards. */
-const containing = (term: string) => `%${term.replace(/[\\%_]/g, '\\$&')}%`;
 
 type CaseQueue = (typeof CASE_QUEUES)[number];
 
@@ -161,14 +143,14 @@ export async function listCases(
   userId: string | null,
   query: ListCasesQuery,
 ): Promise<({ ok: true } & CaseListPage) | { ok: false }> {
-  const after = query.cursor ? decodeCursor(query.cursor) : null;
-  if (query.cursor && !after) return { ok: false };
+  const position = query.cursor ? decodeCursor(query.cursor) : null;
+  if (query.cursor && !position) return { ok: false };
   const search = query.q ? containing(query.q) : null;
 
   const rows = await tx
     .select({
       caseRow: cases,
-      updatedAtText: sql<string>`to_char(${cases.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      updatedAtText: timestampText(cases.updatedAt),
       subject: {
         id: subjects.id,
         displayName: subjects.displayName,
@@ -197,7 +179,7 @@ export async function listCases(
               ilike(subjects.jurisdiction, search),
             )
           : undefined,
-        after ? sql`(${cases.updatedAt}, ${cases.id}) < (${after[0]}::timestamptz, ${after[1]})` : undefined,
+        position ? after(cases.updatedAt, cases.id, position) : undefined,
       ),
     )
     .orderBy(desc(cases.updatedAt), desc(cases.id))
