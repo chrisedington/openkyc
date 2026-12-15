@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkFile, checkTrackedFile } from './run.mjs';
+import { checkEnvVars, checkFile, checkTrackedFile, isTestFile } from './run.mjs';
 
 const rules = (path, text) => checkFile(path, text).map((f) => f.rule);
 
@@ -86,4 +86,31 @@ test('refuses model weights and large binaries in git', () => {
   assert.deepEqual(tracked('data/eng.traineddata', 10), ['model-files']);
   assert.deepEqual(tracked('apps/www/public/hero.png', 2_500_000), ['large-files']);
   assert.deepEqual(tracked('packages/vision/test/fixtures/person-a-portrait.jpg', 31_000), []);
+});
+
+test('flags environment variables nothing reads', () => {
+  const compose = [
+    'x-app-env: &app-env',
+    '  APP_URL: ${APP_URL:?Set APP_URL}',
+    '  OLD_KEY: ${OLD_KEY:-}',
+    '',
+    'services:',
+    '  postgres:',
+    '    environment:',
+    '      POSTGRES_DB: ${POSTGRES_DB:-openkyc}',
+  ].join('\n');
+  const code = "const url = env['APP_URL'];\n// OLD_KEY and FORGOTTEN are only mentioned here.";
+  const found = checkEnvVars({
+    compose,
+    envExample: 'APP_URL=\nOLD_KEY=\nPOSTGRES_DB=openkyc\n# FORGOTTEN=\n',
+    code,
+  }).map((f) => f.match);
+  assert.deepEqual(found, ['docker-compose.yml passes OLD_KEY', '.env.example lists FORGOTTEN']);
+});
+
+test('counts no test as reading a variable', () => {
+  assert.equal(isTestFile('packages/adapters/test/model-endpoints.test.ts'), true);
+  assert.equal(isTestFile('apps/web/server/providers.test.ts'), true);
+  assert.equal(isTestFile('packages/db/src/testing.ts'), false);
+  assert.equal(isTestFile('apps/web/server/routes-config.ts'), false);
 });
