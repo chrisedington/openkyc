@@ -19,6 +19,8 @@ import {
   withTenant,
   workflows,
   type DbRuntime,
+  type EnvelopeCrypto,
+  type TenantTx,
 } from '@openkyc/db';
 
 /**
@@ -29,109 +31,119 @@ export async function provisionTenantDefaults(
   tenantId: string,
   ownerUserId: string,
 ): Promise<void> {
-  await withTenant(runtime.db, tenantId, async (tx) => {
-    await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
-    const now = new Date();
+  await withTenant(runtime.db, tenantId, (tx) =>
+    provisionDefaultsIn(tx, runtime.crypto, tenantId, ownerUserId),
+  );
+}
 
-    const kycPolicyId = `pol_${randomUUID().slice(0, 10)}`;
-    const kybPolicyId = `pol_${randomUUID().slice(0, 10)}`;
-    const kycQId = `q_${randomUUID().slice(0, 10)}`;
-    const kybQId = `q_${randomUUID().slice(0, 10)}`;
+/** The starter setup, inside a transaction the caller owns, so it lands with the workspace or not at all. */
+async function provisionDefaultsIn(
+  tx: TenantTx,
+  crypto: EnvelopeCrypto,
+  tenantId: string,
+  ownerUserId: string,
+): Promise<void> {
+  await getOrCreateTenantDek(tx, crypto, tenantId);
+  const now = new Date();
 
-    await tx
-      .insert(policies)
-      .values([
-        {
-          id: kycPolicyId,
-          tenantId,
-          slug: DEFAULT_KYC_POLICY.slug,
-          version: 1,
-          name: DEFAULT_KYC_POLICY.name,
-          subjectType: 'person',
-          config: { ...DEFAULT_KYC_POLICY, id: kycPolicyId },
-          createdByUserId: ownerUserId,
-          publishedAt: now,
-        },
-        {
-          id: kybPolicyId,
-          tenantId,
-          slug: DEFAULT_KYB_POLICY.slug,
-          version: 1,
-          name: DEFAULT_KYB_POLICY.name,
-          subjectType: 'business',
-          config: { ...DEFAULT_KYB_POLICY, id: kybPolicyId },
-          createdByUserId: ownerUserId,
-          publishedAt: now,
-        },
-      ])
-      .onConflictDoNothing();
+  const kycPolicyId = `pol_${randomUUID().slice(0, 10)}`;
+  const kybPolicyId = `pol_${randomUUID().slice(0, 10)}`;
+  const kycQId = `q_${randomUUID().slice(0, 10)}`;
+  const kybQId = `q_${randomUUID().slice(0, 10)}`;
 
-    await tx
-      .insert(questionnaires)
-      .values([
-        {
-          id: kycQId,
-          tenantId,
-          slug: STARTER_KYC_QUESTIONNAIRE.slug,
-          version: 1,
-          name: STARTER_KYC_QUESTIONNAIRE.name,
-          subjectType: 'person',
-          definition: { ...STARTER_KYC_QUESTIONNAIRE, id: kycQId },
-        },
-        {
-          id: kybQId,
-          tenantId,
-          slug: STARTER_KYB_QUESTIONNAIRE.slug,
-          version: 1,
-          name: STARTER_KYB_QUESTIONNAIRE.name,
-          subjectType: 'business',
-          definition: { ...STARTER_KYB_QUESTIONNAIRE, id: kybQId },
-        },
-      ])
-      .onConflictDoNothing();
+  await tx
+    .insert(policies)
+    .values([
+      {
+        id: kycPolicyId,
+        tenantId,
+        slug: DEFAULT_KYC_POLICY.slug,
+        version: 1,
+        name: DEFAULT_KYC_POLICY.name,
+        subjectType: 'person',
+        config: { ...DEFAULT_KYC_POLICY, id: kycPolicyId },
+        createdByUserId: ownerUserId,
+        publishedAt: now,
+      },
+      {
+        id: kybPolicyId,
+        tenantId,
+        slug: DEFAULT_KYB_POLICY.slug,
+        version: 1,
+        name: DEFAULT_KYB_POLICY.name,
+        subjectType: 'business',
+        config: { ...DEFAULT_KYB_POLICY, id: kybPolicyId },
+        createdByUserId: ownerUserId,
+        publishedAt: now,
+      },
+    ])
+    .onConflictDoNothing();
 
-    await tx
-      .insert(workflows)
-      .values([
-        {
+  await tx
+    .insert(questionnaires)
+    .values([
+      {
+        id: kycQId,
+        tenantId,
+        slug: STARTER_KYC_QUESTIONNAIRE.slug,
+        version: 1,
+        name: STARTER_KYC_QUESTIONNAIRE.name,
+        subjectType: 'person',
+        definition: { ...STARTER_KYC_QUESTIONNAIRE, id: kycQId },
+      },
+      {
+        id: kybQId,
+        tenantId,
+        slug: STARTER_KYB_QUESTIONNAIRE.slug,
+        version: 1,
+        name: STARTER_KYB_QUESTIONNAIRE.name,
+        subjectType: 'business',
+        definition: { ...STARTER_KYB_QUESTIONNAIRE, id: kybQId },
+      },
+    ])
+    .onConflictDoNothing();
+
+  await tx
+    .insert(workflows)
+    .values([
+      {
+        id: `wf_${randomUUID().slice(0, 10)}`,
+        tenantId,
+        slug: STARTER_KYC_WORKFLOW.slug,
+        version: 1,
+        name: STARTER_KYC_WORKFLOW.name,
+        subjectType: 'person',
+        mode: 'simple',
+        policyId: kycPolicyId,
+        definition: {
+          ...STARTER_KYC_WORKFLOW,
           id: `wf_${randomUUID().slice(0, 10)}`,
-          tenantId,
-          slug: STARTER_KYC_WORKFLOW.slug,
-          version: 1,
-          name: STARTER_KYC_WORKFLOW.name,
-          subjectType: 'person',
-          mode: 'simple',
           policyId: kycPolicyId,
-          definition: {
-            ...STARTER_KYC_WORKFLOW,
-            id: `wf_${randomUUID().slice(0, 10)}`,
-            policyId: kycPolicyId,
-            steps: STARTER_KYC_WORKFLOW.steps.map((s) =>
-              s.kind === 'questionnaire' ? { ...s, questionnaireId: kycQId } : s,
-            ),
-          },
+          steps: STARTER_KYC_WORKFLOW.steps.map((s) =>
+            s.kind === 'questionnaire' ? { ...s, questionnaireId: kycQId } : s,
+          ),
         },
-        {
+      },
+      {
+        id: `wf_${randomUUID().slice(0, 10)}`,
+        tenantId,
+        slug: STARTER_KYB_WORKFLOW.slug,
+        version: 1,
+        name: STARTER_KYB_WORKFLOW.name,
+        subjectType: 'business',
+        mode: 'advanced',
+        policyId: kybPolicyId,
+        definition: {
+          ...STARTER_KYB_WORKFLOW,
           id: `wf_${randomUUID().slice(0, 10)}`,
-          tenantId,
-          slug: STARTER_KYB_WORKFLOW.slug,
-          version: 1,
-          name: STARTER_KYB_WORKFLOW.name,
-          subjectType: 'business',
-          mode: 'advanced',
           policyId: kybPolicyId,
-          definition: {
-            ...STARTER_KYB_WORKFLOW,
-            id: `wf_${randomUUID().slice(0, 10)}`,
-            policyId: kybPolicyId,
-            steps: STARTER_KYB_WORKFLOW.steps.map((s) =>
-              s.kind === 'questionnaire' ? { ...s, questionnaireId: kybQId } : s,
-            ),
-          },
+          steps: STARTER_KYB_WORKFLOW.steps.map((s) =>
+            s.kind === 'questionnaire' ? { ...s, questionnaireId: kybQId } : s,
+          ),
         },
-      ])
-      .onConflictDoNothing();
-  });
+      },
+    ])
+    .onConflictDoNothing();
 }
 
 /** A new workspace's own row, before its starter setup. */
@@ -174,9 +186,10 @@ export class WorkspaceLimitReached extends Error {
 
 /**
  * Creates a workspace with its starter setup, makes `ownerUserId` its owner, and opens it: in the
- * one session given, or in all of theirs when none is (a brand-new account has only one). With
- * `maxOwned`, the count and the new ownership are one transaction behind a lock on the person, so
- * two requests at once cannot both pass the limit.
+ * one session given, or in all of theirs when none is (a brand-new account has only one). The
+ * workspace, its owner and its setup are one transaction, so a failure leaves nothing behind. With
+ * `maxOwned`, that transaction first takes a lock on the person and counts what they own, so two
+ * requests at once cannot both pass the limit.
  */
 export async function createOwnedWorkspace(
   runtime: DbRuntime,
@@ -203,8 +216,8 @@ export async function createOwnedWorkspace(
       userId: input.ownerUserId,
       role: 'owner',
     });
+    await provisionDefaultsIn(tx, runtime.crypto, id, input.ownerUserId);
   });
-  await provisionTenantDefaults(runtime, id, input.ownerUserId);
   await runtime.db
     .update(sessions)
     .set({ activeOrganizationId: id })

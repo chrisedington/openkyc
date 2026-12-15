@@ -1,8 +1,8 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auditEvents, users } from '@openkyc/db';
+import { auditEvents, EnvelopeCrypto, members, organizations, users, workflows } from '@openkyc/db';
 import { loadServerConfig } from './config.ts';
-import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
+import { createTestServer, TEST_SETUP_TOKEN, withAuth, type TestServer } from './test-harness.ts';
 import { createOwnedWorkspace, WorkspaceLimitReached } from './tenant-provision.ts';
 
 // Cloud mode lets anyone who proves their address create a workspace and own it. Each workspace
@@ -11,7 +11,7 @@ import { createOwnedWorkspace, WorkspaceLimitReached } from './tenant-provision.
 interface Me {
   user: { role: string };
   tenant: { id: string; name: string; plan: string } | null;
-  workspaces: { id: string }[];
+  workspaces: { id: string; name: string }[];
   canCreateWorkspace: boolean;
 }
 
@@ -104,6 +104,33 @@ describe('signing up in cloud mode', () => {
     expect(theirs.cases.map((c) => c.id)).not.toContain(id);
   });
 
+  it('leaves nothing behind when the starter setup fails, so a retry still fits the limit', async () => {
+    const userId = 'usr_fail_0001';
+    const db = t.testDb.runtime.db;
+    await db
+      .insert(users)
+      .values({ id: userId, name: 'Kofi Mensah', email: 'kofi.mensah@example.com', emailVerified: true });
+    class FailingKeys extends EnvelopeCrypto {
+      override generateWrappedDek(): never {
+        throw new Error('The key service is down.');
+      }
+    }
+    const broken = {
+      ...t.testDb.runtime,
+      crypto: new FailingKeys({ primaryKey: 'test-master-key-0123456789abcdef0123' }),
+    };
+    const input = { name: 'Mensah Remit', ownerUserId: userId, plan: 'cloud_starter', maxOwned: 1 };
+
+    await expect(createOwnedWorkspace(broken, input)).rejects.toThrow('The key service is down.');
+    expect(await db.select().from(members).where(eq(members.userId, userId))).toHaveLength(0);
+    expect(await db.select().from(organizations).where(eq(organizations.name, 'Mensah Remit'))).toHaveLength(
+      0,
+    );
+
+    const tenantId = await createOwnedWorkspace(t.testDb.runtime, input);
+    expect(await db.select().from(workflows).where(eq(workflows.tenantId, tenantId))).not.toHaveLength(0);
+  });
+
   it('lets only one of several requests at once take the last place', async () => {
     const userId = 'usr_race_0001';
     await t.testDb.runtime.db
@@ -124,6 +151,36 @@ describe('signing up in cloud mode', () => {
     expect(attempts.filter((a) => a.status === 'fulfilled')).toHaveLength(1);
     const refused = attempts.flatMap((a) => (a.status === 'rejected' ? [a.reason] : []));
     expect(refused.every((reason) => reason instanceof WorkspaceLimitReached)).toBe(true);
+  });
+
+  it('can still be claimed by its operator after people have signed up, and the claim reaches no one else', async () => {
+    const before = await asJson<{ claimed: boolean; signUpOpen: boolean }>(
+      await t.request('/api/setup/status'),
+    );
+    expect(before).toMatchObject({ claimed: false, signUpOpen: true });
+
+    const claim = await t.request(
+      '/api/setup/claim',
+      withAuth(
+        { cookie: '' },
+        {
+          method: 'POST',
+          body: {
+            name: 'Noor Haddad',
+            email: 'noor.operator@example.com',
+            password: 'OpenKycPassphrase2026!',
+            workspaceName: 'Haddad Operations',
+            setupToken: TEST_SETUP_TOKEN,
+          },
+        },
+      ),
+    );
+    expect(claim.status).toBe(201);
+    expect((await asJson<{ claimed: boolean }>(await t.request('/api/setup/status'))).claimed).toBe(true);
+
+    const operator = await t.signInByCode('noor.operator@example.com');
+    const me = await asJson<Me>(await client(t, operator.cookie)('GET', '/api/security/me'));
+    expect(me.workspaces.map((w) => w.name)).toEqual(['Haddad Operations']);
   });
 });
 
