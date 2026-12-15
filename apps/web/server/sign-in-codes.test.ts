@@ -113,10 +113,12 @@ describe('sign-in codes on an invite-only server', () => {
   });
 
   it('answers a request over the limit with 429 and a code the page can read', async () => {
-    const ask = () =>
-      requestCode(t, 'over.the.limit@example.com', '192.0.2.90', { origin: t.server.config.appUrl });
-    for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++) expect((await ask()).status).toBe(200);
-    const over = await ask();
+    const email = 'over.the.limit@example.com';
+    const headers = { origin: t.server.config.appUrl };
+    for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++) {
+      expect((await requestCode(t, email, '192.0.2.90', headers)).status).toBe(200);
+    }
+    const over = await requestCode(t, email, '192.0.2.90', headers);
     expect(over.status).toBe(429);
     expect(await over.json()).toMatchObject({
       code: 'TOO_MANY_CODES',

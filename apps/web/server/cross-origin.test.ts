@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadServerConfig } from './config.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
+const errorOf = async (res: Response) => ((await res.json()) as { error?: string }).error;
+
 // Session cookies are SameSite=Lax, so a page on a sibling subdomain can still send them with a
 // plain-text form post. Writes are refused unless the page that sent them is one of this server's.
 
@@ -20,8 +22,6 @@ describe('writes from another site', () => {
   afterAll(async () => {
     await t?.close();
   });
-
-  const errorOf = async (res: Response) => ((await res.json()) as { error?: string }).error;
 
   it('refuses a signed-in write sent by a page on another origin, even as plain text', async () => {
     for (const origin of ['https://evil.openkyc.dev', 'https://attacker.example', 'null']) {
