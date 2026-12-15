@@ -160,13 +160,18 @@ export function registerApplicantRoutes(
       found.subjectType === 'business' ? BusinessProfileSchema.partial() : PersonProfileSchema.partial();
     const body = schema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) {
-      const field = body.error.issues[0]?.path[0];
+      const issue = body.error.issues[0];
+      const field = issue?.path[0];
       return c.json(
         {
           error: 'validation_error',
-          message: field
-            ? `Check the ${String(field)} field and try again.`
-            : 'Check the details and try again.',
+          // A rule of ours says what to write; zod's own messages are for developers.
+          message:
+            issue?.code === 'custom'
+              ? issue.message
+              : field
+                ? `Check the ${String(field)} field and try again.`
+                : 'Check the details and try again.',
           issues: body.error.issues,
         },
         400,

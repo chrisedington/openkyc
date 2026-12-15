@@ -200,6 +200,21 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     expect(osHits).toHaveLength(1);
     expect(osHits[0]?.category).toBe('sanctions');
 
+    // OpenSanctions reads two-letter codes, so a passport's three-letter nationality is converted.
+    const sent: string[] = [];
+    const capture = (async (_input: string | URL | Request, init?: RequestInit) => {
+      sent.push(typeof init?.body === 'string' ? init.body : '');
+      return new Response(JSON.stringify({ responses: { q1: { results: [] } } }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+    await new OpenSanctionsAdapter({ fetchImpl: capture }).screen({
+      name: 'Invented Person',
+      entityType: 'person',
+      nationality: 'IRN',
+    });
+    expect(JSON.parse(sent[0] ?? '{}').queries.q1.properties.nationality).toEqual(['ir']);
+
     // An outage must not look like a clear result.
     const down = mockFetch({ 'https://api.opensanctions.org/match': { status: 503, body: 'unavailable' } });
     await expect(

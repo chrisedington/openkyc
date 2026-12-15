@@ -1,4 +1,5 @@
 import { parse } from 'mrz';
+import { sameCountry } from './countries.ts';
 
 export interface MrzValidationResult {
   valid: boolean;
@@ -197,10 +198,7 @@ export interface MrzProfileCrossCheck {
 }
 
 /** Germany writes its ICAO code as a single `D` in the MRZ. */
-const icaoCountry = (code: string): string => {
-  const upper = code.toUpperCase();
-  return upper === 'D' ? 'DEU' : upper;
-};
+const icaoCountry = (code: string): string => code.toUpperCase().replace(/<+$/, '');
 
 export function crossCheckMrzAgainstProfile(
   mrzResult: MrzValidationResult,
@@ -246,7 +244,7 @@ export function crossCheckMrzAgainstProfile(
   if (declared.nationality && mrzResult.nationality) {
     const a = icaoCountry(declared.nationality);
     const b = icaoCountry(mrzResult.nationality);
-    const differs = a !== b && !(a.length === 2 && b.startsWith(a));
+    const differs = !(sameCountry(a, b) ?? a === b);
     compare(
       'nationality',
       declared.nationality,
@@ -262,7 +260,9 @@ export function crossCheckMrzAgainstProfile(
       'idCountry',
       declared.idCountry,
       issuer,
-      expected !== issuer ? `Expected a document issued by ${expected}, but the MRZ shows ${issuer}` : null,
+      !(sameCountry(expected, issuer) ?? expected === issuer)
+        ? `Expected a document issued by ${expected}, but the MRZ shows ${issuer}`
+        : null,
     );
   }
 

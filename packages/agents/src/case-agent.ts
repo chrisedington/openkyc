@@ -194,14 +194,15 @@ export async function runCaseInvestigation(
   }
 
   const prelimScore = allChecks.reduce((acc, c) => acc + c.riskPoints, extraRiskPoints);
-  // A person can hold one passport, declare another nationality and live in a third country; a
-  // high-risk list or a country branch applies if any of them is on it.
+  // A person can hold one passport, declare another nationality and live in a third country, and a
+  // business can be owned from abroad; a high-risk list or a country branch applies if any is on it.
   const subjectCountries = [
     input.business?.jurisdiction,
     input.person?.nationality,
     input.person?.idCountry,
     input.person?.address?.country,
     docRes.documentCountry,
+    ...regRes.ownershipNodes.map((node) => node.jurisdiction),
   ];
 
   const branchResult = evaluateWorkflowBranches(input.workflow, {

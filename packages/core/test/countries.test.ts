@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BusinessProfileSchema,
   countriesIn,
   countryCode,
+  crossCheckMrzAgainstProfile,
   DEFAULT_KYC_POLICY,
+  ICAO_SPECIMEN_MRZ_TD3,
+  PersonProfileSchema,
+  scoreWatchlistCandidate,
+  validateMrz,
   evaluatePolicy,
   evaluateWorkflowBranches,
   PolicyConfigSchema,
@@ -97,5 +103,60 @@ describe('country branches in a flow', () => {
 
   it('refuse a code that names no country', () => {
     expect(WorkflowDefinitionSchema.safeParse(withBranch(['Persia'])).success).toBe(false);
+  });
+});
+
+const passport = (nationality: string) => ({
+  ...validateMrz([...ICAO_SPECIMEN_MRZ_TD3], new Date('2026-12-14T00:00:00Z')),
+  nationality,
+});
+
+const score = (listed: string) =>
+  scoreWatchlistCandidate(
+    { name: 'Invented Person', nationality: 'IRN' },
+    { name: 'Invented Person', nationality: listed },
+  );
+
+describe('countries compared elsewhere', () => {
+  it('a declared nationality agrees with the passport in the other form', () => {
+    // These used to differ: the check only accepted a two-letter code that began the three-letter one.
+    for (const [declared, onPassport] of [
+      ['IE', 'IRL'],
+      ['AT', 'AUT'],
+      ['KP', 'PRK'],
+      ['GB', 'GBD'],
+    ] as const) {
+      expect([
+        declared,
+        crossCheckMrzAgainstProfile(passport(onPassport), { nationality: declared }).matched,
+      ]).toEqual([declared, true]);
+    }
+    expect(crossCheckMrzAgainstProfile(passport('FRA'), { nationality: 'GB' }).mismatchedFields).toEqual([
+      'nationality',
+    ]);
+  });
+
+  it('a watchlist nationality in the other form is the same, and one it cannot read lowers nothing', () => {
+    expect(score('IR').nationalityMatch).toBe(true);
+    expect(score('Iran').nationalityMatch).toBeNull();
+    expect(score('VE').nationalityMatch).toBe(false);
+  });
+
+  it('a case is opened only with countries that can be read', () => {
+    expect(PersonProfileSchema.safeParse({ fullName: 'Invented Applicant', nationality: 'ZZ' }).success).toBe(
+      false,
+    );
+    expect(PersonProfileSchema.safeParse({ fullName: 'Invented Applicant', nationality: 'UK' }).success).toBe(
+      true,
+    );
+    expect(PersonProfileSchema.safeParse({ fullName: 'Invented Applicant', idCountry: 'UTO' }).success).toBe(
+      true,
+    );
+    expect(
+      BusinessProfileSchema.safeParse({ legalName: 'Invented Ltd', jurisdiction: 'us_de' }).success,
+    ).toBe(true);
+    expect(
+      BusinessProfileSchema.safeParse({ legalName: 'Invented Ltd', jurisdiction: 'Atlantis' }).success,
+    ).toBe(false);
   });
 });
