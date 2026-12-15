@@ -6,6 +6,7 @@ import { ApplicantFlowPage } from './pages/ApplicantFlowPage.tsx';
 import { SetupPage } from './pages/AuthPages.tsx';
 import { CaseDetailPage } from './pages/CaseDetailPage.tsx';
 import { CasesPage } from './pages/CasesPage.tsx';
+import { CreateWorkspacePage } from './pages/CreateWorkspacePage.tsx';
 import { ProvidersPage } from './pages/ProvidersPage.tsx';
 import { PoliciesPage } from './pages/PoliciesPage.tsx';
 import { FlowsPage } from './pages/FlowsPage.tsx';
@@ -33,11 +34,25 @@ const ROUTE_LABELS: Record<string, string> = {
   settings: 'Settings',
 };
 
+/**
+ * True while no owner has claimed the server and no one may sign up: only the setup link helps then.
+ * A cloud server takes sign-ups before its operator claims it.
+ */
+async function instanceNeedsSetup(): Promise<boolean> {
+  const status = await apiFetch<{ claimed: boolean; signUpOpen?: boolean }>('/api/setup/status').catch(
+    () => ({
+      claimed: true,
+      signUpOpen: false,
+    }),
+  );
+  return !status.claimed && !status.signUpOpen;
+}
+
 function ProtectedApp() {
   const location = useLocation();
   const [me, setMe] = useState<MePayload | null>(null);
   const [checked, setChecked] = useState(false);
-  const [claimed, setClaimed] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [noWorkspace, setNoWorkspace] = useState(false);
   const [caseCrumbs, setCaseCrumbs] = useState<string[] | null>(null);
 
@@ -47,10 +62,7 @@ function ProtectedApp() {
       setMe(data);
     } catch {
       setMe(null);
-      const status = await apiFetch<{ claimed: boolean }>('/api/setup/status').catch(() => ({
-        claimed: true,
-      }));
-      setClaimed(status.claimed);
+      setNeedsSetup(await instanceNeedsSetup());
     } finally {
       setChecked(true);
     }
@@ -69,10 +81,8 @@ function ProtectedApp() {
           setNoWorkspace(true);
           return;
         }
-        const status = await apiFetch<{ claimed: boolean }>('/api/setup/status').catch(() => ({
-          claimed: true,
-        }));
-        if (active) setClaimed(status.claimed);
+        const needs = await instanceNeedsSetup();
+        if (active) setNeedsSetup(needs);
       })
       .finally(() => {
         if (active) setChecked(true);
@@ -96,7 +106,7 @@ function ProtectedApp() {
 
   if (!me && noWorkspace) return <NoWorkspacePage />;
   if (!me) {
-    return <Navigate to={claimed ? '/login' : '/setup'} replace />;
+    return <Navigate to={needsSetup ? '/setup' : '/login'} replace />;
   }
 
   return (
@@ -133,6 +143,7 @@ function Root() {
       <Route path="/login" element={<LoginPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
       <Route path="/verify/:token" element={<ApplicantFlowPage />} />
       <Route path="/invite/:id" element={<InvitePage />} />
+      <Route path="/new-workspace" element={<CreateWorkspacePage />} />
       <Route path="/*" element={<ProtectedApp key={authKey} />} />
     </Routes>
   );

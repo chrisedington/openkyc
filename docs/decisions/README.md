@@ -58,3 +58,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0030](0030-automatic-approval-can-need-two-models.md) | A policy can approve on its own only when two or more models judge | Accepted |
 | [0031](0031-built-in-liveness-counts-by-default.md) | The built-in selfie check counts by default | Accepted |
 | [0032](0032-every-decline-names-a-reason.md) | Every decline names a reason the business can pass on | Accepted |
+| [0033](0033-cloud-sign-up.md) | In cloud mode, people sign up and create their own workspaces | Accepted |

@@ -10,6 +10,8 @@ export interface SetupStatus {
   passwordLoginEnabled: boolean;
   googleEnabled: boolean;
   mailTransport: string;
+  /** Cloud mode with registration open: anyone may create an account and a workspace. */
+  signUpOpen?: boolean;
 }
 
 export function SetupPage({ onAuthenticated }: { onAuthenticated: () => void }) {

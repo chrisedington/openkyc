@@ -11,6 +11,7 @@ import { registerApplicantDocumentRoutes } from './routes-applicant-documents.ts
 import { registerApplicantLivenessRoutes } from './routes-applicant-liveness.ts';
 import { registerApplicantRoutes } from './routes-applicant.ts';
 import { registerTeamRoutes } from './routes-team.ts';
+import { registerSignUpRoutes } from './routes-signup.ts';
 import { registerWebhookRoutes } from './routes-webhooks.ts';
 import { registerWorkspaceRoutes } from './routes-workspace.ts';
 import { registerCaseRoutes } from './routes-cases.ts';
@@ -85,6 +86,7 @@ export async function createServer(options?: {
   registerCaseRoutes(app, runtime, auth, config);
   registerConfigRoutes(app, runtime, auth, config);
   registerTeamRoutes(app, runtime, auth, config);
+  registerSignUpRoutes(app, runtime, auth, config);
   registerWorkspaceRoutes(app, runtime, auth, config);
   registerWebhookRoutes(app, runtime, auth, config);
   registerApplicantRoutes(app, runtime, config);

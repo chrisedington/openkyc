@@ -8,15 +8,16 @@ import {
   LogOut,
   Menu,
   Plug,
+  Plus,
   Route,
   ScrollText,
   Search,
   Settings,
+  ShieldAlert,
   Sparkles,
   Timer,
   UserRound,
   X,
-  ShieldAlert,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -35,6 +36,8 @@ export interface MePayload {
     stepUpActive: boolean;
   };
   deploymentMode: 'self_hosted' | 'cloud';
+  /** Cloud mode with sign-up open: this person may create another workspace. */
+  canCreateWorkspace?: boolean;
 }
 
 export interface QueueCounts {
@@ -324,6 +327,20 @@ export function AppShell({
                   <span className="text-[11px] text-ink-500">{ws.role}</span>
                 </button>
               ))}
+              {me.canCreateWorkspace && (
+                <>
+                  <div className="my-1 h-px bg-border" />
+                  <Link
+                    to="/new-workspace"
+                    onClick={() => setWsOpen(false)}
+                    data-testid="new-workspace-link"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] text-ink-700 hover:bg-ink-50 hover:text-ink-950"
+                  >
+                    <Plus size={14} strokeWidth={1.75} className="text-ink-500" />
+                    New workspace
+                  </Link>
+                </>
+              )}
             </div>
           )}
         </div>

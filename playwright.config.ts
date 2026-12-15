@@ -1,6 +1,13 @@
 import { defineConfig } from '@playwright/test';
 import { e2eBrowserProject } from './e2e/browser.ts';
-import { E2E_DB_URL, E2E_MODEL_STUB_PORT, E2E_SERVER_ENV } from './e2e/settings.ts';
+import {
+  E2E_CLOUD_DB_URL,
+  E2E_CLOUD_PORT,
+  E2E_CLOUD_TERMS_URL,
+  E2E_DB_URL,
+  E2E_MODEL_STUB_PORT,
+  E2E_SERVER_ENV,
+} from './e2e/settings.ts';
 
 const E2E_PORT = 3105;
 // Set by `pnpm test:e2e:image` to run the suite against the Docker image instead of a local server.
@@ -46,6 +53,23 @@ export default defineConfig({
             APP_URL: `http://127.0.0.1:${E2E_PORT}`,
             PORT: String(E2E_PORT),
             DATABASE_URL: E2E_DB_URL,
+          },
+        },
+        {
+          command: 'bun run e2e/start-server.ts',
+          url: `http://127.0.0.1:${E2E_CLOUD_PORT}/api/health`,
+          reuseExistingServer: false,
+          timeout: 30_000,
+          env: {
+            ...process.env,
+            ...E2E_SERVER_ENV,
+            DEPLOYMENT_MODE: 'cloud',
+            CLOUD_TERMS_URL: E2E_CLOUD_TERMS_URL,
+            APP_ENV: 'development',
+            NODE_ENV: 'development',
+            APP_URL: `http://127.0.0.1:${E2E_CLOUD_PORT}`,
+            PORT: String(E2E_CLOUD_PORT),
+            DATABASE_URL: E2E_CLOUD_DB_URL,
           },
         },
       ],
