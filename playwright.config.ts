@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { CHROMIUM_WITH_FAKE_CAMERA } from './e2e/browser.ts';
+import { e2eBrowserProject } from './e2e/browser.ts';
 import { E2E_DB_URL, E2E_MODEL_STUB_PORT, E2E_SERVER_ENV } from './e2e/settings.ts';
 
 const E2E_PORT = 3105;
@@ -22,7 +22,7 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
-  projects: [CHROMIUM_WITH_FAKE_CAMERA],
+  projects: [e2eBrowserProject()],
   // The image runner starts its own stub model server, where its containers can reach it.
   webServer: EXTERNAL_BASE_URL
     ? undefined

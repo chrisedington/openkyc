@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { askAgainAndWithdraw, reviewPersonCase } from './case-review.ts';
+import { contextWithCamera } from './camera.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
@@ -168,10 +169,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     expect(phoneUrl).toBe(`${kycUrl}?handoff=1`);
 
     // The phone, at 390x844, does the rest.
-    const mobileCtx = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      permissions: ['camera'],
-    });
+    const mobileCtx = await contextWithCamera(browser, { viewport: { width: 390, height: 844 } });
     const mobilePage = await mobileCtx.newPage();
     await mobilePage.goto(phoneUrl);
     await expectAccessibleScreen(mobilePage, 'step-id-document', 'ID document');
