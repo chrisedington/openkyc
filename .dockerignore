@@ -14,3 +14,8 @@ data
 .env.*
 !.env.example
 *.log
+# Downloaded by the image build itself, and checked against models.json.
+packages/vision/models
+e2e/.cache
+uploads
+.claude

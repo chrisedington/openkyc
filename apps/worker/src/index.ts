@@ -3,6 +3,7 @@ import { storageFromEnv } from '@openkyc/adapters';
 import { claimNextJob, completeJob, createDb, failJob, runMigrations } from '@openkyc/db';
 import { pipelineOptionsFromEnv } from '@openkyc/pipeline';
 import { handleJob, type WorkerDeps } from './handlers.ts';
+import { beat } from './heartbeat.ts';
 
 export * from './handlers.ts';
 
@@ -25,6 +26,7 @@ async function startWorker(): Promise<void> {
   while (!state.shuttingDown) {
     try {
       const job = await claimNextJob(runtime.db, workerId);
+      beat();
       if (!job) {
         await new Promise((resolve) => setTimeout(resolve, pollMs));
         continue;
@@ -32,6 +34,7 @@ async function startWorker(): Promise<void> {
       try {
         await handleJob(deps, job);
         await completeJob(runtime.db, job.id);
+        beat();
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unknown worker error';
         await failJob(runtime.db, job, msg);

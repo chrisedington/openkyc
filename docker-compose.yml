@@ -97,6 +97,13 @@ services:
       WORKER_POLL_MS: ${WORKER_POLL_MS:-1000}
     volumes:
       - evidence_storage:/app/data/storage
+    # Healthy while the job loop has reached the database in the last five minutes.
+    healthcheck:
+      test: ['CMD', 'bun', 'apps/worker/src/healthcheck.ts']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   caddy:
     image: caddy:2.11.9-alpine

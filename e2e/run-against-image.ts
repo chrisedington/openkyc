@@ -1,0 +1,97 @@
+// Tests the Docker image as built: the vision self-check with networking off, a boot in production
+// mode, then the Playwright suite against the image. The suite runs with APP_ENV=test because the
+// KYB journey needs the invented-company registry fixtures, which production never loads.
+// Containers are always removed. Build the image first: docker build -t openkyc:local .
+// Usage: pnpm test:e2e:image
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { resetE2eDatabase } from './reset-database.ts';
+import { E2E_DB_URL, E2E_SERVER_ENV } from './settings.ts';
+
+const IMAGE = process.env['E2E_IMAGE'] ?? 'openkyc:local';
+const PORT = Number(process.env['E2E_IMAGE_PORT'] ?? 3106);
+const BASE_URL = `http://localhost:${PORT}`;
+const run = randomUUID().slice(0, 8);
+const containers: string[] = [];
+
+function docker(args: string[], options: { quiet?: boolean } = {}): string {
+  const result = spawnSync('docker', args, { encoding: 'utf8', stdio: options.quiet ? 'pipe' : 'inherit' });
+  if (result.status !== 0) throw new Error(`docker ${args[0]} failed: ${result.stderr ?? ''}`);
+  return result.stdout ?? '';
+}
+
+async function waitForHealth(deadline: number): Promise<void> {
+  while (Date.now() < deadline) {
+    const ok = await fetch(`${BASE_URL}/api/health`).then(
+      (res) => res.ok,
+      () => false,
+    );
+    if (ok) return;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error('The container did not become healthy within 60 seconds.');
+}
+
+// The database as the container sees it: the host's Postgres through the host gateway.
+const containerDbUrl = new URL(E2E_DB_URL);
+containerDbUrl.hostname = 'host.docker.internal';
+
+/** Starts the image with the e2e settings, and waits until it answers its health check. */
+async function startContainer(appEnv: 'production' | 'test'): Promise<string> {
+  const name = `openkyc-e2e-${run}-${appEnv}`;
+  containers.push(name);
+  const env = {
+    ...E2E_SERVER_ENV,
+    APP_ENV: appEnv,
+    APP_URL: BASE_URL,
+    DATABASE_URL: containerDbUrl.toString(),
+  };
+  docker(
+    [
+      'run',
+      '--detach',
+      '--name',
+      name,
+      '--add-host=host.docker.internal:host-gateway',
+      '--publish',
+      `127.0.0.1:${PORT}:3000`,
+      ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
+      IMAGE,
+    ],
+    { quiet: true },
+  );
+  await waitForHealth(Date.now() + 60_000);
+  return name;
+}
+
+let exitCode = 1;
+try {
+  console.info('Vision self-check with networking off:');
+  docker(['run', '--rm', '--network', 'none', IMAGE, 'bun', 'packages/vision/scripts/self-check.ts']);
+
+  console.info('Booting in production mode:');
+  await resetE2eDatabase(E2E_DB_URL);
+  const production = await startContainer('production');
+  const page = await fetch(`${BASE_URL}/login`);
+  if (!page.ok || !(await page.text()).includes('<div id="root">')) {
+    throw new Error(`The console page did not load (HTTP ${page.status}).`);
+  }
+  docker(['rm', '--force', production], { quiet: true });
+  console.info('ok      healthy, migrations applied, console served');
+
+  await resetE2eDatabase(E2E_DB_URL);
+  await startContainer('test');
+  const suite = spawnSync('pnpm', ['exec', 'playwright', 'test'], {
+    stdio: 'inherit',
+    env: { ...process.env, E2E_BASE_URL: BASE_URL },
+  });
+  exitCode = suite.status ?? 1;
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+} finally {
+  for (const name of containers) {
+    if (exitCode !== 0) spawnSync('docker', ['logs', '--tail', '60', name], { stdio: 'inherit' });
+    spawnSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
+  }
+}
+process.exit(exitCode);

@@ -1,6 +1,6 @@
 import type { Face, Point } from './face-detect.ts';
 import { sampleChannel, type RgbImage } from './image.ts';
-import { ort, session } from './onnx.ts';
+import { floatTensor, session } from './onnx.ts';
 
 const SIZE = 112;
 /** Where SFace expects the five landmarks in its 112×112 input. */
@@ -67,7 +67,7 @@ export async function faceEmbedding(image: RgbImage, face: Face): Promise<Float3
     input[plane + i] = aligned.data[i * 3 + 1]!;
     input[2 * plane + i] = aligned.data[i * 3 + 2]!;
   }
-  const out = await model.run({ data: new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]) });
+  const out = await model.run({ data: await floatTensor(input, [1, 3, SIZE, SIZE]) });
   const vector = out['fc1']!.data as Float32Array;
   const length = Math.hypot(...vector);
   return vector.map((v) => v / length);

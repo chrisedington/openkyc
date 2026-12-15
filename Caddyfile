@@ -1,13 +1,10 @@
+# TLS in front of the web container (`docker compose --profile tls up -d`). Security headers,
+# including HSTS and which sites may embed the applicant flow, come from the app itself, so they
+# are not repeated or overridden here. Set TRUST_PROXY_HOPS=1 when using this proxy.
 {$OPENKYC_DOMAIN:localhost} {
 	encode zstd gzip
 
-	header {
-		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "strict-origin-when-cross-origin"
-		-Server
-	}
+	header -Server
 
 	reverse_proxy web:3000
 }
