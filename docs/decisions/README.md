@@ -45,3 +45,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0017](0017-sanctions-lists-per-workspace.md) | Each workspace keeps its own sanctions lists | Accepted |
 | [0018](0018-phone-handoff.md) | A computer hands the hosted flow to a phone with the same link, drawn as a QR code in the page | Accepted |
 | [0019](0019-applicant-consent.md) | The hosted flow takes nothing until the person agrees to a notice the server wrote | Accepted |
+| [0020](0020-auth-organization-endpoints-closed.md) | The auth library's organization endpoints are closed | Accepted |
