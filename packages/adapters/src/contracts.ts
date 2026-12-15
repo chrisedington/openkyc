@@ -180,27 +180,9 @@ export interface DecisionModelAdapter {
   }): Promise<AdverseMediaJudgment>;
 }
 
-export interface ExtractedDocumentFields {
-  documentType: string;
-  fullName?: string;
-  dateOfBirth?: string;
-  nationality?: string;
-  documentNumber?: string;
-  expiryDate?: string;
-  address?: string;
-  issuer?: string;
-  issueDate?: string;
-  warnings: string[];
-}
-
 export interface ModelAdapter {
   readonly descriptor: AdapterDescriptor;
   readonly modelId: string;
-  extractDocumentFields(input: {
-    documentKind: 'id_document' | 'proof_of_address' | 'corporate_document';
-    untrustedText: string;
-  }): Promise<ExtractedDocumentFields>;
-
   summarizeCaseForReviewer(input: {
     subjectType: 'person' | 'business';
     checkSummaries: Array<{ label: string; status: string; detail: string; evidenceIds: string[] }>;

@@ -137,7 +137,7 @@ export function PolicyRules(props: {
         ) : (
           <PolicyNumber
             title="Proof of address no older than"
-            help="An older bill or statement does not count as proof of where the person lives."
+            help="A person checks every proof of address, and the case tells them to refuse one older than this."
             unit="days"
             limit={L.proofOfAddressMaxAgeDays}
             value={p.proofOfAddressMaxAgeDays}
