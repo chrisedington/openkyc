@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHECK_REASON_CODES,
+  CHECK_REASON_LABELS,
   CheckResultSchema,
   deviceIpReasonCodes,
   evaluateDeviceIpRisk,
   isCheckReasonCode,
   PersonProfileSchema,
+  sortReasonCodes,
 } from '../src/index.ts';
 import * as browser from '../src/browser.ts';
 
@@ -18,7 +20,22 @@ describe('check reason codes', () => {
     }
   });
 
+  it('gives every code a label short enough for a queue row', () => {
+    for (const code of Object.keys(CHECK_REASON_CODES)) {
+      const label = CHECK_REASON_LABELS[code as keyof typeof CHECK_REASON_LABELS];
+      expect(label, code).toMatch(/^[A-Z]/);
+      expect(label.length, code).toBeLessThanOrEqual(24);
+    }
+  });
+
+  it('sorts codes serious first, each once', () => {
+    expect(
+      sortReasonCodes(['PROOF_OF_ADDRESS_NOT_READ', 'FACE_MISMATCH', 'FACE_MISMATCH', 'DOCUMENT_SPECIMEN']),
+    ).toEqual(['DOCUMENT_SPECIMEN', 'FACE_MISMATCH', 'PROOF_OF_ADDRESS_NOT_READ']);
+  });
+
   it('is available to browser code', () => {
+    expect(browser.CHECK_REASON_LABELS).toBe(CHECK_REASON_LABELS);
     expect(browser.CHECK_REASON_CODES).toBe(CHECK_REASON_CODES);
     expect(browser.isCheckReasonCode('DOCUMENT_EXPIRED')).toBe(true);
   });

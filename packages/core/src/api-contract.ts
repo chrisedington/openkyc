@@ -86,6 +86,14 @@ export interface CaseListItem {
   monitoringEnabled: boolean;
   monitoringAlertCount: number;
   tags: string[];
+  /** Checks that have run: zero until the case has been investigated. */
+  checkCount: number;
+  /** Why the checks that did not pass did not pass, across every check, most serious first. */
+  reasonCodes: CheckReasonCode[];
+  /** Screening matches waiting for a person to set aside, confirm or escalate. */
+  openMatchCount: number;
+  /** Screening matches a person confirmed as the subject: the case must not be approved as is. */
+  confirmedMatchCount: number;
   createdAt: string;
   updatedAt: string;
   /** Personal data: the subject's name and company details. */
