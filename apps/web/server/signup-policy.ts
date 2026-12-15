@@ -64,7 +64,8 @@ type CountOne = (key: string) => { allowed: boolean };
  * to an address that has an account or may create one, and only so often: otherwise anyone could
  * have the server email any address, from its domain, as many times as they liked. Each client has
  * its own allowance for an address, so one client cannot use up another's; the cap per address
- * bounds what many clients together can send.
+ * bounds what many clients together can send. Requests are counted first, for every address alike,
+ * so being told to wait says nothing about whether the address has an account.
  */
 export async function codeWithheld(
   db: OpenKycDb,
@@ -74,6 +75,8 @@ export async function codeWithheld(
   counts: { perClient: CountOne; perAddress: CountOne },
 ): Promise<'no_account' | 'too_many_codes' | null> {
   const address = email.trim().toLowerCase();
+  if (!counts.perClient(`${client} ${address}`).allowed) return 'too_many_codes';
+  if (!counts.perAddress(address).allowed) return 'too_many_codes';
   const [account] = await db
     .select({ id: users.id })
     .from(users)
@@ -87,6 +90,5 @@ export async function codeWithheld(
       throw error;
     }
   }
-  if (!counts.perClient(`${client} ${address}`).allowed) return 'too_many_codes';
-  return counts.perAddress(address).allowed ? null : 'too_many_codes';
+  return null;
 }

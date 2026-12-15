@@ -58,8 +58,12 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   await nina.getByTestId('login-email-input').fill('nina.berg@example.com');
   const seen = mailCount();
   await nina.getByTestId('login-otp-submit').click();
-  await expect(nina.getByTestId('login-otp-resend')).toBeVisible();
-  await nina.getByTestId('login-otp-input').fill(await nextSignInCode(seen));
+  const code = await nextSignInCode(seen);
+  // Asking again sends the same code, so the first email still works.
+  const resent = mailCount();
+  await nina.getByTestId('login-otp-resend').click();
+  expect(await nextSignInCode(resent)).toBe(code);
+  await nina.getByTestId('login-otp-input').fill(code);
   await nina.getByTestId('login-otp-submit').click();
   await expect(nina).toHaveURL(new RegExp(`${ninaLink}$`));
   // A code sign-up has no name yet, so joining asks for the one teammates will see.

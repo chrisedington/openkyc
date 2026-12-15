@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { APIError } from 'better-auth/api';
 import { LogMailAdapter } from '@openkyc/adapters';
 import { invitations, users, verifications } from '@openkyc/db';
 import { CLIENT_IP_HEADER } from './auth.ts';
@@ -27,6 +28,22 @@ async function askForCode(t: TestServer, email: string, client = '203.0.113.10')
   // Sent or not, the caller hears the same thing, so the answer does not reveal who has an account.
   expect(answer).toEqual({ success: true });
 }
+
+/** The answer to a code request, as status and message, whether it succeeded or was refused. */
+async function answerTo(t: TestServer, email: string, client = '203.0.113.10'): Promise<string> {
+  try {
+    const answer = await t.server.auth.api.sendVerificationOTP({
+      body: { email, type: 'sign-in' },
+      headers: new Headers({ [CLIENT_IP_HEADER]: client }),
+    });
+    return `200 ${JSON.stringify(answer)}`;
+  } catch (error) {
+    if (error instanceof APIError) return `${error.statusCode} ${error.message}`;
+    throw error;
+  }
+}
+
+const TOO_MANY = /^429 Too many codes were asked for this address/;
 
 describe('sign-in codes on an invite-only server', () => {
   let t: TestServer;
@@ -68,17 +85,45 @@ describe('sign-in codes on an invite-only server', () => {
     const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
     const email = owner?.email ?? '';
 
-    for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR + 3; i++)
+    for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++)
       await askForCode(t, email, '198.51.100.1');
+    // Past the allowance, the person is told to wait rather than to expect a code.
+    expect(await answerTo(t, email, '198.51.100.1')).toMatch(TOO_MANY);
     expect(codesTo(t, email)).toBe(CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR);
 
     // Another client still gets its own allowance, until the address's cap.
-    for (let client = 2; client <= 6; client++) {
+    const clients = CODES_PER_ADDRESS_PER_HOUR / CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR;
+    for (let client = 2; client <= clients; client++) {
       for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++) {
         await askForCode(t, email, `198.51.100.${client}`);
       }
     }
     expect(codesTo(t, email)).toBe(CODES_PER_ADDRESS_PER_HOUR);
+    expect(await answerTo(t, email, '198.51.100.99')).toMatch(TOO_MANY);
+  });
+
+  it('tells a stranger to wait exactly as it tells an account holder', async () => {
+    const { ownerUserId } = await t.createTenant('Lindqvist Exchange');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const answers = async (email: string) => {
+      const all: string[] = [];
+      for (let i = 0; i <= CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++)
+        all.push(await answerTo(t, email, '192.0.2.77'));
+      return all;
+    };
+    const holder = await answers(owner?.email ?? '');
+    expect(await answers('no.one.here@example.com')).toEqual(holder);
+    expect(holder.at(-1)).toMatch(TOO_MANY);
+  });
+
+  it('answers a malformed address the same whoever it names', async () => {
+    const { ownerUserId } = await t.createTenant('Okeke Capital');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const email = owner?.email ?? '';
+    const holder = await answerTo(t, ` ${email} `, '192.0.2.78');
+    expect(holder).toMatch(/^400 /);
+    expect(await answerTo(t, ' no.one.else@example.com ', '192.0.2.78')).toBe(holder);
+    expect(codesTo(t, email)).toBe(0);
   });
 
   it('resends the code already issued, so someone else asking does not void it', async () => {
@@ -117,7 +162,7 @@ describe('sign-in codes on an invite-only server', () => {
         .from(verifications)
         .where(eq(verifications.identifier, `sign-in-otp-${email}`));
     const before = await stored();
-    await askForCode(t, email, '192.0.2.20');
+    expect(await answerTo(t, email, '192.0.2.20')).toMatch(TOO_MANY);
     expect(await stored()).toEqual(before);
   });
 

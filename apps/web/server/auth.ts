@@ -110,9 +110,26 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
             code: 'UNSUPPORTED_CODE',
           });
         }
-        const address = body.data.email.trim().toLowerCase();
+        // Better Auth's own check on the address, made first, so a malformed one gets one answer
+        // whoever it names.
+        const address = body.data.email.toLowerCase();
+        if (!z.email().safeParse(address).success) {
+          throw new APIError('BAD_REQUEST', {
+            message: 'Enter a valid email address.',
+            code: 'INVALID_EMAIL',
+          });
+        }
         const client = rateLimitKey(ctx.headers?.get(CLIENT_IP_HEADER) ?? 'server');
         const withheld = await codeWithheld(db, config.registrationMode, address, client, codeCounts);
+        if (withheld === 'too_many_codes') {
+          // Every address is counted alike, so this answer says nothing about who has an account.
+          console.info(JSON.stringify({ event: 'auth.code_withheld', reason: withheld }));
+          throw new APIError('TOO_MANY_REQUESTS', {
+            message:
+              'Too many codes were asked for this address in the last hour. Use a code you already have, or try again later.',
+            code: 'TOO_MANY_CODES',
+          });
+        }
         if (withheld) {
           // The same answer as a sent code, so no one learns which addresses have accounts.
           console.info(JSON.stringify({ event: 'auth.code_withheld', reason: withheld }));
