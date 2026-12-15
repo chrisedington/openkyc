@@ -128,6 +128,10 @@ export interface CaseInvestigationOutput {
   riskScore: number;
   allChecksPassed: boolean;
   eligibleForAutoApprove: boolean;
+  /** Why the questionnaire or flow rules send this case to a person. Any one stops automatic approval. */
+  reviewReasons: string[];
+  /** Why those rules need a second reviewer to confirm whatever is decided. */
+  secondApprovalReasons: string[];
   tags: string[];
   modelId: string;
   decisionModelId: string;

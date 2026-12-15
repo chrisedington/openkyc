@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ApiError, apiFetch } from '../../lib/api.ts';
+import { SecondReviewerNote } from './SecondReviewerNote.tsx';
 
 export type ComposerMode =
   'approve' | 'decline' | 'request_info' | 'withdraw' | 'second_confirm' | 'second_disagree';
@@ -88,6 +89,8 @@ export function DecisionComposer({
   caseId,
   mode,
   subjectType,
+  secondReviewReasons,
+  userId,
   onDone,
   onCancel,
   onStale,
@@ -95,6 +98,9 @@ export function DecisionComposer({
   caseId: string;
   mode: ComposerMode;
   subjectType: 'person' | 'business';
+  /** Why this decision needs a second reviewer; empty when it does not. */
+  secondReviewReasons: string[];
+  userId: string | undefined;
   onDone: (mode: ComposerMode) => void;
   onCancel: () => void;
   /** The case moved on without this page (409): reload it so the header shows where it is. */
@@ -141,6 +147,7 @@ export function DecisionComposer({
     >
       <p className="font-medium text-ink-950">{spec.title}</p>
       <p className="mt-0.5 text-[12.5px] text-ink-500">{spec.hint}</p>
+      {secondReviewReasons.length > 0 && <SecondReviewerNote reasons={secondReviewReasons} userId={userId} />}
 
       {mode === 'request_info' && (
         <fieldset className="mt-3 flex flex-wrap gap-2">

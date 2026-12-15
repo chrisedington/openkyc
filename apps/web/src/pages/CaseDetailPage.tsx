@@ -240,6 +240,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
       <div ref={setHeaderEl}>
         <CaseHeader
           data={d}
+          userId={me.user.id}
           abilities={ab}
           composing={composing}
           exporting={exporting}

@@ -58,6 +58,7 @@ export async function applyCaseTransition(
       pendingOutcome: (current.pendingOutcome as 'approved' | 'declined' | null) ?? null,
       incomplete: current.incomplete,
       policy: current.policySnapshot,
+      secondApprovalReasons: current.secondApprovalReasons,
     },
     event,
     actor,

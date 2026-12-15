@@ -1,12 +1,20 @@
-import { FINAL_CASE_STATES, type CaseState, type TenantRole } from './types.ts';
-import { canAutoApprove, hasText, makeSuccess, needsSecondApproval } from './state-machine-effects.ts';
+import { FINAL_CASE_STATES, SECOND_APPROVER_ROLES, type CaseState, type TenantRole } from './types.ts';
+import {
+  canAutoApprove,
+  hasText,
+  makeSuccess,
+  needsSecondApproval,
+  ruleReasonsOf,
+} from './state-machine-effects.ts';
 import { decideThroughApi } from './api-decision.ts';
+
+export { secondApprovalReasons } from './state-machine-effects.ts';
 import type { CaseEvent, CaseSnapshot, TransitionActor, TransitionResult } from './state-machine-table.ts';
 
 export * from './state-machine-table.ts';
 
 const REVIEWER_ROLES: ReadonlySet<TenantRole> = new Set(['owner', 'admin', 'reviewer', 'senior_reviewer']);
-const SECOND_APPROVER_ROLES: ReadonlySet<TenantRole> = new Set(['owner', 'admin', 'senior_reviewer']);
+const SECOND_APPROVERS: ReadonlySet<TenantRole> = new Set(SECOND_APPROVER_ROLES);
 
 export function transition(
   current: CaseSnapshot,
@@ -79,6 +87,7 @@ export function transition(
           event.allChecksPassed,
           event.possibleMatchCount,
           event.confirmedSanctionsCount,
+          event.reviewReasons,
         );
         const nextState: CaseState = autoApprove ? 'approved' : 'ready_for_review';
         return makeSuccess(current, nextState, event, actor, now, {
@@ -90,6 +99,7 @@ export function transition(
             allChecksPassed: event.allChecksPassed,
             possibleMatchCount: event.possibleMatchCount,
             autoApproved: autoApprove,
+            ...(event.reviewReasons.length > 0 ? { reviewReasons: [...event.reviewReasons] } : {}),
           },
         });
       }
@@ -213,6 +223,7 @@ export function transition(
           event.outcome,
           riskLevel,
           Boolean(event.hasConfirmedSanctions),
+          current.secondApprovalReasons,
         );
         if (requiresSecond) {
           return makeSuccess(current, 'awaiting_second_approval', event, actor, now, {
@@ -220,7 +231,11 @@ export function transition(
             firstReviewerUserId: actor.userId,
             pendingOutcome: event.outcome,
             reason: event.reason.trim(),
-            auditMetadata: { proposedOutcome: event.outcome, riskLevel },
+            auditMetadata: {
+              proposedOutcome: event.outcome,
+              riskLevel,
+              ...ruleReasonsOf(current),
+            },
           });
         }
         return makeSuccess(current, event.outcome, event, actor, now, {
@@ -236,12 +251,7 @@ export function transition(
 
     case 'awaiting_second_approval': {
       if (event.type === 'confirmed') {
-        if (
-          actor.kind !== 'reviewer' ||
-          !actor.userId ||
-          !actor.role ||
-          !SECOND_APPROVER_ROLES.has(actor.role)
-        ) {
+        if (actor.kind !== 'reviewer' || !actor.userId || !actor.role || !SECOND_APPROVERS.has(actor.role)) {
           return {
             ok: false,
             code: 'unauthorized_actor',
@@ -269,12 +279,7 @@ export function transition(
         });
       }
       if (event.type === 'disagreed') {
-        if (
-          actor.kind !== 'reviewer' ||
-          !actor.userId ||
-          !actor.role ||
-          !SECOND_APPROVER_ROLES.has(actor.role)
-        ) {
+        if (actor.kind !== 'reviewer' || !actor.userId || !actor.role || !SECOND_APPROVERS.has(actor.role)) {
           return {
             ok: false,
             code: 'unauthorized_actor',

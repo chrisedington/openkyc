@@ -67,6 +67,7 @@ export async function investigateCase(
         riskLevel: output.riskLevel,
         possibleMatchCount: output.screeningMatches.length,
         confirmedSanctionsCount: 0,
+        reviewReasons: output.reviewReasons,
       },
       { kind: 'worker' },
     );

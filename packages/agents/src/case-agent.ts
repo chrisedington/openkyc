@@ -61,12 +61,16 @@ export async function runCaseInvestigation(
 
   // 3. Questionnaire specialist
   const qFlags = { review: false, edd: false, secondApproval: false };
+  const secondApprovalReasons: string[] = [];
   if (input.questionnaire) {
     const qEval = evaluateQuestionnaire(input.questionnaire.template, input.questionnaire.answers);
     extraRiskPoints += qEval.riskPoints;
     qFlags.review = qEval.requiresReview;
     qFlags.edd = qEval.requiresEdd;
     qFlags.secondApproval = qEval.requiresSecondApproval;
+    for (const rule of qEval.triggeredRules) {
+      if (rule.effect === 'require_second_approval') secondApprovalReasons.push(rule.reason);
+    }
 
     const qEv = ledger.addEvidence({
       kind: 'questionnaire_submission',
@@ -201,16 +205,18 @@ export async function runCaseInvestigation(
     deviceIsVpnOrTor: Boolean(deviceIpReport?.isVpnOrTor),
   });
 
+  secondApprovalReasons.push(...branchResult.forceSecondApprovalReasons);
+  const reviewReasons = [
+    ...branchResult.forceReviewReasons,
+    ...(qFlags.review ? ['Questionnaire rules routed this case to human review.'] : []),
+  ];
   const policyEval = evaluatePolicy({
     policy: input.policy,
     checks: allChecks,
     matches: screenRes.matches,
     subjectCountry,
     extraRiskPoints,
-    forceReviewReasons: [
-      ...branchResult.forceReviewReasons,
-      ...(qFlags.review ? ['Questionnaire rules routed this case to human review.'] : []),
-    ],
+    forceReviewReasons: reviewReasons,
   });
 
   // 7. Build summary & enforce code-level citation grounding
@@ -273,6 +279,8 @@ export async function runCaseInvestigation(
     riskScore: policyEval.riskScore,
     allChecksPassed: policyEval.allChecksPassed,
     eligibleForAutoApprove: policyEval.eligibleForAutoApprove,
+    reviewReasons,
+    secondApprovalReasons: [...new Set(secondApprovalReasons)],
     tags: branchResult.tags,
     modelId: adapters.llm.modelId,
     decisionModelId: adapters.decisionModel.descriptor.id,

@@ -1,5 +1,6 @@
 import { Building2, Check, CheckCircle2, Clock, Download, Loader2, UserRound, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { secondApprovalReasons, type RiskLevel } from '@openkyc/core/browser';
 import { CaseStateChip, RiskBadge, SubjectBadge } from '../StatusChip.tsx';
 import { DecisionComposer, type ComposerMode } from './DecisionComposer.tsx';
 import { NextCase } from './NextCase.tsx';
@@ -23,6 +24,19 @@ export function caseAbilities(data: CaseDetailPayload, userId: string | undefine
     withdraw: canAct && !isClosed(state),
     ownProposal,
   } satisfies CaseAbilities;
+}
+
+/** Why approving or declining this case would need a second reviewer, by the same rules the server applies. */
+function secondReviewReasonsFor(data: CaseDetailPayload, mode: ComposerMode): string[] {
+  if (mode !== 'approve' && mode !== 'decline') return [];
+  const c = data.case;
+  return secondApprovalReasons(
+    c.policySnapshot,
+    mode === 'approve' ? 'approved' : 'declined',
+    c.riskLevel as RiskLevel,
+    data.screeningMatches.some((m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions'),
+    c.secondApprovalReasons,
+  );
 }
 
 const STEP_LABELS: Record<string, string> = {
@@ -115,6 +129,11 @@ function StateBanner({ data, abilities }: { data: CaseDetailPayload; abilities: 
                 ? `“${lastDecision.reason}”`
                 : 'The policy needs two reviewers for this outcome.'}
           </p>
+          {c.secondApprovalReasons.length > 0 && (
+            <p className="mt-0.5 text-ink-600" data-testid="case-second-approval-reasons">
+              Needed because: {c.secondApprovalReasons.join(' ')}
+            </p>
+          )}
           {abilities.ownProposal && <NextCase currentId={c.id} />}
         </Banner>
       );
@@ -237,6 +256,7 @@ export function CaseHeader({
   onComposed,
   onStale,
   onExport,
+  userId,
 }: {
   data: CaseDetailPayload;
   abilities: CaseAbilities;
@@ -246,6 +266,7 @@ export function CaseHeader({
   onComposed: (mode: ComposerMode) => void;
   onStale: () => void;
   onExport: () => void;
+  userId: string | undefined;
 }) {
   const { case: c, subject } = data;
   // Erasure removes the recommendation but keeps the checks, so the checks say it was assessed.
@@ -325,6 +346,8 @@ export function CaseHeader({
             caseId={c.id}
             mode={composing}
             subjectType={c.subjectType}
+            secondReviewReasons={secondReviewReasonsFor(data, composing)}
+            userId={userId}
             onDone={onComposed}
             onCancel={() => onCompose(null)}
             onStale={onStale}

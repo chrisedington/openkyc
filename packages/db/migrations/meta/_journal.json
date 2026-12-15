@@ -141,6 +141,13 @@
       "when": 1797309290108,
       "tag": "0019_screening_queue_index",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797312028772,
+      "tag": "0020_rule_second_approval",
+      "breakpoints": true
     }
   ]
 }

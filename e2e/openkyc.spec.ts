@@ -249,7 +249,9 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(mobilePage.getByTestId('q-field-crypto_details')).toBeVisible();
     await mobilePage.getByTestId('q-field-crypto_details').fill('ETH and USDC held on a regulated exchange');
     await mobilePage.getByTestId('q-field-expected_monthly_volume_usd').fill('15000');
-    await mobilePage.getByTestId('q-bool-is_pep-false').click();
+    // A declared public role: the questionnaire's rule asks for a second reviewer on whatever is decided.
+    await mobilePage.getByTestId('q-bool-is_pep-true').click();
+    await mobilePage.getByTestId('q-field-pep_role').fill('Member of an invented city council');
     await mobilePage.getByTestId('q-bool-us_tax_person-false').click();
     await nextStep(mobilePage, 'complete');
 

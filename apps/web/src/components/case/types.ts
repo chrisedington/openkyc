@@ -89,6 +89,8 @@ export interface CaseDetailPayload {
     requestedSteps: string[];
     rfiMessage: string | null;
     tags: string[];
+    /** Why the case's questionnaire or flow rules need a second reviewer to confirm any decision. */
+    secondApprovalReasons: string[];
     createdAt: string;
     updatedAt: string;
   };
