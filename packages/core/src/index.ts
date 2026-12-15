@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './reason-codes.ts';
 export * from './reason-labels.ts';
+export * from './branding.ts';
 export * from './consent.ts';
 export * from './team.ts';
 export * from './consent-hash.ts';

@@ -1,5 +1,5 @@
 import type { ConsentNotice } from '@openkyc/core/browser';
-import { ArrowRight, Check, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { apiFetch, ApiError } from '../../lib/api.ts';
 
@@ -99,6 +99,19 @@ export function ConsentScreen(props: {
             {paragraph}
           </p>
         ))}
+        {notice.privacyPolicy && (
+          <p>
+            <a
+              href={notice.privacyPolicy}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="consent-privacy-policy"
+              className="inline-flex items-center gap-1 font-medium text-ink-900 underline decoration-ink-300 underline-offset-2 hover:decoration-ink-900"
+            >
+              Read {props.brandName}’s privacy policy <ExternalLink size={12} aria-hidden />
+            </a>
+          </p>
+        )}
       </div>
 
       <label

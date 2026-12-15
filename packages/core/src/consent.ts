@@ -1,7 +1,7 @@
 import type { WorkflowStepKind } from './workflow.ts';
 
 /** Raise when the notice's wording changes in meaning, so older agreements say which one they were. */
-export const CONSENT_NOTICE_VERSION = 1;
+export const CONSENT_NOTICE_VERSION = 2;
 
 /** What the hosted flow tells a person before it takes anything from them. */
 export interface ConsentNotice {
@@ -13,6 +13,8 @@ export interface ConsentNotice {
   paragraphs: string[];
   /** The sentence the person ticks to agree. */
   agreement: string;
+  /** The business's own privacy policy, when it has given one: an https address. */
+  privacyPolicy: string | null;
 }
 
 const COLLECTS: Partial<Record<WorkflowStepKind, string>> = {
@@ -34,6 +36,7 @@ export function consentNotice(input: {
   subjectType: 'person' | 'business';
   steps: readonly WorkflowStepKind[];
   retentionDays: number;
+  privacyPolicyUrl?: string | null;
 }): ConsentNotice {
   const { business, steps } = input;
   const face = steps.includes('liveness_selfie');
@@ -60,5 +63,6 @@ export function consentNotice(input: {
     agreement: face
       ? `I agree that ${business} may use what I send, including my face, to verify my identity.`
       : `I agree that ${business} may use what I send to verify ${company ? 'my company' : 'my identity'}.`,
+    privacyPolicy: input.privacyPolicyUrl ?? null,
   };
 }

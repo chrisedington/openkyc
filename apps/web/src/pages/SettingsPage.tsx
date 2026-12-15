@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import type { MePayload } from '../components/AppShell.tsx';
 import { ApiKeysTab, WebhooksTab } from '../components/SettingsIntegrationsTabs.tsx';
 import { TeamSettings } from '../components/settings/TeamSettings.tsx';
+import { WorkspaceSettings } from '../components/settings/WorkspaceSettings.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { ApiError, apiFetch, authClient, confirmIdentity } from '../lib/api.ts';
 
-const SETTINGS_TABS = ['security', 'api_keys', 'webhooks', 'team'] as const;
+const SETTINGS_TABS = ['security', 'workspace', 'team', 'api_keys', 'webhooks'] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 /** Brings the step-up password box into view and puts the cursor in it. */
@@ -174,13 +175,14 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
             Passkeys, TOTP two-factor authentication, active sessions, scoped API keys, and signed webhooks.
           </p>
         </div>
-        <div className="flex rounded-xl border border-border bg-white p-0.5 text-[12.5px]">
+        <div className="flex max-w-full overflow-x-auto rounded-xl border border-border bg-white p-0.5 text-[12.5px] [scrollbar-width:none]">
           {(
             [
               ['security', 'Security'],
+              ['workspace', 'Workspace'],
+              ['team', 'Team'],
               ['api_keys', 'API Keys'],
               ['webhooks', 'Webhooks'],
-              ['team', 'Team'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -192,7 +194,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
                 setErr('');
                 setMsg('');
               }}
-              className={`rounded-lg px-3 py-1.5 font-medium ${
+              className={`shrink-0 rounded-lg px-3 py-1.5 font-medium whitespace-nowrap ${
                 tab === id ? 'bg-ink-950 text-white' : 'text-ink-600 hover:text-ink-950'
               }`}
             >
@@ -216,7 +218,8 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
                 : 'Confirm identity for sensitive changes'}
             </p>
             <p className="text-[12px] text-ink-500">
-              Needed to create API keys and webhooks, invite people and change their roles.
+              Needed to change how the workspace presents itself, create API keys and webhooks, and manage the
+              team.
             </p>
           </div>
         </div>
@@ -414,6 +417,15 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
           onChangeUrl={setNewWebhookUrl}
           onCreate={handleCreateWebhook}
           onReload={loadAll}
+        />
+      )}
+
+      {tab === 'workspace' && (
+        <WorkspaceSettings
+          meRole={me.user.role}
+          stepUpOk={stepUpOk}
+          onStepUpNeeded={focusStepUp}
+          onSaved={onRefreshMe}
         />
       )}
 

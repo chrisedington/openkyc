@@ -48,3 +48,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0020](0020-auth-organization-endpoints-closed.md) | The auth library's organization endpoints are closed | Accepted |
 | [0021](0021-team-invitations.md) | An invitation names an address, and only its owner can use it | Accepted |
 | [0022](0022-no-monitoring-until-built.md) | Ongoing monitoring is refused until it is built | Accepted |
+| [0023](0023-workspace-branding.md) | Workspaces brand the applicant page, and logos are redrawn on the server | Accepted |
