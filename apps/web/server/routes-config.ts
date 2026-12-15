@@ -191,8 +191,12 @@ export function registerConfigRoutes(
       const encryptedCredentials = credentials
         ? runtime.crypto.encryptJson(dek, authCtx.tenantId, credentials)
         : (existing?.encryptedCredentials ?? null);
-      // A judging model that could not be asked would fail every investigation, so it is refused here.
-      if (judgeModelIds.length > 0 && provider !== 'ollama' && !encryptedCredentials) return null;
+      // A model that judges but cannot be asked sends every judged check to a person, so it is refused here.
+      if (!encryptedCredentials && provider !== 'ollama') {
+        if (judgeModelIds.length > 0) return "Judging models: add this provider's API key first.";
+        if (enabled && family === 'decision_model')
+          return "Add this provider's API key before turning it on.";
+      }
 
       const [row] = existing
         ? await tx
@@ -230,12 +234,7 @@ export function registerConfigRoutes(
       return row;
     });
 
-    if (saved === null) {
-      return c.json(
-        { error: 'validation_error', message: "Judging models: add this provider's API key first." },
-        400,
-      );
-    }
+    if (typeof saved === 'string') return c.json({ error: 'validation_error', message: saved }, 400);
     return c.json({
       provider: {
         ...saved,
