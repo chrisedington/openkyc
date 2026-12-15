@@ -1,4 +1,4 @@
-import type { TenantRole } from './types.ts';
+import { ADMIN_ROLES, type TenantRole } from './types.ts';
 
 /** How each role reads in the console, and what it may do there. */
 export const ROLE_COPY: Record<TenantRole, { label: string; description: string }> = {
@@ -46,6 +46,13 @@ export function invitationTransition(state: InvitationState, event: InvitationEv
 /** A stored status read as a state: anything this module does not know is treated as revoked. */
 export function invitationStateOf(status: string): InvitationState {
   return (INVITATION_STATES as readonly string[]).includes(status) ? (status as InvitationState) : 'revoked';
+}
+
+/** Whether someone with `granter`'s role may invite someone as `role`: admins may, owners only by owners. */
+export function canGrantRole(granter: TenantRole, role: TenantRole): boolean {
+  return (
+    (ADMIN_ROLES as readonly TenantRole[]).includes(granter) && (role !== 'owner' || granter === 'owner')
+  );
 }
 
 export type TeamRefusal =

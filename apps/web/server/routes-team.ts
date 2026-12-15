@@ -8,6 +8,7 @@ import {
   ROLE_COPY,
   TENANT_ROLES,
   appUrl,
+  canGrantRole,
   checkMemberChange,
   invitationStateOf,
   invitationTransition,
@@ -120,7 +121,7 @@ export function registerTeamRoutes(
       }
       const { role } = body.data;
       const email = lower(body.data.email);
-      if (role === 'owner' && authCtx.role !== 'owner') {
+      if (!canGrantRole(authCtx.role, role)) {
         return refuse(c, { status: 403, error: 'owner_only', message: 'Only an owner can invite an owner.' });
       }
 
@@ -312,6 +313,18 @@ export function registerTeamRoutes(
           await tx.update(invitations).set({ status: state }).where(eq(invitations.id, id));
         }
         if (state === 'accepted' && membership) return { role };
+        // A pending link is only as good as its inviter's access now. One whose inviter left, or can
+        // no longer give this role, is withdrawn rather than honoured.
+        if (state === 'pending') {
+          const [inviter] = await tx
+            .select({ role: members.role })
+            .from(members)
+            .where(and(eq(members.organizationId, found.tenantId), eq(members.userId, row.inviterId)));
+          if (!inviter || !canGrantRole(inviter.role as TenantRole, role)) {
+            state = invitationTransition(state, 'revoke') ?? 'revoked';
+            await tx.update(invitations).set({ status: state }).where(eq(invitations.id, id));
+          }
+        }
         if (state !== 'pending') {
           return {
             status: 410,
@@ -383,12 +396,37 @@ export function registerTeamRoutes(
       } else {
         await tx.delete(members).where(eq(members.id, memberId));
       }
+      // Invitations they sent that they could no longer send go with the access that sent them.
+      const sentByThem = await tx
+        .select({ id: invitations.id, role: invitations.role })
+        .from(invitations)
+        .where(
+          and(
+            eq(invitations.organizationId, authCtx.tenantId),
+            eq(invitations.inviterId, target.userId),
+            eq(invitations.status, 'pending'),
+          ),
+        )
+        .for('update');
+      const withdrawn = sentByThem.filter((inv) => !to || !canGrantRole(to, inv.role as TenantRole));
+      for (const inv of withdrawn) {
+        await tx
+          .update(invitations)
+          .set({ status: invitationTransition('pending', 'revoke') ?? 'revoked' })
+          .where(eq(invitations.id, inv.id));
+      }
       await appendAuditEvent(tx, {
         tenantId: authCtx.tenantId,
         action: to ? 'team.role_changed' : 'team.member_removed',
         actorKind: 'user',
         actorUserId: authCtx.userId,
-        metadata: { memberId, userId: target.userId, from, to },
+        metadata: {
+          memberId,
+          userId: target.userId,
+          from,
+          to,
+          withdrawnInvitations: withdrawn.map((i) => i.id),
+        },
       });
       return null;
     });

@@ -216,6 +216,51 @@ describe('changing and removing members', () => {
     );
   });
 
+  it('withdraws invitations their sender can no longer give', async () => {
+    const { tenantId } = await t.createTenant('Grants Ltd');
+    const owner = await t.signInMember(tenantId, 'owner');
+    const coOwner = await t.signInMember(tenantId, 'owner');
+    const admin = await t.signInMember(tenantId, 'admin');
+    for (const who of [owner, coOwner, admin]) await confirm(who);
+    const idOf = async (userId: string) => (await teamOf(owner)).members.find((m) => m.userId === userId)?.id;
+    const statusOf = async (id: string) =>
+      (await t.testDb.runtime.db.select().from(invitations).where(eq(invitations.id, id)))[0]?.status;
+
+    const ownerInvite = (await invite(coOwner, 'farah.owner@example.com', 'owner')).body.invitation.id;
+    const keptInvite = (await invite(coOwner, 'li.reviewer@example.com', 'reviewer')).body.invitation.id;
+    const adminInvite = (await invite(admin, 'sam.viewer@example.com', 'viewer')).body.invitation.id;
+
+    // An owner made admin can still invite reviewers, but no longer owners.
+    expect(
+      (await call(owner, 'PATCH', `/api/v1/team/members/${await idOf(coOwner.userId)}`, { role: 'admin' }))
+        .status,
+    ).toBe(200);
+    expect(await statusOf(ownerInvite)).toBe('revoked');
+    expect(await statusOf(keptInvite)).toBe('pending');
+
+    // A removed admin's invitations go with them.
+    expect((await call(owner, 'DELETE', `/api/v1/team/members/${await idOf(admin.userId)}`)).status).toBe(
+      200,
+    );
+    expect(await statusOf(adminInvite)).toBe('revoked');
+    const removal = await t.testDb.runtime.db
+      .select({ metadata: auditEvents.metadata })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.tenantId, tenantId), eq(auditEvents.action, 'team.member_removed')));
+    expect(removal[0]?.metadata).toMatchObject({ withdrawnInvitations: [adminInvite] });
+
+    // A link whose sender left some other way is refused when used, and stays refused.
+    const orphan = (await invite(coOwner, 'ivo.reviewer@example.com', 'reviewer')).body.invitation.id;
+    await t.testDb.runtime.db
+      .delete(members)
+      .where(and(eq(members.organizationId, tenantId), eq(members.userId, coOwner.userId)));
+    const ivo = await signInByCode('ivo.reviewer@example.com');
+    const accept = await call(ivo, 'POST', `/api/invitations/${orphan}/accept`);
+    expect(accept.status).toBe(410);
+    expect(((await accept.json()) as { error: string }).error).toBe('invitation_revoked');
+    expect(await statusOf(orphan)).toBe('revoked');
+  });
+
   it('cannot reach another workspace’s members or invitations', async () => {
     const a = await t.createTenant('Tenant A Team');
     const b = await t.createTenant('Tenant B Team');
