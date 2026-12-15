@@ -7,7 +7,7 @@ OpenKYC runs on one host with Docker Compose. Read [Limitations](#limitations) b
 | Container | What it does |
 | --- | --- |
 | `web` | The reviewer console, the hosted applicant flow and the REST API. Reads documents and runs the selfie challenge as photos arrive. |
-| `worker` | Investigations (screening, registries, the document and face checks), state-machine timers, webhook delivery and retention purges. It uses the same image as `web` with a different command. |
+| `worker` | Investigations (screening, registries, the document and face checks), state-machine timers, webhook delivery and retention purges. Every hour (`RETENTION_SWEEP_MS`) it deletes stored files past the date their policy gives them. It uses the same image as `web` with a different command. |
 | `postgres` | PostgreSQL 17. Holds cases, policies, the append-only audit log and the job queue. |
 | `caddy` (optional) | Fetches TLS certificates and proxies to `web`. Turned on with `--profile tls`. |
 

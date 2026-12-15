@@ -1,6 +1,26 @@
 import { and, eq, isNotNull, lt } from 'drizzle-orm';
 import type { StorageAdapter } from '@openkyc/adapters';
-import { appendAuditEvent, evidence, withTenant, type DbRuntime } from '@openkyc/db';
+import { appendAuditEvent, enqueueJob, evidence, withTenant, type DbRuntime } from '@openkyc/db';
+
+/**
+ * Queues a purge for each workspace that holds files past their retention date. The worker calls
+ * this on a timer, so files go on time without anyone asking. A workspace whose purge is already
+ * queued or running gets no second one.
+ */
+export async function enqueueDueRetentionPurges(runtime: DbRuntime, now: Date = new Date()): Promise<number> {
+  const due = await runtime.db
+    .selectDistinct({ tenantId: evidence.tenantId })
+    .from(evidence)
+    .where(and(isNotNull(evidence.expiresAt), lt(evidence.expiresAt, now)));
+  for (const { tenantId } of due) {
+    await enqueueJob(runtime.db, {
+      type: 'retention.purge',
+      tenantId,
+      idempotencyKey: `retention.purge:${tenantId}`,
+    });
+  }
+  return due.length;
+}
 
 /**
  * Deletes evidence past its retention date: the stored file first, then the encrypted payload

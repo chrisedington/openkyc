@@ -11,4 +11,4 @@ export {
   UPLOAD_SLOTS,
   type UploadSlot,
 } from './read-document.ts';
-export { purgeExpiredEvidence } from './retention.ts';
+export { enqueueDueRetentionPurges, purgeExpiredEvidence } from './retention.ts';

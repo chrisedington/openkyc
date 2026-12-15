@@ -95,6 +95,7 @@ services:
     environment:
       <<: *app-env
       WORKER_POLL_MS: ${WORKER_POLL_MS:-1000}
+      RETENTION_SWEEP_MS: ${RETENTION_SWEEP_MS:-3600000}
     volumes:
       - evidence_storage:/app/data/storage
     # Healthy while the job loop has reached the database in the last five minutes.

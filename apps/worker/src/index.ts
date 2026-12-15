@@ -1,21 +1,33 @@
 import { randomUUID } from 'node:crypto';
 import { storageFromEnv } from '@openkyc/adapters';
 import { claimNextJob, completeJob, createDb, failJob, runMigrations } from '@openkyc/db';
-import { pipelineOptionsFromEnv } from '@openkyc/pipeline';
+import { enqueueDueRetentionPurges, pipelineOptionsFromEnv } from '@openkyc/pipeline';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 import { beat } from './heartbeat.ts';
 
 export * from './handlers.ts';
 
+/** A whole number of milliseconds from the environment. A typo stops the worker rather than a timer. */
+function millisecondsFromEnv(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a whole number of milliseconds, not "${raw}".`);
+  }
+  return value;
+}
+
 async function startWorker(): Promise<void> {
   const runtime = createDb();
   const deps: WorkerDeps = { runtime, pipeline: pipelineOptionsFromEnv(), storage: storageFromEnv() };
   const workerId = `worker_${randomUUID().slice(0, 8)}`;
-  const pollMs = Number.parseInt(process.env['WORKER_POLL_MS'] ?? '1000', 10);
-  const state = { shuttingDown: false };
+  const pollMs = millisecondsFromEnv('WORKER_POLL_MS', 1000);
+  const sweepMs = millisecondsFromEnv('RETENTION_SWEEP_MS', 3_600_000);
+  const state = { shuttingDown: false, nextSweepAt: 0 };
 
   await runMigrations(runtime.pool);
-  console.info(JSON.stringify({ event: 'worker.started', workerId, pollMs }));
+  console.info(JSON.stringify({ event: 'worker.started', workerId, pollMs, sweepMs }));
 
   const shutdown = () => {
     state.shuttingDown = true;
@@ -25,6 +37,13 @@ async function startWorker(): Promise<void> {
 
   while (!state.shuttingDown) {
     try {
+      // Files past their retention date are deleted without anyone asking. The time moves on before
+      // the sweep runs, so a failing sweep waits for the next one rather than retrying every poll.
+      if (Date.now() >= state.nextSweepAt) {
+        state.nextSweepAt = Date.now() + sweepMs;
+        const workspaces = await enqueueDueRetentionPurges(runtime);
+        if (workspaces > 0) console.info(JSON.stringify({ event: 'retention.purges_queued', workspaces }));
+      }
       const job = await claimNextJob(runtime.db, workerId);
       beat();
       if (!job) {
