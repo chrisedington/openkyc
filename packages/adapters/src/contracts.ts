@@ -122,6 +122,8 @@ export interface ScreeningJudgment {
   matchStrength: 'weak' | 'possible' | 'strong';
   modelId: string;
   probabilities: Record<string, number>;
+  /** When several models answered, each one's own answer; the fields above are the most cautious. */
+  votes?: ScreeningJudgment[];
 }
 
 export interface DocumentJudgment {
@@ -130,6 +132,8 @@ export interface DocumentJudgment {
   consistentProbability: number;
   documentQuality: 'clear' | 'usable' | 'blurry' | 'suspicious';
   modelId: string;
+  /** When several models answered, each one's own answer; the fields above are the most cautious. */
+  votes?: DocumentJudgment[];
 }
 
 export interface ActivityJudgment {
@@ -137,12 +141,16 @@ export interface ActivityJudgment {
   prohibitedRiskProbability: number;
   industryCategory: string;
   modelId: string;
+  /** When several models answered, each one's own answer; the fields above are the most cautious. */
+  votes?: ActivityJudgment[];
 }
 
 export interface AdverseMediaJudgment {
   relevantFinancialCrimeProbability: number;
   severity: 'none' | 'low' | 'moderate' | 'severe';
   modelId: string;
+  /** When several models answered, each one's own answer; the fields above are the most cautious. */
+  votes?: AdverseMediaJudgment[];
 }
 
 export interface DecisionModelAdapter {

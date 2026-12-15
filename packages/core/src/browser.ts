@@ -28,6 +28,7 @@ export type {
   SubjectListPage,
 } from './api-contract.ts';
 export * from './webhook-deliveries.ts';
+export * from './providers.ts';
 export type {
   SanctionsImportResponse,
   SanctionsListsResponse,
