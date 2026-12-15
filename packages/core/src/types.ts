@@ -167,6 +167,13 @@ export const OwnershipNodeSchema = z.object({
 });
 export type OwnershipNode = z.infer<typeof OwnershipNodeSchema>;
 
+/**
+ * A timeout's length. Each sets a timer on a case, so it is bounded: a timer past the last date a
+ * Date can hold would stop the move that sets it, and the case could not leave its state.
+ */
+const timerLength = (max: number, limit: string, fallback: number) =>
+  z.number().int().min(1, 'Use a whole number above 0.').max(max, `At most ${limit}.`).default(fallback);
+
 export const PolicyConfigSchema = z.object({
   id: z.string().min(1),
   slug: z.string().min(1).max(80),
@@ -203,11 +210,15 @@ export const PolicyConfigSchema = z.object({
     })
     .optional(),
   timeouts: z.object({
-    applicantHours: z.number().int().positive().default(336),
-    investigationMinutes: z.number().int().positive().default(60),
-    claimLeaseMinutes: z.number().int().positive().default(30),
-    reviewSlaHours: z.number().int().positive().default(24),
-    secondApprovalSlaHours: z.number().int().positive().default(24),
+    /** How long the applicant has to finish before the case expires. */
+    applicantHours: timerLength(2160, '2160 hours (90 days)', 336),
+    /** How long the checks may run before the case goes to a person anyway. */
+    investigationMinutes: timerLength(1440, '1440 minutes (1 day)', 60),
+    /** How long a reviewer holds a claimed case before it returns to the queue. */
+    claimLeaseMinutes: timerLength(1440, '1440 minutes (1 day)', 30),
+    /** How long a case may wait for review, or for a second approver, before it is flagged late. */
+    reviewSlaHours: timerLength(720, '720 hours (30 days)', 24),
+    secondApprovalSlaHours: timerLength(720, '720 hours (30 days)', 24),
   }),
   retention: z.object({
     documentImagesDays: z.number().int().min(1).max(3650).default(90),

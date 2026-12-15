@@ -342,4 +342,17 @@ describe('publishing', () => {
     expect(malformed.status).toBe(400);
     expect(((await malformed.json()) as { message: string }).message).toMatch(/^\w+: /);
   });
+
+  it('refuses a timeout too long to schedule, and keeps the version that was live', async () => {
+    const current = await forPeople<PolicyConfig>(ws, 'policies');
+    const res = await post(ws, '/api/v1/policies', {
+      ...current.config,
+      timeouts: { ...current.config.timeouts, applicantHours: 1e12 },
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { message: string }).message).toBe(
+      'timeouts.applicantHours: At most 2160 hours (90 days).',
+    );
+    expect((await forPeople<PolicyConfig>(ws, 'policies')).version).toBe(current.version);
+  });
 });
