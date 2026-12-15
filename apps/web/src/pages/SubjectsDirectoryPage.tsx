@@ -2,7 +2,7 @@ import { Fragment, useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { Building2, CheckCircle2, RotateCw, SearchX, UserRound } from 'lucide-react';
 import {
-  ADMIN_ROLES,
+  isAdminRole,
   type EraseSubjectResponse,
   type SubjectListItem,
   type SubjectListPage,
@@ -32,8 +32,6 @@ const COPY = {
     search: 'Name, company number or LEI',
   },
 } as const;
-
-const isAdminRole = (role: string) => (ADMIN_ROLES as readonly string[]).includes(role);
 
 export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MePayload }) {
   const copy = COPY[kind];
