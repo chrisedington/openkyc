@@ -8,6 +8,7 @@ import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
 import { declineAConfirmedMatch, declineWithAReason } from './decline-reason.ts';
 import { everyConsolePageIsAccessible } from './console-accessibility.ts';
+import { countsFollowTheWorkWithoutReload } from './live-counts.ts';
 import { writeNotes } from './notes.ts';
 import { openBusinessCase } from './kyb-case.ts';
 import { searchPeople } from './directory.ts';
@@ -127,6 +128,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await maybeShot(page, '08-login-desktop.png');
     await signIn(page);
     await maybeShot(page, '09-cases-list-desktop.png');
+    await countsFollowTheWorkWithoutReload(page);
 
     // Create KYC case for Anna Maria Eriksson (ICAO specimen person)
     await page.getByTestId('new-case-button').click();

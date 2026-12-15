@@ -8,12 +8,10 @@ import { CaseRow, QUEUE_COLUMNS, SkeletonRows } from '../components/queue/CaseRo
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
 import { useDebouncedValue } from '../lib/use-debounced-value.ts';
+import { useLiveRefresh } from '../lib/use-live-refresh.ts';
 import { usePagedList, type Page } from '../lib/use-paged-list.ts';
 
 type SubjectFilter = '' | 'person' | 'business';
-
-/** How often the first page refreshes itself: quickly while a listed case is being checked. */
-const REFRESH_MS = { checking: 4_000, idle: 30_000 };
 
 const QUEUES: Record<string, { title: string; about: string; emptyTitle: string; emptyAbout: string }> = {
   needs_review: {
@@ -109,16 +107,7 @@ export function CasesPage() {
 
   // The first page stays current by itself, so a case that finishes its checks shows up without a
   // reload. Once the reviewer has loaded more pages, the list holds still under them.
-  useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(
-      () => {
-        if (document.visibilityState === 'visible') refreshFirstPage();
-      },
-      checking ? REFRESH_MS.checking : REFRESH_MS.idle,
-    );
-    return () => clearInterval(timer);
-  }, [live, checking, refreshFirstPage]);
+  useLiveRefresh(refreshFirstPage, { busy: checking, enabled: live });
   const filtered = Boolean(search) || typeFilter !== '' || subjectId !== '';
   const subjectName = shown?.items.find((c) => c.subject.id === subjectId)?.subject.displayName;
   const showEverySubject = () =>
