@@ -35,7 +35,7 @@ Errors are JSON with a stable `error` code and a `message` for people: `{ "error
 | Field | What it does |
 | --- | --- |
 | `person` / `business` | What the customer told you. The server compares it with what it reads from their documents: name, date of birth, ID number and issuing country. A mismatch sends the case to review with a reason code. |
-| `workflowId` | Which workflow to use. Leave it out to use the workspace's active one for the subject type. |
+| `workflowId` | Which flow to use: the id of any of its versions, so the id can stay in your configuration while the flow is edited. The case gets the flow's newest published version, with that version's policy and questionnaire. Leave it out to use the workspace's first flow for the subject type, the starter flow in a new workspace. |
 | `externalRef` | Your own ID for this customer, up to 120 characters. Returned in every read and webhook. |
 | `returnUrl` | Where the customer goes when they finish. Must be `https://`; `http://localhost` is accepted for testing. |
 | `metadata` | Up to 20 flat keys (strings, numbers, booleans) of your own identifiers, at most 2 KB. Do not put personal data here: it is echoed in webhooks. |

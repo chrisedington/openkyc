@@ -325,7 +325,7 @@ export function CaseHeader({
               )}
               {subject?.jurisdiction && <span>{subject.jurisdiction}</span>}
               <span className="font-mono">{c.referenceCode}</span>
-              <span className="font-mono text-[12px]">
+              <span className="font-mono text-[12px]" data-testid="case-policy-version">
                 {c.policySnapshot.slug} v{c.policySnapshot.version}
               </span>
             </p>

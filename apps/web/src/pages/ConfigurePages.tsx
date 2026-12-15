@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { PolicyConfig } from '@openkyc/core/browser';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
+import { publishedMessage } from '../lib/published.ts';
 
 interface PolicyRow {
   id: string;
@@ -77,9 +78,7 @@ export function PoliciesPage() {
       body: JSON.stringify(selected),
     });
     setSelected(res.policy.config);
-    setSavedMsg(
-      `Published ${res.policy.slug} v${res.policy.version}. New cases use it; open cases keep the version they started with.`,
-    );
+    setSavedMsg(publishedMessage(res.policy.slug, res.policy.version));
     await load();
   };
 
@@ -97,6 +96,7 @@ export function PoliciesPage() {
             <button
               key={p.id}
               type="button"
+              data-testid={`select-policy-${p.slug}`}
               onClick={() => setSelected(p.config)}
               className={`w-full rounded-xl p-2.5 text-left transition-colors ${
                 selected?.id === p.id ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'

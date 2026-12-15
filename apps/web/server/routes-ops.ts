@@ -15,6 +15,7 @@ import {
 import { refusalResponse } from './action-response.ts';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
+import { newestOfEach } from './config-versions.ts';
 import { eraseSubject } from './erasure.ts';
 import { createGuard, sessionAuth, type AppVariables } from './middleware.ts';
 
@@ -69,7 +70,7 @@ export function registerOpsRoutes(
   app.get('/api/v1/retention', guard({ sessionOnly: true }), async (c) => {
     const authCtx = sessionAuth(c);
     const data = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const pols = await tx.select().from(policies).where(eq(policies.tenantId, authCtx.tenantId));
+      const pols = await newestOfEach(tx, policies, authCtx.tenantId);
       const evs = await tx
         .select({ id: evidence.id, expiresAt: evidence.expiresAt })
         .from(evidence)

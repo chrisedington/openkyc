@@ -9,6 +9,7 @@ import {
 import { QuestionnaireBuilder } from '../components/flows/QuestionnaireBuilder.tsx';
 import { StatusChip, SubjectBadge } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
+import { publishedMessage } from '../lib/published.ts';
 
 interface WorkflowRecord {
   id: string;
@@ -161,7 +162,7 @@ export function FlowsPage() {
         body: JSON.stringify(selected),
       });
       setSelected(res.workflow.definition);
-      setSavedMsg(`Published ${res.workflow.slug} v${res.workflow.version}`);
+      setSavedMsg(publishedMessage(res.workflow.slug, res.workflow.version));
       await loadWorkflows();
     } finally {
       setSaving(false);

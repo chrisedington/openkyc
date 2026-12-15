@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   appUrl,
@@ -22,9 +21,9 @@ import {
   withTenant,
   workflows,
   type DbRuntime,
-  type TenantTx,
 } from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
+import { newestVersion, withNewestQuestionnaires, type VersionPick } from './config-versions.ts';
 import { userIdOf, type AuthContext } from './middleware.ts';
 
 export type CreateCaseInput = z.infer<typeof CreateCaseSchema>;
@@ -40,34 +39,10 @@ export type CreateCaseResult =
     }
   | { ok: false; notFound: 'workflow' | 'policy' };
 
+const pickOf = (id: string | undefined, subjectType: string): VersionPick => (id ? { id } : { subjectType });
+
 // Reference codes are random; a collision is rare but possible, so the insert tries a few.
 const REFERENCE_ATTEMPTS = 5;
-
-async function findWorkflow(tx: TenantTx, tenantId: string, data: CreateCaseInput) {
-  const where = data.workflowId
-    ? and(eq(workflows.id, data.workflowId), eq(workflows.tenantId, tenantId))
-    : and(
-        eq(workflows.tenantId, tenantId),
-        eq(workflows.subjectType, data.subjectType),
-        eq(workflows.active, true),
-      );
-  const [row] = await tx.select().from(workflows).where(where).limit(1);
-  return row;
-}
-
-async function findPolicy(
-  tx: TenantTx,
-  tenantId: string,
-  data: CreateCaseInput,
-  workflowPolicyId: string | null,
-) {
-  const id = data.policyId ?? workflowPolicyId;
-  const where = id
-    ? and(eq(policies.id, id), eq(policies.tenantId, tenantId))
-    : and(eq(policies.tenantId, tenantId), eq(policies.subjectType, data.subjectType));
-  const [row] = await tx.select().from(policies).where(where).limit(1);
-  return row;
-}
 
 /** Opens a case waiting for the applicant, and returns the one-time link to send them. */
 export async function createCase(
@@ -80,13 +55,19 @@ export async function createCase(
   const applicantToken = generateOpaqueToken(24);
 
   const created = await withTenant(runtime.db, tenantId, async (tx) => {
-    const wfRow = await findWorkflow(tx, tenantId, data);
+    // A named flow or policy is any of its versions: the case gets the newest.
+    const wfRow = await newestVersion(tx, workflows, tenantId, pickOf(data.workflowId, data.subjectType));
     if (data.workflowId && !wfRow) return { ok: false as const, notFound: 'workflow' as const };
-    const polRow = await findPolicy(tx, tenantId, data, wfRow?.policyId ?? null);
+    const policyId = data.policyId ?? wfRow?.policyId ?? undefined;
+    const polRow = await newestVersion(tx, policies, tenantId, pickOf(policyId, data.subjectType));
     if (data.policyId && !polRow) return { ok: false as const, notFound: 'policy' as const };
 
     const isBusiness = data.subjectType === 'business';
-    const workflowDef = wfRow?.definition ?? (isBusiness ? STARTER_KYB_WORKFLOW : STARTER_KYC_WORKFLOW);
+    const workflowDef = wfRow
+      ? await withNewestQuestionnaires(tx, tenantId, wfRow.definition)
+      : isBusiness
+        ? STARTER_KYB_WORKFLOW
+        : STARTER_KYC_WORKFLOW;
     const basePolicy = polRow?.config ?? (isBusiness ? DEFAULT_KYB_POLICY : DEFAULT_KYC_POLICY);
     const compiledPolicy = compileWorkflowToPolicySnapshot(workflowDef, basePolicy);
 

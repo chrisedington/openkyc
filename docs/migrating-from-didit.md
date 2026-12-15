@@ -18,7 +18,7 @@ A map from Didit's session API to OpenKYC, for a business that uses Didit's host
 
 | Didit field | OpenKYC field |
 | --- | --- |
-| `workflow_id` | `workflowId`, or leave it out for the workspace's active workflow |
+| `workflow_id` | `workflowId` (any version's id names the flow; cases get its newest version), or leave it out for the workspace's first flow |
 | `vendor_data` | `externalRef` |
 | `callback` | `returnUrl` |
 | `metadata` (a JSON string) | `metadata` (an object of flat values) |

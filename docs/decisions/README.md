@@ -51,3 +51,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0023](0023-workspace-branding.md) | Workspaces brand the applicant page, and logos are redrawn on the server | Accepted |
 | [0024](0024-outbound-address-checks.md) | Outbound calls connect only to addresses checked after DNS | Accepted |
 | [0025](0025-rules-that-need-a-second-approver.md) | Rules that ask for a second approver hold every decision on the case | Accepted |
+| [0026](0026-new-cases-use-the-newest-version.md) | New cases use the newest published version of a flow, policy and questionnaire | Accepted |

@@ -9,6 +9,7 @@ import {
   type QuestionnaireTemplate,
 } from '@openkyc/core/browser';
 import { apiFetch } from '../../lib/api.ts';
+import { publishedMessage } from '../../lib/published.ts';
 import { StatusChip } from '../StatusChip.tsx';
 
 interface QuestionnaireRow {
@@ -92,7 +93,7 @@ export function QuestionnaireBuilder() {
         body: JSON.stringify(template),
       });
       setTemplate(res.questionnaire.definition);
-      setSavedMsg(`Published ${res.questionnaire.slug} v${res.questionnaire.version}`);
+      setSavedMsg(publishedMessage(res.questionnaire.slug, res.questionnaire.version));
       await load();
     } finally {
       setSaving(false);

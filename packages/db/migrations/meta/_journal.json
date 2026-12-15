@@ -148,6 +148,13 @@
       "when": 1797312028772,
       "tag": "0020_rule_second_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797314553251,
+      "tag": "0021_version_flags",
+      "breakpoints": true
     }
   ]
 }
