@@ -62,16 +62,18 @@ export function ProvidersPage() {
 
   const saveProvider = async (item: (typeof catalog)[number], enabled: boolean) => {
     const apiKey = apiKeysByProvider[item.provider]?.trim();
-    const modelId = modelsByProvider[item.provider]?.trim();
     const cfg = configured.find((c) => c.family === item.family && c.provider === item.provider);
+    // The saved settings are replaced whole, so the ones this form does not show are sent back as
+    // they were. The model field shows the saved model until it is edited; an emptied field clears it.
+    const { modelId: savedModelId, ...unshown } = cfg?.settings ?? {};
+    const modelId = (modelsByProvider[item.provider] ?? String(savedModelId ?? '')).trim();
     await apiFetch('/api/v1/providers', {
       method: 'PUT',
       body: JSON.stringify({
         family: item.family,
         provider: item.provider,
         enabled,
-        // The saved settings are replaced whole, so the ones this form does not show are sent back as they were.
-        settings: { ...cfg?.settings, ...(modelId ? { modelId } : {}) },
+        settings: { ...unshown, ...(modelId ? { modelId } : {}) },
         credentials: apiKey ? { apiKey } : undefined,
       }),
     });
@@ -154,6 +156,7 @@ export function ProvidersPage() {
                         setModelsByProvider((prev) => ({ ...prev, [item.provider]: e.target.value }))
                       }
                       placeholder="Model ID (e.g. openai/gpt-4o-mini or llama3.2)"
+                      data-testid={`provider-model-${item.provider}`}
                       className="w-full rounded-lg border border-border px-3 py-1.5 font-mono text-[12px]"
                     />
                   )}
