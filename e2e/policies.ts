@@ -39,4 +39,5 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   const { id } = (await opened.json()) as { id: string };
   await page.goto(`/cases/${id}`);
   await expect(page.getByTestId('case-policy-version')).toHaveText(`kyc-standard v${version}`);
+  await maybeShot(page, '16b-case-after-publishing-desktop.png', { fullPage: false });
 }
