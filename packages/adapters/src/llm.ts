@@ -18,7 +18,7 @@ export interface AiSdkModelConfig {
   baseUrl?: string;
 }
 
-function buildLanguageModel(config: AiSdkModelConfig): LanguageModel {
+export function buildLanguageModel(config: AiSdkModelConfig): LanguageModel {
   switch (config.provider) {
     case 'openrouter': {
       const or = createOpenRouter({
