@@ -21,3 +21,4 @@ export type {
   EraseSubjectResponse,
   SubjectListItem,
 } from './api-contract.ts';
+export * from './webhook-deliveries.ts';

@@ -17,3 +17,7 @@ console.info = (...args: unknown[]) => {
 
 await resetE2eDatabase(process.env['DATABASE_URL'] ?? '');
 await import('../apps/web/server/index.ts');
+// Webhooks, timers and retention run in the worker. Production runs it in its own container; here
+// it shares the process, so the suite sees deliveries as a business would.
+const { startWorker } = await import('../apps/worker/src/index.ts');
+void startWorker();

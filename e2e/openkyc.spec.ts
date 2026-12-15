@@ -4,6 +4,7 @@ import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
+import { checkWebhooks } from './webhooks.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
@@ -277,7 +278,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('questionnaire-builder')).toBeVisible();
     await maybeShot(page, '12-questionnaire-builder-desktop.png');
 
-    // Settings: Step-up confirmation -> create API key -> SSRF webhook guard
+    // Settings: step-up, an API key, then webhooks
     await page.goto('/settings');
     await expect(page.getByTestId('settings-page')).toBeVisible();
     await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
@@ -292,11 +293,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('created-api-key-secret')).toBeVisible();
     await expect(page.getByTestId('created-api-key-secret')).toContainText('okyc_live_');
 
-    // Webhooks tab: attempting AWS metadata SSRF URL must be rejected
-    await page.getByTestId('settings-tab-webhooks').click();
-    await page.getByTestId('new-webhook-url').fill('http://169.254.169.254/latest/meta-data');
-    await page.getByTestId('create-webhook-button').click();
-    await expect(page.getByText(/Blocked|private|loopback/i)).toBeVisible();
+    await checkWebhooks(page);
 
     await inviteTeammate(page, browser);
   });

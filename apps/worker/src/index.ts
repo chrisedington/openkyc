@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { storageFromEnv } from '@openkyc/adapters';
 import { claimNextJob, completeJob, createDb, failJob, runMigrations } from '@openkyc/db';
-import { enqueueDueRetentionPurges, pipelineOptionsFromEnv } from '@openkyc/pipeline';
+import { enqueueDueRetentionPurges, pipelineOptionsFromEnv, pruneWebhookDeliveries } from '@openkyc/pipeline';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 import { beat } from './heartbeat.ts';
 
@@ -18,7 +18,8 @@ function millisecondsFromEnv(name: string, fallback: number): number {
   return value;
 }
 
-async function startWorker(): Promise<void> {
+/** Runs jobs until SIGINT or SIGTERM. Exported so the e2e server can run one beside the API. */
+export async function startWorker(): Promise<void> {
   const runtime = createDb();
   const deps: WorkerDeps = { runtime, pipeline: pipelineOptionsFromEnv(), storage: storageFromEnv() };
   const workerId = `worker_${randomUUID().slice(0, 8)}`;
@@ -43,6 +44,8 @@ async function startWorker(): Promise<void> {
         state.nextSweepAt = Date.now() + sweepMs;
         const workspaces = await enqueueDueRetentionPurges(runtime);
         if (workspaces > 0) console.info(JSON.stringify({ event: 'retention.purges_queued', workspaces }));
+        const deliveries = await pruneWebhookDeliveries(runtime);
+        if (deliveries > 0) console.info(JSON.stringify({ event: 'webhook.deliveries_pruned', deliveries }));
       }
       const job = await claimNextJob(runtime.db, workerId);
       beat();

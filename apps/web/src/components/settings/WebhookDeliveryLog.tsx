@@ -1,0 +1,310 @@
+import type {
+  WebhookAttemptView,
+  WebhookDeliveryState,
+  WebhookDeliveryView,
+  WebhookEndpointView,
+} from '@openkyc/core/browser';
+import { Check, ChevronDown, Copy, Loader2, RefreshCw, RotateCcw, Send } from 'lucide-react';
+import { useState } from 'react';
+import { ApiError, apiFetch } from '../../lib/api.ts';
+import { plural } from '../../lib/text.ts';
+import { timeAgo } from '../../lib/time.ts';
+
+export const STATE_COPY: Record<WebhookDeliveryState, { label: string; tone: string }> = {
+  delivered: { label: 'Delivered', tone: 'bg-approved-soft text-approved' },
+  retrying: { label: 'Retrying', tone: 'bg-review-soft text-review' },
+  gave_up: { label: 'Gave up', tone: 'bg-declined-soft text-declined' },
+  failed: { label: 'Failed', tone: 'bg-declined-soft text-declined' },
+  waiting: { label: 'Waiting', tone: 'bg-ink-100 text-ink-600' },
+};
+
+/** A test is tried once, so for it "gave up" is just "failed". */
+export const stateLabel = (d: WebhookDeliveryView) =>
+  d.state === 'gave_up' && d.maxAttempts === 1 ? STATE_COPY.failed.label : STATE_COPY[d.state].label;
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** Why an attempt got no answer, in words; the raw message is shown under it. */
+export function noAnswerReason(response: string): string {
+  if (/blocked/i.test(response)) return 'Blocked: the address is private or internal';
+  if (/ENOTFOUND|getaddrinfo|resolve|DNS|Unable to connect/i.test(response))
+    return 'Couldn’t reach the address';
+  if (/timed? ?out|timeout|abort/i.test(response)) return 'No answer within 8 seconds';
+  if (/refused/i.test(response)) return 'The connection was refused';
+  if (/certificate|SSL|TLS/i.test(response)) return 'Its certificate wasn’t accepted';
+  return 'Couldn’t connect';
+}
+
+/** "500 · 120 ms", or why nothing came back. */
+export function attemptSummary(a: WebhookAttemptView): string {
+  if (a.httpStatus === null) return noAnswerReason(a.response);
+  if (a.httpStatus >= 300 && a.httpStatus < 400) {
+    return `${a.httpStatus} · Redirected: register the final address`;
+  }
+  return a.durationMs === null ? String(a.httpStatus) : `${a.httpStatus} · ${a.durationMs} ms`;
+}
+
+/** Where a delivery stands, as a sentence. */
+function stateSentence(d: WebhookDeliveryView): string {
+  const tries = d.attempts.length;
+  switch (d.state) {
+    case 'delivered': {
+      const ok = d.attempts.find((a) => a.ok);
+      return `Delivered on attempt ${ok?.attempt ?? tries}${d.maxAttempts > 1 ? ` of ${d.maxAttempts}` : ''}.`;
+    }
+    case 'retrying':
+      return `Attempt ${d.attempts[0]?.attempt ?? tries} of ${d.maxAttempts} failed.${d.nextAttemptAt ? ` Next try at ${clock(d.nextAttemptAt)}.` : ''}`;
+    case 'gave_up':
+      return d.maxAttempts > 1
+        ? `Gave up after ${plural(d.attempts[0]?.attempt ?? tries, 'attempt', 'attempts')}.`
+        : 'It was tried once, as tests are, and failed.';
+    case 'failed':
+      return 'It failed, and nothing is retrying it.';
+    case 'waiting':
+      return 'Waiting to be sent. The worker sends deliveries; if this stays, check it is running.';
+  }
+}
+
+const isFailure = (d: WebhookDeliveryView) => d.state !== 'delivered' && d.state !== 'waiting';
+
+/**
+ * Every recent delivery, newest first. A row opens in place to show its attempts, what was sent
+ * and what came back, and to send it again.
+ */
+export function WebhookDeliveryLog(props: {
+  deliveries: WebhookDeliveryView[];
+  endpoints: WebhookEndpointView[];
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const [filter, setFilter] = useState<'all' | 'failed'>('all');
+  const [open, setOpen] = useState<string | null>(null);
+  const hostOf = (webhookId: string) => {
+    const url = props.endpoints.find((e) => e.id === webhookId)?.url;
+    return url ? new URL(url).host : 'Removed endpoint';
+  };
+  const shown = filter === 'all' ? props.deliveries : props.deliveries.filter(isFailure);
+
+  return (
+    <section className="surface-card" data-testid="delivery-log">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
+        <div>
+          <h2 className="font-semibold text-ink-950">Recent deliveries</h2>
+          <p className="mt-0.5 text-[12.5px] text-ink-500">
+            The last 50, kept for 30 days. Failed deliveries are retried for about a day.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div
+            className="flex rounded-xl border border-border bg-white p-0.5 text-[12.5px]"
+            role="group"
+            aria-label="Show"
+          >
+            {(['all', 'failed'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFilter(f)}
+                aria-pressed={filter === f}
+                data-testid={`deliveries-filter-${f}`}
+                className={`rounded-lg px-3 py-1.5 font-medium ${filter === f ? 'bg-ink-950 text-white' : 'text-ink-600 hover:text-ink-950'}`}
+              >
+                {f === 'all' ? 'All' : 'Failed'}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={props.onRefresh}
+            aria-label="Refresh"
+            data-testid="deliveries-refresh"
+            className="btn-press flex size-9 items-center justify-center rounded-xl border border-border text-ink-600 hover:bg-ink-50"
+          >
+            <RefreshCw size={14} className={props.refreshing ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      {shown.length === 0 ? (
+        <div className="flex flex-col items-center px-6 py-12 text-center" data-testid="deliveries-empty">
+          <span className="flex size-10 items-center justify-center rounded-full bg-surface-2 text-ink-500">
+            {filter === 'failed' ? <Check size={18} /> : <Send size={17} />}
+          </span>
+          <p className="mt-3 text-[13.5px] font-medium text-ink-900">
+            {filter === 'failed' ? 'No failed deliveries' : 'Nothing sent yet'}
+          </p>
+          <p className="body-pretty mt-1 max-w-[46ch] text-[12.5px] leading-relaxed text-ink-500">
+            {filter === 'failed'
+              ? 'Every recent delivery reached its endpoint, or is still on its way.'
+              : 'Each time a case changes status, its delivery shows here with what your endpoint answered. Send a test event to try one now.'}
+          </p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-border">
+          {shown.map((d) => (
+            <DeliveryRow
+              key={d.id}
+              delivery={d}
+              host={hostOf(d.webhookId)}
+              open={open === d.id}
+              onToggle={() => setOpen(open === d.id ? null : d.id)}
+              onResent={props.onRefresh}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DeliveryRow(props: {
+  delivery: WebhookDeliveryView;
+  host: string;
+  open: boolean;
+  onToggle: () => void;
+  onResent: () => void;
+}) {
+  const d = props.delivery;
+  const copy = STATE_COPY[d.state];
+  const [latest] = d.attempts;
+  const detailId = `delivery-detail-${d.id}`;
+
+  return (
+    <li data-testid={`delivery-row-${d.id}`}>
+      <button
+        type="button"
+        onClick={props.onToggle}
+        aria-expanded={props.open}
+        aria-controls={detailId}
+        className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-5 py-3 text-left hover:bg-surface-2 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,0.8fr)_auto]"
+      >
+        <span
+          className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11.5px] font-medium ${copy.tone}`}
+          data-testid={`delivery-state-${d.id}`}
+        >
+          {stateLabel(d)}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate font-mono text-[12.5px] text-ink-950">{d.event}</span>
+          <span className="block truncate text-[12px] text-ink-500">
+            {d.referenceCode ?? (d.event === 'webhook.test' ? 'Test event' : '—')}
+            <span className="sm:hidden"> · {props.host}</span>
+          </span>
+        </span>
+        <span className="hidden min-w-0 sm:block">
+          <span className="block truncate text-[12.5px] text-ink-700">{props.host}</span>
+          <span className="block truncate text-[12px] text-ink-500">
+            {latest ? attemptSummary(latest) : 'Not tried yet'}
+          </span>
+        </span>
+        <span className="flex items-center gap-2 text-[12px] whitespace-nowrap text-ink-500">
+          <time dateTime={d.lastAt} title={new Date(d.lastAt).toLocaleString()}>
+            {timeAgo(d.lastAt)}
+          </time>
+          <ChevronDown
+            size={14}
+            className={`transition-transform ${props.open ? 'rotate-180' : ''}`}
+            aria-hidden
+          />
+        </span>
+      </button>
+      {props.open && <DeliveryDetail id={detailId} delivery={d} onResent={props.onResent} />}
+    </li>
+  );
+}
+
+function DeliveryDetail(props: { id: string; delivery: WebhookDeliveryView; onResent: () => void }) {
+  const d = props.delivery;
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const body = JSON.stringify(d.body, null, 2);
+  const canResend = d.state !== 'retrying' && d.state !== 'waiting';
+
+  const resend = async () => {
+    setSending(true);
+    setError('');
+    try {
+      await apiFetch(`/api/v1/webhooks/deliveries/${d.id}/resend`, { method: 'POST' });
+      props.onResent();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'It was not sent again. Try once more.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const copyBody = async () => {
+    await navigator.clipboard.writeText(body);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div id={props.id} className="fade-in space-y-4 bg-surface-2 px-5 pt-1 pb-5" data-testid={props.id}>
+      <p className="text-[12.5px] text-ink-700">{stateSentence(d)}</p>
+
+      {d.attempts.length > 0 && (
+        <ol className="space-y-2">
+          {d.attempts.map((a) => (
+            <li key={a.id} className="rounded-xl border border-border bg-white px-3.5 py-2.5 text-[12.5px]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span
+                  className={`size-1.5 rounded-full ${a.ok ? 'bg-approved' : 'bg-declined'}`}
+                  aria-hidden
+                />
+                <span className="font-medium text-ink-900">Attempt {a.attempt}</span>
+                <span className="text-ink-600">{attemptSummary(a)}</span>
+                <span className="ml-auto text-ink-500">{new Date(a.at).toLocaleString()}</span>
+              </div>
+              {a.response && (
+                <pre className="mt-1.5 max-h-24 overflow-auto font-mono text-[11.5px] break-all whitespace-pre-wrap text-ink-600">
+                  {a.response}
+                </pre>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <p className="text-[12px] font-medium text-ink-700">What was sent</p>
+          <button
+            type="button"
+            onClick={copyBody}
+            data-testid={`delivery-copy-${d.id}`}
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-600 hover:text-ink-950"
+          >
+            {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+        <pre className="max-h-64 overflow-auto rounded-xl border border-border bg-white p-3.5 font-mono text-[11.5px] leading-relaxed text-ink-800">
+          {body}
+        </pre>
+      </div>
+
+      {canResend && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={resend}
+            disabled={sending}
+            data-testid={`delivery-resend-${d.id}`}
+            className="btn-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-white px-3 text-[12.5px] font-medium text-ink-900 hover:bg-ink-50 disabled:opacity-50"
+          >
+            {sending ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Send again
+          </button>
+          <span className="text-[12px] text-ink-500">
+            With the same event id, so a receiver that has it drops the repeat.
+          </span>
+          {error && (
+            <p role="alert" className="w-full text-[12.5px] text-declined">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
