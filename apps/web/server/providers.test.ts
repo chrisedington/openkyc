@@ -27,6 +27,13 @@ const openRouter = (settings: Record<string, unknown>, credentials?: Record<stri
   ...(credentials ? { credentials } : {}),
 });
 
+const ollama = (settings: Record<string, unknown>) => ({
+  family: 'model',
+  provider: 'ollama',
+  enabled: true,
+  settings,
+});
+
 async function messageOf(res: Response): Promise<string> {
   return ((await res.json()) as { message?: string }).message ?? '';
 }
@@ -154,7 +161,13 @@ describe('saving a provider', () => {
       family: 'model',
       provider: 'ollama',
       enabled: true,
-      settings: { judgeModelIds: ['llama3.2'], baseUrl: 'http://models.internal:11434/v1' },
+      settings: { judgeModelIds: ['llama3.2'] },
+    });
+    await save(e.admin, {
+      family: 'screening',
+      provider: 'opensanctions',
+      enabled: false,
+      settings: { baseUrl: 'http://yente.internal' },
     });
 
     const res = await t.request('/api/v1/providers', withAuth({ cookie: e.reviewer }));
@@ -162,7 +175,7 @@ describe('saving a provider', () => {
     const text = await res.text();
     expect(text).not.toContain('sk-secret-e');
     // The address of a self-hosted server is for admins.
-    expect(text).not.toContain('models.internal');
+    expect(text).not.toContain('yente.internal');
     const body = JSON.parse(text) as {
       models: { judges: Array<{ id: string; kind: string }>; summary: unknown };
     };
@@ -184,12 +197,34 @@ describe('saving a provider', () => {
   it('shows an admin the whole of each provider’s settings, but never its key', async () => {
     const f = await workspace('Judges F');
     await save(f.admin, {
-      family: 'model',
-      provider: 'ollama',
-      enabled: true,
-      settings: { baseUrl: 'http://models.internal:11434/v1' },
+      family: 'screening',
+      provider: 'opensanctions',
+      enabled: false,
+      settings: { baseUrl: 'http://yente.internal' },
     });
     const text = await (await t.request('/api/v1/providers', withAuth({ cookie: f.admin }))).text();
-    expect(text).toContain('models.internal');
+    expect(text).toContain('yente.internal');
+  });
+
+  it('takes no address on a text model, so case data goes only to the instance’s Ollama', async () => {
+    const g = await workspace('Judges G');
+    const refused = await save(
+      g.admin,
+      ollama({ judgeModelIds: ['llama3.2'], baseUrl: 'http://elsewhere.test/v1' }),
+    );
+    expect(refused.status).toBe(400);
+    expect(await messageOf(refused)).toBe('A text model takes only a summary model and judging models.');
+    expect(await configuredFor(g.admin)).toEqual([]);
+
+    const notText = await save(g.admin, {
+      family: 'model',
+      provider: 'somewhere-else',
+      enabled: true,
+      settings: {},
+    });
+    expect(notText.status).toBe(400);
+    expect(await messageOf(notText)).toBe('This is not a text-model provider.');
+
+    expect((await save(g.admin, ollama({ modelId: ' llama3.2 ' }))).status).toBe(200);
   });
 });

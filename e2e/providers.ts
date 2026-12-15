@@ -15,14 +15,14 @@ async function savedOllama(page: Page): Promise<SavedProvider | undefined> {
 
 /**
  * An admin turns a local model on, has it write summaries and judge with another, and turns it off
- * again. The switch keeps the settings the form does not show; Save keeps the switch as it is; the
+ * again. The switch keeps the saved models; Save keeps the switch as it is; the
  * page says who judges at each step, as the server decides it. Leaves Ollama off and the page on
  * the case queue. Runs before any case is open, so no investigation sees the model.
  */
 export async function expectProviderSaveKeepsSettings(page: Page) {
-  const unshown = { judgeModelIds: ['judge-a', 'judge-b'], baseUrl: 'http://127.0.0.1:11434/v1' };
+  const models = { judgeModelIds: ['judge-a', 'judge-b'] };
   const seeded = await page.request.put('/api/v1/providers', {
-    data: { family: 'model', provider: 'ollama', enabled: false, settings: unshown },
+    data: { family: 'model', provider: 'ollama', enabled: false, settings: models },
   });
   expect(seeded.ok()).toBe(true);
 
@@ -52,7 +52,7 @@ export async function expectProviderSaveKeepsSettings(page: Page) {
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await expect(judges).toContainText('2 models judge together: judge-a via Ollama, judge-b via Ollama');
-  expect((await savedOllama(page))?.settings).toEqual(unshown);
+  expect((await savedOllama(page))?.settings).toEqual(models);
 
   // Save appears once something changed. It keeps the provider on, and the list's check shows beside it.
   await expect(page.getByTestId('provider-save-ollama')).toHaveCount(0);
@@ -69,7 +69,7 @@ export async function expectProviderSaveKeepsSettings(page: Page) {
   );
   expect(await savedOllama(page)).toMatchObject({
     enabled: true,
-    settings: { ...unshown, judgeModelIds: ['judge-a', 'judge-c'], modelId: 'llama3.2' },
+    settings: { judgeModelIds: ['judge-a', 'judge-c'], modelId: 'llama3.2' },
   });
   await page.getByTestId('provider-ollama').scrollIntoViewIfNeeded();
   await maybeShot(page, '02i-providers-models-judging-desktop.png', { fullPage: false });
@@ -82,7 +82,7 @@ export async function expectProviderSaveKeepsSettings(page: Page) {
   await page.getByTestId('provider-model-ollama').fill('');
   await page.getByTestId('provider-save-ollama').click();
   await expect(page.getByTestId('provider-saved-ollama')).toBeVisible();
-  expect((await savedOllama(page))?.settings).toEqual({ ...unshown, judgeModelIds: ['judge-a', 'judge-c'] });
+  expect((await savedOllama(page))?.settings).toEqual({ judgeModelIds: ['judge-a', 'judge-c'] });
 
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');

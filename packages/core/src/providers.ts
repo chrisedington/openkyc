@@ -12,7 +12,26 @@ export const JudgeModelIdsSchema = z
   .max(MAX_JUDGE_MODELS, `At most ${MAX_JUDGE_MODELS} models.`)
   .refine((ids) => new Set(ids).size === ids.length, 'List each model once.');
 
-/** Whether a provider can be asked without an API key. Ollama runs where the operator points it. */
+/** The providers that reach text models. They write summaries and, given judging models, judge. */
+export const TEXT_MODEL_PROVIDERS = ['openrouter', 'vercel_ai_gateway', 'ollama'] as const;
+export type TextModelProvider = (typeof TEXT_MODEL_PROVIDERS)[number];
+export const isTextModelProvider = (provider: string): provider is TextModelProvider =>
+  (TEXT_MODEL_PROVIDERS as readonly string[]).includes(provider);
+
+/**
+ * Everything a workspace sets on a text-model provider. Where requests go is not among it: the
+ * hosted providers have fixed addresses, and Ollama is the instance's own server at
+ * `OLLAMA_BASE_URL`, so a workspace cannot send case data to an address of its choosing.
+ */
+export const TextModelSettingsSchema = z.strictObject(
+  {
+    modelId: z.string().trim().min(1).max(200, 'At most 200 characters.').optional(),
+    judgeModelIds: JudgeModelIdsSchema.optional(),
+  },
+  { error: 'A text model takes only a summary model and judging models.' },
+);
+
+/** Whether a provider can be asked without an API key. Ollama is the instance's own server. */
 export const needsApiKey = (provider: string): boolean => provider !== 'ollama';
 
 /** A saved provider, as far as choosing models needs to know. */
@@ -28,7 +47,7 @@ export interface ProviderSetup {
 /** One member of the panel that makes the decision-model judgments. */
 export type PlannedJudge =
   | { id: string; kind: 'jev'; provider: string; model: string }
-  | { id: string; kind: 'text'; provider: string; modelId: string }
+  | { id: string; kind: 'text'; provider: TextModelProvider; modelId: string }
   /** Set to judge but cannot be asked; it fails every question, so its checks go to a person. */
   | { id: string; kind: 'unavailable'; provider: string; why: string };
 
@@ -37,7 +56,7 @@ export interface ModelPlan {
   /** Empty: the built-in rules judge. Two or more: they judge together, the most cautious answer counting. */
   judges: PlannedJudge[];
   /** Null: the built-in summary. */
-  summary: { provider: string; modelId: string } | null;
+  summary: { provider: TextModelProvider; modelId: string } | null;
 }
 
 function textSetting(settings: Record<string, unknown>, key: string): string | undefined {
@@ -82,6 +101,7 @@ export function planModels(configs: readonly ProviderSetup[]): ModelPlan {
     .toSorted((a, b) => a.provider.localeCompare(b.provider));
   for (const cfg of textProviders) {
     const { provider } = cfg;
+    if (!isTextModelProvider(provider)) continue;
     const usable = !needsApiKey(provider) || cfg.hasKey;
     const modelId = textSetting(cfg.settings, 'modelId');
     if (!summary && modelId && usable) summary = { provider, modelId };
