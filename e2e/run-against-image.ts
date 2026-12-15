@@ -13,6 +13,7 @@ const PORT = Number(process.env['E2E_IMAGE_PORT'] ?? 3106);
 const BASE_URL = `http://localhost:${PORT}`;
 const run = randomUUID().slice(0, 8);
 const containers: string[] = [];
+const volumes: string[] = [];
 
 function docker(args: string[], options: { quiet?: boolean } = {}): string {
   const result = spawnSync('docker', args, { encoding: 'utf8', stdio: options.quiet ? 'pipe' : 'inherit' });
@@ -40,6 +41,9 @@ containerDbUrl.hostname = 'host.docker.internal';
 async function startContainer(appEnv: 'production' | 'test'): Promise<string> {
   const name = `openkyc-e2e-${run}-${appEnv}`;
   containers.push(name);
+  // The web and the worker share evidence storage, as docker-compose's volume has them do.
+  const storage = `${name}-storage`;
+  volumes.push(storage);
   const env = {
     ...E2E_SERVER_ENV,
     APP_ENV: appEnv,
@@ -53,6 +57,8 @@ async function startContainer(appEnv: 'production' | 'test'): Promise<string> {
       '--name',
       name,
       '--add-host=host.docker.internal:host-gateway',
+      '--volume',
+      `${storage}:/app/data/storage`,
       '--publish',
       `127.0.0.1:${PORT}:3000`,
       ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
@@ -61,6 +67,26 @@ async function startContainer(appEnv: 'production' | 'test'): Promise<string> {
     { quiet: true },
   );
   await waitForHealth(Date.now() + 60_000);
+  // The worker runs from the same image, as docker-compose runs it, once the web has migrated.
+  const worker = `${name}-worker`;
+  containers.push(worker);
+  docker(
+    [
+      'run',
+      '--detach',
+      '--name',
+      worker,
+      '--add-host=host.docker.internal:host-gateway',
+      '--volume',
+      `${storage}:/app/data/storage`,
+      ...Object.entries(env).flatMap(([key, value]) => ['--env', `${key}=${value}`]),
+      IMAGE,
+      'bun',
+      'run',
+      'apps/worker/src/index.ts',
+    ],
+    { quiet: true },
+  );
   return name;
 }
 
@@ -76,7 +102,7 @@ try {
   if (!page.ok || !(await page.text()).includes('<div id="root">')) {
     throw new Error(`The console page did not load (HTTP ${page.status}).`);
   }
-  docker(['rm', '--force', production], { quiet: true });
+  docker(['rm', '--force', production, `${production}-worker`], { quiet: true });
   console.info('ok      healthy, migrations applied, console served');
 
   await resetE2eDatabase(E2E_DB_URL);
@@ -94,5 +120,6 @@ try {
     if (exitCode !== 0) spawnSync('docker', ['logs', '--tail', '60', name], { stdio: 'inherit' });
     spawnSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
   }
+  for (const name of volumes) spawnSync('docker', ['volume', 'rm', '--force', name], { stdio: 'ignore' });
 }
 process.exit(exitCode);

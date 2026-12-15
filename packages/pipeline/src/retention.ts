@@ -1,6 +1,14 @@
 import { and, eq, isNotNull, lt } from 'drizzle-orm';
 import type { StorageAdapter } from '@openkyc/adapters';
-import { appendAuditEvent, enqueueJob, evidence, withTenant, type DbRuntime } from '@openkyc/db';
+import { WEBHOOK_DELIVERY_LOG_DAYS } from '@openkyc/core';
+import {
+  appendAuditEvent,
+  enqueueJob,
+  evidence,
+  webhookDeliveries,
+  withTenant,
+  type DbRuntime,
+} from '@openkyc/db';
 
 /**
  * Queues a purge for each workspace that holds files past their retention date. The worker calls
@@ -20,6 +28,19 @@ export async function enqueueDueRetentionPurges(runtime: DbRuntime, now: Date = 
     });
   }
   return due.length;
+}
+
+/**
+ * Deletes webhook delivery attempts older than the console's delivery log shows. They hold no
+ * personal data, but a failing endpoint adds up to thirty a case, and nothing reads them after.
+ */
+export async function pruneWebhookDeliveries(runtime: DbRuntime, now: Date = new Date()): Promise<number> {
+  const before = new Date(now.getTime() - WEBHOOK_DELIVERY_LOG_DAYS * 86_400_000);
+  const removed = await runtime.db
+    .delete(webhookDeliveries)
+    .where(lt(webhookDeliveries.createdAt, before))
+    .returning({ id: webhookDeliveries.id });
+  return removed.length;
 }
 
 /**

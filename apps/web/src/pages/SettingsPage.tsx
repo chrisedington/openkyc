@@ -2,8 +2,9 @@ import { Fingerprint, Laptop, Lock, ShieldCheck } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import type { MePayload } from '../components/AppShell.tsx';
-import { ApiKeysTab, WebhooksTab } from '../components/SettingsIntegrationsTabs.tsx';
+import { ApiKeysTab } from '../components/SettingsIntegrationsTabs.tsx';
 import { TeamSettings } from '../components/settings/TeamSettings.tsx';
+import { WebhookSettings } from '../components/settings/WebhookSettings.tsx';
 import { WorkspaceSettings } from '../components/settings/WorkspaceSettings.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { ApiError, apiFetch, authClient, confirmIdentity } from '../lib/api.ts';
@@ -18,26 +19,30 @@ function focusStepUp() {
   input?.focus({ preventScroll: true });
 }
 
+interface SessionRow {
+  id: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  isCurrent: boolean;
+  updatedAt: string;
+}
+interface ApiKeyRow {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  revokedAt: string | null;
+}
+const fetchSessions = () => apiFetch<{ sessions: SessionRow[] }>('/api/security/sessions');
+const fetchApiKeys = () => apiFetch<{ apiKeys: ApiKeyRow[] }>('/api/v1/api-keys');
+
 export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: () => void }) {
   const [tab, setTab] = useState<SettingsTab>(() => {
     const asked = new URLSearchParams(window.location.search).get('tab');
     return SETTINGS_TABS.find((t) => t === asked) ?? 'security';
   });
-  const [sessions, setSessions] = useState<
-    Array<{
-      id: string;
-      ipAddress: string | null;
-      userAgent: string | null;
-      isCurrent: boolean;
-      updatedAt: string;
-    }>
-  >([]);
-  const [apiKeys, setApiKeys] = useState<
-    Array<{ id: string; name: string; keyPrefix: string; scopes: string[]; revokedAt: string | null }>
-  >([]);
-  const [webhooks, setWebhooks] = useState<
-    Array<{ id: string; url: string; events: string[]; active: boolean }>
-  >([]);
+  const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
 
   // Security / Step-up / 2FA state
   const [stepUpPassword, setStepUpPassword] = useState('');
@@ -49,41 +54,39 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
-  // Create API key / Webhook forms
+  // Create API key form
   const [newKeyName, setNewKeyName] = useState('');
   const [createdKeySecret, setCreatedKeySecret] = useState('');
-  const [newWebhookUrl, setNewWebhookUrl] = useState('');
-  const [createdWebhookSecret, setCreatedWebhookSecret] = useState('');
+
+  // Every member sees their own sessions; only admins can read API keys. Loaded apart, so a refusal
+  // of one never hides the other.
+  const isAdmin = me.user.role === 'owner' || me.user.role === 'admin';
 
   const loadAll = async () => {
-    const [sRes, kRes, wRes] = await Promise.all([
-      apiFetch<{ sessions: typeof sessions }>('/api/security/sessions'),
-      apiFetch<{ apiKeys: typeof apiKeys }>('/api/v1/api-keys'),
-      apiFetch<{ webhooks: typeof webhooks }>('/api/v1/webhooks'),
-    ]);
-    setSessions(sRes.sessions);
-    setApiKeys(kRes.apiKeys);
-    setWebhooks(wRes.webhooks);
+    setSessions((await fetchSessions()).sessions);
+    if (isAdmin) setApiKeys((await fetchApiKeys()).apiKeys);
   };
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      apiFetch<{ sessions: typeof sessions }>('/api/security/sessions'),
-      apiFetch<{ apiKeys: typeof apiKeys }>('/api/v1/api-keys'),
-      apiFetch<{ webhooks: typeof webhooks }>('/api/v1/webhooks'),
-    ])
-      .then(([sRes, kRes, wRes]) => {
-        if (!active) return;
-        setSessions(sRes.sessions);
-        setApiKeys(kRes.apiKeys);
-        setWebhooks(wRes.webhooks);
-      })
-      .catch(() => {});
+    fetchSessions().then(
+      (res) => {
+        if (active) setSessions(res.sessions);
+      },
+      () => undefined,
+    );
+    if (isAdmin) {
+      fetchApiKeys().then(
+        (res) => {
+          if (active) setApiKeys(res.apiKeys);
+        },
+        () => undefined,
+      );
+    }
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdmin]);
 
   const confirmStepUp = async () => {
     setErr('');
@@ -145,22 +148,6 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
       await loadAll();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Could not create API key.');
-    }
-  };
-
-  const handleCreateWebhook = async () => {
-    setErr('');
-    setCreatedWebhookSecret('');
-    try {
-      const res = await apiFetch<{ signingSecret: string }>('/api/v1/webhooks', {
-        method: 'POST',
-        body: JSON.stringify({ url: newWebhookUrl.trim(), events: ['case.status_changed'] }),
-      });
-      setCreatedWebhookSecret(res.signingSecret);
-      setNewWebhookUrl('');
-      await loadAll();
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : 'Could not create webhook.');
     }
   };
 
@@ -410,14 +397,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
       )}
 
       {tab === 'webhooks' && (
-        <WebhooksTab
-          webhooks={webhooks}
-          newWebhookUrl={newWebhookUrl}
-          createdWebhookSecret={createdWebhookSecret}
-          onChangeUrl={setNewWebhookUrl}
-          onCreate={handleCreateWebhook}
-          onReload={loadAll}
-        />
+        <WebhookSettings meRole={me.user.role} stepUpOk={stepUpOk} onStepUpNeeded={focusStepUp} />
       )}
 
       {tab === 'workspace' && (

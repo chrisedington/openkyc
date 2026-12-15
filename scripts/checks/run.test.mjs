@@ -50,9 +50,17 @@ test('flags concurrent queries on one transaction', () => {
     'tx-concurrency',
   ]);
   assert.deepEqual(
+    rules('apps/web/server/x.ts', 'await Promise.all([\n  newest(tx, id),\n  waiting(tx, id),\n]);'),
+    ['tx-concurrency'],
+  );
+  assert.deepEqual(rules('apps/web/server/x.ts', 'await Promise.all([read(a), load(b, tx)]);'), [
+    'tx-concurrency',
+  ]);
+  assert.deepEqual(
     rules('apps/web/server/x.ts', 'await Promise.all([faceEmbedding(a), faceEmbedding(b)]);'),
     [],
   );
+  assert.deepEqual(rules('apps/web/server/x.ts', 'await Promise.all([fetchTx(a), txCount(b)]);'), []);
 });
 
 test('flags values the console imports from the server entry of core', () => {

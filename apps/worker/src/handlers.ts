@@ -82,7 +82,7 @@ export async function handleJob(deps: WorkerDeps, job: ClaimedJob): Promise<void
       return;
     case 'webhook.deliver':
       if (!job.tenantId) return;
-      await executeWebhookDelivery(runtime, job.tenantId, job.payload);
+      await executeWebhookDelivery(runtime, job.tenantId, job);
       return;
     case 'retention.purge':
       if (!job.tenantId) return;
@@ -99,8 +99,9 @@ export async function handleJob(deps: WorkerDeps, job: ClaimedJob): Promise<void
 async function executeWebhookDelivery(
   runtime: DbRuntime,
   tenantId: string,
-  payload: Record<string, unknown>,
+  job: Pick<ClaimedJob, 'id' | 'attempts' | 'payload'>,
 ): Promise<void> {
+  const { payload } = job;
   const webhookId = String(payload['webhookId'] ?? '');
   const eventName = String(payload['event'] ?? CASE_WEBHOOK_EVENT);
   const bodyObj = (payload['body'] ?? {}) as Record<string, unknown>;
@@ -125,6 +126,7 @@ async function executeWebhookDelivery(
     let status = 'failed';
     let httpStatus: number | null = null;
     let preview = '';
+    const started = performance.now();
 
     try {
       const res = await safeFetch(wh.url, {
@@ -154,7 +156,9 @@ async function executeWebhookDelivery(
       payload: bodyObj,
       status,
       httpStatus,
-      attempts: 1,
+      attempts: job.attempts,
+      jobId: job.id,
+      durationMs: Math.round(performance.now() - started),
       responsePreview: preview,
       deliveredAt: status === 'delivered' ? new Date() : null,
     });

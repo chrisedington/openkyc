@@ -1,28 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { z } from 'zod';
 import { runPublicEvalSuite } from '@openkyc/agents';
-import {
-  ADMIN_ROLES,
-  assertSafeOutboundUrl,
-  CASE_WEBHOOK_EVENT,
-  EraseSubjectSchema,
-  generateOpaqueToken,
-  WEBHOOK_EVENTS,
-  type EraseSubjectResponse,
-} from '@openkyc/core';
+import { ADMIN_ROLES, EraseSubjectSchema, type EraseSubjectResponse } from '@openkyc/core';
 import {
   agentRuns,
-  appendAuditEvent,
   auditEvents,
   enqueueJob,
   evidence,
-  getOrCreateTenantDek,
   policies,
   verifyAuditLog,
-  webhookDeliveries,
-  webhooks,
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
@@ -30,7 +16,7 @@ import { refusalResponse } from './action-response.ts';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { eraseSubject } from './erasure.ts';
-import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
+import { createGuard, sessionAuth, type AppVariables } from './middleware.ts';
 
 export function registerOpsRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -39,95 +25,6 @@ export function registerOpsRoutes(
   config: ServerConfig,
 ): void {
   const guard = createGuard(runtime, auth);
-
-  app.get('/api/v1/webhooks', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = sessionAuth(c);
-    const data = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const hooks = await tx
-        .select({
-          id: webhooks.id,
-          url: webhooks.url,
-          events: webhooks.events,
-          active: webhooks.active,
-          createdAt: webhooks.createdAt,
-        })
-        .from(webhooks)
-        .where(eq(webhooks.tenantId, authCtx.tenantId))
-        .orderBy(desc(webhooks.createdAt));
-      const deliveries = await tx
-        .select()
-        .from(webhookDeliveries)
-        .where(eq(webhookDeliveries.tenantId, authCtx.tenantId))
-        .orderBy(desc(webhookDeliveries.createdAt))
-        .limit(30);
-      return { webhooks: hooks, deliveries };
-    });
-    return c.json(data);
-  });
-
-  app.post('/api/v1/webhooks', guard({ sessionOnly: true, roles: ADMIN_ROLES, stepUp: true }), async (c) => {
-    const authCtx = sessionAuth(c);
-
-    const parsed = z
-      .object({
-        url: z.url(),
-        events: z
-          .array(z.enum([...WEBHOOK_EVENTS, '*']))
-          .min(1)
-          .default([CASE_WEBHOOK_EVENT]),
-      })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
-
-    try {
-      assertSafeOutboundUrl(parsed.data.url);
-    } catch (err) {
-      return c.json(
-        { error: 'unsafe_url', message: err instanceof Error ? err.message : 'Blocked webhook URL.' },
-        400,
-      );
-    }
-
-    const signingSecret = `whsec_${generateOpaqueToken(24)}`;
-    const id = `wh_${randomUUID().slice(0, 12)}`;
-
-    await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const dek = await getOrCreateTenantDek(tx, runtime.crypto, authCtx.tenantId);
-      await tx.insert(webhooks).values({
-        id,
-        tenantId: authCtx.tenantId,
-        url: parsed.data.url,
-        events: parsed.data.events,
-        encryptedSecret: runtime.crypto.encryptString(dek, authCtx.tenantId, signingSecret),
-        active: true,
-      });
-      await appendAuditEvent(tx, {
-        tenantId: authCtx.tenantId,
-        action: 'webhook.created',
-        actorKind: 'operator',
-        actorUserId: userIdOf(authCtx),
-        metadata: { webhookId: id, events: parsed.data.events },
-      });
-    });
-
-    return c.json({ id, url: parsed.data.url, events: parsed.data.events, signingSecret }, 201);
-  });
-
-  app.delete('/api/v1/webhooks/:id', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = sessionAuth(c);
-    const id = c.req.param('id');
-    await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      await tx.delete(webhooks).where(and(eq(webhooks.id, id), eq(webhooks.tenantId, authCtx.tenantId)));
-      await appendAuditEvent(tx, {
-        tenantId: authCtx.tenantId,
-        action: 'webhook.deleted',
-        actorKind: 'operator',
-        actorUserId: userIdOf(authCtx),
-        metadata: { webhookId: id },
-      });
-    });
-    return c.json({ ok: true });
-  });
 
   app.get('/api/v1/audit', guard({ scope: 'audit:read' }), async (c) => {
     const authCtx = c.get('auth');

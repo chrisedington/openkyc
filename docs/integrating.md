@@ -127,7 +127,11 @@ if (!isFromOpenKyc(raw, request.headers.get('x-openkyc-signature') ?? '', secret
 const event = JSON.parse(raw);
 ```
 
-The secret is shown once, when the endpoint is created.
+The secret is shown once, when the endpoint is created. Then press **Send test event** to check your endpoint end to end. A test is signed the same way, is tried once, and carries only these fields; answer it with a `2xx` and ignore any `event` you do not handle:
+
+```json
+{ "id": "evt_7a96…", "event": "webhook.test", "occurredAt": "2026-12-14T10:00:00.000Z" }
+```
 
 Delivery is at least once. A delivery that fails, or gets no `2xx` within eight seconds, is tried again for about a day: 30 attempts, starting 20 seconds apart and growing to an hour. Retries can arrive after a later event, so:
 
@@ -136,6 +140,8 @@ Delivery is at least once. A delivery that fails, or gets no `2xx` within eight 
 - better still, read the case (step 4) when an event arrives, and act on what it says now.
 
 Answer with any `2xx` within eight seconds; do slow work after replying. Redirects are not followed, so register the final address: a `3xx` counts as a failure. If your endpoint was down for longer than a day, list the cases changed since then (`updatedSince`, section 6) to catch up.
+
+**Settings → Webhooks** lists the last 50 deliveries, kept for 30 days: what was sent, and for each attempt the status code, the time it took and the start of your endpoint's answer, or why it got none. A delivery that gave up can be sent again from there. It keeps its `id`, so if it did arrive the first time, your duplicate check drops it.
 
 ## 4. Read the result
 
