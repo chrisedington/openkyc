@@ -13,7 +13,6 @@ export type CaseEvent =
       /** Why the flow's rules send the case to a person, whatever its checks found. Any one stops automatic approval. */
       reviewReasons: readonly string[];
     }
-  | { type: 'information_needed'; requestedSteps?: string[]; message?: string }
   | { type: 'investigation_timed_out' }
   | { type: 'claimed' }
   | { type: 'released' }
@@ -172,13 +171,6 @@ export const TRANSITION_TABLE: readonly TransitionRow[] = [
   },
   {
     from: 'investigating',
-    event: 'information_needed',
-    to: 'awaiting_applicant',
-    allowedActors: ['worker'],
-    description: 'Worker requests additional information when policy allows automatic RFI',
-  },
-  {
-    from: 'investigating',
     event: 'investigation_timed_out',
     to: 'ready_for_review',
     allowedActors: ['scheduler'],
@@ -190,6 +182,20 @@ export const TRANSITION_TABLE: readonly TransitionRow[] = [
     to: 'in_review',
     allowedActors: ['reviewer'],
     description: 'Reviewer claims case for review',
+  },
+  {
+    from: 'ready_for_review',
+    event: 'api_decided',
+    to: 'approved_or_declined',
+    allowedActors: ['api'],
+    description: 'The business decides through the API for a person it names, where the policy allows it',
+  },
+  {
+    from: 'ready_for_review',
+    event: 'api_decided',
+    to: 'awaiting_second_approval',
+    allowedActors: ['api'],
+    description: 'As above; the policy or the case rules need a second approver',
   },
   {
     from: 'in_review',

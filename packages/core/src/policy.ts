@@ -26,7 +26,6 @@ export const DEFAULT_KYC_POLICY: PolicyConfig = {
     requiredOnDecline: false,
     requiredOnConfirmedSanctions: true,
   },
-  allowAutomaticRfi: false,
   timeouts: {
     applicantHours: 336,
     investigationMinutes: 60,
@@ -69,7 +68,6 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
     requiredOnDecline: false,
     requiredOnConfirmedSanctions: true,
   },
-  allowAutomaticRfi: false,
   timeouts: {
     applicantHours: 336,
     investigationMinutes: 60,
