@@ -1,30 +1,12 @@
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { and, eq } from 'drizzle-orm';
 import { FINAL_CASE_STATES } from '@openkyc/core';
-import {
-  agentTraces,
-  appendAuditEvent,
-  cases,
-  checks,
-  deviceIpReports,
-  evidence,
-  getOrCreateTenantDek,
-  livenessSessions,
-  ownershipNodes,
-  questionnaireResponses,
-  recommendations,
-  screeningMatches,
-  subjects,
-  withTenant,
-  type DbRuntime,
-} from '@openkyc/db';
+import { appendAuditEvent, cases, subjects, withTenant, type DbRuntime } from '@openkyc/db';
 import type { StorageAdapter } from '@openkyc/adapters';
+import { caseFiles, removeCaseData, removeSubjectData } from '@openkyc/pipeline';
 
 export type ErasureOutcome =
   | { ok: true; caseCount: number; fileCount: number }
   | { ok: false; code: 'not_found' | 'case_open'; message: string };
-
-const ERASED = '[Erased]';
 
 /**
  * Removes what describes a person from every case about them, and keeps the record of what was
@@ -49,21 +31,12 @@ export async function eraseSubject(
       .select({ id: cases.id, state: cases.state })
       .from(cases)
       .where(and(eq(cases.subjectId, subjectId), eq(cases.tenantId, tenantId)));
-    const caseIds = subjectCases.map((c) => c.id);
-    const files =
-      caseIds.length === 0
-        ? []
-        : await tx
-            .select({ storageKey: evidence.storageKey })
-            .from(evidence)
-            .where(
-              and(
-                eq(evidence.tenantId, tenantId),
-                inArray(evidence.caseId, caseIds),
-                isNotNull(evidence.storageKey),
-              ),
-            );
-    return { subjectCases, files: files.flatMap((f) => (f.storageKey ? [f.storageKey] : [])) };
+    const files = await caseFiles(
+      tx,
+      tenantId,
+      subjectCases.map((c) => c.id),
+    );
+    return { subjectCases, files };
   });
   if (!found) return { ok: false, code: 'not_found', message: 'No such person or business.' };
 
@@ -80,63 +53,9 @@ export async function eraseSubject(
 
   const caseIds = found.subjectCases.map((c) => c.id);
   await withTenant(runtime.db, tenantId, async (tx) => {
-    const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
-    await tx
-      .update(subjects)
-      .set({
-        displayName: '[Erased Subject]',
-        jurisdiction: null,
-        registrationNumber: null,
-        lei: null,
-        erasedAt: new Date(),
-        encryptedProfile: runtime.crypto.encryptJson(dek, tenantId, {
-          erased: true,
-          erasedAt: new Date().toISOString(),
-        }),
-        updatedAt: new Date(),
-      })
-      .where(and(eq(subjects.id, subjectId), eq(subjects.tenantId, tenantId)));
-
-    if (caseIds.length > 0) {
-      const ofCases = (table: { tenantId: AnyPgColumn; caseId: AnyPgColumn }) =>
-        and(eq(table.tenantId, tenantId), inArray(table.caseId, caseIds));
-      await tx
-        .update(evidence)
-        .set({
-          title: ERASED,
-          storageKey: null,
-          sha256: null,
-          encryptedPayload: null,
-          metadata: {},
-        })
-        .where(ofCases(evidence));
-      await tx
-        .update(checks)
-        .set({ detail: ERASED, warnings: [], encryptedData: null })
-        .where(ofCases(checks));
-      // A rule's reason says what the person answered, such as a declared public role.
-      await tx
-        .update(cases)
-        .set({ secondApprovalReasons: [] })
-        .where(and(eq(cases.tenantId, tenantId), inArray(cases.id, caseIds)));
-      await tx
-        .update(screeningMatches)
-        .set({ subjectName: ERASED, subjectBirthYear: null, subjectNationality: null })
-        .where(ofCases(screeningMatches));
-      // A match the reviewer did not confirm is someone else, whose name only resembles this
-      // person's. A confirmed match is the record of the screening decision, and stays.
-      await tx
-        .update(screeningMatches)
-        .set({ matchedName: ERASED, matchedBirthYear: null, matchedNationality: null, details: {} })
-        .where(and(ofCases(screeningMatches), ne(screeningMatches.status, 'confirmed_match')));
-      await tx.delete(ownershipNodes).where(ofCases(ownershipNodes));
-      await tx.delete(questionnaireResponses).where(ofCases(questionnaireResponses));
-      await tx.delete(deviceIpReports).where(ofCases(deviceIpReports));
-      await tx.delete(livenessSessions).where(ofCases(livenessSessions));
-      await tx.delete(agentTraces).where(ofCases(agentTraces));
-      await tx.delete(recommendations).where(ofCases(recommendations));
-    }
-
+    const now = new Date();
+    await removeSubjectData(tx, runtime, tenantId, subjectId, now);
+    await removeCaseData(tx, tenantId, caseIds, now);
     await appendAuditEvent(tx, {
       tenantId,
       action: 'subject.erased',

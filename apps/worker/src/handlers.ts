@@ -12,7 +12,12 @@ import {
   type ClaimedJob,
   type DbRuntime,
 } from '@openkyc/db';
-import { investigateCase, purgeExpiredEvidence, type PipelineDeps } from '@openkyc/pipeline';
+import {
+  investigateCase,
+  purgeExpiredCaseData,
+  purgeExpiredEvidence,
+  type PipelineDeps,
+} from '@openkyc/pipeline';
 
 export type WorkerDeps = PipelineDeps;
 
@@ -84,10 +89,20 @@ export async function handleJob(deps: WorkerDeps, job: ClaimedJob): Promise<void
       if (!job.tenantId) return;
       await executeWebhookDelivery(runtime, job.tenantId, job);
       return;
-    case 'retention.purge':
+    case 'retention.purge': {
       if (!job.tenantId) return;
-      await purgeExpiredEvidence(runtime, deps.storage, job.tenantId);
+      // The second runs even if the first leaves items for the next run; the job then fails and retries.
+      let leftOver: unknown;
+      for (const purge of [purgeExpiredEvidence, purgeExpiredCaseData]) {
+        try {
+          await purge(runtime, deps.storage, job.tenantId);
+        } catch (error) {
+          leftOver ??= error;
+        }
+      }
+      if (leftOver) throw leftOver;
       return;
+    }
     default: {
       // A job no handler knows fails, and so shows, rather than counting as done.
       const unknown: never = job.type;

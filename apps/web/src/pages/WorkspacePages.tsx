@@ -1,4 +1,4 @@
-import { CheckCircle2, Play, Sparkles, Timer, Trash2 } from 'lucide-react';
+import { CheckCircle2, Play, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { AuditCheckButton, AuditCheckResult, useAuditCheck } from '../components/AuditVerify.tsx';
@@ -177,98 +177,6 @@ export function AuditLogPage() {
               <div className="text-right font-mono text-[11px] text-ink-400 tabular">
                 <p>{ev.entryHash.slice(0, 16)}…</p>
                 <p>{new Date(ev.createdAt).toLocaleString()}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function RetentionPage() {
-  const [info, setInfo] = useState<{
-    policies: Array<{
-      id: string;
-      name: string;
-      slug: string;
-      version: number;
-      retention: { documentImagesDays: number; extractedDataDays: number; caseRecordDays: number };
-    }>;
-    storedEvidenceCount: number;
-    expiringSoonCount: number;
-  } | null>(null);
-  const [purgedMsg, setPurgedMsg] = useState('');
-
-  useEffect(() => {
-    apiFetch<NonNullable<typeof info>>('/api/v1/retention')
-      .then(setInfo)
-      .catch(() => {});
-  }, []);
-
-  const triggerPurge = async () => {
-    await apiFetch('/api/v1/retention/purge', { method: 'POST' });
-    setPurgedMsg('Retention purge job queued in PostgreSQL.');
-  };
-
-  return (
-    <div className="p-6 space-y-5" data-testid="retention-page">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">Data retention</h1>
-          <p className="mt-0.5 text-[13px] text-ink-500">
-            Keep less, for less time. Policies govern image expiry while preserving immutable audit decisions.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={triggerPurge}
-          data-testid="run-retention-purge-button"
-          className="btn-press flex items-center gap-1.5 rounded-xl border border-border bg-white px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
-        >
-          <Trash2 size={14} /> Run scheduled purge now
-        </button>
-      </div>
-
-      {purgedMsg && (
-        <div className="rounded-xl bg-brand-soft px-4 py-2.5 text-[13px] text-brand-strong">{purgedMsg}</div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="surface-card p-5">
-          <p className="font-mono text-[10.5px] text-ink-400 uppercase">Encrypted evidence stored</p>
-          <p className="mt-1 font-mono text-[24px] font-semibold text-ink-950 tabular">
-            {info?.storedEvidenceCount ?? 0}
-          </p>
-        </div>
-        <div className="surface-card p-5">
-          <p className="font-mono text-[10.5px] text-ink-400 uppercase">Expiring within 7 days</p>
-          <p className="mt-1 font-mono text-[24px] font-semibold text-ink-950 tabular">
-            {info?.expiringSoonCount ?? 0}
-          </p>
-        </div>
-      </div>
-
-      <div className="surface-card overflow-hidden">
-        <p className="flex items-center gap-2 border-b border-border px-4 py-3 font-mono text-[10.5px] text-ink-400 uppercase">
-          <Timer size={13} /> Policy retention schedules
-        </p>
-        <div className="divide-y divide-border">
-          {info?.policies.map((p) => (
-            <div
-              key={p.id}
-              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]"
-            >
-              <div>
-                <p className="font-medium text-ink-950">{p.name}</p>
-                <p className="font-mono text-[11.5px] text-ink-400">
-                  {p.slug} v{p.version}
-                </p>
-              </div>
-              <div className="flex gap-4 font-mono text-[12px] text-ink-600 tabular">
-                <span>Images: {p.retention.documentImagesDays}d</span>
-                <span>Extracted: {p.retention.extractedDataDays}d</span>
-                <span>Case record: {p.retention.caseRecordDays}d</span>
               </div>
             </div>
           ))}

@@ -155,6 +155,13 @@
       "when": 1797314553251,
       "tag": "0021_version_flags",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797317873710,
+      "tag": "0022_case_data_retention",
+      "breakpoints": true
     }
   ]
 }

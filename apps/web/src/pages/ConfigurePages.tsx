@@ -53,6 +53,39 @@ function PolicyToggle(props: {
   );
 }
 
+/** One number in a policy, with its unit and the range the server accepts. */
+function PolicyNumber(props: {
+  title: string;
+  help: string;
+  unit: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+  testId: string;
+}) {
+  return (
+    <label className="flex items-start justify-between gap-4 rounded-xl border border-border p-3.5">
+      <span>
+        <span className="block font-medium text-ink-950">{props.title}</span>
+        <span className="mt-0.5 block text-[12px] leading-relaxed text-ink-500">{props.help}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-ink-500">
+        <input
+          type="number"
+          min={props.min}
+          max={props.max}
+          value={props.value}
+          onChange={(e) => props.onChange(Number(e.target.value))}
+          data-testid={props.testId}
+          className="w-24 rounded-lg border border-border px-2.5 py-1.5 text-right font-mono text-[13px] text-ink-950"
+        />
+        {props.unit}
+      </span>
+    </label>
+  );
+}
+
 export function PoliciesPage({ me }: { me: MePayload }) {
   const [list, setList] = useState<PolicyRow[]>([]);
   const [selected, setSelected] = useState<PolicyConfig | null>(null);
@@ -194,38 +227,40 @@ export function PoliciesPage({ me }: { me: MePayload }) {
                 testId="policy-api-approvals"
               />
 
-              <div className="rounded-xl border border-border p-3.5">
-                <label className="block text-[12px] font-medium text-ink-700">
-                  UBO ownership threshold (%)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={selected.uboThresholdPercent}
-                  onChange={(e) => setSelected({ ...selected, uboThresholdPercent: Number(e.target.value) })}
-                  className="mt-1.5 w-28 rounded-lg border border-border px-2.5 py-1.5 font-mono text-[13px]"
-                />
-              </div>
-
-              <div className="rounded-xl border border-border p-3.5">
-                <label className="block text-[12px] font-medium text-ink-700">
-                  Document image retention (days)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={3650}
-                  value={selected.retention.documentImagesDays}
-                  onChange={(e) =>
-                    setSelected({
-                      ...selected,
-                      retention: { ...selected.retention, documentImagesDays: Number(e.target.value) },
-                    })
-                  }
-                  className="mt-1.5 w-28 rounded-lg border border-border px-2.5 py-1.5 font-mono text-[13px]"
-                />
-              </div>
+              <PolicyNumber
+                title="Owners to identify"
+                help="Anyone holding at least this share of a business is checked as a beneficial owner."
+                unit="%"
+                min={1}
+                max={100}
+                value={selected.uboThresholdPercent}
+                onChange={(uboThresholdPercent) => setSelected({ ...selected, uboThresholdPercent })}
+                testId="policy-ubo-threshold"
+              />
+              <PolicyNumber
+                title="Keep photos and files"
+                help="Documents, selfies and other files the applicant sends are deleted this long after they are sent."
+                unit="days"
+                min={1}
+                max={3650}
+                value={selected.retention.documentImagesDays}
+                onChange={(documentImagesDays) =>
+                  setSelected({ ...selected, retention: { ...selected.retention, documentImagesDays } })
+                }
+                testId="policy-retention-files"
+              />
+              <PolicyNumber
+                title="Keep personal data after a case closes"
+                help="Then what the case holds about the person goes. Its outcome, decisions and the audit log stay."
+                unit="days"
+                min={30}
+                max={3650}
+                value={selected.retention.extractedDataDays}
+                onChange={(extractedDataDays) =>
+                  setSelected({ ...selected, retention: { ...selected.retention, extractedDataDays } })
+                }
+                testId="policy-retention-closed"
+              />
             </div>
 
             <div>

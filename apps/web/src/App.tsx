@@ -14,7 +14,8 @@ import { SettingsPage } from './pages/SettingsPage.tsx';
 import { SubjectsDirectoryPage } from './pages/SubjectsDirectoryPage.tsx';
 import { ListsPage } from './pages/ListsPage.tsx';
 import { ScreeningPage } from './pages/ScreeningPage.tsx';
-import { AgentsPage, AuditLogPage, RetentionPage } from './pages/WorkspacePages.tsx';
+import { AgentsPage, AuditLogPage } from './pages/WorkspacePages.tsx';
+import { RetentionPage } from './pages/RetentionPage.tsx';
 
 const ROUTE_LABELS: Record<string, string> = {
   cases: 'Cases',
@@ -115,7 +116,7 @@ function ProtectedApp() {
         <Route path="/providers" element={<ProvidersPage />} />
         <Route path="/lists" element={<ListsPage me={me} />} />
         <Route path="/audit" element={<AuditLogPage />} />
-        <Route path="/retention" element={<RetentionPage />} />
+        <Route path="/retention" element={<RetentionPage me={me} />} />
         <Route path="/settings" element={<SettingsPage me={me} onRefreshMe={refreshMe} />} />
         <Route path="*" element={<Navigate to="/cases" replace />} />
       </Routes>

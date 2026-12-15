@@ -2,8 +2,9 @@ import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 
 /**
- * An admin lets the business decline through the API and publishes the policy. The page keeps the
- * choice, and a case opened afterwards is held to the version just published.
+ * An admin lets the business decline through the API, keeps closed cases' data for seven years, and
+ * publishes the policy. The page keeps the choices, and a case opened afterwards is held to the
+ * version just published.
  */
 export async function allowApiDeclines(page: Page): Promise<void> {
   await page.goto('/policies');
@@ -16,6 +17,7 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   await declines.check();
   await expect(approvals).toBeEnabled();
   await expect(approvals).not.toBeChecked();
+  await page.getByTestId('policy-retention-closed').fill('2555');
   await page.getByTestId('publish-policy-button').click();
   const published = page.getByText(/Published kyc-standard v(\d+)\. New cases use it/);
   await expect(published).toBeVisible();
@@ -25,6 +27,7 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   await page.reload();
   await expect(page.getByTestId('policy-api-decisions')).toBeChecked();
   await expect(page.getByTestId('policy-api-approvals')).not.toBeChecked();
+  await expect(page.getByTestId('policy-retention-closed')).toHaveValue('2555');
   // The list holds each policy once, at its newest version.
   await expect(page.getByTestId('select-policy-kyc-standard')).toHaveCount(1);
   await expect(page.getByTestId('select-policy-kyc-standard')).toContainText(`v${version}`);

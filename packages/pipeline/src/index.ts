@@ -11,4 +11,10 @@ export {
   UPLOAD_SLOTS,
   type UploadSlot,
 } from './read-document.ts';
-export { enqueueDueRetentionPurges, pruneWebhookDeliveries, purgeExpiredEvidence } from './retention.ts';
+export {
+  enqueueDueRetentionPurges,
+  pruneWebhookDeliveries,
+  purgeExpiredCaseData,
+  purgeExpiredEvidence,
+} from './retention.ts';
+export { caseFiles, removeCaseData, removeSubjectData, subjectStillNeeded } from './redact.ts';

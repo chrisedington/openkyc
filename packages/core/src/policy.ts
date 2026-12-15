@@ -37,7 +37,6 @@ export const DEFAULT_KYC_POLICY: PolicyConfig = {
   retention: {
     documentImagesDays: 90,
     extractedDataDays: 1825,
-    caseRecordDays: 2555,
   },
   highRiskCountries: ['KP', 'IR', 'MM'],
 };
@@ -81,7 +80,6 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
   retention: {
     documentImagesDays: 90,
     extractedDataDays: 1825,
-    caseRecordDays: 2555,
   },
   highRiskCountries: ['KP', 'IR', 'MM'],
 };

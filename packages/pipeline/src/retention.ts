@@ -1,25 +1,34 @@
-import { and, eq, isNotNull, lt } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import type { StorageAdapter } from '@openkyc/adapters';
-import { WEBHOOK_DELIVERY_LOG_DAYS } from '@openkyc/core';
+import { FINAL_CASE_STATES, WEBHOOK_DELIVERY_LOG_DAYS } from '@openkyc/core';
 import {
   appendAuditEvent,
+  cases,
   enqueueJob,
   evidence,
   webhookDeliveries,
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
+import { caseFiles, removeCaseData, removeSubjectData, subjectStillNeeded } from './redact.ts';
 
 /**
- * Queues a purge for each workspace that holds files past their retention date. The worker calls
- * this on a timer, so files go on time without anyone asking. A workspace whose purge is already
- * queued or running gets no second one.
+ * Queues a purge for each workspace that holds files, or closed cases, past their retention date.
+ * The worker calls this on a timer, so data goes on time without anyone asking. A workspace whose
+ * purge is already queued or running gets no second one.
  */
 export async function enqueueDueRetentionPurges(runtime: DbRuntime, now: Date = new Date()): Promise<number> {
-  const due = await runtime.db
+  const files = await runtime.db
     .selectDistinct({ tenantId: evidence.tenantId })
     .from(evidence)
     .where(and(isNotNull(evidence.expiresAt), lt(evidence.expiresAt, now)));
+  const closed = await runtime.db
+    .selectDistinct({ tenantId: cases.tenantId })
+    .from(cases)
+    .where(and(isNotNull(cases.dataRetainedUntil), lt(cases.dataRetainedUntil, now)));
+  const due = [...new Set([...files, ...closed].map((row) => row.tenantId))].map((tenantId) => ({
+    tenantId,
+  }));
   for (const { tenantId } of due) {
     await enqueueJob(runtime.db, {
       type: 'retention.purge',
@@ -117,4 +126,79 @@ export async function purgeExpiredEvidence(
   }
   if (failed > 0) throw new Error(`Retention purge left ${failed} item(s) for the next run.`);
   return { purged, failed };
+}
+
+/**
+ * Removes what closed cases hold about a person once their policy's period after closing has
+ * passed, as erasure does, and keeps the record of what was decided and the audit log. The person
+ * or business goes too once none of their cases is open or still holds their data.
+ *
+ * Each case is its own transaction, files first, so a failed one stays due for the next run.
+ */
+export async function purgeExpiredCaseData(
+  runtime: DbRuntime,
+  storage: StorageAdapter,
+  tenantId: string,
+  now: Date = new Date(),
+): Promise<{ removed: number; failed: number }> {
+  const due = await withTenant(runtime.db, tenantId, (tx) =>
+    tx
+      .select({ id: cases.id })
+      .from(cases)
+      .where(
+        and(
+          eq(cases.tenantId, tenantId),
+          inArray(cases.state, [...FINAL_CASE_STATES]),
+          isNotNull(cases.dataRetainedUntil),
+          lt(cases.dataRetainedUntil, now),
+        ),
+      ),
+  );
+
+  let removed = 0;
+  let failed = 0;
+  for (const { id } of due) {
+    try {
+      const files = await withTenant(runtime.db, tenantId, (tx) => caseFiles(tx, tenantId, [id]));
+      for (const key of files) await storage.deleteObject(key);
+      const done = await withTenant(runtime.db, tenantId, async (tx) => {
+        const [row] = await tx
+          .select({
+            state: cases.state,
+            subjectId: cases.subjectId,
+            until: cases.dataRetainedUntil,
+            policy: cases.policySnapshot,
+          })
+          .from(cases)
+          .where(and(eq(cases.id, id), eq(cases.tenantId, tenantId)))
+          .for('update', { skipLocked: true });
+        if (!row?.until || row.until >= now || !FINAL_CASE_STATES.has(row.state)) return false;
+        await removeCaseData(tx, tenantId, [id], now);
+        const subjectRemoved = !(await subjectStillNeeded(tx, tenantId, row.subjectId));
+        if (subjectRemoved) await removeSubjectData(tx, runtime, tenantId, row.subjectId, now);
+        await appendAuditEvent(tx, {
+          tenantId,
+          caseId: id,
+          action: 'retention.case_data_removed',
+          actorKind: 'scheduler',
+          reason: `Policy ${row.policy.slug} v${row.policy.version} keeps a case's personal data ${row.policy.retention.extractedDataDays} days after it closes.`,
+          metadata: { fileCount: files.length, subjectRemoved },
+        });
+        return true;
+      });
+      if (done) removed++;
+    } catch (error) {
+      failed++;
+      console.error(
+        JSON.stringify({
+          event: 'retention.case_data_failed',
+          tenantId,
+          caseId: id,
+          error: error instanceof Error ? error.message : 'unknown',
+        }),
+      );
+    }
+  }
+  if (failed > 0) throw new Error(`Retention left ${failed} case(s) for the next run.`);
+  return { removed, failed };
 }

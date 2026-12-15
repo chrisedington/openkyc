@@ -20,6 +20,7 @@ export type {
   AuditVerification,
   EraseSubjectRequest,
   EraseSubjectResponse,
+  RetentionSummary,
   ScreeningQueueItem,
   ScreeningQueuePage,
   ScreeningView,
