@@ -111,7 +111,8 @@ export const RULES = [
     id: 'tx-concurrency',
     appliesTo: (path) => CODE_EXT.has(extname(path)),
     whole: true,
-    patterns: [/Promise\.all\(\s*\[\s*tx\./g],
+    // `tx.` itself, or `tx` handed to a helper, anywhere in the array.
+    patterns: [/Promise\.all\(\s*\[[^\]]*?(?:\btx\.|[(,]\s*tx\b)/g],
     fix: 'A transaction is one connection and runs one query at a time. Await its queries in turn.',
   },
   {

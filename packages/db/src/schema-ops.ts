@@ -151,6 +151,7 @@ export const webhooks = pgTable(
   (t) => [index('webhooks_tenant_idx').on(t.tenantId)],
 );
 
+/** One attempt to deliver one event to one endpoint. The job that made it owns the retries. */
 export const webhookDeliveries = pgTable(
   'webhook_deliveries',
   {
@@ -165,12 +166,20 @@ export const webhookDeliveries = pgTable(
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
     status: text('status').notNull().default('pending'),
     httpStatus: integer('http_status'),
+    /** Which attempt of its job this was, counting from 1. */
     attempts: integer('attempts').notNull().default(0),
+    /** The `webhook.deliver` job whose attempt this was; its state says whether more will follow. */
+    jobId: text('job_id'),
+    durationMs: integer('duration_ms'),
     responsePreview: text('response_preview'),
     deliveredAt: timestamp('delivered_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('webhook_deliveries_tenant_idx').on(t.tenantId, t.webhookId)],
+  (t) => [
+    index('webhook_deliveries_tenant_idx').on(t.tenantId, t.webhookId),
+    index('webhook_deliveries_recent_idx').on(t.tenantId, t.createdAt),
+    index('webhook_deliveries_job_idx').on(t.jobId),
+  ],
 );
 
 export const auditEvents = pgTable(

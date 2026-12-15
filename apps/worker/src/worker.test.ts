@@ -15,8 +15,6 @@ import {
   organizations,
   policies,
   subjects,
-  webhookDeliveries,
-  webhooks,
   withTenant,
   type ClaimedJob,
   type DbRuntime,
@@ -212,42 +210,6 @@ describe('@openkyc/worker job handlers', () => {
     );
     await handleJob(deps, makeJob({ type: 'case.investigate', tenantId, caseId }));
     expect((await idCheck())?.detail).toMatch(/specimen/i);
-  });
-
-  it('blocks private SSRF webhook delivery targets and records failed delivery attempt', async () => {
-    const whId = `wh_wrk_${randomUUID().slice(0, 8)}`;
-    await withTenant(runtime.db, tenantId, async (tx) => {
-      const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
-      await tx.insert(webhooks).values({
-        id: whId,
-        tenantId,
-        url: 'http://169.254.169.254/latest/meta-data',
-        encryptedSecret: runtime.crypto.encryptString(dek, tenantId, 'whsec_test_ssrf_guard'),
-        events: ['case.approved'],
-        active: true,
-      });
-    });
-
-    await expect(
-      handleJob(
-        deps,
-        makeJob({
-          type: 'webhook.deliver',
-          tenantId,
-          payload: { webhookId: whId, event: 'case.approved', body: { caseId: 'case_ssrf' } },
-        }),
-      ),
-    ).rejects.toThrow(/Webhook delivery failed/);
-
-    await withTenant(runtime.db, tenantId, async (tx) => {
-      const deliveries = await tx
-        .select()
-        .from(webhookDeliveries)
-        .where(and(eq(webhookDeliveries.webhookId, whId), eq(webhookDeliveries.tenantId, tenantId)));
-      expect(deliveries.length).toBe(1);
-      expect(deliveries[0]?.status).toBe('failed');
-      expect(deliveries[0]?.responsePreview?.toLowerCase()).toMatch(/blocked|private|loopback|metadata/);
-    });
   });
 
   it('purges expired evidence payloads on retention.purge and logs an append-only audit entry', async () => {

@@ -1,4 +1,4 @@
-import { KeyRound, Plus, Trash2, Webhook } from 'lucide-react';
+import { KeyRound, Plus } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import { StatusChip } from './StatusChip.tsx';
 
@@ -68,66 +68,6 @@ export function ApiKeysTab(props: {
                 Revoke
               </button>
             )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function WebhooksTab(props: {
-  webhooks: Array<{ id: string; url: string; events: string[]; active: boolean }>;
-  newWebhookUrl: string;
-  createdWebhookSecret: string;
-  onChangeUrl: (v: string) => void;
-  onCreate: () => void;
-  onReload: () => Promise<void>;
-}) {
-  return (
-    <div className="surface-card space-y-4 p-5">
-      <div className="flex flex-wrap gap-2">
-        <input
-          type="url"
-          value={props.newWebhookUrl}
-          onChange={(e) => props.onChangeUrl(e.target.value)}
-          placeholder="https://api.example.com/webhooks/openkyc"
-          data-testid="new-webhook-url"
-          className="flex-1 rounded-xl border border-border px-3 py-2 text-[13px]"
-        />
-        <button
-          type="button"
-          onClick={props.onCreate}
-          data-testid="create-webhook-button"
-          className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white"
-        >
-          <Webhook size={14} /> Add endpoint
-        </button>
-      </div>
-      {props.createdWebhookSecret && (
-        <div className="rounded-xl border border-brand/30 bg-brand-soft p-3.5">
-          <p className="text-[12px] font-medium text-brand-strong">HMAC signing secret (shown once):</p>
-          <code className="mt-1 block break-all font-mono text-[12.5px] text-ink-950">
-            {props.createdWebhookSecret}
-          </code>
-        </div>
-      )}
-      <div className="divide-y divide-border">
-        {props.webhooks.map((w) => (
-          <div key={w.id} className="flex items-center justify-between py-2.5 text-[13px]">
-            <div>
-              <p className="font-mono text-[12.5px] text-ink-950">{w.url}</p>
-              <p className="text-[11.5px] text-ink-400">{w.events.join(', ')}</p>
-            </div>
-            <button
-              type="button"
-              onClick={async () => {
-                await apiFetch(`/api/v1/webhooks/${w.id}`, { method: 'DELETE' });
-                await props.onReload();
-              }}
-              className="text-ink-400 hover:text-declined"
-            >
-              <Trash2 size={14} />
-            </button>
           </div>
         ))}
       </div>
