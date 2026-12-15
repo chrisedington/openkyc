@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { isAdminRole } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
-import { ModelPlanNote } from '../components/providers/ModelPlanNote.tsx';
+import { ModelPlanNote, type PolicyForPlan } from '../components/providers/ModelPlanNote.tsx';
 import { ProviderRow } from '../components/providers/ProviderRow.tsx';
 import type { CatalogEntry, ProviderSave, ProvidersResponse } from '../components/providers/types.ts';
 import { StatusChip } from '../components/StatusChip.tsx';
@@ -70,8 +70,15 @@ export function ProvidersPage({ me }: { me: MePayload }) {
       ),
     [],
   );
+  // Policies, to warn where a change of models leaves one short of the judges it asks for. Without
+  // them the page still works; it only cannot warn.
+  const [policies, setPolicies] = useState<PolicyForPlan[]>([]);
   useEffect(() => {
     void refresh();
+    apiFetch<{ policies: PolicyForPlan[] }>('/api/v1/policies').then(
+      (res) => setPolicies(res.policies),
+      () => setPolicies([]),
+    );
   }, [refresh]);
 
   const save = async (body: ProviderSave) => {
@@ -117,13 +124,16 @@ export function ProvidersPage({ me }: { me: MePayload }) {
           </button>
         </div>
       )}
-      {load.status === 'ready' && <Sections data={load.data} canManage={canManage} onSave={save} />}
+      {load.status === 'ready' && (
+        <Sections data={load.data} policies={policies} canManage={canManage} onSave={save} />
+      )}
     </div>
   );
 }
 
 function Sections(props: {
   data: ProvidersResponse;
+  policies: readonly PolicyForPlan[];
   canManage: boolean;
   onSave: (body: ProviderSave) => Promise<void>;
 }) {
@@ -140,7 +150,9 @@ function Sections(props: {
         if (items.length === 0) return null;
         return (
           <Section key={section.title} title={section.title} intro={section.intro}>
-            {section.title === 'Models' && <ModelPlanNote plan={models} nameOf={nameOf} />}
+            {section.title === 'Models' && (
+              <ModelPlanNote plan={models} nameOf={nameOf} policies={props.policies} />
+            )}
             {items.map((item) =>
               item.provider === 'local-sanctions' ? (
                 // The workspace's own lists screen whenever OpenSanctions is off; there is nothing to turn on.
