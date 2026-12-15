@@ -14,15 +14,22 @@ export const fixturePhoto = (name: string): Buffer =>
 export interface ApiFixture {
   runtime: DbRuntime;
   server: OpenKycServer;
-  /** API keys with every scope for two separate tenants. */
+  /** API keys with every scope for two separate tenants, and those tenants' IDs. */
   keyA: string;
   keyB: string;
+  tenantA: string;
+  tenantB: string;
+  /** Sends a JSON request with an API key. */
+  call(key: string, method: string, path: string, body?: unknown): Promise<Response>;
   /** Creates a KYC case for an invented person and returns its id and applicant token. */
-  createKycCase(key: string): Promise<{ id: string; applicantToken: string; applicantUrl: string }>;
+  createKycCase(
+    key: string,
+    extra?: Record<string, unknown>,
+  ): Promise<{ id: string; referenceCode: string; applicantToken: string; applicantUrl: string }>;
   drop(): Promise<void>;
 }
 
-async function tenantWithKey(runtime: DbRuntime, name: string): Promise<string> {
+async function tenantWithKey(runtime: DbRuntime, name: string): Promise<{ key: string; tenantId: string }> {
   const userId = `usr_${randomUUID().slice(0, 10)}`;
   await runtime.db
     .insert(users)
@@ -43,7 +50,7 @@ async function tenantWithKey(runtime: DbRuntime, name: string): Promise<string> 
       scopes: ['*'],
     }),
   );
-  return key.plaintext;
+  return { key: key.plaintext, tenantId };
 }
 
 /** A server on a fresh database with two tenants, investigating inline. Call `drop` in `afterAll`. */
@@ -57,25 +64,38 @@ export async function createApiFixture(): Promise<ApiFixture> {
     INLINE_WORKER: 'true',
   });
   const server = await createServer({ config, runtime, skipMigrations: true });
-  const keyA = await tenantWithKey(runtime, 'Alpha FinTech');
-  const keyB = await tenantWithKey(runtime, 'Beta Commerce');
+  const alpha = await tenantWithKey(runtime, 'Alpha FinTech');
+  const beta = await tenantWithKey(runtime, 'Beta Commerce');
+  const keyA = alpha.key;
+  const keyB = beta.key;
+  const call = async (key: string, method: string, path: string, body?: unknown): Promise<Response> =>
+    server.app.request(path, {
+      method,
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
 
   return {
     runtime,
     server,
     keyA,
     keyB,
-    async createKycCase(key) {
-      const res = await server.app.request('/api/v1/cases', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subjectType: 'person',
-          person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
-        }),
+    tenantA: alpha.tenantId,
+    tenantB: beta.tenantId,
+    call,
+    async createKycCase(key, extra = {}) {
+      const res = await call(key, 'POST', '/api/v1/cases', {
+        subjectType: 'person',
+        person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
+        ...extra,
       });
       if (res.status !== 201) throw new Error(`Creating a case failed with HTTP ${res.status}`);
-      return (await res.json()) as { id: string; applicantToken: string; applicantUrl: string };
+      return (await res.json()) as {
+        id: string;
+        referenceCode: string;
+        applicantToken: string;
+        applicantUrl: string;
+      };
     },
     drop: () => testDb.drop(),
   };

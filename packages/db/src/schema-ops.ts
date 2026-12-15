@@ -132,7 +132,7 @@ export const webhooks = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
     url: text('url').notNull(),
-    events: jsonb('events').$type<string[]>().notNull().default(['case.state_changed']),
+    events: jsonb('events').$type<string[]>().notNull().default(['case.status_changed']),
     encryptedSecret: text('encrypted_secret').notNull(),
     active: boolean('active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

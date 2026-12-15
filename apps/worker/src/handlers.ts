@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { safeFetch } from '@openkyc/adapters';
-import { signWebhookPayload } from '@openkyc/core';
+import { CASE_WEBHOOK_EVENT, signWebhookPayload } from '@openkyc/core';
 import {
   appendAuditEvent,
   applyCaseTransition,
@@ -99,7 +99,7 @@ async function executeWebhookDelivery(
   payload: Record<string, unknown>,
 ): Promise<void> {
   const webhookId = String(payload['webhookId'] ?? '');
-  const eventName = String(payload['event'] ?? 'case.state_changed');
+  const eventName = String(payload['event'] ?? CASE_WEBHOOK_EVENT);
   const bodyObj = (payload['body'] ?? {}) as Record<string, unknown>;
   if (!webhookId) return;
 

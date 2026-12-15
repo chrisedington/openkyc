@@ -1,0 +1,1 @@
+ALTER TABLE "webhooks" ALTER COLUMN "events" SET DEFAULT '["case.status_changed"]'::jsonb;

@@ -61,5 +61,5 @@ A decline never happens automatically. A case with a confirmed sanctions match c
 
 - `transition(case, event, actor, now) → { state, effects } | Refusal` is pure. Effects (set or cancel timers, enqueue work, emit webhooks, append audit) are returned, not performed, and applied in one transaction by the caller.
 - The table above is data in `packages/core`. Unit tests run every row and every refused pair.
-- Webhook `case.state_changed` carries the previous and new state and the event name.
+- Webhook `case.status_changed` fires when the public status changes (`publicCaseStatus` in `packages/core/src/case-status.ts`), not on moves inside one status such as a claim or a pending second approval. It carries an event ID, the previous and new status and state, the trigger, and the case's external reference and metadata.
 - Concurrency: the transition updates the row `WHERE state = <expected>`; a lost race is a refusal the caller reports, not a retry loop.

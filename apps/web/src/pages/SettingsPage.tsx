@@ -149,7 +149,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
     try {
       const res = await apiFetch<{ signingSecret: string }>('/api/v1/webhooks', {
         method: 'POST',
-        body: JSON.stringify({ url: newWebhookUrl.trim(), events: ['case.state_changed'] }),
+        body: JSON.stringify({ url: newWebhookUrl.trim(), events: ['case.status_changed'] }),
       });
       setCreatedWebhookSecret(res.signingSecret);
       setNewWebhookUrl('');
