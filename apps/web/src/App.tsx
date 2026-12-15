@@ -14,6 +14,7 @@ import { InvitePage, NoWorkspacePage } from './pages/InvitePage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { SubjectsDirectoryPage } from './pages/SubjectsDirectoryPage.tsx';
+import { SWITCH_WORKSPACE_PATH, SwitchWorkspacePage } from './pages/SwitchWorkspacePage.tsx';
 import { ListsPage } from './pages/ListsPage.tsx';
 import { ScreeningPage } from './pages/ScreeningPage.tsx';
 import { AgentsPage, AuditLogPage } from './pages/WorkspacePages.tsx';
@@ -110,10 +111,8 @@ function ProtectedApp() {
   }
 
   return (
-    <AppShell me={me} crumbs={crumbs} onWorkspaceSwitched={refreshMe}>
-      {/* A switch changes the workspace in place; keyed by it, every page starts afresh, so nothing
-          read or edited in the last workspace stays on screen, or gets published, in the next. */}
-      <Routes key={me.tenant?.id}>
+    <AppShell me={me} crumbs={crumbs}>
+      <Routes>
         <Route path="/" element={<Navigate to="/cases" replace />} />
         <Route path="/cases" element={<CasesPage />} />
         <Route path="/cases/:id" element={<CaseDetailPage me={me} onCrumbs={setCaseCrumbs} />} />
@@ -146,6 +145,7 @@ function Root() {
       <Route path="/verify/:token" element={<ApplicantFlowPage />} />
       <Route path="/invite/:id" element={<InvitePage />} />
       <Route path="/new-workspace" element={<CreateWorkspacePage />} />
+      <Route path={SWITCH_WORKSPACE_PATH} element={<SwitchWorkspacePage />} />
       <Route path="/*" element={<ProtectedApp key={authKey} />} />
     </Routes>
   );

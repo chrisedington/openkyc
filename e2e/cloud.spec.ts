@@ -61,19 +61,30 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page.getByTestId('new-workspace-your-name')).toHaveCount(0);
     await nameWorkspace(page, 'Duarte Labs');
 
-    // Switching opens the page afresh in the other workspace, so nothing read in this one stays.
+    // Switching leaves the page: an edit not yet published asks first, as a link does, and the other
+    // workspace then opens afresh, with nothing from this one on screen.
     await page.goto('/flows');
-    await expect(page.getByTestId('workflow-editor')).toBeVisible();
-    const reread = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/api/v1/workflows'));
-    await page.getByTestId('workspace-switcher').click();
-    await expect(page.getByTestId('workspace-menu')).toContainText('Duarte Payments');
-    await page
-      .getByTestId('workspace-menu')
-      .getByRole('button', { name: /Duarte Payments/ })
-      .click();
-    await reread;
+    const name = page.getByTestId('workflow-name-input');
+    await page.getByTestId('select-workflow-kyc-standard').click();
+    await name.fill('Duarte Labs KYC');
+    const switchTo = async (workspace: string) => {
+      await page.getByTestId('workspace-switcher').click();
+      await page
+        .getByTestId('workspace-menu')
+        .getByRole('button', { name: new RegExp(workspace) })
+        .click();
+    };
+    await switchTo('Duarte Payments');
+    await page.getByTestId('leave-guard-stay').click();
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Labs');
+    await expect(name).toHaveValue('Duarte Labs KYC');
+    await switchTo('Duarte Payments');
+    await page.getByTestId('leave-guard-leave').click();
+    await expect(page).toHaveURL(/\/cases$/);
     await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Payments');
-    await expect(page.getByTestId('workflow-editor')).toBeVisible();
+    await page.getByTestId('nav-flows').click();
+    await page.getByTestId('select-workflow-kyc-standard').click();
+    await expect(name).not.toHaveValue('Duarte Labs KYC');
   });
 
   test('someone who signs in with no workspace is offered one, and sees only their own', async ({
