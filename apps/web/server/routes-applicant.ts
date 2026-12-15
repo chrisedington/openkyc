@@ -10,6 +10,7 @@ import {
 } from '@openkyc/adapters';
 import {
   BusinessProfileSchema,
+  DEFAULT_BRAND_COLOR,
   evaluateQuestionnaire,
   PersonProfileSchema,
   STARTER_KYB_QUESTIONNAIRE,
@@ -53,7 +54,12 @@ export function registerApplicantRoutes(
 
     const data = await withTenant(runtime.db, found.tenantId, async (tx) => {
       const [org] = await tx
-        .select({ name: organizations.name, brandColor: organizations.brandColor, logo: organizations.logo })
+        .select({
+          name: organizations.name,
+          brandColor: organizations.brandColor,
+          logo: organizations.logo,
+          privacyPolicyUrl: organizations.privacyPolicyUrl,
+        })
         .from(organizations)
         .where(eq(organizations.id, found.tenantId))
         .limit(1);
@@ -105,13 +111,15 @@ export function registerApplicantRoutes(
         state: found.state,
         returnUrl: found.returnUrl,
         consent: (() => {
-          const { notice, sha256 } = noticeOf(found, org?.name ?? 'OpenKYC');
+          const { notice, sha256 } = noticeOf(found, org);
           return { given: found.applicantConsentedAt !== null, notice, noticeSha256: sha256 };
         })(),
         requestedSteps: found.requestedSteps,
         rfiMessage: found.rfiMessage,
         retentionDays: found.policySnapshot.retention.documentImagesDays,
-        brand: org ?? { name: 'OpenKYC', brandColor: '#0E7A6D', logo: null },
+        brand: org
+          ? { name: org.name, brandColor: org.brandColor, logo: org.logo }
+          : { name: 'OpenKYC', brandColor: DEFAULT_BRAND_COLOR, logo: null },
         workflow: {
           name: found.workflowSnapshot.name,
           steps: found.workflowSnapshot.steps.filter((s) => s.enabled && s.interactive),

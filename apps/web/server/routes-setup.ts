@@ -221,8 +221,15 @@ export function registerSetupAndSecurityRoutes(
 
   app.get('/api/security/me', guard({ sessionOnly: true }), async (c) => {
     const authCtx = sessionAuth(c);
+    // Named columns: the row also holds the logo, which every page load does not need.
     const [org] = await runtime.db
-      .select()
+      .select({
+        id: organizations.id,
+        name: organizations.name,
+        slug: organizations.slug,
+        brandColor: organizations.brandColor,
+        plan: organizations.plan,
+      })
       .from(organizations)
       .where(eq(organizations.id, authCtx.tenantId))
       .limit(1);

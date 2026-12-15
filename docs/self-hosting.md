@@ -73,6 +73,10 @@ docker compose ps
 
 The worker's health check passes while its job loop has reached the database in the last five minutes.
 
+## Brand the applicant page
+
+**Settings → Workspace** sets what applicants see: your name, a logo, a colour and a link to your privacy policy, with a preview as you change them. The logo is redrawn on the server as a small PNG. The colour must be dark enough to see on white. The privacy policy, an https:// address, is linked from the notice applicants agree to before they start.
+
 ## Add your team
 
 The first owner invites everyone else from **Settings → Team**. Each invitation has a role and works for 48 hours. Only someone who proves they own the invited address can use it, by an emailed sign-in code or a verified Google account. Someone joining with a new account adds their name as they accept.

@@ -17,6 +17,7 @@ export {
   type ModelEntry,
   type ModelName,
 } from './models-registry.ts';
+export { LOGO_MAX_INPUT_BYTES, normalizeLogo } from './logo.ts';
 export { readMrz, stopMrzReader, type MrzRead } from './mrz-read.ts';
 export { warmUpFaceModels } from './onnx.ts';
 export { measureQuality, qualityProblems, type ImageQuality, type QualityProblem } from './quality.ts';

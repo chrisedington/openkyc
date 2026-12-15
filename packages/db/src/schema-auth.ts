@@ -107,6 +107,8 @@ export const organizations = pgTable('organizations', {
   slug: text('slug').notNull().unique(),
   logo: text('logo'),
   brandColor: text('brand_color').notNull().default('#0E7A6D'),
+  /** The business's own privacy policy, linked from the notice applicants agree to. */
+  privacyPolicyUrl: text('privacy_policy_url'),
   plan: text('plan').notNull().default('self_hosted'),
   metadata: text('metadata'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

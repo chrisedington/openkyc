@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CONSENT_NOTICE_VERSION } from '@openkyc/core';
 import { auditEvents, evidence, withTenant } from '@openkyc/db';
 import { createApiFixture, fixturePhoto, type ApiFixture } from './api-test-fixture.ts';
 
@@ -107,7 +108,11 @@ describe('applicant consent', () => {
     expect((await post(token, '/consent', { noticeSha256: flow.consent.noticeSha256 })).status).toBe(200);
     expect(await consentEntries(created.id)).toEqual([
       {
-        metadata: { noticeVersion: 1, noticeSha256: flow.consent.noticeSha256, notice: flow.consent.notice },
+        metadata: {
+          noticeVersion: CONSENT_NOTICE_VERSION,
+          noticeSha256: flow.consent.noticeSha256,
+          notice: flow.consent.notice,
+        },
       },
     ]);
     expect((await flowOf(token)).consent.given).toBe(true);

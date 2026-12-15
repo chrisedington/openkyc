@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { reviewPersonCase } from './case-review.ts';
+import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
@@ -282,6 +283,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('step-up-confirm-button').click();
     await expect(page.getByText('Identity confirmed for the next 5 minutes.')).toBeVisible();
     await maybeShot(page, '13-settings-security-desktop.png');
+    await brandWorkspace(page);
 
     await page.getByTestId('settings-tab-api_keys').click();
     await page.getByTestId('new-api-key-name').fill('CI Integration Key');
@@ -329,6 +331,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const applicant = await mobileCtx.newPage();
     await applicant.goto(created.applicantUrl);
+    await expectBrandedApplicantPage(applicant);
     // Saying no first sends nothing, and the notice is still there to come back to.
     await applicant.getByTestId('consent-decline').click();
     await expect(applicant.getByTestId('consent-declined')).toContainText('Nothing has been sent');
