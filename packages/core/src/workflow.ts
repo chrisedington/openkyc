@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CHECK_KINDS, SUBJECT_TYPES, type CheckKind, type PolicyConfig } from './types.ts';
+import { COUNTRY_CODE_HINT, countriesIn, isCountryCode } from './countries.ts';
 
 export const WORKFLOW_STEP_KINDS = [
   'id_document',
@@ -33,7 +34,10 @@ export const WorkflowBranchRuleSchema = z.object({
   name: z.string().min(1).max(140),
   sourceNodeId: z.string().min(1),
   condition: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('country_in'), countries: z.array(z.string()).min(1) }),
+    z.object({
+      kind: z.literal('country_in'),
+      countries: z.array(z.string().refine(isCountryCode, COUNTRY_CODE_HINT)).min(1),
+    }),
     z.object({ kind: z.literal('risk_score_gte'), threshold: z.number().min(0).max(100) }),
     z.object({ kind: z.literal('questionnaire_flag'), flag: z.enum(['review', 'edd', 'second_approval']) }),
     z.object({
@@ -99,7 +103,8 @@ export function compileWorkflowToPolicySnapshot(
 }
 
 export interface WorkflowEvalContext {
-  country?: string;
+  /** Every country the case names: nationality, document, residence or jurisdiction, in any form. */
+  countries: readonly (string | undefined)[];
   riskScore: number;
   questionnaireFlags: { review: boolean; edd: boolean; secondApproval: boolean };
   checkStatuses: Partial<Record<CheckKind, 'pending' | 'passed' | 'review' | 'failed' | 'skipped'>>;
@@ -129,7 +134,7 @@ export function evaluateWorkflowBranches(
     let matched = false;
     switch (branch.condition.kind) {
       case 'country_in':
-        matched = Boolean(ctx.country && branch.condition.countries.includes(ctx.country.toUpperCase()));
+        matched = countriesIn(ctx.countries, branch.condition.countries).length > 0;
         break;
       case 'risk_score_gte':
         matched = ctx.riskScore >= branch.condition.threshold;

@@ -59,7 +59,7 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
     expect(compiled.requiredChecks).toContain('device_ip');
 
     const branchOut = evaluateWorkflowBranches(STARTER_KYC_WORKFLOW, {
-      country: 'GB',
+      countries: ['GB'],
       riskScore: 40,
       questionnaireFlags: { review: true, edd: true, secondApproval: true },
       checkStatuses: { id_document: 'passed' },
@@ -135,7 +135,7 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
         },
       ],
       matches: [],
-      subjectCountry: 'GB',
+      subjectCountries: ['GB'],
     });
     expect(evalOut.eligibleForAutoApprove).toBe(true);
     expect(evalOut.riskLevel).toBe('low');

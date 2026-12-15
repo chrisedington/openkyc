@@ -10,6 +10,7 @@ export * from './check-findings.ts';
 export * from './citations.ts';
 export * from './questionnaire.ts';
 export * from './workflow.ts';
+export * from './countries.ts';
 export * from './policy.ts';
 export * from './matching.ts';
 export * from './device-ip.ts';
