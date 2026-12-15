@@ -65,7 +65,8 @@ type CountOne = (key: string) => { allowed: boolean };
  * have the server email any address, from its domain, as many times as they liked. Each client has
  * its own allowance for an address, so one client cannot use up another's; the cap per address
  * bounds what many clients together can send. Requests are counted first, for every address alike,
- * so being told to wait says nothing about whether the address has an account.
+ * so being told to wait says nothing about whether the address has an account. The counters keep a
+ * key that is held back until its hour ends, so requests for made-up addresses cannot reset it.
  */
 export async function codeWithheld(
   db: OpenKycDb,
