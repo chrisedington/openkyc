@@ -1,9 +1,54 @@
 import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 
+/**
+ * Edits that are not published stay with their flow or questionnaire while an admin looks at others,
+ * the list marks them, and Discard drops them. Leaves both unchanged.
+ */
+async function draftsSurviveMovingAround(page: Page): Promise<void> {
+  const name = page.getByTestId('workflow-name-input');
+  await page.getByTestId('select-workflow-kyc-standard').click();
+  const published = await name.inputValue();
+  await name.fill(`${published} (edited)`);
+  await expect(page.getByTestId('workflow-unpublished')).toBeVisible();
+  await expect(page.getByTestId('workflow-changed-kyc-standard')).toBeVisible();
+
+  await page.getByTestId('select-workflow-kyb-standard').click();
+  await expect(name).not.toHaveValue(`${published} (edited)`);
+  await expect(page.getByTestId('workflow-unpublished')).toHaveCount(0);
+
+  const questionnaireName = page.getByTestId('questionnaire-name-input');
+  await page.getByTestId('flows-tab-questionnaires').click();
+  await page.getByTestId('select-questionnaire-kyb-business-profile').click();
+  const questionnairePublished = await questionnaireName.inputValue();
+  await questionnaireName.fill(`${questionnairePublished} (edited)`);
+  await expect(page.getByTestId('questionnaire-changed-kyb-business-profile')).toBeVisible();
+  await page.getByTestId('flows-tab-workflows').click();
+
+  await page.getByTestId('select-workflow-kyc-standard').click();
+  await expect(name).toHaveValue(`${published} (edited)`);
+  await maybeShot(page, '11c-flows-unpublished-changes-desktop.png', { fullPage: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await name.scrollIntoViewIfNeeded();
+  await maybeShot(page, '11d-flows-unpublished-changes-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId('workflow-unpublished-discard').click();
+  await expect(name).toHaveValue(published);
+  await expect(page.getByTestId('workflow-changed-kyc-standard')).toHaveCount(0);
+
+  await page.getByTestId('flows-tab-questionnaires').click();
+  await expect(questionnaireName).toHaveValue(`${questionnairePublished} (edited)`);
+  await maybeShot(page, '11e-questionnaire-unpublished-changes-desktop.png', { fullPage: false });
+  await page.getByTestId('questionnaire-unpublished-discard').click();
+  await expect(questionnaireName).toHaveValue(questionnairePublished);
+  await expect(page.getByTestId('questionnaire-changed-kyb-business-profile')).toHaveCount(0);
+  await page.getByTestId('flows-tab-workflows').click();
+}
+
 /** An admin publishes the second flow and questionnaire in each list, and the editor stays on them. */
 export async function publishKeepsTheEditor(page: Page): Promise<void> {
   await page.goto('/flows');
+  await draftsSurviveMovingAround(page);
   await page.getByTestId('select-workflow-kyb-standard').click();
   await page.getByTestId('publish-workflow-button').click();
   await expect(page.getByTestId('workflow-saved-banner')).toContainText('Published kyb-standard v2');
