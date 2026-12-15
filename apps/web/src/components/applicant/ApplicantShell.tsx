@@ -1,6 +1,6 @@
 import { DEFAULT_BRAND_COLOR, textColorOn } from '@openkyc/core/browser';
 import { Lock, ShieldCheck } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 export interface Brand {
   name: string;
@@ -31,13 +31,22 @@ export function ApplicantHeader(props: { brand: Brand; progress?: { step: number
         )}
         <span className="text-[14px] font-semibold text-ink-950">{props.brand.name}</span>
         {props.progress && (
-          <span className="tabular ml-auto text-[12px] text-ink-400">
+          <span className="tabular ml-auto text-[12px] text-ink-500" aria-hidden>
             {props.progress.step} of {props.progress.total}
           </span>
         )}
       </div>
       {props.progress && (
-        <div className="mt-4 flex gap-1" aria-hidden>
+        <div
+          className="mt-4 flex gap-1"
+          role="progressbar"
+          aria-label="Progress"
+          aria-valuemin={0}
+          aria-valuemax={props.progress.total}
+          aria-valuenow={props.progress.step}
+          aria-valuetext={`Step ${props.progress.step} of ${props.progress.total}`}
+          data-testid="applicant-progress"
+        >
           {Array.from({ length: props.progress.total }, (_, i) => (
             <span
               key={i}
@@ -48,6 +57,29 @@ export function ApplicantHeader(props: { brand: Brand; progress?: { step: number
         </div>
       )}
     </header>
+  );
+}
+
+let screenShown = false;
+
+/**
+ * A screen's main heading. When the flow moves to a new screen it takes focus, so a screen reader
+ * announces the step and the keyboard starts from the top of it. The first screen after the page
+ * loads leaves focus alone, so reading starts at the top, with the business's name.
+ */
+export function ScreenHeading(props: { children: ReactNode; className: string; testId?: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Decided once per screen, so React running the effect twice in development cannot change it.
+  const takesFocus = useRef<boolean | null>(null);
+  useEffect(() => {
+    takesFocus.current ??= screenShown;
+    screenShown = true;
+    if (takesFocus.current) heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <h1 ref={heading} tabIndex={-1} className={`${props.className} outline-none`} data-testid={props.testId}>
+      {props.children}
+    </h1>
   );
 }
 
@@ -65,7 +97,7 @@ export function ApplicantShell(props: {
       <div className="flex w-full max-w-[440px] flex-1 flex-col bg-white sm:flex-none sm:rounded-3xl sm:shadow-[var(--elev-md)]">
         <ApplicantHeader brand={props.brand} progress={props.progress} />
         <main className="flex flex-1 flex-col px-5 pb-5 sm:px-7 sm:pb-7">{props.children}</main>
-        <footer className="flex items-center justify-center gap-1.5 border-t border-border px-5 py-3.5 text-[11.5px] text-ink-400">
+        <footer className="flex items-center justify-center gap-1.5 border-t border-border px-5 py-3.5 text-[11.5px] text-ink-500">
           <Lock size={11} /> Encrypted · Verified with
           <span className="inline-flex items-center gap-1 font-medium text-ink-600">
             <ShieldCheck size={12} className="text-brand" /> OpenKYC

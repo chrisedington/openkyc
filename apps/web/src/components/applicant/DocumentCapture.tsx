@@ -145,6 +145,7 @@ export function DocumentCapture(props: {
         type="file"
         accept="image/*"
         capture="environment"
+        aria-label={`Take a photo: ${props.title}`}
         className="sr-only"
         tabIndex={-1}
         data-testid={`capture-${props.slot}-camera-input`}
@@ -155,6 +156,7 @@ export function DocumentCapture(props: {
         id={`${inputId}-file`}
         type="file"
         accept={accept}
+        aria-label={`Choose a file: ${props.title}`}
         className="sr-only"
         tabIndex={-1}
         data-testid={`capture-${props.slot}-file-input`}

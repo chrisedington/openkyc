@@ -3,6 +3,7 @@ import {
   type QuestionnaireAnswers,
   type QuestionnaireTemplate,
 } from '@openkyc/core/browser';
+import { useId } from 'react';
 
 export function QuestionnaireStep({
   questionnaire,
@@ -14,21 +15,32 @@ export function QuestionnaireStep({
   onChange: (next: QuestionnaireAnswers) => void;
 }) {
   const qEval = evaluateQuestionnaire(questionnaire, answers);
+  const base = useId();
+  const idOf = (fieldId: string) => `${base}-${fieldId}`;
 
   return (
     <div className="space-y-4" data-testid="step-questionnaire">
       {questionnaire.sections.map((sec) => (
         <div key={sec.id} className="space-y-3">
-          <p className="font-mono text-[10.5px] tracking-wider text-ink-400 uppercase">{sec.title}</p>
+          <p className="font-mono text-[10.5px] tracking-wider text-ink-500 uppercase">{sec.title}</p>
           {sec.fields
             .filter((f) => qEval.visibleFieldIds.includes(f.id))
             .map((f) => (
               <div key={f.id}>
-                <label className="block text-[12.5px] font-medium text-ink-800">
-                  {f.label} {f.required && <span className="text-declined">*</span>}
-                </label>
+                {/* Choice buttons are a group the label names; every other field is a control the label is for. */}
+                {f.type === 'multi_choice' || f.type === 'boolean' ? (
+                  <p id={idOf(f.id)} className="block text-[12.5px] font-medium text-ink-800">
+                    {f.label} <RequiredMark required={f.required} />
+                  </p>
+                ) : (
+                  <label htmlFor={idOf(f.id)} className="block text-[12.5px] font-medium text-ink-800">
+                    {f.label} <RequiredMark required={f.required} />
+                  </label>
+                )}
                 {f.type === 'single_choice' && (
                   <select
+                    id={idOf(f.id)}
+                    required={f.required}
                     data-testid={`q-field-${f.id}`}
                     value={String(answers[f.id] ?? '')}
                     onChange={(e) => onChange({ ...answers, [f.id]: e.target.value })}
@@ -43,7 +55,7 @@ export function QuestionnaireStep({
                   </select>
                 )}
                 {f.type === 'multi_choice' && (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-labelledby={idOf(f.id)}>
                     {f.options?.map((o) => {
                       const cur = Array.isArray(answers[f.id]) ? (answers[f.id] as string[]) : [];
                       const on = cur.includes(o.value);
@@ -51,6 +63,7 @@ export function QuestionnaireStep({
                         <button
                           key={o.value}
                           type="button"
+                          aria-pressed={on}
                           data-testid={`q-opt-${f.id}-${o.value}`}
                           onClick={() =>
                             onChange({
@@ -69,11 +82,12 @@ export function QuestionnaireStep({
                   </div>
                 )}
                 {f.type === 'boolean' && (
-                  <div className="mt-1.5 flex gap-2">
+                  <div className="mt-1.5 flex gap-2" role="group" aria-labelledby={idOf(f.id)}>
                     {[true, false].map((val) => (
                       <button
                         key={String(val)}
                         type="button"
+                        aria-pressed={answers[f.id] === val}
                         data-testid={`q-bool-${f.id}-${String(val)}`}
                         onClick={() => onChange({ ...answers, [f.id]: val })}
                         className={`rounded-lg border px-3.5 py-1.5 text-[12.5px] ${
@@ -93,6 +107,8 @@ export function QuestionnaireStep({
                   f.type === 'date' ||
                   f.type === 'country') && (
                   <input
+                    id={idOf(f.id)}
+                    required={f.required}
                     data-testid={`q-field-${f.id}`}
                     type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
                     value={String(answers[f.id] ?? '')}
@@ -111,5 +127,18 @@ export function QuestionnaireStep({
         </div>
       ))}
     </div>
+  );
+}
+
+/** A visible star for sighted readers; the words for everyone else. */
+function RequiredMark(props: { required: boolean | undefined }) {
+  if (!props.required) return null;
+  return (
+    <>
+      <span className="text-declined" aria-hidden>
+        *
+      </span>
+      <span className="sr-only">(required)</span>
+    </>
   );
 }
