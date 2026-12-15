@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
+import type { JobStatus } from './job-lifecycle.ts';
 import type { AgentRecommendation, TraceStep } from '@openkyc/core';
 import { organizations, users } from './schema-auth.ts';
 import { cases } from './schema-cases.ts';
@@ -218,7 +219,7 @@ export const jobs = pgTable(
     type: text('type').notNull(),
     idempotencyKey: text('idempotency_key'),
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
-    status: text('status').notNull().default('queued'),
+    status: text('status').$type<JobStatus>().notNull().default('queued'),
     runAt: timestamp('run_at', { withTimezone: true }).notNull().defaultNow(),
     attempts: integer('attempts').notNull().default(0),
     maxAttempts: integer('max_attempts').notNull().default(5),
