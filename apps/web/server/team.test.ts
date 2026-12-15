@@ -3,13 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LogMailAdapter } from '@openkyc/adapters';
 import { auditEvents, invitations, members } from '@openkyc/db';
 import { inviteeSignIn, loadServerConfig } from './config.ts';
-import {
-  TEST_MEMBER_PASSWORD,
-  cookieFrom,
-  createTestServer,
-  withAuth,
-  type TestServer,
-} from './test-harness.ts';
+import { TEST_MEMBER_PASSWORD, createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // A workspace grows by invitation: an admin invites an address with a role, and only someone who
 // proves they own that address can join. Roles change and members leave the same way, audited.
@@ -42,17 +36,7 @@ const mail = () => {
 };
 
 /** Signs in by emailed code, as an invited person with no account would: proves the mailbox. */
-async function signInByCode(email: string): Promise<Member> {
-  await t.server.auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
-  const code = mail()
-    .findLast((m) => m.to === email)
-    ?.text.match(/code (\d{6})/)?.[1];
-  if (!code) throw new Error('No sign-in code was sent.');
-  const res = await t.server.auth.api.signInEmailOTP({ body: { email, otp: code }, asResponse: true });
-  if (!res.ok) throw new Error(`Sign-in failed: ${await res.text()}`);
-  const { user } = (await res.json()) as { user: { id: string } };
-  return { cookie: cookieFrom(res), userId: user.id };
-}
+const signInByCode = (email: string): Promise<Member> => t.signInByCode(email);
 
 async function invite(owner: Member, email: string, role: string) {
   const res = await call(owner, 'POST', '/api/v1/team/invitations', { email, role });

@@ -62,6 +62,18 @@ describe('which addresses outbound calls may reach', () => {
     expect(mayReachAddress('fd00:ec2::254')).toBe(false);
   });
 
+  it('reaches no private network on a cloud server, whatever the allowlist says', () => {
+    process.env[ALLOWED] = '10.0.0.0/8';
+    process.env['DEPLOYMENT_MODE'] = 'cloud';
+    try {
+      expect(mayReachAddress('10.1.2.3')).toBe(false);
+      expect(mayReachAddress('93.184.216.34')).toBe(true);
+    } finally {
+      delete process.env['DEPLOYMENT_MODE'];
+    }
+    expect(mayReachAddress('10.1.2.3')).toBe(true);
+  });
+
   it('refuses an allowlist it cannot read', () => {
     expect(() => parseAllowedNetworks('banana')).toThrow(/OUTBOUND_ALLOWED_NETWORKS: "banana"/);
     expect(() => parseAllowedNetworks('10.0.0.0/33')).toThrow(/10\.0\.0\.0\/33/);

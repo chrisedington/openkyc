@@ -1,8 +1,8 @@
 import { ROLE_COPY, type InvitationState, type TenantRole } from '@openkyc/core/browser';
 import { ArrowRight, Clock, Loader2, MailX, UserPlus } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { Logo } from '../components/Logo.tsx';
+import { AuthFrame as Frame } from '../components/AuthFrame.tsx';
 import { ApiError, apiFetch, authClient } from '../lib/api.ts';
 
 interface InvitationView {
@@ -15,17 +15,6 @@ interface InvitationView {
   signedInAs: string | null;
   needsName: boolean;
   signIn: { emailCode: boolean; google: boolean };
-}
-
-function Frame({ children, testId }: { children: ReactNode; testId: string }) {
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-ink-50/60 px-4 py-10">
-      <div className="surface-float fade-in w-full max-w-md p-8" data-testid={testId}>
-        <Logo className="h-7 w-auto" />
-        {children}
-      </div>
-    </div>
-  );
 }
 
 const ENDED: Record<Exclude<InvitationState, 'pending'>, { title: string; body: string }> = {
@@ -245,21 +234,53 @@ export function InvitePage() {
 }
 
 /** Someone signed in who belongs to no workspace yet, instead of a loop back to sign-in. */
+/**
+ * A signed-in person who belongs to no workspace. On a server that takes sign-ups they can start
+ * their own; anywhere, an invitation brings them into someone else's.
+ */
 export function NoWorkspacePage() {
   const navigate = useNavigate();
+  const [signUpOpen, setSignUpOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ signUpOpen?: boolean }>('/api/setup/status')
+      .then((s) => {
+        if (active) setSignUpOpen(Boolean(s.signUpOpen));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <Frame testId="no-workspace">
       <h1 className="mt-6 text-[20px] font-semibold tracking-tight text-ink-950">
-        You are not in a workspace yet
+        {signUpOpen ? 'Create your workspace' : 'You are not in a workspace yet'}
       </h1>
       <p className="body-pretty mt-1.5 text-[13.5px] leading-relaxed text-ink-500">
-        Open the invitation link you were emailed, or ask an admin of your workspace to invite this address.
+        {signUpOpen
+          ? 'A workspace holds your cases, flows and team. Start one now, or open an invitation link if a colleague sent you one.'
+          : 'Open the invitation link you were emailed, or ask an admin of your workspace to invite this address.'}
       </p>
+      {signUpOpen && (
+        <button
+          type="button"
+          onClick={() => navigate('/new-workspace')}
+          data-testid="no-workspace-create"
+          className="btn-press mt-6 flex w-full items-center justify-center gap-1.5 rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800"
+        >
+          Create a workspace <ArrowRight size={15} />
+        </button>
+      )}
       <button
         type="button"
         onClick={() => void authClient.signOut().then(() => navigate('/login'))}
         data-testid="no-workspace-sign-out"
-        className="btn-press mt-6 w-full rounded-xl border border-border py-2.5 text-[13.5px] font-medium text-ink-800 hover:bg-ink-50"
+        className={`btn-press w-full rounded-xl border border-border py-2.5 text-[13.5px] font-medium text-ink-800 hover:bg-ink-50 ${
+          signUpOpen ? 'mt-2.5' : 'mt-6'
+        }`}
       >
         Sign out
       </button>

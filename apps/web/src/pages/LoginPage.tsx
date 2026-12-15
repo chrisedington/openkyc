@@ -1,6 +1,6 @@
 import { Fingerprint, KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Logo } from '../components/Logo.tsx';
 import { apiFetch, authClient } from '../lib/api.ts';
 import { safeNextPath } from '../lib/next-path.ts';
@@ -11,6 +11,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
   const [params] = useSearchParams();
   const next = safeNextPath(params.get('next'));
   const [status, setStatus] = useState<SetupStatus | null>(null);
+  // Signing up is signing in by emailed code for the first time: the code proves the address.
+  const creating = params.get('new') === '1' && status?.signUpOpen === true;
   const [mode, setMode] = useState<'otp' | 'password' | '2fa'>('otp');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,7 +27,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     apiFetch<SetupStatus>('/api/setup/status')
       .then((s) => {
         setStatus(s);
-        if (!s.claimed) navigate('/setup');
+        // The operator claims a cloud server from the setup link; visitors sign up meanwhile.
+        if (!s.claimed && !s.signUpOpen) navigate('/setup');
       })
       .catch(() => {});
   }, [navigate]);
@@ -153,14 +156,18 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
         <h1 className="heading-balance mt-6 text-[22px] font-semibold tracking-tight text-ink-950">
           {mode === '2fa'
             ? 'Two-factor verification'
-            : next.startsWith('/invite/')
-              ? 'Sign in to accept your invitation'
-              : 'Sign in to OpenKYC'}
+            : creating
+              ? 'Create your OpenKYC account'
+              : next.startsWith('/invite/')
+                ? 'Sign in to accept your invitation'
+                : 'Sign in to OpenKYC'}
         </h1>
         <p className="mt-1 text-[13.5px] text-ink-500">
           {mode === '2fa'
             ? 'Enter the 6-digit code from your authenticator app.'
-            : 'Phishing-resistant passkeys, emailed sign-in codes, or workspace credentials.'}
+            : creating
+              ? 'Enter your work email and we will send a 6-digit code. There is no password to set up.'
+              : 'Phishing-resistant passkeys, emailed sign-in codes, or workspace credentials.'}
         </p>
 
         {error && (
@@ -209,30 +216,34 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
           </form>
         ) : (
           <>
-            <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-ink-100/80 p-1 text-[13px]">
-              <button
-                type="button"
-                data-testid="tab-email-code"
-                onClick={() => setMode('otp')}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition-colors ${
-                  mode === 'otp' ? 'bg-white text-ink-950 shadow-sm' : 'text-ink-500 hover:text-ink-800'
-                }`}
-              >
-                <Mail size={14} strokeWidth={1.75} /> Email code
-              </button>
-              <button
-                type="button"
-                data-testid="tab-password"
-                onClick={() => setMode('password')}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition-colors ${
-                  mode === 'password' ? 'bg-white text-ink-950 shadow-sm' : 'text-ink-500 hover:text-ink-800'
-                }`}
-              >
-                <KeyRound size={14} strokeWidth={1.75} /> Password
-              </button>
-            </div>
+            {!creating && (
+              <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-ink-100/80 p-1 text-[13px]">
+                <button
+                  type="button"
+                  data-testid="tab-email-code"
+                  onClick={() => setMode('otp')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition-colors ${
+                    mode === 'otp' ? 'bg-white text-ink-950 shadow-sm' : 'text-ink-500 hover:text-ink-800'
+                  }`}
+                >
+                  <Mail size={14} strokeWidth={1.75} /> Email code
+                </button>
+                <button
+                  type="button"
+                  data-testid="tab-password"
+                  onClick={() => setMode('password')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 font-medium transition-colors ${
+                    mode === 'password'
+                      ? 'bg-white text-ink-950 shadow-sm'
+                      : 'text-ink-500 hover:text-ink-800'
+                  }`}
+                >
+                  <KeyRound size={14} strokeWidth={1.75} /> Password
+                </button>
+              </div>
+            )}
 
-            {mode === 'otp' ? (
+            {mode === 'otp' || creating ? (
               <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} className="mt-5 space-y-4">
                 <div>
                   <label className="block text-[12px] font-medium text-ink-700" htmlFor="otp-email">
@@ -273,7 +284,11 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
                   data-testid="login-otp-submit"
                   className="btn-press w-full rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800 disabled:opacity-50"
                 >
-                  {otpSent ? 'Verify & sign in' : 'Email me a 6-digit code'}
+                  {otpSent
+                    ? creating
+                      ? 'Verify & continue'
+                      : 'Verify & sign in'
+                    : 'Email me a 6-digit code'}
                 </button>
                 {otpSent && (
                   <button
@@ -329,22 +344,26 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
               </form>
             )}
 
-            <div className="my-5 flex items-center gap-3 text-[11.5px] text-ink-500">
-              <span className="h-px flex-1 bg-border" />
-              <span>or continue with</span>
-              <span className="h-px flex-1 bg-border" />
-            </div>
+            {(!creating || status?.googleEnabled) && (
+              <div className="my-5 flex items-center gap-3 text-[11.5px] text-ink-500">
+                <span className="h-px flex-1 bg-border" />
+                <span>or continue with</span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            )}
 
             <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={handlePasskeySignIn}
-                data-testid="passkey-signin-button"
-                className="btn-press flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-white py-2.5 text-[13.5px] font-medium text-ink-900 hover:bg-ink-50"
-              >
-                <Fingerprint size={16} strokeWidth={1.75} className="text-brand" />
-                Sign in with a passkey
-              </button>
+              {!creating && (
+                <button
+                  type="button"
+                  onClick={handlePasskeySignIn}
+                  data-testid="passkey-signin-button"
+                  className="btn-press flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-white py-2.5 text-[13.5px] font-medium text-ink-900 hover:bg-ink-50"
+                >
+                  <Fingerprint size={16} strokeWidth={1.75} className="text-brand" />
+                  Sign in with a passkey
+                </button>
+              )}
 
               {status?.googleEnabled && (
                 <button
@@ -358,6 +377,25 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
                 </button>
               )}
             </div>
+
+            {status?.signUpOpen && (
+              <p className="mt-6 text-center text-[13px] text-ink-500">
+                {creating ? 'Already have an account? ' : 'New to OpenKYC? '}
+                <Link
+                  to={creating ? '/login' : `/login?new=1&next=${encodeURIComponent('/new-workspace')}`}
+                  onClick={() => {
+                    setOtpSent(false);
+                    setOtpCode('');
+                    setError('');
+                    setInfo('');
+                  }}
+                  data-testid={creating ? 'login-instead-link' : 'sign-up-link'}
+                  className="font-medium text-brand underline-offset-2 hover:underline"
+                >
+                  {creating ? 'Sign in' : 'Create a workspace'}
+                </Link>
+              </p>
+            )}
           </>
         )}
       </div>
