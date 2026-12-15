@@ -10,6 +10,8 @@ import {
 } from '@openkyc/core/browser';
 import { apiFetch } from '../../lib/api.ts';
 import { useDrafts } from '../../lib/use-drafts.ts';
+import { useSavedList } from '../../lib/use-saved-list.ts';
+import { SavedListState } from '../SavedListState.tsx';
 import {
   ChangedMark,
   PublishButton,
@@ -29,6 +31,8 @@ interface QuestionnaireRow {
   definition: QuestionnaireTemplate;
 }
 
+const pickQuestionnaires = (response: { questionnaires: QuestionnaireRow[] }) => response.questionnaires;
+
 export function QuestionnaireBuilder({
   canPublish,
   onUnpublished,
@@ -37,7 +41,7 @@ export function QuestionnaireBuilder({
   /** Told the names of the questionnaires with unpublished edits, whenever they change. */
   onUnpublished: (names: string[]) => void;
 }) {
-  const [list, setList] = useState<QuestionnaireRow[]>([]);
+  const { list, setList, load, reload } = useSavedList('/api/v1/questionnaires', pickQuestionnaires);
   const drafts = useDrafts(list, STARTER_KYC_QUESTIONNAIRE);
   const unpublishedNames = drafts.unpublished.map((q) => q.name);
   const unpublishedKey = JSON.stringify(unpublishedNames);
@@ -49,19 +53,6 @@ export function QuestionnaireBuilder({
   const [previewMode, setPreviewMode] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<QuestionnaireAnswers>({});
   const { busy, notice, publish } = usePublish();
-
-  useEffect(() => {
-    let active = true;
-    apiFetch<{ questionnaires: QuestionnaireRow[] }>('/api/v1/questionnaires')
-      .then((res) => {
-        if (!active) return;
-        setList(res.questionnaires);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const addField = (sectionId: string) => {
     const newField: QuestionField = {
@@ -110,6 +101,17 @@ export function QuestionnaireBuilder({
     setList((rows) => withPublished(rows, row));
     drafts.published(row.slug);
   };
+
+  if (load !== 'ready') {
+    return (
+      <SavedListState
+        load={load}
+        what="Questionnaires"
+        testId="questionnaires"
+        onRetry={() => void reload()}
+      />
+    );
+  }
 
   const previewEval = evaluateQuestionnaire(template, previewAnswers);
 
