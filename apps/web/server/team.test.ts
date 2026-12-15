@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LogMailAdapter } from '@openkyc/adapters';
 import { auditEvents, invitations, members } from '@openkyc/db';
+import { inviteeSignIn, loadServerConfig } from './config.ts';
 import {
   TEST_MEMBER_PASSWORD,
   cookieFrom,
@@ -96,13 +97,23 @@ describe('inviting a teammate', () => {
     expect(other).toBeInstanceOf(Error); // invite only: no invitation, no account
 
     const nina = await signInByCode('nina.berg@example.com');
-    const accepted = await call(nina, 'POST', `/api/invitations/${body.invitation.id}/accept`);
+    // An account made by an emailed code has no name, so joining asks for one.
+    const view = (await (await call(nina, 'GET', `/api/invitations/${body.invitation.id}`)).json()) as {
+      needsName: boolean;
+    };
+    expect(view.needsName).toBe(true);
+    const nameless = await call(nina, 'POST', `/api/invitations/${body.invitation.id}/accept`);
+    expect(nameless.status).toBe(400);
+    expect(((await nameless.json()) as { error: string }).error).toBe('name_required');
+    const accepted = await call(nina, 'POST', `/api/invitations/${body.invitation.id}/accept`, {
+      name: '  Nina Berg ',
+    });
     expect(accepted.status).toBe(200);
     const me = (await (await call(nina, 'GET', '/api/security/me')).json()) as {
-      user: { role: string };
+      user: { role: string; name: string };
       tenant: { id: string };
     };
-    expect(me).toMatchObject({ user: { role: 'reviewer' }, tenant: { id: tenantId } });
+    expect(me).toMatchObject({ user: { role: 'reviewer', name: 'Nina Berg' }, tenant: { id: tenantId } });
 
     // The link is spent: a second use is not a second membership.
     expect((await call(nina, 'POST', `/api/invitations/${body.invitation.id}/accept`)).status).toBe(200);
@@ -286,5 +297,65 @@ describe('changing and removing members', () => {
       .from(members)
       .where(eq(members.id, memberB ?? ''));
     expect(still?.role).toBe('reviewer');
+  });
+});
+
+describe('a server where no one could accept an invitation', () => {
+  const base = { APP_ENV: 'test', APP_URL: 'https://verify.openkyc.dev', DATABASE_URL: 'postgres://unused' };
+  // Test values only: production refuses to start without its own secrets.
+  const production = {
+    APP_ENV: 'production',
+    BETTER_AUTH_SECRET: 'team-test-auth-secret-0123456789abcdef0123',
+    OPENKYC_MASTER_KEY: 'team-test-master-key-0123456789abcdef0123',
+  };
+
+  it('knows how an invited person can prove their address', () => {
+    // Production logs never show sign-in codes, so without SMTP or Google there is no way in.
+    expect(inviteeSignIn(loadServerConfig({ ...base, ...production }))).toEqual({
+      emailed: false,
+      emailCode: false,
+      google: false,
+    });
+    expect(inviteeSignIn(loadServerConfig(base)).emailCode).toBe(true);
+    expect(
+      inviteeSignIn(loadServerConfig({ ...base, ...production, SMTP_HOST: 'smtp.example.com' })),
+    ).toEqual({
+      emailed: true,
+      emailCode: true,
+      google: false,
+    });
+    expect(
+      inviteeSignIn(
+        loadServerConfig({
+          ...base,
+          ...production,
+          GOOGLE_CLIENT_ID: 'id',
+          GOOGLE_CLIENT_SECRET: 'secret',
+        }),
+      ).google,
+    ).toBe(true);
+  });
+
+  it('refuses to send an invitation and says what to set up', async () => {
+    const quiet = await createTestServer(production);
+    try {
+      const { tenantId } = await quiet.createTenant('Quiet Ltd');
+      const owner = await quiet.signInMember(tenantId, 'owner');
+      const as = (method: string, path: string, body?: unknown) =>
+        quiet.request(path, withAuth({ cookie: owner.cookie }, { method, body }));
+      await as('POST', '/api/security/confirm', { method: 'password', password: TEST_MEMBER_PASSWORD });
+      const team = (await (await as('GET', '/api/v1/team')).json()) as { signIn: unknown };
+      expect(team.signIn).toEqual({ emailed: false, emailCode: false, google: false });
+      const res = await as('POST', '/api/v1/team/invitations', {
+        email: 'ada.lane@example.com',
+        role: 'reviewer',
+      });
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { error: string; message: string };
+      expect(body.error).toBe('no_sign_in_method');
+      expect(body.message).toMatch(/SMTP_HOST/);
+    } finally {
+      await quiet.close();
+    }
   });
 });

@@ -135,7 +135,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
 
   const handleGoogleSignIn = async () => {
     setError('');
-    await authClient.signIn.social({ provider: 'google', callbackURL: '/cases' });
+    await authClient.signIn.social({ provider: 'google', callbackURL: next });
   };
 
   return (

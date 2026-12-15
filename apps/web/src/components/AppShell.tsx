@@ -177,7 +177,7 @@ export function AppShell({
     },
   ];
 
-  const initials = (me.user.name ?? me.user.email ?? 'OK')
+  const initials = (me.user.name || me.user.email || 'OK')
     .split(/\s+/)
     .map((p) => p[0])
     .join('')
@@ -254,7 +254,7 @@ export function AppShell({
       <div className="mt-auto border-t border-border pt-3">
         <div className="flex items-center justify-between px-2 py-1">
           <div className="min-w-0">
-            <p className="truncate text-[12px] font-medium text-ink-900">{me.user.name ?? 'Reviewer'}</p>
+            <p className="truncate text-[12px] font-medium text-ink-900">{me.user.name || me.user.email}</p>
             <p className="truncate text-[11px] text-ink-400">{me.user.role}</p>
           </div>
           <button

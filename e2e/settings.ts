@@ -1,4 +1,9 @@
 // Settings shared by the Playwright config, the suite and the Docker image runner. All test values.
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/** Where the local test server copies the log mailer's lines, so the suite can read sign-in codes. */
+export const E2E_MAIL_LOG = join(tmpdir(), 'openkyc-e2e-mail.log');
 export const E2E_SETUP_TOKEN = 'e2e-setup-token-0123456789abcdef';
 export const E2E_DB_URL =
   process.env['E2E_DATABASE_URL'] ?? 'postgres://openkyc:openkyc_dev_password@127.0.0.1:5439/openkyc_e2e';

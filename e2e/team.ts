@@ -1,10 +1,24 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { maybeShot } from './helpers.ts';
+import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
+
+/** Invites an address from the Team tab and returns the path of the link the console hands over. */
+async function inviteFromTeamTab(page: Page, email: string, role: string): Promise<string> {
+  await page.getByTestId('team-invite-email').fill(email);
+  await page.getByTestId('team-invite-role').selectOption(role);
+  await page.getByTestId('team-invite-submit').click();
+  const sent = page.getByTestId('team-invite-sent');
+  await expect(sent).toContainText(email);
+  // No mail server in this run, so the console hands over the link to pass on.
+  await expect(sent).toContainText('pass them this link');
+  const path = new URL((await sent.locator('code').textContent()) ?? '').pathname;
+  expect(path).toMatch(/^\/invite\/inv_/);
+  return path;
+}
 
 /**
- * The owner, already past step-up on Settings, invites a senior reviewer. The link says who is
- * invited to what before anyone signs in, tells someone signed in as another address to switch,
- * and stops working once the invitation is withdrawn.
+ * The owner, already past step-up on Settings, invites a senior reviewer. On a phone, she opens the
+ * link, signs in with a code sent to the invited address, and joins. The owner, signed in as
+ * someone else, is told the link is not hers. A second invitation, withdrawn, stops working.
  */
 export async function inviteTeammate(page: Page, browser: Browser): Promise<void> {
   await page.getByTestId('settings-tab-team').click();
@@ -12,43 +26,55 @@ export async function inviteTeammate(page: Page, browser: Browser): Promise<void
   await expect(page.getByTestId('team-invite-form')).toContainText('It is just you so far');
   await maybeShot(page, '14-team-alone-desktop.png');
 
-  await page.getByTestId('team-invite-email').fill('nina.berg@example.com');
-  await page.getByTestId('team-invite-role').selectOption('senior_reviewer');
+  await expect(page.getByTestId('team-invite-role')).toBeVisible();
+  const ninaLink = await inviteFromTeamTab(page, 'nina.berg@example.com', 'senior_reviewer');
   await expect(page.getByTestId('team-invite-role-help')).toContainText('second approvals');
-  await page.getByTestId('team-invite-submit').click();
-  const sent = page.getByTestId('team-invite-sent');
-  await expect(sent).toContainText('nina.berg@example.com');
-  // No mail server in this run, so the console hands over the link to pass on.
-  await expect(sent).toContainText('pass them this link yourself');
-  const link = (await sent.locator('code').textContent()) ?? '';
-  const path = new URL(link).pathname;
-  expect(path).toMatch(/^\/invite\/inv_/);
   await expect(page.getByTestId('team-invitations')).toContainText('Senior reviewer');
   await maybeShot(page, '14a-team-invited-desktop.png');
 
-  // Signed out, the link says who invited whom, to what, and how to go on.
-  const visitor = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const invited = await visitor.newPage();
-  await invited.goto(path);
-  await expect(invited.getByTestId('invite-page')).toContainText('Join Acme Pay');
-  await expect(invited.getByTestId('invite-sign-in')).toContainText('nina.berg@example.com');
-  await maybeShot(invited, '14b-invite-signed-out-mobile.png');
-  await invited.getByTestId('invite-sign-in').click();
-  await expect(invited).toHaveURL(/\/login\?next=%2Finvite%2F/);
-  await expect(invited.getByRole('heading', { name: 'Sign in to accept your invitation' })).toBeVisible();
-
-  // The owner, signed in as someone else, is told the link is not theirs.
-  await page.goto(path);
+  // The owner, signed in as someone else, is told the link is not hers.
+  await page.goto(ninaLink);
   await expect(page.getByTestId('invite-other-account')).toContainText('Sign in as nina.berg@example.com');
   await maybeShot(page, '14c-invite-other-account-desktop.png');
 
-  // Withdrawn, the link stops working.
+  // Signed out, the link says who invited whom, to what, and how to go on.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const nina = await phone.newPage();
+  await nina.goto(ninaLink);
+  await expect(nina.getByTestId('invite-page')).toContainText('Join Acme Pay');
+  await expect(nina.getByTestId('invite-sign-in')).toContainText('nina.berg@example.com');
+  await maybeShot(nina, '14b-invite-signed-out-mobile.png');
+  await nina.getByTestId('invite-sign-in').click();
+  await expect(nina).toHaveURL(/\/login\?next=%2Finvite%2F/);
+  await expect(nina.getByRole('heading', { name: 'Sign in to accept your invitation' })).toBeVisible();
+
+  // She proves the address with an emailed code, comes back to the invitation, and joins.
+  await nina.getByTestId('tab-email-code').click();
+  await nina.getByTestId('login-email-input').fill('nina.berg@example.com');
+  const seen = mailCount();
+  await nina.getByTestId('login-otp-submit').click();
+  await nina.getByTestId('login-otp-input').fill(await nextSignInCode(seen));
+  await nina.getByTestId('login-otp-submit').click();
+  await expect(nina).toHaveURL(new RegExp(`${ninaLink}$`));
+  // A code sign-up has no name yet, so joining asks for the one teammates will see.
+  await expect(nina.getByTestId('invite-accept')).toBeDisabled();
+  await nina.getByTestId('invite-name').fill('Nina Berg');
+  await maybeShot(nina, '14e-invite-signed-in-mobile.png');
+  await nina.getByTestId('invite-accept').click();
+  await expect(nina).toHaveURL(/\/cases$/);
+  await expect(nina.getByTestId('user-avatar-link')).toHaveText('NB');
+
+  // The owner sees her in the team; a second invitation, withdrawn, stops working.
   await page.goto('/settings?tab=team');
-  const pending = page.locator('[data-testid^="team-invitation-revoke-"]');
-  await pending.click();
+  await expect(page.getByTestId('team-members')).toContainText('Nina Berg');
+  await expect(page.getByTestId('team-members')).toContainText('Senior reviewer');
+  const omarLink = await inviteFromTeamTab(page, 'omar.haddad@example.com', 'viewer');
+  await maybeShot(page, '14f-team-with-member-desktop.png');
+  await page.locator('[data-testid^="team-invitation-revoke-"]').click();
   await expect(page.getByTestId('team-invitations')).toBeHidden();
-  await invited.goto(path);
-  await expect(invited.getByTestId('invite-revoked')).toContainText('withdrawn');
-  await maybeShot(invited, '14d-invite-withdrawn-mobile.png');
-  await visitor.close();
+  const visitor = await phone.newPage();
+  await visitor.goto(omarLink);
+  await expect(visitor.getByTestId('invite-revoked')).toContainText('withdrawn');
+  await maybeShot(visitor, '14d-invite-withdrawn-mobile.png');
+  await phone.close();
 }

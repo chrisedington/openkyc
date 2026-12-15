@@ -18,6 +18,8 @@ An invitation link is passed around by email and chat, and may be forwarded, log
 - A workspace always keeps an owner, and only owners change or remove owners. Owner rows are locked while they are counted.
 - Every change writes the audit log: `team.invited`, `team.invitation_revoked`, `team.joined`, `team.role_changed` and `team.member_removed`.
 - The link comes from the configured base URL. Without a mail server, the console shows it to pass on by hand.
+- A server with no way to prove an address (no mail server and no Google sign-in, in production) refuses to create invitations and says what to set up. A link no one could complete is not offered.
+- An account made by an emailed code has no name. Accepting asks for one, and only fills an empty name.
 
 ## Consequences
 
