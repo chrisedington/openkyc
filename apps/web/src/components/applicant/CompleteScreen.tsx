@@ -163,7 +163,10 @@ export function CompleteScreen(props: {
               <button
                 type="button"
                 className="font-medium text-ink-700 underline underline-offset-2 hover:text-ink-950"
-                onClick={() => setSecondsLeft(null)}
+                onClick={() => {
+                  setSecondsLeft(null);
+                  announce('');
+                }}
                 data-testid="applicant-return-stay"
               >
                 Stay here

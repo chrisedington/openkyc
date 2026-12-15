@@ -25,6 +25,9 @@ type Phase =
 
 /** Frames go one at a time, about three a second: enough to follow a head turn, light on data. */
 const FRAME_INTERVAL_MS = 330;
+// A correction is said once it has held for a second: frame by frame it can come and go three
+// times a second, which read out would bury the instructions.
+const HINT_HOLD_MS = 1_000;
 const FRAME_WIDTH = 640;
 
 const INSTRUCTION: Record<LivenessPose, string> = {
@@ -221,14 +224,20 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
   };
 
   const handedOff = phase.kind === 'handed_off' || (phase.kind === 'retry' && props.progress.settled);
-  // The camera's instructions and corrections, said as they change; a problem is an alert of its own.
+  const liveHint = phase.kind === 'running' ? phase.hint : null;
+  const [steadyHint, setSteadyHint] = useState<LivenessHint | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSteadyHint(liveHint), HINT_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [liveHint]);
+  // The camera's instructions as they change, or a correction while one holds; a problem is an alert
+  // of its own.
   useAnnounceChange(
     phase.kind === 'starting'
       ? 'Starting the camera…'
       : phase.kind === 'running'
-        ? [HINT_COPY[phase.hint], INSTRUCTION[phase.steps[phase.stepIndex] ?? 'center']]
-            .filter(Boolean)
-            .join('. ')
+        ? ((steadyHint ? HINT_COPY[steadyHint] : undefined) ??
+          INSTRUCTION[phase.steps[phase.stepIndex] ?? 'center'])
         : phase.kind === 'passed'
           ? 'Selfie done. That’s all we need from the camera.'
           : handedOff
