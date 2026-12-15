@@ -143,4 +143,31 @@ describe('saving a provider', () => {
     expect(await configuredFor(c.admin)).toEqual(['openrouter']);
     expect(await configuredFor(d.admin)).toEqual([]);
   });
+
+  it('shows every member who judges, and no member any key', async () => {
+    const e = await workspace('Judges E');
+    await save(
+      e.admin,
+      openRouter({ judgeModelIds: ['vendor/e'], modelId: 'vendor/s' }, { apiKey: 'sk-secret-e' }),
+    );
+    await save(e.admin, {
+      family: 'model',
+      provider: 'ollama',
+      enabled: true,
+      settings: { judgeModelIds: ['llama3.2'] },
+    });
+
+    const res = await t.request('/api/v1/providers', withAuth({ cookie: e.reviewer }));
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain('sk-secret-e');
+    const body = JSON.parse(text) as {
+      models: { judges: Array<{ id: string; kind: string }>; summary: unknown };
+    };
+    expect(body.models.judges.map((j) => [j.id, j.kind])).toEqual([
+      ['judge:ollama:llama3.2', 'text'],
+      ['judge:openrouter:vendor/e', 'text'],
+    ]);
+    expect(body.models.summary).toEqual({ provider: 'openrouter', modelId: 'vendor/s' });
+  });
 });
