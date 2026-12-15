@@ -13,6 +13,7 @@ import {
 import {
   DEFAULT_KYB_POLICY,
   DEFAULT_KYC_POLICY,
+  activityAnswers,
   adverseArticleAnswers,
   documentAnswers,
   ICAO_SPECIMEN_MRZ_TD3,
@@ -256,6 +257,40 @@ describe('several decision models on one case', () => {
         ['wary', 'not_altered'],
         ['calm', 'not_altered'],
       ],
+    });
+  });
+
+  it('decides the business activity on the lines the case page reads each model against', async () => {
+    const { activityMatch, activityProhibited } = JUDGMENT_LINES;
+    const judgedBy = async (wary: { matches: number; prohibited: number }) => {
+      const output = await runCaseInvestigation(
+        kestrelmoor('Kestrelmoor Trading Ltd distributes industrial equipment across Europe.'),
+        {
+          ...adaptersWith(
+            new ConsensusDecisionAdapter([
+              fakeJudge('wary', { activity: wary }),
+              fakeJudge('calm', { activity: { matches: 0.95, prohibited: 0 } }),
+            ]),
+          ),
+          registries: [new FixtureRegistryAdapter()],
+        },
+      );
+      const check = output.checks.find((c) => c.kind === 'business_activity');
+      const answers = activityAnswers(check?.data['activity']);
+      return { status: check?.status, wary: answers[0]?.finding };
+    };
+
+    expect(await judgedBy({ matches: activityMatch, prohibited: activityProhibited - 0.01 })).toEqual({
+      status: 'passed',
+      wary: 'activity_match',
+    });
+    expect(await judgedBy({ matches: activityMatch - 0.01, prohibited: 0 })).toEqual({
+      status: 'review',
+      wary: 'activity_mismatch',
+    });
+    expect(await judgedBy({ matches: 0.95, prohibited: activityProhibited })).toEqual({
+      status: 'review',
+      wary: 'prohibited',
     });
   });
 
