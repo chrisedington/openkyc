@@ -71,25 +71,40 @@ export async function withNewestQuestionnaires(
   return { ...definition, steps };
 }
 
+export type Refusal = { error: string; message: string };
+
+const subjects: Record<string, string> = { person: 'people', business: 'businesses' };
+
 /**
  * The next version number of a slug, holding its publishing until this transaction ends, so two
- * publishes at once number their versions one after the other instead of colliding.
+ * publishes at once number their versions one after the other instead of colliding. A slug keeps
+ * its subject type: a business version of a people flow would become the people default.
  */
 export async function nextVersion(
   tx: TenantTx,
   table: Versioned,
   tenantId: string,
-  slug: string,
-): Promise<number> {
-  const key = `publish:${tenantId}:${tableName(table)}:${slug}`;
+  def: { slug: string; subjectType: string },
+): Promise<{ version: number } | { refused: Refusal }> {
+  const key = `publish:${tenantId}:${tableName(table)}:${def.slug}`;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
   const [latest] = await tx
-    .select({ version: table.version })
+    .select({ version: table.version, subjectType: table.subjectType })
     .from(table as PgTable)
-    .where(and(eq(table.tenantId, tenantId), eq(table.slug, slug)))
+    .where(and(eq(table.tenantId, tenantId), eq(table.slug, def.slug)))
     .orderBy(desc(table.version))
     .limit(1);
-  return (latest?.version ?? 0) + 1;
+  if (latest && latest.subjectType !== def.subjectType) {
+    const was = subjects[latest.subjectType] ?? latest.subjectType;
+    const now = subjects[def.subjectType] ?? def.subjectType;
+    return {
+      refused: {
+        error: 'subject_type_changed',
+        message: `${def.slug} checks ${was}. Publish one for ${now} under a new slug.`,
+      },
+    };
+  }
+  return { version: (latest?.version ?? 0) + 1 };
 }
 
 const tableName = (table: Versioned) =>
