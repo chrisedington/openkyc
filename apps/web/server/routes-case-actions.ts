@@ -3,9 +3,11 @@ import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  AddNoteSchema,
   DECLINE_REASONS,
   declineReasonMatchesOutcome,
   isOpenScreeningStatus,
+  NOTE_MAX_LENGTH,
   type NoteResponse,
   publicCaseStatus,
   type RecordDecisionResponse,
@@ -343,10 +345,11 @@ export function registerCaseActionRoutes(
   app.post('/api/v1/cases/:id/notes', guard({ scope: 'cases:write', roles: REVIEWER_ROLES }), async (c) => {
     const authCtx = c.get('auth');
     const caseId = c.req.param('id');
-    const parsed = z
-      .object({ body: z.string().min(1).max(2000) })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+    const parsed = AddNoteSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      const message = `A note is 1 to ${NOTE_MAX_LENGTH.toLocaleString('en')} characters.`;
+      return c.json({ error: 'validation_error', message, issues: parsed.error.issues }, 400);
+    }
 
     const mentions = [...parsed.data.body.matchAll(/@([a-zA-Z0-9._-]+)/g)].map((m) => m[1]!).slice(0, 10);
     const id = `note_${randomUUID().slice(0, 12)}`;
@@ -363,7 +366,7 @@ export function registerCaseActionRoutes(
         tenantId: authCtx.tenantId,
         caseId,
         authorUserId: userIdOf(authCtx),
-        body: parsed.data.body.trim(),
+        body: parsed.data.body,
         mentions,
       });
       await appendAuditEvent(tx, {
@@ -378,7 +381,7 @@ export function registerCaseActionRoutes(
     });
 
     if (!added) return c.json({ error: 'not_found', message: 'Case not found.' }, 404);
-    const response: NoteResponse = { id, body: parsed.data.body.trim(), mentions };
+    const response: NoteResponse = { id, body: parsed.data.body, mentions };
     return c.json(response, 201);
   });
 

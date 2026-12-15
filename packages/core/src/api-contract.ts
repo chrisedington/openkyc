@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CaseMetadataSchema, ReturnUrlSchema, type CaseMetadata } from './case-api.ts';
 import { PUBLIC_CASE_STATUSES, type PublicCaseStatus, type WebhookEvent } from './case-status.ts';
 import { DECLINE_REASONS, declineReasonMatchesOutcome, type DeclineReason } from './decline-reasons.ts';
+import { NOTE_MAX_LENGTH } from './notes.ts';
 import type { CheckReasonCode } from './reason-codes.ts';
 import {
   BusinessProfileSchema,
@@ -158,6 +159,9 @@ export interface CaseActionResponse {
   status: PublicCaseStatus;
   state: CaseState;
 }
+
+export const AddNoteSchema = z.object({ body: z.string().trim().min(1).max(NOTE_MAX_LENGTH) });
+export type AddNoteRequest = z.infer<typeof AddNoteSchema>;
 
 export interface NoteResponse {
   id: string;

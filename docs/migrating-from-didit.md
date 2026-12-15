@@ -82,12 +82,12 @@ The full list is `CHECK_REASON_CODES` in `packages/core/src/reason-codes.ts`.
 
 | Didit field | OpenKYC field |
 | --- | --- |
-| `comment` | `reason`, 3 to 1,000 characters |
+| `comment` | `reason`, 3 to 1,000 characters. A longer comment, such as the letter you sent the customer, goes in a note. |
 | None | `declineReason`, required with a decline: one of the [decline reasons](integrating.md#decline-reasons), each with a sentence for the customer. Use it where you showed Didit's decline reason to the customer. |
 | None | `decidedBy`, required: your ID for the person who decided. It is recorded with the decision and never shown to the customer. |
 | `send_email` | Not needed: OpenKYC does not email the customer. |
 
-A review note (`POST /v3/sessions/{id}/reviews/` with `comment`) becomes `POST /api/v1/cases/{id}/notes` with `body`, up to 2,000 characters. Notes never change the status.
+A review note (`POST /v3/sessions/{id}/reviews/` with `comment`) becomes `POST /api/v1/cases/{id}/notes` with `body`, up to 10,000 characters. Notes never change the status, and can be added after the decision. Erasing a person keeps their cases' notes, so leave out personal details such as the customer's email address.
 
 Didit refuses a repeated status with HTTP 400. OpenKYC answers `409` with `"error": "same_status"`. Every refusal is in the error table in [Integrating OpenKYC](integrating.md#5-decide-in-your-own-system-optional).
 

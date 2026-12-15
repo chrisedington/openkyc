@@ -247,6 +247,8 @@ When the policy or one of the case's rules needs a second approver, the answer h
 | Download a photo the customer sent | `GET /api/v1/cases/:id/evidence/:evidenceId/file` | `cases:read` |
 | List cases | `GET /api/v1/cases` (filters below) | `cases:read` |
 
+A note is 1 to 10,000 characters (`NOTE_MAX_LENGTH` in the SDK), kept with its line breaks, and can be added in any state, including after the decision. Reviewers see it on the case with "Through the API" in place of a name. Erasing a person keeps notes as part of the record of what was decided, so leave out personal details your record does not need, such as the customer's email address.
+
 A photo is sent as it arrived, after its SHA-256 is checked against the one taken on arrival. If they differ, the answer is `409` with `file_changed`. Every download is recorded in the case's audit log. The full case lists each evidence item with `hasFile`.
 
 Withdrawing answers `{ "status": "withdrawn", "state": "withdrawn" }`, or `409` with `final_state` when the case is already final. It stops the case and disables the customer's link. It does not erase anything: the case, its evidence and its audit log are kept for the retention periods in the policy. An admin erases a person's data from **People** in the console once their cases are final; see [ADR 0016](decisions/0016-erasure-keeps-the-decision.md) for what that removes and what it keeps.
