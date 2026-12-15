@@ -16,6 +16,7 @@ import {
   Timer,
   UserRound,
   X,
+  ShieldAlert,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -164,6 +165,7 @@ export function AppShell({
         { label: 'Policies', to: '/policies', icon: ScrollText, testId: 'nav-policies' },
         { label: 'Flows', to: '/flows', icon: Route, testId: 'nav-flows' },
         { label: 'Agents', to: '/agents', icon: Sparkles, testId: 'nav-agents' },
+        { label: 'Screening lists', to: '/lists', icon: ShieldAlert, testId: 'nav-lists' },
         { label: 'Providers', to: '/providers', icon: Plug, testId: 'nav-providers' },
       ],
     },

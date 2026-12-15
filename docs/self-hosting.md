@@ -112,9 +112,9 @@ ONNX Runtime, which runs the face models, would send usage telemetry to Microsof
 
 ## Sanctions lists
 
-Screening runs against OpenSanctions or a self-hosted `yente` when a workspace configures one in Settings. Without one, it uses a local index. Each workspace's admins fill that index by importing lists, and one workspace's lists never affect another's screening.
+Screening runs against OpenSanctions or a self-hosted `yente` when a workspace turns one on in Providers. Without one, it uses the workspace's own lists, and one workspace's lists never affect another's screening. Until a workspace has a list, screening has nothing to check names against and finds no matches: the screening queue says so and links to the lists page.
 
-Nothing downloads lists for you. Export the lists you screen against, convert them to this CSV with a header row, and import each one under a name:
+Nothing downloads lists for you. Export the lists you screen against to CSV and import each one under a name on the **Screening lists** page, which shows every list with its people, businesses and when it was last updated. Admins import and remove lists; everyone in the workspace can see them. The first row names the columns, in any order, separated by commas, semicolons or tabs. `id` and `name` are needed; the others are optional:
 
 ```
 id,name,type,program,nationality,birth_year
@@ -122,13 +122,15 @@ id,name,type,program,nationality,birth_year
 1002,Invented Trading Co,entity,FIXTURE,,
 ```
 
+To import from a script, post the same file with an admin's session:
+
 ```bash
 curl -X POST https://verify.example.com/api/v1/sanctions/import \
   -H 'Content-Type: application/json' -b "$SESSION_COOKIE" \
   -d "$(jq -n --arg csv "$(cat list.csv)" '{sourceList: "UN Consolidated", csv: $csv}')"
 ```
 
-Importing a list again replaces every entry under that name, so people who were delisted stop matching. Rows of type `entity` or `company` screen businesses, and all others screen people. Every row is recorded as a sanctions entry. A file can be up to 5 MB. The Providers page shows how many entries the workspace holds. Upgrading to the version that made the index per workspace empties it: import the lists again afterwards.
+Importing a list again replaces every entry under that name, so people who were delisted stop matching. A name that differs from an existing list's only in capitals is refused, so one list is not loaded twice. Rows with no id or no name are left out, and the answer gives their row numbers, counting the header as row 1. Rows of type `entity` or `company` screen businesses, and all others screen people. Every row is recorded as a sanctions entry. A file can be up to 5 MB; split a longer list and import each part under its own name. Removing a list stops screening against it; matches already found on cases stay. Imports and removals are recorded in the audit log. Upgrading to the version that made the lists per workspace empties them: import the lists again afterwards.
 
 ## Upgrades
 

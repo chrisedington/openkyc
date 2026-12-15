@@ -161,7 +161,7 @@ describe('Free government registry adapters (offline fixtures)', () => {
 describe('Screening, GDELT media, decision model, storage, and mail adapters', () => {
   it('parses official sanctions CSV and matches via LocalSanctionsAdapter and OpenSanctionsAdapter', async () => {
     const csv = `id,name,type,program,nationality,birth_year\n101,"Daniel Reyes Mora",individual,OFAC-SDN,VE,1961\n`;
-    const entries = parseOfficialSanctionsCsv(csv, 'OFAC_SDN');
+    const { entries } = parseOfficialSanctionsCsv(csv, 'OFAC_SDN');
     expect(entries).toHaveLength(1);
 
     const local = new LocalSanctionsAdapter(async () => entries);
