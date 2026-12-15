@@ -43,7 +43,8 @@ async function answerTo(t: TestServer, email: string, client = '203.0.113.10'): 
   }
 }
 
-const TOO_MANY = /^429 Too many codes were asked for this address/;
+const TOO_MANY_BODY = /^Too many codes were asked for this address/;
+const TOO_MANY = new RegExp(`^429 ${TOO_MANY_BODY.source.slice(1)}`);
 
 describe('sign-in codes on an invite-only server', () => {
   let t: TestServer;
@@ -100,6 +101,26 @@ describe('sign-in codes on an invite-only server', () => {
     }
     expect(codesTo(t, email)).toBe(CODES_PER_ADDRESS_PER_HOUR);
     expect(await answerTo(t, email, '198.51.100.99')).toMatch(TOO_MANY);
+  });
+
+  it('answers a request over the limit with 429 and a code the page can read', async () => {
+    const ask = () =>
+      t.server.app.request('/api/auth/email-otp/send-verification-otp', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: t.server.config.appUrl,
+          [CLIENT_IP_HEADER]: '192.0.2.90',
+        },
+        body: JSON.stringify({ email: 'over.the.limit@example.com', type: 'sign-in' }),
+      });
+    for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++) expect((await ask()).status).toBe(200);
+    const over = await ask();
+    expect(over.status).toBe(429);
+    expect(await over.json()).toMatchObject({
+      code: 'TOO_MANY_CODES',
+      message: expect.stringMatching(TOO_MANY_BODY),
+    });
   });
 
   it('tells a stranger to wait exactly as it tells an account holder', async () => {

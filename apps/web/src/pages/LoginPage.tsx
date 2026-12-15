@@ -46,6 +46,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
       });
       if (otpErr) {
         setError(otpErr.message ?? 'Could not send sign-in code.');
+        // Told to wait, the person may still hold a code sent earlier, so the code field opens.
+        if (otpErr.status === 429) setOtpSent(true);
       } else {
         setInfo(
           status?.mailTransport === 'log-mail'

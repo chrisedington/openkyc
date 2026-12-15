@@ -56,8 +56,24 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   // She proves the address with an emailed code, comes back to the invitation, and joins.
   await nina.getByTestId('tab-email-code').click();
   await nina.getByTestId('login-email-input').fill('nina.berg@example.com');
-  const seen = mailCount();
+  // Told to wait on her first request, she still gets the code field, for a code sent earlier.
+  await nina.route(
+    '**/api/auth/email-otp/send-verification-otp',
+    (route) =>
+      route.fulfill({
+        status: 429,
+        json: {
+          code: 'TOO_MANY_CODES',
+          message: 'Too many codes were asked for this address in the last hour.',
+        },
+      }),
+    { times: 1 },
+  );
   await nina.getByTestId('login-otp-submit').click();
+  await expect(nina.getByText('Too many codes were asked')).toBeVisible();
+  await expect(nina.getByTestId('login-otp-input')).toBeVisible();
+  const seen = mailCount();
+  await nina.getByTestId('login-otp-resend').click();
   const code = await nextSignInCode(seen);
   // Asking again sends the same code, so the first email still works.
   const resent = mailCount();
