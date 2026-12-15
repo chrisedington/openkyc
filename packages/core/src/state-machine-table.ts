@@ -184,6 +184,20 @@ export const TRANSITION_TABLE: readonly TransitionRow[] = [
     description: 'Reviewer claims case for review',
   },
   {
+    from: 'ready_for_review',
+    event: 'api_decided',
+    to: 'approved_or_declined',
+    allowedActors: ['api'],
+    description: 'The business decides through the API for a person it names, where the policy allows it',
+  },
+  {
+    from: 'ready_for_review',
+    event: 'api_decided',
+    to: 'awaiting_second_approval',
+    allowedActors: ['api'],
+    description: 'As above; the policy or the case rules need a second approver',
+  },
+  {
     from: 'in_review',
     event: 'released',
     to: 'ready_for_review',
