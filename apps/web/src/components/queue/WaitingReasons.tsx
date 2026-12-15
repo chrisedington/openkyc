@@ -1,11 +1,11 @@
+import type { CaseListItem } from '@openkyc/core';
 import {
   CHECK_REASON_CODES,
   CHECK_REASON_LABELS,
   FINAL_CASE_STATES,
   SERIOUS_REASON_CODES,
-  type CaseListItem,
   type CheckReasonCode,
-} from '@openkyc/core';
+} from '@openkyc/core/browser';
 import { CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { plural } from '../../lib/text.ts';

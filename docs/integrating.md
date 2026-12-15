@@ -135,7 +135,7 @@ Delivery is at least once. A delivery that fails, or gets no `2xx` within eight 
 - ignore an event whose `occurredAt` is older than the last one you applied for that case;
 - better still, read the case (step 4) when an event arrives, and act on what it says now.
 
-Answer with any `2xx` within eight seconds; do slow work after replying. If your endpoint was down for longer than a day, list the cases changed since then (`updatedSince`, section 6) to catch up.
+Answer with any `2xx` within eight seconds; do slow work after replying. Redirects are not followed, so register the final address: a `3xx` counts as a failure. If your endpoint was down for longer than a day, list the cases changed since then (`updatedSince`, section 6) to catch up.
 
 ## 4. Read the result
 

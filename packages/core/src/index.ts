@@ -18,6 +18,7 @@ export * from './workflow.ts';
 export * from './policy.ts';
 export * from './matching.ts';
 export * from './device-ip.ts';
+export * from './outbound-address.ts';
 export * from './security.ts';
 export * from './case-api.ts';
 export * from './case-status.ts';
