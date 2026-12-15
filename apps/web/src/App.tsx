@@ -12,7 +12,8 @@ import { InvitePage, NoWorkspacePage } from './pages/InvitePage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { SubjectsDirectoryPage } from './pages/SubjectsDirectoryPage.tsx';
-import { AgentsPage, AuditLogPage, RetentionPage, ScreeningQueuePage } from './pages/WorkspacePages.tsx';
+import { ScreeningPage } from './pages/ScreeningPage.tsx';
+import { AgentsPage, AuditLogPage, RetentionPage } from './pages/WorkspacePages.tsx';
 
 const ROUTE_LABELS: Record<string, string> = {
   cases: 'Cases',
@@ -105,7 +106,7 @@ function ProtectedApp() {
           path="/businesses"
           element={<SubjectsDirectoryPage key="business" kind="business" me={me} />}
         />
-        <Route path="/screening" element={<ScreeningQueuePage />} />
+        <Route path="/screening" element={<ScreeningPage />} />
         <Route path="/policies" element={<PoliciesPage />} />
         <Route path="/flows" element={<FlowsPage />} />
         <Route path="/agents" element={<AgentsPage />} />

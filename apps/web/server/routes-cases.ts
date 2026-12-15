@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import {
   CreateCaseSchema,
   ListCasesQuerySchema,
+  ListScreeningQuerySchema,
   ListSubjectsQuerySchema,
   publicCaseStatus,
   REVIEWER_ROLES,
@@ -34,6 +35,8 @@ import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { listedEvidence, openChecks } from './case-records.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
+import { INVALID_CURSOR } from './keyset.ts';
+import { listScreening } from './screening-list.ts';
 import { listSubjects } from './subject-list.ts';
 import { registerCaseDecisionRoutes } from './routes-case-decision.ts';
 import { registerEvidenceFileRoutes } from './routes-evidence-files.ts';
@@ -63,7 +66,7 @@ export function registerCaseRoutes(
       listCases(tx, authCtx.tenantId, userIdOf(authCtx), query.data),
     );
     if (!page.ok) {
-      return c.json({ error: 'invalid_cursor', message: 'Start again without a cursor.' }, 400);
+      return c.json(INVALID_CURSOR, 400);
     }
     return c.json({ cases: page.cases, nextCursor: page.nextCursor });
   });
@@ -238,28 +241,20 @@ export function registerCaseRoutes(
       listSubjects(tx, authCtx.tenantId, query.data),
     );
     if (!page.ok) {
-      return c.json({ error: 'invalid_cursor', message: 'Start again without a cursor.' }, 400);
+      return c.json(INVALID_CURSOR, 400);
     }
     return c.json({ subjects: page.subjects, nextCursor: page.nextCursor });
   });
 
   app.get('/api/v1/screening', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
-    const status = c.req.query('status');
-    const rows = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const list = await tx
-        .select({
-          match: screeningMatches,
-          caseRef: cases.referenceCode,
-          caseState: cases.state,
-        })
-        .from(screeningMatches)
-        .innerJoin(cases, eq(screeningMatches.caseId, cases.id))
-        .where(eq(screeningMatches.tenantId, authCtx.tenantId))
-        .orderBy(desc(screeningMatches.createdAt));
-      return status ? list.filter((r) => r.match.status === status) : list;
-    });
-    return c.json({ matches: rows });
+    const query = ListScreeningQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: 'validation_error', issues: query.error.issues }, 400);
+    const page = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      listScreening(tx, authCtx.tenantId, query.data),
+    );
+    if (!page.ok) return c.json(INVALID_CURSOR, 400);
+    return c.json({ matches: page.matches, nextCursor: page.nextCursor, counts: page.counts });
   });
 
   registerCaseActionRoutes(app, runtime, auth, config);

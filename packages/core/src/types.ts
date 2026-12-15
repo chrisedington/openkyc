@@ -96,6 +96,14 @@ export const SCREENING_MATCH_STATUSES = [
 ] as const;
 export type ScreeningMatchStatus = (typeof SCREENING_MATCH_STATUSES)[number];
 
+/** Matches that still need a person. A case with one cannot be approved as it is. */
+export const OPEN_SCREENING_STATUSES = [
+  'pending',
+  'escalated',
+] as const satisfies readonly ScreeningMatchStatus[];
+export const isOpenScreeningStatus = (status: string): boolean =>
+  (OPEN_SCREENING_STATUSES as readonly string[]).includes(status);
+
 export const PersonProfileSchema = z.object({
   fullName: z.string().min(1).max(200),
   dateOfBirth: z
