@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './reason-codes.ts';
 export * from './state-machine.ts';
+export { screeningFinished } from './api-decision.ts';
 export * from './mrz.ts';
 export * from './mrz-ocr.ts';
 export * from './za-id.ts';

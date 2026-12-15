@@ -24,6 +24,22 @@ export type CaseEvent =
       hasConfirmedSanctions?: boolean;
       riskLevel?: RiskLevel;
     }
+  | {
+      /**
+       * A person in the business's own system decided, and the business recorded it with an API key.
+       * OpenKYC cannot verify who that person is: `decidedBy` is the business's ID for them.
+       */
+      type: 'api_decided';
+      outcome: 'approved' | 'declined';
+      reason: string;
+      decidedBy: string;
+      apiKeyId: string;
+      riskLevel: RiskLevel;
+      possibleMatchCount: number;
+      hasConfirmedSanctions: boolean;
+      /** From `screeningFinished`: screening ran for every name, whatever it found. */
+      screeningFinished: boolean;
+    }
   | { type: 'confirmed'; reason?: string }
   | { type: 'disagreed'; reason: string }
   | { type: 'withdrawn'; reason: string };
@@ -111,7 +127,15 @@ export type TransitionRefusalCode =
   | 'unauthorized_actor'
   | 'guard_failed'
   | 'missing_reason'
-  | 'same_reviewer';
+  | 'same_reviewer'
+  | 'claimed_by_reviewer'
+  | 'api_decisions_off'
+  | 'api_approvals_off'
+  | 'missing_decider'
+  | 'confirmed_sanctions'
+  | 'screening_unresolved'
+  | 'investigation_incomplete'
+  | 'screening_not_finished';
 
 export const TRANSITION_TABLE: readonly TransitionRow[] = [
   {

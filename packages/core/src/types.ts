@@ -179,6 +179,17 @@ export const PolicyConfigSchema = z.object({
     requiredOnConfirmedSanctions: z.boolean().default(true),
   }),
   allowAutomaticRfi: z.boolean().default(false),
+  /**
+   * Whether a person in the business's own system may decide a case through the API, for a case
+   * waiting in the review queue. Off unless set; absent in policies written before it existed.
+   */
+  apiDecisions: z
+    .object({
+      enabled: z.boolean().default(false),
+      /** Declining is the business's own risk call; approving through the API is a separate choice. */
+      allowApprove: z.boolean().default(false),
+    })
+    .optional(),
   timeouts: z.object({
     applicantHours: z.number().int().positive().default(336),
     investigationMinutes: z.number().int().positive().default(60),

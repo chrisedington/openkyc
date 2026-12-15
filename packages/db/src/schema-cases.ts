@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type {
   CaseState,
+  CheckStatus,
   DeviceIpSnapshot,
   LivenessPose,
   LivenessProgress,
@@ -228,7 +229,7 @@ export const checks = pgTable(
       .references(() => cases.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
     label: text('label').notNull(),
-    status: text('status').notNull().default('pending'),
+    status: text('status').$type<CheckStatus>().notNull().default('pending'),
     detail: text('detail').notNull().default(''),
     evidenceIds: jsonb('evidence_ids').$type<string[]>().notNull().default([]),
     riskPoints: integer('risk_points').notNull().default(0),

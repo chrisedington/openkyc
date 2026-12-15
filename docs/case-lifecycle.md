@@ -46,6 +46,8 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | `investigating` | `information_needed` | `awaiting_applicant` | worker | policy allows automatic requests |
 | `investigating` | `investigation_timed_out` | `ready_for_review` | scheduler | sets `incomplete` flag |
 | `ready_for_review` | `claimed` | `in_review` | reviewer | reviewer has the role for this queue |
+| `ready_for_review` | `api_decided` | `approved` / `declined` | API key, for a person the business names | policy allows API decisions (and approvals, for an approval); written reason; an approval has no possible or confirmed sanctions match, a finished investigation and finished screening; policy needs no second approver |
+| `ready_for_review` | `api_decided` | `awaiting_second_approval` | API key, for a person the business names | as above; policy needs a second approver |
 | `in_review` | `released` | `ready_for_review` | reviewer | |
 | `in_review` | `claim_expired` | `ready_for_review` | scheduler | |
 | `in_review` | `information_requested` | `awaiting_applicant` | reviewer | written reason |
@@ -56,6 +58,8 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | any non-final | `withdrawn` | `withdrawn` | operator, API | written reason |
 
 A decline never happens automatically. A case with a confirmed sanctions match can only be decided by a person.
+
+`api_decided` records a decision a person made in the business's own system ([ADR 0013](decisions/0013-decisions-from-the-business-system.md)). It applies only to a case in the queue: a case a reviewer has claimed is theirs, and the API is refused with `claimed_by_reviewer`.
 
 ## Implementation notes
 
