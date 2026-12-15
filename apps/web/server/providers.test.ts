@@ -154,13 +154,15 @@ describe('saving a provider', () => {
       family: 'model',
       provider: 'ollama',
       enabled: true,
-      settings: { judgeModelIds: ['llama3.2'] },
+      settings: { judgeModelIds: ['llama3.2'], baseUrl: 'http://models.internal:11434/v1' },
     });
 
     const res = await t.request('/api/v1/providers', withAuth({ cookie: e.reviewer }));
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).not.toContain('sk-secret-e');
+    // The address of a self-hosted server is for admins.
+    expect(text).not.toContain('models.internal');
     const body = JSON.parse(text) as {
       models: { judges: Array<{ id: string; kind: string }>; summary: unknown };
     };
@@ -169,5 +171,17 @@ describe('saving a provider', () => {
       ['judge:openrouter:vendor/e', 'text'],
     ]);
     expect(body.models.summary).toEqual({ provider: 'openrouter', modelId: 'vendor/s' });
+  });
+
+  it('shows an admin the whole of each provider’s settings, but never its key', async () => {
+    const f = await workspace('Judges F');
+    await save(f.admin, {
+      family: 'model',
+      provider: 'ollama',
+      enabled: true,
+      settings: { baseUrl: 'http://models.internal:11434/v1' },
+    });
+    const text = await (await t.request('/api/v1/providers', withAuth({ cookie: f.admin }))).text();
+    expect(text).toContain('models.internal');
   });
 });

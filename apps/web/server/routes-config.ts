@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, count, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ADMIN_ROLES, JudgeModelIdsSchema, needsApiKey, planModels } from '@openkyc/core';
+import { ADMIN_ROLES, isAdminRole, JudgeModelIdsSchema, needsApiKey, planModels } from '@openkyc/core';
 import {
   appendAuditEvent,
   getOrCreateTenantDek,
@@ -115,6 +115,27 @@ const PROVIDER_CATALOG = [
   },
 ] as const;
 
+/** What a member who is not an admin sees of a saved provider: whether it is on, and its models. */
+function memberView(row: {
+  family: string;
+  provider: string;
+  enabled: boolean;
+  hasCredentials: boolean;
+  settings: Record<string, unknown>;
+}) {
+  const { modelId, judgeModelIds } = row.settings;
+  return {
+    family: row.family,
+    provider: row.provider,
+    enabled: row.enabled,
+    hasCredentials: row.hasCredentials,
+    settings: {
+      ...(modelId === undefined ? {} : { modelId }),
+      ...(judgeModelIds === undefined ? {} : { judgeModelIds }),
+    },
+  };
+}
+
 const ProviderSaveSchema = z.object({
   family: z.string().min(1),
   provider: z.string().min(1),
@@ -132,7 +153,8 @@ export function registerConfigRoutes(
   const guard = createGuard(runtime, auth);
 
   // Every member may see which providers are on and which models judge; only an admin changes them.
-  // Keys never leave the server.
+  // Keys never leave the server, and only an admin sees the rest of a provider's settings, such as
+  // the address of a self-hosted server.
   app.get('/api/v1/providers', guard({ sessionOnly: true }), async (c) => {
     const authCtx = sessionAuth(c);
     const configured = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
@@ -156,9 +178,10 @@ export function registerConfigRoutes(
       .from(sanctionsEntries)
       .where(eq(sanctionsEntries.tenantId, authCtx.tenantId));
     const rows = configured.map((r) => ({ ...r, hasCredentials: Boolean(r.hasCredentials) }));
+    const admin = isAdminRole(authCtx.role);
     return c.json({
       catalog: PROVIDER_CATALOG,
-      configured: rows,
+      configured: admin ? rows : rows.map(memberView),
       models: planModels(rows.map((r) => ({ ...r, hasKey: r.hasCredentials }))),
       sanctionsIndexCount: sanctions?.count ?? 0,
     });
