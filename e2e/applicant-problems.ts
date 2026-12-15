@@ -1,6 +1,7 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { expectAccessible, expectAccessibleScreen } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot } from './helpers.ts';
+import { announcer, sendPhotoWith } from './announcements.ts';
 
 /**
  * What an applicant on a phone meets when something goes wrong: a link that does not work, a file
@@ -42,18 +43,24 @@ export async function applicantProblemsSayWhatToDo(page: Page, browser: Browser)
     buffer: Buffer.from('%PDF-1.7\n% Not a photo\n%%EOF\n'),
   });
   await expect(applicant.getByTestId('capture-id_front-error')).toBeVisible({ timeout: 20_000 });
+  // The refusal is an alert of its own; the status region no longer says it is uploading.
+  await expect(announcer(applicant)).toHaveText('');
   await expect(applicant.getByTestId('applicant-next-button')).toBeDisabled();
   await expectAccessible(applicant, 'ID document, not a photo');
   await maybeShot(applicant, '24a-applicant-not-a-photo-mobile.png');
 
-  // A photo with no machine-readable zone in it: the server says what to retake.
-  await input.setInputFiles(fixture('person-a-portrait'));
+  // A photo with no machine-readable zone in it: the server says what to retake, a screen reader
+  // hears it, and focus moves to Retake as the button that was pressed gives way to the advice.
+  await sendPhotoWith(applicant, 'capture-id_front-choose-file', fixture('person-a-portrait'));
   await expect(applicant.getByTestId('capture-id_front-retake-advice')).toBeVisible({ timeout: 30_000 });
+  await expect(announcer(applicant)).toHaveText(/^This photo may be hard to check\..*two lines of code/);
+  await expect(applicant.getByTestId('capture-id_front-retake')).toBeFocused();
   await expectAccessible(applicant, 'ID document, retake');
   await maybeShot(applicant, '24b-applicant-retake-mobile.png');
 
-  await input.setInputFiles(fixture('specimen-passport-photo'));
+  await sendPhotoWith(applicant, 'capture-id_front-retake', fixture('specimen-passport-photo'));
   await expect(applicant.getByTestId('capture-id_front-done')).toBeVisible({ timeout: 30_000 });
+  await expect(applicant.getByTestId('capture-id_front-choose-file')).toBeFocused();
   await applicant.getByTestId('applicant-next-button').click();
 
   // A refused camera says how to allow it, offers to try again, and never traps the person.

@@ -1,6 +1,7 @@
 import { DEFAULT_BRAND_COLOR, textColorOn } from '@openkyc/core/browser';
 import { Lock, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { Announcer } from './announcer.tsx';
 
 export interface Brand {
   name: string;
@@ -90,20 +91,22 @@ export function ApplicantShell(props: {
   children: ReactNode;
 }) {
   return (
-    <div
-      className="flex min-h-dvh flex-col items-center bg-ink-50 sm:justify-center sm:px-4 sm:py-10"
-      data-testid="applicant-flow-page"
-    >
-      <div className="flex w-full max-w-[440px] flex-1 flex-col bg-white sm:flex-none sm:rounded-3xl sm:shadow-[var(--elev-md)]">
-        <ApplicantHeader brand={props.brand} progress={props.progress} />
-        <main className="flex flex-1 flex-col px-5 pb-5 sm:px-7 sm:pb-7">{props.children}</main>
-        <footer className="flex items-center justify-center gap-1.5 border-t border-border px-5 py-3.5 text-[11.5px] text-ink-500">
-          <Lock size={11} /> Encrypted · Verified with
-          <span className="inline-flex items-center gap-1 font-medium text-ink-600">
-            <ShieldCheck size={12} className="text-brand" /> OpenKYC
-          </span>
-        </footer>
+    <Announcer>
+      <div
+        className="flex min-h-dvh flex-col items-center bg-ink-50 sm:justify-center sm:px-4 sm:py-10"
+        data-testid="applicant-flow-page"
+      >
+        <div className="flex w-full max-w-[440px] flex-1 flex-col bg-white sm:flex-none sm:rounded-3xl sm:shadow-[var(--elev-md)]">
+          <ApplicantHeader brand={props.brand} progress={props.progress} />
+          <main className="flex flex-1 flex-col px-5 pb-5 sm:px-7 sm:pb-7">{props.children}</main>
+          <footer className="flex items-center justify-center gap-1.5 border-t border-border px-5 py-3.5 text-[11.5px] text-ink-500">
+            <Lock size={11} /> Encrypted · Verified with
+            <span className="inline-flex items-center gap-1 font-medium text-ink-600">
+              <ShieldCheck size={12} className="text-brand" /> OpenKYC
+            </span>
+          </footer>
+        </div>
       </div>
-    </div>
+    </Announcer>
   );
 }

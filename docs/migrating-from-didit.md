@@ -38,7 +38,7 @@ A map from Didit's session API to OpenKYC, for a business that uses Didit's host
 | `session_token` | `applicantToken` |
 | `status: "Not Started"` | `status: "awaiting_applicant"` |
 
-The return redirect carries `caseId` and `status` where Didit's carried `verificationSessionId` and `status`.
+The return redirect carries `caseId` and `status` where Didit's carried `verificationSessionId` and `status`. Didit redirects as soon as the customer finishes. OpenKYC first shows them their reference with a button back to you, and goes by itself after 20 seconds.
 
 ## Statuses
 
