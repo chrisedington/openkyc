@@ -1,14 +1,51 @@
 import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 
+/** An admin changes a time limit by typing, and the countries the policy marks high risk. */
+async function editLimitsAndCountries(page: Page): Promise<void> {
+  const applicant = page.getByTestId('policy-timeout-applicant');
+  await applicant.clear();
+  await applicant.pressSequentially('0');
+  await expect(page.getByTestId('policy-timeout-applicant-error')).toHaveText('At least 1 hour.');
+  await expect(page.getByTestId('publish-policy-button')).toBeDisabled();
+  await applicant.scrollIntoViewIfNeeded();
+  await maybeShot(page, '16a-policy-invalid-desktop.png', { fullPage: false });
+  await applicant.clear();
+  await applicant.pressSequentially('72');
+  await expect(page.getByTestId('policy-timeout-applicant-error')).toHaveCount(0);
+  await expect(page.getByText('3 days')).toBeVisible();
+
+  const country = page.getByTestId('policy-country-input');
+  await country.fill('irn');
+  await country.press('Enter');
+  await expect(page.getByTestId('policy-country-error')).toHaveText('IR is already on the list.');
+  await country.fill('cub');
+  await country.press('Enter');
+  await expect(page.getByTestId('policy-country-CU')).toContainText('Cuba');
+  await page.getByTestId('policy-country-remove-MM').click();
+  await expect(page.getByTestId('policy-country-MM')).toHaveCount(0);
+
+  // A draft stays while another policy is open.
+  await expect(page.getByTestId('policy-edited-kyc-standard')).toBeVisible();
+  await page.getByTestId('select-policy-kyb-standard').click();
+  await expect(page.getByTestId('publish-policy-button')).toHaveText(/No changes/);
+  await page.getByTestId('select-policy-kyc-standard').click();
+  await expect(applicant).toHaveValue('72');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('policy-country-CU').scrollIntoViewIfNeeded();
+  await maybeShot(page, '16c-policy-unpublished-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
 /**
- * An admin lets the business decline through the API, keeps closed cases' data for seven years, and
- * publishes the policy. The page keeps the choices, and a case opened afterwards is held to the
- * version just published.
+ * An admin lets the business decline through the API, keeps closed cases' data for seven years,
+ * gives the applicant three days, changes the high-risk countries and publishes the policy. The page
+ * keeps the choices, and a case opened afterwards is held to the version just published.
  */
 export async function allowApiDeclines(page: Page): Promise<void> {
   await page.goto('/policies');
   await expect(page.getByTestId('policies-page')).toBeVisible();
+  await expect(page.getByTestId('publish-policy-button')).toBeDisabled();
   const declines = page.getByTestId('policy-api-decisions');
   const approvals = page.getByTestId('policy-api-approvals');
   await expect(declines).not.toBeChecked();
@@ -18,6 +55,7 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   await expect(approvals).toBeEnabled();
   await expect(approvals).not.toBeChecked();
   await page.getByTestId('policy-retention-closed').fill('2555');
+  await editLimitsAndCountries(page);
   await page.getByTestId('publish-policy-button').click();
   const published = page.getByText(/Published kyc-standard v(\d+)\. New cases use it/);
   await expect(published).toBeVisible();
@@ -28,6 +66,10 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   await expect(page.getByTestId('policy-api-decisions')).toBeChecked();
   await expect(page.getByTestId('policy-api-approvals')).not.toBeChecked();
   await expect(page.getByTestId('policy-retention-closed')).toHaveValue('2555');
+  await expect(page.getByTestId('policy-timeout-applicant')).toHaveValue('72');
+  await expect(page.getByTestId('policy-country-CU')).toBeVisible();
+  await expect(page.getByTestId('policy-country-MM')).toHaveCount(0);
+  await expect(page.getByTestId('publish-policy-button')).toBeDisabled();
   // The list holds each policy once, at its newest version.
   await expect(page.getByTestId('select-policy-kyc-standard')).toHaveCount(1);
   await expect(page.getByTestId('select-policy-kyc-standard')).toContainText(`v${version}`);
