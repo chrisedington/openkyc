@@ -186,22 +186,26 @@ export async function runScreeningAndMediaSpecialist(
     });
   }
 
-  const primary = uniqueTargets[0];
-  if (runMedia && primary) {
-    let articles: MediaArticle[] | null = null;
-    let mediaGap: 'provider_not_configured' | 'search_failed' = 'provider_not_configured';
-    if (adapters.media) {
-      try {
-        articles = await adapters.media.search({ name: primary.name, limit: 5 });
-      } catch {
-        mediaGap = 'search_failed';
+  if (runMedia && uniqueTargets.length > 0) {
+    if (!adapters.media) {
+      checks.push(mediaNotRun('provider_not_configured'));
+    } else {
+      const searches: Array<{ name: string; articles: MediaArticle[] }> = [];
+      let failedCount = 0;
+      for (const target of uniqueTargets) {
+        try {
+          const articles = await adapters.media.search({ name: target.name, limit: 5 });
+          searches.push({ name: target.name, articles });
+        } catch {
+          failedCount++;
+        }
       }
+      checks.push(
+        searches.length > 0
+          ? await judgeMedia(adapters, ledger, adapters.media.descriptor.name, searches, failedCount)
+          : mediaNotRun('search_failed'),
+      );
     }
-    checks.push(
-      adapters.media && articles
-        ? await judgeMedia(adapters, ledger, primary.name, adapters.media.descriptor.name, articles)
-        : mediaNotRun(mediaGap),
-    );
   }
 
   return { checks, claims, matches };
@@ -233,79 +237,96 @@ function mediaNotRun(reason: 'provider_not_configured' | 'search_failed'): Check
 async function judgeMedia(
   adapters: AgentAdapters,
   ledger: EvidenceLedger,
-  name: string,
   source: string,
-  articles: MediaArticle[],
+  searches: Array<{ name: string; articles: MediaArticle[] }>,
+  failedCount: number,
 ): Promise<CheckResult> {
   const relevant: Array<{
+    subjectName: string;
     title: string;
     url: string;
     probability: number;
     severity: string;
     votes?: Array<{ modelId: string; probability: number; severity: string }>;
   }> = [];
-  const unjudged: Array<{ title: string; url: string }> = [];
+  const unjudged: Array<{ subjectName: string; title: string; url: string }> = [];
   const unjudgedBy: JudgmentFailure[] = [];
-  for (const art of articles) {
-    const judged = await judge(adapters.decisionModel, (model) =>
-      model.judgeAdverseMedia({
-        subjectName: name,
-        articleTitle: art.title,
-        articleSnippet: art.snippet ?? art.title,
-      }),
-    );
-    if (!judged.ok) {
-      unjudged.push({ title: art.title, url: art.url });
-      unjudgedBy.push(...judged.failures);
-      continue;
-    }
-    const j = judged.judgment;
-    if (j.relevantFinancialCrimeProbability >= JUDGMENT_LINES.mediaRelevant) {
-      relevant.push({
-        title: art.title,
-        url: art.url,
-        probability: j.relevantFinancialCrimeProbability,
-        severity: j.severity,
-        ...(j.votes
-          ? {
-              votes: j.votes.map((v) => ({
-                modelId: v.modelId,
-                probability: v.relevantFinancialCrimeProbability,
-                severity: v.severity,
-              })),
-            }
-          : {}),
-      });
+  const articleCount = searches.reduce((sum, search) => sum + search.articles.length, 0);
+  for (const { name, articles } of searches) {
+    for (const art of articles) {
+      const judged = await judge(adapters.decisionModel, (model) =>
+        model.judgeAdverseMedia({
+          subjectName: name,
+          articleTitle: art.title,
+          articleSnippet: art.snippet ?? art.title,
+        }),
+      );
+      if (!judged.ok) {
+        unjudged.push({ subjectName: name, title: art.title, url: art.url });
+        unjudgedBy.push(...judged.failures);
+        continue;
+      }
+      const j = judged.judgment;
+      if (j.relevantFinancialCrimeProbability >= JUDGMENT_LINES.mediaRelevant) {
+        relevant.push({
+          subjectName: name,
+          title: art.title,
+          url: art.url,
+          probability: j.relevantFinancialCrimeProbability,
+          severity: j.severity,
+          ...(j.votes
+            ? {
+                votes: j.votes.map((v) => ({
+                  modelId: v.modelId,
+                  probability: v.relevantFinancialCrimeProbability,
+                  severity: v.severity,
+                })),
+              }
+            : {}),
+        });
+      }
     }
   }
   const mediaEv = ledger.addEvidence({
     kind: 'media_result',
-    title: `Adverse media search · ${articles.length} article(s)`,
+    title: `Adverse media search · ${articleCount} article(s) across ${searches.length} name(s)`,
     source,
-    metadata: { articlesChecked: articles.length, relevant, unjudged },
+    metadata: {
+      articlesChecked: articleCount,
+      searchedCount: searches.length,
+      failedCount,
+      relevant,
+      unjudged,
+    },
   });
-  const clear = relevant.length === 0 && unjudged.length === 0;
+  const clear = relevant.length === 0 && unjudged.length === 0 && failedCount === 0;
   return {
     id: `chk_med_${randomUUID().slice(0, 8)}`,
     kind: 'adverse_media',
     label: 'Adverse media',
     status: clear ? 'passed' : 'review',
     detail:
-      relevant.length > 0
-        ? `${relevant.length} potentially adverse article(s) flagged`
-        : unjudged.length > 0
-          ? `${unjudged.length} of ${articles.length} articles could not be judged`
-          : `${articles.length} articles checked · 0 relevant`,
+      failedCount > 0
+        ? `Media search failed for ${failedCount} name(s); ${articleCount} article(s) checked`
+        : relevant.length > 0
+          ? `${relevant.length} potentially adverse article(s) flagged`
+          : unjudged.length > 0
+            ? `${unjudged.length} of ${articleCount} articles could not be judged`
+            : `${articleCount} articles checked across ${searches.length} name(s) · 0 relevant`,
     evidenceIds: [mediaEv.id],
     riskPoints: relevant.length > 0 ? 18 : 0,
     warnings: [
-      ...relevant.map((r) => `Adverse media (${r.severity}): ${r.title}`),
+      ...relevant.map((r) => `Adverse media (${r.severity}) for ${r.subjectName}: ${r.title}`),
       ...(unjudgedBy.length > 0 ? [judgmentUnavailableWarning(unjudgedBy)] : []),
+      ...(failedCount > 0
+        ? ['Adverse media was not searched for some names. Run the investigation again before deciding.']
+        : []),
     ],
     reasonCodes: [
       ...(relevant.length > 0 ? (['ADVERSE_MEDIA_FOUND'] as const) : []),
       ...(unjudged.length > 0 ? (['DECISION_MODEL_UNAVAILABLE'] as const) : []),
+      ...(failedCount > 0 ? (['PROVIDER_UNREACHABLE'] as const) : []),
     ],
-    data: { articlesChecked: articles.length, relevant, unjudged },
+    data: { articlesChecked: articleCount, searchedCount: searches.length, failedCount, relevant, unjudged },
   };
 }
