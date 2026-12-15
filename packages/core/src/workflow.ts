@@ -49,7 +49,6 @@ export const WorkflowBranchRuleSchema = z.object({
     z.object({ kind: z.literal('device_vpn_detected') }),
   ]),
   action: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('require_step'), stepKind: z.enum(WORKFLOW_STEP_KINDS) }),
     z.object({ kind: z.literal('route_review'), reason: z.string().min(1) }),
     z.object({ kind: z.literal('require_second_approval'), reason: z.string().min(1) }),
     z.object({ kind: z.literal('add_tag'), tag: z.string().min(1) }),
@@ -113,22 +112,18 @@ export interface WorkflowEvalContext {
 }
 
 export interface WorkflowEvalResult {
-  extraRequiredSteps: WorkflowStepKind[];
   forceReviewReasons: string[];
   forceSecondApprovalReasons: string[];
   tags: string[];
-  matchedBranchIds: string[];
 }
 
 export function evaluateWorkflowBranches(
   workflow: WorkflowDefinition,
   ctx: WorkflowEvalContext,
 ): WorkflowEvalResult {
-  const extraRequiredSteps = new Set<WorkflowStepKind>();
   const forceReviewReasons: string[] = [];
   const forceSecondApprovalReasons: string[] = [];
   const tags = new Set<string>();
-  const matchedBranchIds: string[] = [];
 
   for (const branch of workflow.branches) {
     let matched = false;
@@ -156,12 +151,8 @@ export function evaluateWorkflowBranches(
     }
 
     if (!matched) continue;
-    matchedBranchIds.push(branch.id);
 
     switch (branch.action.kind) {
-      case 'require_step':
-        extraRequiredSteps.add(branch.action.stepKind);
-        break;
       case 'route_review':
         forceReviewReasons.push(branch.action.reason);
         break;
@@ -180,13 +171,7 @@ export function evaluateWorkflowBranches(
     }
   }
 
-  return {
-    extraRequiredSteps: [...extraRequiredSteps],
-    forceReviewReasons,
-    forceSecondApprovalReasons,
-    tags: [...tags],
-    matchedBranchIds,
-  };
+  return { forceReviewReasons, forceSecondApprovalReasons, tags: [...tags] };
 }
 
 export const STARTER_KYC_WORKFLOW: WorkflowDefinition = {
