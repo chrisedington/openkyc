@@ -75,7 +75,9 @@ async function fromMrz(
         ...(mrz.isExpired ? ['the document has expired'] : []),
         ...cross.comparisons.filter((c) => !c.matches).map((c) => `${c.field} differs from the application`),
       ],
-      extractedTextSummary: `${holder} · ${mrz.documentNumber ? 'document number read' : 'no document number'}`,
+      extractedTextSummary: [holder, mrz.documentNumber ? 'document number read' : '']
+        .filter(Boolean)
+        .join(' · '),
       declaredName: person?.fullName,
     }),
   );
