@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { OpenKycDb, TenantTx } from './client.ts';
+import { JOB_LEASE_MS, jobMove, type JobStatus } from './job-lifecycle.ts';
 import { jobs } from './schema-ops.ts';
 
 export type JobType =
@@ -23,12 +24,15 @@ export interface EnqueueJobInput {
   maxAttempts?: number;
 }
 
+/** A job that will still run, or is running: enqueueing it again under its key is a no-op. */
+const IN_FLIGHT: JobStatus[] = ['queued', 'running'];
+
 export async function enqueueJob(dbOrTx: OpenKycDb | TenantTx, input: EnqueueJobInput): Promise<string> {
   if (input.idempotencyKey) {
     const existing = await dbOrTx
       .select({ id: jobs.id })
       .from(jobs)
-      .where(and(eq(jobs.idempotencyKey, input.idempotencyKey), inArray(jobs.status, ['queued', 'running'])))
+      .where(and(eq(jobs.idempotencyKey, input.idempotencyKey), inArray(jobs.status, IN_FLIGHT)))
       .limit(1);
     if (existing[0]) {
       return existing[0].id;
@@ -58,14 +62,19 @@ export async function cancelCaseTimers(dbOrTx: OpenKycDb | TenantTx, caseId: str
     'timer.claim_lease',
     'timer.second_approval_sla',
   ];
+  const cancel = jobMove('cancel');
   await dbOrTx
     .update(jobs)
-    .set({ status: 'cancelled', completedAt: new Date() })
-    .where(and(eq(jobs.caseId, caseId), inArray(jobs.type, timerTypes), eq(jobs.status, 'queued')));
+    .set({ status: cancel.to, completedAt: new Date() })
+    .where(
+      and(eq(jobs.caseId, caseId), inArray(jobs.type, timerTypes), inArray(jobs.status, [...cancel.from])),
+    );
 }
 
+/** A job a worker holds. Only that worker can finish it, and only while it renews the lease. */
 export interface ClaimedJob {
   id: string;
+  workerId: string;
   tenantId: string | null;
   caseId: string | null;
   type: JobType;
@@ -75,18 +84,19 @@ export interface ClaimedJob {
 }
 
 export async function claimNextJob(db: OpenKycDb, workerId: string): Promise<ClaimedJob | null> {
+  const claim = jobMove('claim');
   const result = await db.execute(sql`
     WITH next_job AS (
       SELECT id
       FROM jobs
-      WHERE status = 'queued'
+      WHERE status IN ${claim.from}
         AND run_at <= NOW()
       ORDER BY run_at ASC, created_at ASC
       LIMIT 1
       FOR UPDATE SKIP LOCKED
     )
     UPDATE jobs
-    SET status = 'running',
+    SET status = ${claim.to},
         locked_at = NOW(),
         locked_by = ${workerId},
         attempts = attempts + 1
@@ -110,6 +120,7 @@ export async function claimNextJob(db: OpenKycDb, workerId: string): Promise<Cla
   if (!row) return null;
   return {
     id: row.id,
+    workerId,
     tenantId: row.tenant_id,
     caseId: row.case_id,
     type: row.type as JobType,
@@ -119,29 +130,91 @@ export async function claimNextJob(db: OpenKycDb, workerId: string): Promise<Cla
   };
 }
 
-export async function completeJob(db: OpenKycDb, jobId: string): Promise<void> {
-  await db
+/** Only the worker that holds the job, and only from a status the move starts from. */
+const heldBy = (job: Pick<ClaimedJob, 'id' | 'workerId'>, from: readonly JobStatus[]) =>
+  and(eq(jobs.id, job.id), eq(jobs.lockedBy, job.workerId), inArray(jobs.status, [...from]));
+
+/** Marks a job done. False when the worker no longer held it: its lease lapsed and the job moved on. */
+export async function completeJob(db: OpenKycDb, job: Pick<ClaimedJob, 'id' | 'workerId'>): Promise<boolean> {
+  const succeed = jobMove('succeed');
+  const done = await db
     .update(jobs)
-    .set({ status: 'completed', completedAt: new Date(), lastError: null })
-    .where(eq(jobs.id, jobId));
+    .set({ status: succeed.to, completedAt: new Date(), lastError: null })
+    .where(heldBy(job, succeed.from))
+    .returning({ id: jobs.id });
+  return done.length > 0;
 }
 
-export async function failJob(
-  db: OpenKycDb,
-  job: Pick<ClaimedJob, 'id' | 'attempts' | 'maxAttempts'>,
-  errorMessage: string,
-): Promise<void> {
-  const retryable = job.attempts < job.maxAttempts;
-  const backoffSec = Math.min(3600, Math.pow(2, job.attempts) * 10);
-  const nextRunAt = new Date(Date.now() + backoffSec * 1000);
+type FailingJob = Pick<ClaimedJob, 'id' | 'workerId' | 'attempts' | 'maxAttempts'>;
 
-  await db
+async function settleFailure(
+  db: OpenKycDb,
+  job: FailingJob,
+  errorMessage: string,
+  move: 'error' | 'stall',
+  lapsedBefore?: Date,
+): Promise<JobStatus | null> {
+  const retry = job.attempts < job.maxAttempts;
+  const { from, to } = jobMove(move, retry);
+  const backoffSec = Math.min(3600, Math.pow(2, job.attempts) * 10);
+  const moved = await db
     .update(jobs)
     .set({
-      status: retryable ? 'queued' : 'failed',
-      runAt: retryable ? nextRunAt : undefined,
+      status: to,
+      runAt: retry ? new Date(Date.now() + backoffSec * 1000) : undefined,
       lastError: errorMessage.slice(0, 1000),
-      completedAt: retryable ? null : new Date(),
+      completedAt: retry ? null : new Date(),
     })
-    .where(eq(jobs.id, job.id));
+    .where(and(heldBy(job, from), lapsedBefore ? lt(jobs.lockedAt, lapsedBefore) : undefined))
+    .returning({ id: jobs.id });
+  return moved.length > 0 ? to : null;
+}
+
+/**
+ * Records a handler's error: the job waits and runs again while attempts remain, or fails. Returns
+ * where it went, or null when the worker no longer held it.
+ */
+export const failJob = (db: OpenKycDb, job: FailingJob, errorMessage: string) =>
+  settleFailure(db, job, errorMessage, 'error');
+
+/** Tells the queue the worker is still on the job, so it is not released to another. */
+export async function renewJobLease(
+  db: OpenKycDb,
+  job: Pick<ClaimedJob, 'id' | 'workerId'>,
+): Promise<boolean> {
+  const renewed = await db
+    .update(jobs)
+    .set({ lockedAt: new Date() })
+    .where(heldBy(job, ['running']))
+    .returning({ id: jobs.id });
+  return renewed.length > 0;
+}
+
+/** What a released job keeps in place of a handler's error. */
+export const STALLED_JOB_ERROR = 'The worker stopped before this job finished.';
+
+/**
+ * Releases jobs whose worker stopped renewing the lease (killed, crashed or cut off from the
+ * database) the way an error would: back to the queue after a delay while attempts remain, or failed.
+ * A job that takes its worker down every time therefore ends, rather than holding its idempotency key
+ * for good.
+ */
+export async function releaseStalledJobs(
+  db: OpenKycDb,
+  now = new Date(),
+): Promise<{ requeued: number; failed: number }> {
+  const lapsedBefore = new Date(now.getTime() - JOB_LEASE_MS);
+  const stalled = await db
+    .select({ id: jobs.id, workerId: jobs.lockedBy, attempts: jobs.attempts, maxAttempts: jobs.maxAttempts })
+    .from(jobs)
+    .where(and(inArray(jobs.status, [...jobMove('stall').from]), lt(jobs.lockedAt, lapsedBefore)))
+    .limit(100);
+  const released = { requeued: 0, failed: 0 };
+  for (const { workerId, ...job } of stalled) {
+    if (!workerId) continue;
+    const to = await settleFailure(db, { ...job, workerId }, STALLED_JOB_ERROR, 'stall', lapsedBefore);
+    if (to === 'queued') released.requeued++;
+    if (to === 'failed') released.failed++;
+  }
+  return released;
 }

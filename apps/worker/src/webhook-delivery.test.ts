@@ -22,6 +22,7 @@ import { handleJob, type WorkerDeps } from './handlers.ts';
 function makeJob(overrides: Partial<ClaimedJob>): ClaimedJob {
   return {
     id: `job_${randomUUID().slice(0, 8)}`,
+    workerId: 'worker_test',
     tenantId: null,
     caseId: null,
     type: 'webhook.deliver',

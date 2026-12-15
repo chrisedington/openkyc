@@ -90,6 +90,8 @@ services:
     image: openkyc:local
     restart: unless-stopped
     command: ['bun', 'run', 'apps/worker/src/index.ts']
+    # Room to finish the job it is on when stopped. A job cut off anyway runs again later.
+    stop_grace_period: 2m
     depends_on:
       web:
         condition: service_healthy

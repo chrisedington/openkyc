@@ -73,6 +73,13 @@ docker compose ps
 
 The worker's health check passes while its job loop has reached the database in the last five minutes.
 
+A job the worker was running when it stopped runs again:
+
+- `docker compose stop` and upgrades give the worker two minutes to finish the job it is on.
+- A job cut off anyway, by a crash or a killed container, is released five minutes after its worker last reported in. It is then retried like any error, after the same delay.
+- A job that takes its worker down every time it runs fails once its attempts are used up, and the worker logs `jobs.stalled_released`.
+- Webhooks are delivered at least once, so a delivery cut off mid-send can arrive twice. Receivers drop the copy by its event `id`.
+
 ## Brand the applicant page
 
 **Settings → Workspace** sets what applicants see: your name, a logo, a colour and a link to your privacy policy, with a preview as you change them. The logo is redrawn on the server as a small PNG. The colour must be dark enough to see on white. The privacy policy, an https:// address, is linked from the notice applicants agree to before they start.

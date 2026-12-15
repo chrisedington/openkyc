@@ -1,0 +1,160 @@
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  claimNextJob,
+  completeJob,
+  enqueueJob,
+  failJob,
+  JOB_LEASE_MS,
+  JOB_STATUSES,
+  jobMove,
+  releaseStalledJobs,
+  renewJobLease,
+  STALLED_JOB_ERROR,
+  type ClaimedJob,
+  type DbRuntime,
+  type JobMove,
+} from '../src/index.ts';
+import * as schema from '../src/schema.ts';
+import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
+
+describe('the job lifecycle', () => {
+  it('allows each move only from where it starts, and retries a failure while attempts remain', () => {
+    const allowed: Record<JobMove, string> = {
+      claim: 'queued',
+      succeed: 'running',
+      error: 'running',
+      stall: 'running',
+      cancel: 'queued',
+    };
+    for (const [move, from] of Object.entries(allowed) as [JobMove, string][]) {
+      expect(jobMove(move).from).toEqual([from]);
+    }
+    expect(jobMove('claim').to).toBe('running');
+    expect(jobMove('succeed').to).toBe('completed');
+    expect(jobMove('cancel').to).toBe('cancelled');
+    for (const move of ['error', 'stall'] as const) {
+      expect(jobMove(move, true).to).toBe('queued');
+      expect(jobMove(move, false).to).toBe('failed');
+    }
+  });
+
+  it('leaves no status without a way out except the final ones', () => {
+    const exits = new Set(
+      (['claim', 'succeed', 'error', 'stall', 'cancel'] as const).flatMap((m) => jobMove(m).from),
+    );
+    expect(JOB_STATUSES.filter((s) => !exits.has(s))).toEqual(['completed', 'failed', 'cancelled']);
+  });
+});
+
+describe('a job whose worker stopped', () => {
+  let testDb: TestDatabase;
+  let runtime: DbRuntime;
+  const jobOf = async (id: string) =>
+    (await runtime.db.select().from(schema.jobs).where(eq(schema.jobs.id, id)))[0];
+  /** As if the worker last renewed the lease this long ago. */
+  const lastRenewed = (id: string, msAgo: number) =>
+    runtime.db
+      .update(schema.jobs)
+      .set({ lockedAt: new Date(Date.now() - msAgo) })
+      .where(eq(schema.jobs.id, id));
+  const dueNow = (id: string) =>
+    runtime.db.update(schema.jobs).set({ runAt: new Date() }).where(eq(schema.jobs.id, id));
+  const claim = async (workerId: string): Promise<ClaimedJob> => {
+    const job = await claimNextJob(runtime.db, workerId);
+    if (!job) throw new Error('Nothing to claim.');
+    return job;
+  };
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    runtime = testDb.runtime;
+  });
+  afterAll(async () => {
+    await testDb?.drop();
+  });
+  beforeEach(async () => {
+    await runtime.db.execute(sql`DELETE FROM jobs`);
+  });
+
+  it('runs again once the lease lapses, and the stopped worker can no longer finish it', async () => {
+    const id = await enqueueJob(runtime.db, { type: 'webhook.deliver', tenantId: 'ten_a', maxAttempts: 3 });
+    const first = await claim('worker_gone');
+    expect(first.id).toBe(id);
+
+    await lastRenewed(id, JOB_LEASE_MS - 10_000);
+    expect(await releaseStalledJobs(runtime.db)).toEqual({ requeued: 0, failed: 0 });
+    expect((await jobOf(id))?.status).toBe('running');
+
+    await lastRenewed(id, JOB_LEASE_MS + 10_000);
+    expect(await releaseStalledJobs(runtime.db)).toEqual({ requeued: 1, failed: 0 });
+    const released = await jobOf(id);
+    expect(released).toMatchObject({ status: 'queued', attempts: 1, lastError: STALLED_JOB_ERROR });
+    expect(released?.runAt.getTime()).toBeGreaterThan(Date.now());
+
+    await dueNow(id);
+    const second = await claim('worker_new');
+    expect(second).toMatchObject({ id, attempts: 2 });
+    // The first worker, should it come back, finds the job is not its own any more.
+    expect(await completeJob(runtime.db, first)).toBe(false);
+    expect(await failJob(runtime.db, first, 'late')).toBeNull();
+    expect(await renewJobLease(runtime.db, first)).toBe(false);
+    expect((await jobOf(id))?.lockedBy).toBe('worker_new');
+    expect(await completeJob(runtime.db, second)).toBe(true);
+    expect((await jobOf(id))?.status).toBe('completed');
+  });
+
+  it('keeps a long job its worker is still renewing', async () => {
+    const id = await enqueueJob(runtime.db, {
+      type: 'case.investigate',
+      tenantId: 'ten_a',
+      caseId: 'case_1',
+    });
+    const job = await claim('worker_busy');
+    await lastRenewed(id, JOB_LEASE_MS + 60_000);
+    expect(await renewJobLease(runtime.db, job)).toBe(true);
+    expect(await releaseStalledJobs(runtime.db)).toEqual({ requeued: 0, failed: 0 });
+    expect(await completeJob(runtime.db, job)).toBe(true);
+  });
+
+  it('fails a job that stopped its worker on every attempt, which frees its key', async () => {
+    const key = 'retention.purge:ten_a';
+    const id = await enqueueJob(runtime.db, {
+      type: 'retention.purge',
+      tenantId: 'ten_a',
+      idempotencyKey: key,
+      maxAttempts: 1,
+    });
+    await claim('worker_gone');
+    // While it is stranded, enqueueing under the key finds it and adds nothing.
+    expect(
+      await enqueueJob(runtime.db, { type: 'retention.purge', tenantId: 'ten_a', idempotencyKey: key }),
+    ).toBe(id);
+
+    await lastRenewed(id, JOB_LEASE_MS + 10_000);
+    expect(await releaseStalledJobs(runtime.db)).toEqual({ requeued: 0, failed: 1 });
+    const failed = await jobOf(id);
+    expect(failed).toMatchObject({ status: 'failed', lastError: STALLED_JOB_ERROR });
+    expect(failed?.completedAt).not.toBeNull();
+
+    const next = await enqueueJob(runtime.db, {
+      type: 'retention.purge',
+      tenantId: 'ten_a',
+      idempotencyKey: key,
+    });
+    expect(next).not.toBe(id);
+  });
+
+  it('releases a stalled job once, however many workers look', async () => {
+    const id = await enqueueJob(runtime.db, {
+      type: 'timer.applicant_timeout',
+      tenantId: 'ten_a',
+      caseId: 'case_2',
+    });
+    await claim('worker_gone');
+    await lastRenewed(id, JOB_LEASE_MS + 10_000);
+    const results = await Promise.all([releaseStalledJobs(runtime.db), releaseStalledJobs(runtime.db)]);
+    expect(results.reduce((n, r) => n + r.requeued, 0)).toBe(1);
+    expect((await jobOf(id))?.attempts).toBe(1);
+  });
+});
