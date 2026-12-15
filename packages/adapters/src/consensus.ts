@@ -78,19 +78,74 @@ export function combineMedia(votes: AdverseMediaJudgment[], modelId: string): Ad
   };
 }
 
-/** One or more members did not answer. No judgment is made from the others alone. */
-export class ConsensusIncompleteError extends Error {
-  constructor(readonly failedModelIds: string[]) {
-    super(`Decision model(s) ${failedModelIds.join(', ')} did not answer, so no judgment was made.`);
-    this.name = 'ConsensusIncompleteError';
+/**
+ * What can be said about a model's failure without its message, which can quote what the model was
+ * sent or answered: the error's class and any HTTP status.
+ */
+export interface JudgmentFailure {
+  modelId: string;
+  kind: string;
+  status?: number;
+}
+
+export function describeFailure(modelId: string, error: unknown): JudgmentFailure {
+  if (error instanceof DecisionModelUnavailableError)
+    return error.failures[0] ?? { modelId, kind: error.name };
+  const kind = error instanceof Error ? error.name : 'unknown';
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  return typeof status === 'number' ? { modelId, kind, status } : { modelId, kind };
+}
+
+/** One or more decision models did not answer, so no judgment was made from the others alone. */
+export class DecisionModelUnavailableError extends Error {
+  constructor(readonly failures: JudgmentFailure[]) {
+    super(`Decision model(s) ${failures.map((f) => f.modelId).join(', ')} did not answer.`);
+    this.name = 'DecisionModelUnavailableError';
+  }
+
+  get modelIds(): string[] {
+    return this.failures.map((f) => f.modelId);
   }
 }
 
 /**
+ * Stands in for a decision model that is set to judge but cannot be asked, such as a provider with
+ * no API key. Every question fails, so the checks that need it go to a person instead of the model
+ * being left out without anyone knowing.
+ */
+export class UnavailableDecisionAdapter implements DecisionModelAdapter {
+  readonly descriptor: AdapterDescriptor;
+
+  constructor(
+    id: string,
+    private readonly why: string,
+  ) {
+    this.descriptor = {
+      id,
+      family: 'decision_model',
+      name: id,
+      description: `Set to judge, but ${why}.`,
+      costTier: 'free',
+      requiresCredentials: false,
+    };
+  }
+
+  private fail(): Promise<never> {
+    return Promise.reject(
+      new DecisionModelUnavailableError([{ modelId: this.descriptor.id, kind: `not set up: ${this.why}` }]),
+    );
+  }
+
+  judgeScreeningMatch = () => this.fail();
+  judgeDocumentQuality = () => this.fail();
+  judgeBusinessActivity = () => this.fail();
+  judgeAdverseMedia = () => this.fail();
+}
+
+/**
  * Asks every configured decision model the same question at once and keeps the most cautious
- * answer, with each model's own answer beside it. If any model fails, the judgment fails: the
- * investigation is retried and, past its time limit, the case goes to a person marked incomplete,
- * as when a single model fails.
+ * answer, with each model's own answer beside it. If any model fails, no judgment is made: the
+ * check that asked goes to a person with DECISION_MODEL_UNAVAILABLE.
  */
 export class ConsensusDecisionAdapter implements DecisionModelAdapter {
   readonly descriptor: AdapterDescriptor;
@@ -133,10 +188,10 @@ export class ConsensusDecisionAdapter implements DecisionModelAdapter {
 
   private async askAll<T>(ask: (member: DecisionModelAdapter) => Promise<T>): Promise<T[]> {
     const settled = await Promise.allSettled(this.members.map(ask));
-    const failed = this.members
-      .filter((_, i) => settled[i]?.status === 'rejected')
-      .map((m) => m.descriptor.id);
-    if (failed.length > 0) throw new ConsensusIncompleteError(failed);
+    const failures = settled.flatMap((s, i) =>
+      s.status === 'rejected' ? [describeFailure(this.members[i]?.descriptor.id ?? 'unknown', s.reason)] : [],
+    );
+    if (failures.length > 0) throw new DecisionModelUnavailableError(failures);
     return settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
   }
 }

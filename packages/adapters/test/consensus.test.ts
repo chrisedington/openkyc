@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ConsensusDecisionAdapter,
-  ConsensusIncompleteError,
+  DecisionModelUnavailableError,
+  UnavailableDecisionAdapter,
+  describeFailure,
   combineActivity,
   combineDocument,
   combineMedia,
@@ -168,22 +170,44 @@ describe('decision model consensus', () => {
     expect(consensus.memberIds).toEqual(['judge:a', 'judge:b']);
   });
 
-  it('makes no judgment when any model fails, and names it without the case details', async () => {
+  it('makes no judgment when any model fails, and describes the failure without its message', async () => {
     const random = seeded(11);
     const ok = member('judge:ok', randomAnswers(random, 'ok'));
-    const down = member('judge:down', new Error('timeout'));
+    // A model's error can quote what it was sent; only its class and status are kept.
+    const quoting = Object.assign(new Error('Invalid answer for Anna Eriksson'), { statusCode: 422 });
+    const down = member('judge:down', quoting);
     const consensus = new ConsensusDecisionAdapter([ok, down]);
 
-    const attempt = consensus.judgeScreeningMatch({
-      subjectName: 'Anna Eriksson',
-      matchedName: 'Anna Ericsson',
-      listName: 'Utopia list',
-      programs: [],
-    });
-    await expect(attempt).rejects.toBeInstanceOf(ConsensusIncompleteError);
-    await expect(attempt).rejects.toThrow(/judge:down/);
-    await expect(attempt).rejects.not.toThrow(/Eriksson/);
+    const error = await consensus
+      .judgeScreeningMatch({
+        subjectName: 'Anna Eriksson',
+        matchedName: 'Anna Ericsson',
+        listName: 'Utopia list',
+        programs: [],
+      })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DecisionModelUnavailableError);
+    const unavailable = error as DecisionModelUnavailableError;
+    expect(unavailable.failures).toEqual([{ modelId: 'judge:down', kind: 'Error', status: 422 }]);
+    expect(unavailable.message).not.toMatch(/Eriksson/);
+    expect(JSON.stringify(unavailable.failures)).not.toMatch(/Eriksson/);
     expect(ok.asked).toBe(1);
+  });
+
+  it('stands a model that cannot be asked in for itself, failing every question', async () => {
+    const noKey = new UnavailableDecisionAdapter('judge:openrouter:vendor/a', 'its provider has no API key');
+    const random = seeded(5);
+    const consensus = new ConsensusDecisionAdapter([member('judge:ok', randomAnswers(random, 'ok')), noKey]);
+    const error = await consensus
+      .judgeAdverseMedia({ subjectName: 'Anna Eriksson', articleTitle: 't', articleSnippet: 's' })
+      .catch((e: unknown) => e);
+    expect((error as DecisionModelUnavailableError).failures).toEqual([
+      { modelId: 'judge:openrouter:vendor/a', kind: 'not set up: its provider has no API key' },
+    ]);
+    expect(describeFailure('judge:x', new TypeError('boom'))).toEqual({
+      modelId: 'judge:x',
+      kind: 'TypeError',
+    });
   });
 
   it('needs two different models', () => {
