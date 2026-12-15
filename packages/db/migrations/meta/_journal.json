@@ -50,6 +50,13 @@
       "when": 1797290677989,
       "tag": "0006_case_list_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797291983926,
+      "tag": "0007_audit_chain_order",
+      "breakpoints": true
     }
   ]
 }

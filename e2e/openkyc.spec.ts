@@ -165,7 +165,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('add-note-button').click();
     await expect(page.getByText('Confirmed Dutch holding company UBO Lotte de Vries at 30%.')).toBeVisible();
     await page.getByTestId('verify-case-chain-button').click();
-    await expect(page.getByTestId('chain-verification-result')).toContainText('chain intact');
+    await expect(page.getByTestId('chain-verification-result')).toContainText('match their hashes');
 
     // Mobile screenshot of case detail
     await page.setViewportSize({ width: 390, height: 844 });
@@ -397,5 +397,15 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('cases-load-more').click();
     await expect(rows).toHaveCount(55);
     await expect(page.getByTestId('cases-load-more')).toHaveCount(0);
+  });
+
+  test('6. The audit log of a workspace with many cases verifies as intact', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/audit');
+    await page.getByTestId('verify-global-audit-button').click();
+    const result = page.getByTestId('audit-verify-banner');
+    await expect(result).toContainText('match their hashes');
+    await expect(result).toContainText(/in \d+ chains/);
+    await maybeShot(page, '18-audit-verified-desktop.png');
   });
 });

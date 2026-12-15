@@ -8,7 +8,6 @@ import {
   assertSafeOutboundUrl,
   CASE_WEBHOOK_EVENT,
   generateOpaqueToken,
-  verifyAuditChain,
   WEBHOOK_EVENTS,
 } from '@openkyc/core';
 import {
@@ -23,6 +22,7 @@ import {
   policies,
   subjects,
   users,
+  verifyAuditLog,
   webhookDeliveries,
   webhooks,
   withTenant,
@@ -136,7 +136,7 @@ export function registerOpsRoutes(
         .select()
         .from(auditEvents)
         .where(eq(auditEvents.tenantId, authCtx.tenantId))
-        .orderBy(desc(auditEvents.createdAt))
+        .orderBy(desc(auditEvents.seq))
         .limit(200),
     );
     return c.json({ events: rows });
@@ -144,41 +144,10 @@ export function registerOpsRoutes(
 
   app.get('/api/v1/audit/verify', guard({ scope: 'audit:read' }), async (c) => {
     const authCtx = c.get('auth');
-    const caseId = c.req.query('caseId');
-    const result = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const rows = caseId
-        ? await tx
-            .select()
-            .from(auditEvents)
-            .where(and(eq(auditEvents.tenantId, authCtx.tenantId), eq(auditEvents.caseId, caseId)))
-            .orderBy(auditEvents.createdAt)
-        : await tx
-            .select()
-            .from(auditEvents)
-            .where(eq(auditEvents.tenantId, authCtx.tenantId))
-            .orderBy(auditEvents.createdAt);
-
-      return verifyAuditChain(
-        rows.map((a) => ({
-          id: a.id,
-          prevHash: a.prevHash,
-          entryHash: a.entryHash,
-          payload: {
-            id: a.id,
-            tenantId: a.tenantId,
-            caseId: a.caseId,
-            action: a.action,
-            actorKind: a.actorKind,
-            actorUserId: a.actorUserId,
-            previousState: a.previousState,
-            newState: a.newState,
-            reason: a.reason,
-            metadata: a.metadata,
-            createdAt: a.createdAt.toISOString(),
-          },
-        })),
-      );
-    });
+    const caseId = c.req.query('caseId') || undefined;
+    const result = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      verifyAuditLog(tx, authCtx.tenantId, caseId),
+    );
     return c.json(result);
   });
 

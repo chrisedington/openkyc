@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
-  computeAuditHash,
   transition,
   type CaseEvent,
   type CaseState,
@@ -9,80 +8,15 @@ import {
   type TransitionActor,
   type TransitionResult,
 } from '@openkyc/core';
+import { appendAuditEvent } from './audit.ts';
 import type { TenantTx } from './client.ts';
 import { cancelCaseTimers, enqueueJob, type JobType } from './jobs.ts';
+import { cases, subjects } from './schema-cases.ts';
+import { decisions, webhooks } from './schema-ops.ts';
 
 // With the job backoff (doubling from 20 seconds, at most an hour apart) this keeps trying for about
 // a day, so a receiver that is down for an afternoon still hears about every change.
 export const WEBHOOK_DELIVERY_ATTEMPTS = 30;
-import { cases, subjects } from './schema-cases.ts';
-import { auditEvents, decisions, webhooks } from './schema-ops.ts';
-
-export async function appendAuditEvent(
-  tx: TenantTx,
-  input: {
-    tenantId: string;
-    caseId?: string | null;
-    action: string;
-    actorKind: string;
-    actorUserId?: string | null;
-    previousState?: string | null;
-    newState?: string | null;
-    reason?: string | null;
-    metadata?: Record<string, unknown>;
-    now?: Date;
-  },
-): Promise<{ id: string; entryHash: string }> {
-  const now = input.now ?? new Date();
-  const prevRow = input.caseId
-    ? await tx
-        .select({ entryHash: auditEvents.entryHash })
-        .from(auditEvents)
-        .where(and(eq(auditEvents.tenantId, input.tenantId), eq(auditEvents.caseId, input.caseId)))
-        .orderBy(desc(auditEvents.createdAt))
-        .limit(1)
-    : await tx
-        .select({ entryHash: auditEvents.entryHash })
-        .from(auditEvents)
-        .where(eq(auditEvents.tenantId, input.tenantId))
-        .orderBy(desc(auditEvents.createdAt))
-        .limit(1);
-
-  const prevHash = prevRow[0]?.entryHash ?? 'GENESIS';
-  const id = `aud_${randomUUID()}`;
-  const payload = {
-    id,
-    tenantId: input.tenantId,
-    caseId: input.caseId ?? null,
-    action: input.action,
-    actorKind: input.actorKind,
-    actorUserId: input.actorUserId ?? null,
-    previousState: input.previousState ?? null,
-    newState: input.newState ?? null,
-    reason: input.reason ?? null,
-    metadata: input.metadata ?? {},
-    createdAt: now.toISOString(),
-  };
-  const entryHash = computeAuditHash(prevHash, payload);
-
-  await tx.insert(auditEvents).values({
-    id,
-    tenantId: input.tenantId,
-    caseId: input.caseId ?? null,
-    action: input.action,
-    actorKind: input.actorKind,
-    actorUserId: input.actorUserId ?? null,
-    previousState: input.previousState ?? null,
-    newState: input.newState ?? null,
-    reason: input.reason ?? null,
-    metadata: input.metadata ?? {},
-    prevHash,
-    entryHash,
-    createdAt: now,
-  });
-
-  return { id, entryHash };
-}
 
 export type ApplyTransitionOutcome =
   { ok: true; state: CaseState; previousState: CaseState } | { ok: false; code: string; message: string };

@@ -202,7 +202,7 @@ export function registerCaseRoutes(
         .select()
         .from(auditEvents)
         .where(and(eq(auditEvents.caseId, caseId), eq(auditEvents.tenantId, authCtx.tenantId)))
-        .orderBy(auditEvents.createdAt);
+        .orderBy(auditEvents.seq);
 
       return {
         case: { ...caseRow, applicantTokenHash: undefined },

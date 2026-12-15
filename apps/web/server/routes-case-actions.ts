@@ -5,13 +5,13 @@ import { z } from 'zod';
 import {
   publicCaseStatus,
   REVIEWER_ROLES,
-  verifyAuditChain,
   WithdrawCaseSchema,
   type NoteResponse,
   type WithdrawCaseResponse,
 } from '@openkyc/core';
 import {
   appendAuditEvent,
+  verifyAuditRows,
   applyCaseTransition,
   auditEvents,
   caseNotes,
@@ -409,28 +409,8 @@ export function registerCaseActionRoutes(
         .select()
         .from(auditEvents)
         .where(and(eq(auditEvents.caseId, caseId), eq(auditEvents.tenantId, authCtx.tenantId)))
-        .orderBy(auditEvents.createdAt);
-
-      const chain = verifyAuditChain(
-        audRows.map((a) => ({
-          id: a.id,
-          prevHash: a.prevHash,
-          entryHash: a.entryHash,
-          payload: {
-            id: a.id,
-            tenantId: a.tenantId,
-            caseId: a.caseId,
-            action: a.action,
-            actorKind: a.actorKind,
-            actorUserId: a.actorUserId,
-            previousState: a.previousState,
-            newState: a.newState,
-            reason: a.reason,
-            metadata: a.metadata,
-            createdAt: a.createdAt.toISOString(),
-          },
-        })),
-      );
+        .orderBy(auditEvents.seq);
+      const chain = verifyAuditRows(audRows);
 
       await appendAuditEvent(tx, {
         tenantId: authCtx.tenantId,

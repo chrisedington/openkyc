@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_KYC_POLICY, STARTER_KYC_WORKFLOW, verifyAuditChain } from '@openkyc/core';
+import { DEFAULT_KYC_POLICY, STARTER_KYC_WORKFLOW } from '@openkyc/core';
 import {
   applyCaseTransition,
   claimNextJob,
@@ -9,6 +9,7 @@ import {
   EnvelopeCrypto,
   failJob,
   getOrCreateTenantDek,
+  verifyAuditLog,
   withTenant,
   type DbRuntime,
 } from '../src/index.ts';
@@ -132,33 +133,8 @@ describe('PostgreSQL schema, tenant scoping, append-only audit log, jobs, and tr
       expect(ownRows).toHaveLength(1);
       expect(ownRows[0]?.state).toBe('ready_for_review');
 
-      const auditRows = await tx
-        .select()
-        .from(schema.auditEvents)
-        .where(eq(schema.auditEvents.caseId, caseIdA))
-        .orderBy(schema.auditEvents.createdAt);
-      expect(auditRows.length).toBeGreaterThanOrEqual(2);
-
-      const chain = verifyAuditChain(
-        auditRows.map((a) => ({
-          id: a.id,
-          prevHash: a.prevHash,
-          entryHash: a.entryHash,
-          payload: {
-            id: a.id,
-            tenantId: a.tenantId,
-            caseId: a.caseId,
-            action: a.action,
-            actorKind: a.actorKind,
-            actorUserId: a.actorUserId,
-            previousState: a.previousState,
-            newState: a.newState,
-            reason: a.reason,
-            metadata: a.metadata,
-            createdAt: a.createdAt.toISOString(),
-          },
-        })),
-      );
+      const chain = await verifyAuditLog(tx, tA, caseIdA);
+      expect(chain.checkedCount).toBeGreaterThanOrEqual(2);
       expect(chain.valid).toBe(true);
     });
 
