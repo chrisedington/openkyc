@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { storageFromEnv } from '@openkyc/adapters';
-import { claimNextJob, completeJob, createDb, failJob, runMigrations } from '@openkyc/db';
+import {
+  claimNextJob,
+  completeJob,
+  createDb,
+  failJob,
+  JOB_LEASE_RENEW_MS,
+  releaseStalledJobs,
+  renewJobLease,
+  runMigrations,
+} from '@openkyc/db';
 import { enqueueDueRetentionPurges, pipelineOptionsFromEnv, pruneWebhookDeliveries } from '@openkyc/pipeline';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 import { beat } from './heartbeat.ts';
@@ -18,6 +27,9 @@ function millisecondsFromEnv(name: string, fallback: number): number {
   return value;
 }
 
+/** How often the worker looks for jobs a stopped worker left running. */
+const RELEASE_EVERY_MS = 60_000;
+
 /** Runs jobs until SIGINT or SIGTERM. Exported so the e2e server can run one beside the API. */
 export async function startWorker(): Promise<void> {
   const runtime = createDb();
@@ -25,7 +37,7 @@ export async function startWorker(): Promise<void> {
   const workerId = `worker_${randomUUID().slice(0, 8)}`;
   const pollMs = millisecondsFromEnv('WORKER_POLL_MS', 1000);
   const sweepMs = millisecondsFromEnv('RETENTION_SWEEP_MS', 3_600_000);
-  const state = { shuttingDown: false, nextSweepAt: 0 };
+  const state = { shuttingDown: false, nextSweepAt: 0, nextReleaseAt: 0 };
 
   await runMigrations(runtime.pool);
   console.info(JSON.stringify({ event: 'worker.started', workerId, pollMs, sweepMs }));
@@ -47,22 +59,41 @@ export async function startWorker(): Promise<void> {
         const deliveries = await pruneWebhookDeliveries(runtime);
         if (deliveries > 0) console.info(JSON.stringify({ event: 'webhook.deliveries_pruned', deliveries }));
       }
+      if (Date.now() >= state.nextReleaseAt) {
+        state.nextReleaseAt = Date.now() + RELEASE_EVERY_MS;
+        const released = await releaseStalledJobs(runtime.db);
+        if (released.requeued + released.failed > 0) {
+          console.warn(JSON.stringify({ event: 'jobs.stalled_released', ...released }));
+        }
+      }
       const job = await claimNextJob(runtime.db, workerId);
       beat();
       if (!job) {
         await new Promise((resolve) => setTimeout(resolve, pollMs));
         continue;
       }
+      // The lease says this worker is still on the job. Should the worker stop, the lease lapses and
+      // another worker runs the job again.
+      const lease = setInterval(() => {
+        renewJobLease(runtime.db, job).catch(() => undefined);
+      }, JOB_LEASE_RENEW_MS);
+      let settled: boolean;
       try {
         await handleJob(deps, job);
-        await completeJob(runtime.db, job.id);
+        settled = await completeJob(runtime.db, job);
         beat();
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unknown worker error';
-        await failJob(runtime.db, job, msg);
+        settled = (await failJob(runtime.db, job, msg)) !== null;
         console.error(
           JSON.stringify({ event: 'worker.job_failed', jobId: job.id, type: job.type, error: msg }),
         );
+      } finally {
+        clearInterval(lease);
+      }
+      if (!settled) {
+        // The lease lapsed while the job ran, and the job was released to run again.
+        console.warn(JSON.stringify({ event: 'worker.lease_lost', jobId: job.id, type: job.type }));
       }
     } catch (loopErr) {
       const msg = loopErr instanceof Error ? loopErr.message : 'Worker poll error';

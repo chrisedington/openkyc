@@ -67,7 +67,7 @@ The core runs on a single host with Postgres 17, S3-compatible storage (MinIO or
 
 ## Jobs and lifecycle
 
-- Postgres-backed durable job queue using `FOR UPDATE SKIP LOCKED` with exponential backoff and idempotency keys.
+- Postgres-backed durable job queue using `FOR UPDATE SKIP LOCKED` with exponential backoff and idempotency keys. A worker renews a lease on the job it runs; a job whose lease lapses goes back to the queue as a failed attempt. The statuses and moves are in `packages/db/src/job-lifecycle.ts`.
 - All case state transitions go through `applyCaseTransition()` backed by the pure state machine in `packages/core/src/state-machine.ts`. State-machine timers (`docs/case-lifecycle.md`) and audit events are committed in the same transaction.
 
 ## Agents and decision models

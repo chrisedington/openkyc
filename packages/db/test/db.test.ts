@@ -167,18 +167,24 @@ describe('PostgreSQL schema, tenant scoping, append-only audit log, jobs, and tr
     // Ensure our test job is runnable right now
     let claimed = await claimNextJob(runtime.db, 'worker-test-1');
     while (claimed && claimed.id !== id1) {
-      await completeJob(runtime.db, claimed.id);
+      await completeJob(runtime.db, claimed);
       claimed = await claimNextJob(runtime.db, 'worker-test-1');
     }
     expect(claimed?.id).toBe(id1);
     if (!claimed) return;
 
-    await failJob(runtime.db, claimed, 'simulated transient error');
+    expect(await failJob(runtime.db, claimed, 'simulated transient error')).toBe('queued');
     const [afterFail] = await runtime.db.select().from(schema.jobs).where(eq(schema.jobs.id, id1));
     expect(afterFail?.status).toBe('queued');
     expect(afterFail?.attempts).toBe(1);
 
-    await completeJob(runtime.db, id1);
+    // A queued job is not the worker's to complete: it has to claim it again first.
+    expect(await completeJob(runtime.db, claimed)).toBe(false);
+    await runtime.db.update(schema.jobs).set({ runAt: new Date() }).where(eq(schema.jobs.id, id1));
+    const again = await claimNextJob(runtime.db, 'worker-test-1');
+    expect(again?.id).toBe(id1);
+    if (!again) return;
+    expect(await completeJob(runtime.db, again)).toBe(true);
     const [afterComplete] = await runtime.db.select().from(schema.jobs).where(eq(schema.jobs.id, id1));
     expect(afterComplete?.status).toBe('completed');
   });
