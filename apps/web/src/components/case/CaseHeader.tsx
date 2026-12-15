@@ -4,6 +4,7 @@ import { secondApprovalReasons, type RiskLevel } from '@openkyc/core/browser';
 import { CaseStateChip, RiskBadge, SubjectBadge } from '../StatusChip.tsx';
 import { DecisionComposer, type ComposerMode } from './DecisionComposer.tsx';
 import { NextCase } from './NextCase.tsx';
+import { NobodyElseConfirms, SecondApprovalReasons } from './SecondReviewerNote.tsx';
 import { isClosed, type CaseDetailPayload } from './types.ts';
 
 /** What the signed-in reviewer may do with the case as it stands. */
@@ -15,24 +16,28 @@ export interface CaseAbilities {
   ownProposal: boolean;
 }
 
-export function caseAbilities(data: CaseDetailPayload, userId: string | undefined, canAct: boolean) {
+export function caseAbilities(
+  data: CaseDetailPayload,
+  userId: string | undefined,
+  canAct: boolean,
+  canConfirm: boolean,
+) {
   const { state, firstReviewerUserId } = data.case;
   const ownProposal = state === 'awaiting_second_approval' && !!userId && firstReviewerUserId === userId;
   return {
     decide: canAct && (state === 'ready_for_review' || state === 'in_review'),
-    secondApprove: canAct && state === 'awaiting_second_approval' && !ownProposal,
+    secondApprove: canConfirm && state === 'awaiting_second_approval' && !ownProposal,
     withdraw: canAct && !isClosed(state),
     ownProposal,
   } satisfies CaseAbilities;
 }
 
-/** Why approving or declining this case would need a second reviewer, by the same rules the server applies. */
-function secondReviewReasonsFor(data: CaseDetailPayload, mode: ComposerMode): string[] {
-  if (mode !== 'approve' && mode !== 'decline') return [];
+/** Why this outcome on this case needs a second reviewer, by the same rules the server applies. */
+function secondReviewReasonsFor(data: CaseDetailPayload, outcome: 'approved' | 'declined'): string[] {
   const c = data.case;
   return secondApprovalReasons(
     c.policySnapshot,
-    mode === 'approve' ? 'approved' : 'declined',
+    outcome,
     c.riskLevel as RiskLevel,
     data.screeningMatches.some((m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions'),
     c.secondApprovalReasons,
@@ -73,7 +78,15 @@ function Banner({
   );
 }
 
-function StateBanner({ data, abilities }: { data: CaseDetailPayload; abilities: CaseAbilities }) {
+function StateBanner({
+  data,
+  abilities,
+  userId,
+}: {
+  data: CaseDetailPayload;
+  abilities: CaseAbilities;
+  userId: string | undefined;
+}) {
   const c = data.case;
   const lastDecision = data.decisions.at(-1);
   switch (c.state) {
@@ -122,18 +135,21 @@ function StateBanner({ data, abilities }: { data: CaseDetailPayload; abilities: 
             Proposed: {c.pendingOutcome === 'declined' ? 'decline' : 'approve'}. A second reviewer must
             confirm.
           </p>
-          <p className="mt-0.5 text-ink-600">
-            {abilities.ownProposal
-              ? 'You proposed this, so someone else has to confirm it.'
-              : lastDecision
-                ? `“${lastDecision.reason}”`
-                : 'The policy needs two reviewers for this outcome.'}
-          </p>
-          {c.secondApprovalReasons.length > 0 && (
-            <p className="mt-0.5 text-ink-600" data-testid="case-second-approval-reasons">
-              Needed because: {c.secondApprovalReasons.join(' ')}
+          {abilities.ownProposal ? (
+            <p className="mt-0.5 text-ink-600">You proposed this, so someone else has to confirm it.</p>
+          ) : (
+            lastDecision && <p className="mt-0.5 text-ink-600">“{lastDecision.reason}”</p>
+          )}
+          <SecondApprovalReasons
+            reasons={secondReviewReasonsFor(data, c.pendingOutcome === 'declined' ? 'declined' : 'approved')}
+            testId="case-second-approval-reasons"
+          />
+          {!abilities.ownProposal && !abilities.secondApprove && (
+            <p className="mt-1.5 text-ink-600" data-testid="case-second-approval-who">
+              A senior reviewer, an admin or an owner confirms it.
             </p>
           )}
+          {abilities.ownProposal && <NobodyElseConfirms userId={userId} waiting />}
           {abilities.ownProposal && <NextCase currentId={c.id} />}
         </Banner>
       );
@@ -338,7 +354,7 @@ export function CaseHeader({
           </div>
         </div>
 
-        <StateBanner data={data} abilities={abilities} />
+        <StateBanner data={data} abilities={abilities} userId={userId} />
 
         {composing && (
           <DecisionComposer
@@ -346,7 +362,11 @@ export function CaseHeader({
             caseId={c.id}
             mode={composing}
             subjectType={c.subjectType}
-            secondReviewReasons={secondReviewReasonsFor(data, composing)}
+            secondReviewReasons={
+              composing === 'approve' || composing === 'decline'
+                ? secondReviewReasonsFor(data, composing === 'approve' ? 'approved' : 'declined')
+                : []
+            }
             userId={userId}
             onDone={onComposed}
             onCancel={() => onCompose(null)}

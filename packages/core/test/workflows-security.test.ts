@@ -66,8 +66,9 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
       possibleMatchCount: 1,
       deviceIsVpnOrTor: true,
     });
-    expect(branchOut.forceReviewReasons.length).toBeGreaterThanOrEqual(2);
-    expect(branchOut.forceSecondApprovalReasons.length).toBe(1);
+    expect(branchOut.forceReviewReasons).toContain('Questionnaire triggered senior second approval.');
+    // That branch relays the questionnaire's flag, whose own rules give the second-approval reasons.
+    expect(branchOut.forceSecondApprovalReasons).toEqual([]);
 
     const evalOut = evaluatePolicy({
       policy: DEFAULT_KYC_POLICY,

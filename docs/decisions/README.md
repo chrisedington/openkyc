@@ -50,3 +50,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0022](0022-no-monitoring-until-built.md) | Ongoing monitoring is refused until it is built | Accepted |
 | [0023](0023-workspace-branding.md) | Workspaces brand the applicant page, and logos are redrawn on the server | Accepted |
 | [0024](0024-outbound-address-checks.md) | Outbound calls connect only to addresses checked after DNS | Accepted |
+| [0025](0025-rules-that-need-a-second-approver.md) | Rules that ask for a second approver hold every decision on the case | Accepted |

@@ -48,12 +48,25 @@ const investigate = (workflow: WorkflowDefinition, isPep: boolean) =>
     adapters(),
   );
 
+/** The starter flow with one branch for applicants from Utopia. */
+const utopia = (action: WorkflowDefinition['branches'][number]['action']): WorkflowDefinition => ({
+  ...STARTER_KYC_WORKFLOW,
+  branches: [
+    {
+      id: 'br-uto',
+      name: 'Utopia',
+      sourceNodeId: 's-doc',
+      condition: { kind: 'country_in', countries: ['UTO'] },
+      action,
+    },
+  ],
+});
+
 describe('rules that need a person', () => {
-  it('carry a questionnaire’s second approval out of the investigation, with or without a flow rule relaying it', async () => {
+  it('carry a questionnaire’s second approval out of the investigation, once, with or without a flow rule relaying it', async () => {
     const pep = await investigate(STARTER_KYC_WORKFLOW, true);
     expect(pep.secondApprovalReasons).toEqual([
       'Applicant self-declared PEP status; requires senior second approval.',
-      'Questionnaire triggered senior second approval.',
     ]);
 
     const noBranches = await investigate({ ...STARTER_KYC_WORKFLOW, branches: [] }, true);
@@ -65,21 +78,19 @@ describe('rules that need a person', () => {
     expect(notPep.secondApprovalReasons).toEqual([]);
   });
 
-  it('carry a flow branch’s review reason out, so the case cannot approve itself', async () => {
-    const reviewUto: WorkflowDefinition = {
-      ...STARTER_KYC_WORKFLOW,
-      branches: [
-        {
-          id: 'br-uto',
-          name: 'Review Utopia',
-          sourceNodeId: 's-doc',
-          condition: { kind: 'country_in', countries: ['UTO'] },
-          action: { kind: 'route_review', reason: 'Every applicant from Utopia gets a person.' },
-        },
-      ],
-    };
-    const output = await investigate(reviewUto, false);
-    expect(output.reviewReasons).toEqual(['Every applicant from Utopia gets a person.']);
-    expect(output.eligibleForAutoApprove).toBe(false);
+  it('carry a flow branch’s review and second-approval reasons out', async () => {
+    const review = await investigate(
+      utopia({ kind: 'route_review', reason: 'Every applicant from Utopia gets a person.' }),
+      false,
+    );
+    expect(review.reviewReasons).toEqual(['Every applicant from Utopia gets a person.']);
+    expect(review.secondApprovalReasons).toEqual([]);
+
+    const second = await investigate(
+      utopia({ kind: 'require_second_approval', reason: 'Two people decide on Utopia.' }),
+      false,
+    );
+    expect(second.reviewReasons).toEqual(['Two people decide on Utopia.']);
+    expect(second.secondApprovalReasons).toEqual(['Two people decide on Utopia.']);
   });
 });

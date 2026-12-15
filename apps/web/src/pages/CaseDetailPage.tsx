@@ -6,6 +6,7 @@ import type { MePayload } from '../components/AppShell.tsx';
 import { AgentTracePanel } from '../components/case/AgentTracePanel.tsx';
 import { ActionButtons, CaseHeader, caseAbilities } from '../components/case/CaseHeader.tsx';
 import { CompanySection } from '../components/case/CompanySection.tsx';
+import { canConfirmSecondApproval } from '../components/case/SecondReviewerNote.tsx';
 import type { ComposerMode } from '../components/case/DecisionComposer.tsx';
 import { DeviceIpPanel } from '../components/case/DeviceIpPanel.tsx';
 import { EvidenceSection } from '../components/case/EvidenceSection.tsx';
@@ -121,9 +122,10 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   }, [headerEl]);
 
   const canAct = (REVIEWER_ROLES as readonly string[]).includes(me.user.role);
+  const canConfirm = canConfirmSecondApproval(me.user.role);
   const abilities = useMemo(
-    () => (data ? caseAbilities(data, me.user.id, canAct) : null),
-    [data, me.user.id, canAct],
+    () => (data ? caseAbilities(data, me.user.id, canAct, canConfirm) : null),
+    [data, me.user.id, canAct, canConfirm],
   );
 
   const compose = useCallback((mode: ComposerMode | null) => {
@@ -218,7 +220,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const hasStep = (kind: string) => d.case.workflowSnapshot.steps.some((s) => s.kind === kind);
   const openMatches = d.screeningMatches.filter((m) => isOpenScreeningStatus(m.status)).length;
   const investigating = d.case.state === 'investigating';
-  const ab = abilities ?? caseAbilities(d, me.user.id, canAct);
+  const ab = abilities ?? caseAbilities(d, me.user.id, canAct, canConfirm);
 
   const links: SectionLink[] = [
     { id: 'summary', label: 'Summary' },

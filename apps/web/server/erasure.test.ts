@@ -5,6 +5,7 @@ import {
   agentTraces,
   applyCaseTransition,
   auditEvents,
+  cases,
   evidence,
   recommendations,
   withTenant,
@@ -170,6 +171,22 @@ describe('erasing a person', () => {
       checks: Array<{ data: unknown }>;
     };
     expect(JSON.stringify(before.checks)).toContain(DOCUMENT_NUMBER);
+    const ruleReasons = async () =>
+      withTenant(t.testDb.runtime.db, ws.tenant, async (tx) => {
+        const [row] = await tx
+          .select({ reasons: cases.secondApprovalReasons })
+          .from(cases)
+          .where(and(eq(cases.id, created.id), eq(cases.tenantId, ws.tenant)));
+        return row?.reasons;
+      });
+    // As an investigation stores it when the person declares a public role.
+    await withTenant(t.testDb.runtime.db, ws.tenant, (tx) =>
+      tx
+        .update(cases)
+        .set({ secondApprovalReasons: ['Applicant self-declared PEP status.'] })
+        .where(and(eq(cases.id, created.id), eq(cases.tenantId, ws.tenant))),
+    );
+    expect(await ruleReasons()).toHaveLength(1);
 
     await confirmIdentity(ws);
     const erased = await erase(ws, created.subjectId);
@@ -184,6 +201,7 @@ describe('erasing a person', () => {
       checks: Array<{ data: Record<string, unknown> }>;
     };
     expect(after.checks.every((c) => Object.keys(c.data).length === 0)).toBe(true);
+    expect(await ruleReasons()).toEqual([]);
     const leftovers = await withTenant(t.testDb.runtime.db, ws.tenant, async (tx) => [
       ...(await tx.select().from(agentTraces).where(eq(agentTraces.caseId, created.id))),
       ...(await tx.select().from(recommendations).where(eq(recommendations.caseId, created.id))),
