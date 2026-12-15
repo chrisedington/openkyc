@@ -121,7 +121,7 @@ export function AppShell({
       label: 'Needs review',
       count: queues.needsReview,
       to: '/cases?queue=needs_review',
-      tone: 'text-review',
+      tone: queues.needsReview > 0 ? 'text-review' : 'text-ink-500',
       testId: 'queue-needs-review',
     },
     {
