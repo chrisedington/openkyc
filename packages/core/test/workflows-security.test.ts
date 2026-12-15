@@ -54,6 +54,20 @@ describe('Questionnaires, workflows, and policy evaluation', () => {
     expect(cryptoPep.requiresSecondApproval).toBe(true);
   });
 
+  it('rejects answers that would bypass questionnaire review rules', () => {
+    const result = evaluateQuestionnaire(STARTER_KYC_QUESTIONNAIRE, {
+      employment_status: 'employed',
+      source_of_funds: ['unlisted'],
+      expected_monthly_volume_usd: '75000',
+      is_pep: 'true',
+      us_tax_person: false,
+    });
+    expect(result.valid).toBe(false);
+    expect(result.invalidFieldIds).toContain('expected_monthly_volume_usd');
+    expect(result.invalidFieldIds).toContain('is_pep');
+    expect(result.invalidFieldIds).toContain('source_of_funds');
+  });
+
   it('compiles workflows to policies and evaluates branch rules', () => {
     const compiled = compileWorkflowToPolicySnapshot(STARTER_KYC_WORKFLOW, DEFAULT_KYC_POLICY);
     expect(compiled.requiredChecks).toContain('id_document');

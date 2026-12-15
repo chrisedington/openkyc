@@ -101,7 +101,9 @@ export async function runCaseInvestigation(
       label: 'Questionnaire',
       status: qStatus,
       detail: !qEval.valid
-        ? `Missing ${qEval.missingRequiredFieldIds.length} required field(s)`
+        ? qEval.invalidFieldIds.length > 0
+          ? `Invalid answers for ${qEval.invalidFieldIds.length} field(s)`
+          : `Missing ${qEval.missingRequiredFieldIds.length} required field(s)`
         : qEval.triggeredRules.length > 0
           ? `${qEval.triggeredRules.length} compliance rule(s) triggered`
           : 'Completed · no risk rules triggered',
