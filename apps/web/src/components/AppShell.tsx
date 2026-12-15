@@ -40,6 +40,11 @@ export interface MePayload {
   canCreateWorkspace?: boolean;
 }
 
+/** Whether the signed-in person has a password, rather than signing in only by code or passkey. */
+export function hasPassword(me: MePayload): boolean {
+  return me.security.methods.some((m) => m.providerId === 'credential');
+}
+
 export interface QueueCounts {
   needsReview: number;
   assignedToMe: number;

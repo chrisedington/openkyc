@@ -89,6 +89,12 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   await nina.getByTestId('invite-accept').click();
   await expect(nina).toHaveURL(/\/cases$/);
   await expect(nina.getByTestId('user-avatar-link')).toHaveText('NB');
+  // With no password, her sign-in a moment ago is what confirms her for sensitive changes.
+  await nina.goto('/settings');
+  await expect(nina.getByTestId('step-up-password-input')).toHaveCount(0);
+  await nina.getByTestId('step-up-confirm-button').click();
+  await expect(nina.getByTestId('step-up-unlocked')).toBeVisible();
+  await maybeShot(nina, '14g-step-up-without-password-mobile.png');
   await expectListsReadOnly(nina, 'EU Consolidated Sanctions (Fixture)');
   await expectProvidersReadOnly(nina);
   await expectPublishingForAdmins(nina);
