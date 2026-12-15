@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { reviewPersonCase } from './case-review.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
+import { expectAccessible, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
@@ -58,12 +59,12 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
 
     // Registry prefill lookup
     await applicantPage.getByTestId('applicant-registry-lookup').click();
-    await applicantPage.getByTestId('applicant-next-button').click();
+    await nextStep(applicantPage, 'ownership');
 
     // Ownership step
     await expect(applicantPage.getByTestId('step-ownership')).toBeVisible();
     await expect(applicantPage.getByText('Amara Okafor')).toBeVisible();
-    await applicantPage.getByTestId('applicant-next-button').click();
+    await nextStep(applicantPage, 'corporate documents');
 
     // Corporate document upload
     await expect(applicantPage.getByTestId('step-corp-docs')).toBeVisible();
@@ -73,7 +74,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
       buffer: Buffer.from('%PDF-1.4\n% Fictional certificate for an invented company\n%%EOF\n'),
     });
     await expect(applicantPage.getByTestId('capture-corporate_document-done')).toBeVisible();
-    await applicantPage.getByTestId('applicant-next-button').click();
+    await nextStep(applicantPage, 'questionnaire');
 
     // KYB Questionnaire step
     await expect(applicantPage.getByTestId('step-questionnaire')).toBeVisible();
@@ -81,7 +82,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await applicantPage.getByTestId('q-field-operating_countries').fill('GB, NL, DE');
     await applicantPage.getByTestId('q-field-expected_annual_volume_usd').fill('250000');
     await applicantPage.getByTestId('q-bool-regulated_entity-false').click();
-    await applicantPage.getByTestId('applicant-next-button').click();
+    await nextStep(applicantPage, 'complete');
 
     // Wait for completion screen
     await expect(applicantPage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 20_000 });
@@ -221,6 +222,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     // A reload on the phone, as after its camera app, picks up where the person was.
     await mobilePage.getByTestId('applicant-next-button').click();
     await mobilePage.reload();
+    await expectAccessible(mobilePage, 'selfie');
 
     // Selfie: the fake camera plays an invented person looking straight, then turning each way.
     await expect(mobilePage.getByTestId('step-selfie')).toBeVisible();
@@ -232,12 +234,12 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await maybeShot(mobilePage, '10d-applicant-selfie-camera-mobile.png');
     await expect(mobilePage.getByTestId('liveness-passed')).toBeVisible({ timeout: 45_000 });
     await maybeShot(mobilePage, '10e-applicant-selfie-done-mobile.png');
-    await mobilePage.getByTestId('applicant-next-button').click();
+    await nextStep(mobilePage, 'proof of address');
 
     // Proof of address is optional in the starter workflow.
     await expect(mobilePage.getByTestId('step-poa')).toBeVisible();
     await expect(mobilePage.getByTestId('applicant-next-button')).toHaveText(/Skip for now/);
-    await mobilePage.getByTestId('applicant-next-button').click();
+    await nextStep(mobilePage, 'questionnaire');
 
     // Dynamic conditional questionnaire: selecting 'crypto' must reveal conditional 'crypto_details' field!
     await expect(mobilePage.getByTestId('step-questionnaire')).toBeVisible();
@@ -248,7 +250,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await mobilePage.getByTestId('q-field-expected_monthly_volume_usd').fill('15000');
     await mobilePage.getByTestId('q-bool-is_pep-false').click();
     await mobilePage.getByTestId('q-bool-us_tax_person-false').click();
-    await mobilePage.getByTestId('applicant-next-button').click();
+    await nextStep(mobilePage, 'complete');
 
     await expect(mobilePage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 20_000 });
     await expect(mobilePage.getByTestId('applicant-back-to-computer')).toBeVisible();

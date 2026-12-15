@@ -2,6 +2,7 @@ import type { ConsentNotice } from '@openkyc/core/browser';
 import { ArrowRight, Check, ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { apiFetch, ApiError } from '../../lib/api.ts';
+import { ScreenHeading } from './ApplicantShell.tsx';
 
 /**
  * What the flow will take and why, shown exactly as the server wrote it. Nothing is collected until
@@ -51,9 +52,9 @@ export function ConsentScreen(props: {
         <span className="flex size-14 items-center justify-center rounded-full bg-surface-2 text-ink-500">
           <ShieldCheck size={26} />
         </span>
-        <h1 className="heading-balance mt-5 text-[20px] font-semibold tracking-tight text-ink-950">
+        <ScreenHeading className="heading-balance mt-5 text-[20px] font-semibold tracking-tight text-ink-950">
           Nothing has been sent
-        </h1>
+        </ScreenHeading>
         <p className="body-pretty mt-2 max-w-[34ch] text-[13.5px] leading-relaxed text-ink-500">
           {props.brandName} has received nothing from this page. The link stays open, so you can come back to
           it when you are ready.
@@ -72,9 +73,9 @@ export function ConsentScreen(props: {
 
   return (
     <div className="fade-in flex flex-1 flex-col" data-testid="consent-screen">
-      <h1 className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
+      <ScreenHeading className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
         {notice.title}
-      </h1>
+      </ScreenHeading>
       <p className="body-pretty mt-1 text-[13.5px] leading-relaxed text-ink-500">{notice.lead}</p>
 
       {notice.collects.length > 0 && (

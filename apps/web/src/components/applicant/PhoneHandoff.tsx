@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react
 import { apiFetch } from '../../lib/api.ts';
 import { QrCode } from './QrCode.tsx';
 import { STEP_COPY, stepDone, type ApplicantProgress } from './steps.ts';
+import { ScreenHeading } from './ApplicantShell.tsx';
 
 const COMPUTER_QUERY = '(hover: hover) and (pointer: fine) and (min-width: 640px)';
 const POLL_MS = 4_000;
@@ -84,9 +85,9 @@ export function PhoneHandoff(props: {
 
   return (
     <div className="fade-in flex flex-1 flex-col" data-testid="phone-handoff" data-handoff-link={link}>
-      <h1 className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
+      <ScreenHeading className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
         Continue on your phone
-      </h1>
+      </ScreenHeading>
       <p className="body-pretty mt-1 text-[13.5px] leading-relaxed text-ink-500">
         A phone camera is best for photographing your ID and taking a selfie. Scan the code with yours; this
         page keeps up as you go.
