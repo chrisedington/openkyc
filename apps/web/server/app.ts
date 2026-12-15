@@ -62,6 +62,13 @@ export async function createServer(options?: {
     }),
   );
 
+  // The organization plugin keeps the workspace, member and invitation tables in Better Auth's
+  // shape, but its own endpoints are closed: they would rename, re-role or delete a workspace with
+  // no step-up and no audit entry, and they do not know OpenKYC's roles. Workspaces and their
+  // members change only through OpenKYC's routes. The whole prefix is closed, so an endpoint a
+  // later plugin version adds is closed too.
+  app.all('/api/auth/organization/*', (c) => c.json({ error: 'not_found' }, 404));
+
   // Better Auth reads the client address from this header for its own rate limits; set it from
   // the connection (or trusted proxy) so a client cannot choose it.
   app.on(['GET', 'POST'], '/api/auth/*', (c) => {
