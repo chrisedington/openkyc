@@ -8,14 +8,17 @@ import {
   STARTER_KYC_WORKFLOW,
   type DeploymentMode,
 } from '@openkyc/core';
-import { and, count, eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import {
+  appendAuditEvent,
   getOrCreateTenantDek,
   members,
   organizations,
   policies,
   questionnaires,
   sessions,
+  users,
   withTenant,
   workflows,
   type DbRuntime,
@@ -147,8 +150,18 @@ async function provisionDefaultsIn(
 }
 
 /** A new workspace's own row, before its starter setup. */
-function organizationRow(id: string, input: { name: string; slug: string; plan?: string }) {
-  return { id, name: input.name, slug: input.slug, brandColor: '#0E7A6D', plan: input.plan ?? 'self_hosted' };
+function organizationRow(
+  id: string,
+  input: { name: string; slug: string; plan?: string; metadata?: string | null },
+) {
+  return {
+    id,
+    name: input.name,
+    slug: input.slug,
+    brandColor: '#0E7A6D',
+    plan: input.plan ?? 'self_hosted',
+    metadata: input.metadata ?? null,
+  };
 }
 
 export async function createTenantWithDefaults(
@@ -184,43 +197,101 @@ export class WorkspaceLimitReached extends Error {
   }
 }
 
+const CreationMetadata = z.object({ creationRequest: z.string() });
+
+/** The request key a workspace was created under, kept in its metadata. */
+function creationRequestOf(metadata: string | null): string | undefined {
+  if (!metadata) return undefined;
+  try {
+    return CreationMetadata.safeParse(JSON.parse(metadata)).data?.creationRequest;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Creates a workspace with its starter setup, makes `ownerUserId` its owner, and opens it: in the
- * one session given, or in all of theirs when none is (a brand-new account has only one). The
- * workspace, its owner and its setup are one transaction, so a failure leaves nothing behind. With
- * `maxOwned`, that transaction first takes a lock on the person and counts what they own, so two
- * requests at once cannot both pass the limit.
+ * one session given, or in all of theirs when none is (a brand-new account has only one).
+ *
+ * Everything is one transaction: the workspace, its owner, its setup, the owner's name, the session
+ * and the `workspace.created` record. A failure leaves nothing behind, so a retry is safe. With
+ * `maxOwned` or `requestKey`, the transaction first takes a lock on the person and reads what they
+ * own, so two requests at once cannot both pass the limit, and a repeat of a request whose answer
+ * was lost returns the workspace it created instead of making another.
  */
 export async function createOwnedWorkspace(
   runtime: DbRuntime,
-  input: { name: string; ownerUserId: string; plan: string; sessionId?: string; maxOwned?: number },
-): Promise<string> {
-  const id = `org_${randomUUID().slice(0, 12)}`;
-  await runtime.db.transaction(async (tx) => {
-    if (input.maxOwned !== undefined) {
+  input: {
+    name: string;
+    ownerUserId: string;
+    plan: string;
+    sessionId?: string;
+    maxOwned?: number;
+    /** Set on an account that has no name yet. */
+    ownerName?: string;
+    /** Sent with every try of one request. */
+    requestKey?: string;
+    /** Written to the new workspace's audit log as `workspace.created` by its owner. */
+    auditMetadata?: Record<string, unknown>;
+  },
+): Promise<{ tenantId: string; created: boolean }> {
+  return runtime.db.transaction(async (tx) => {
+    const open = (tenantId: string) =>
+      tx
+        .update(sessions)
+        .set({ activeOrganizationId: tenantId })
+        .where(input.sessionId ? eq(sessions.id, input.sessionId) : eq(sessions.userId, input.ownerUserId));
+
+    if (input.maxOwned !== undefined || input.requestKey !== undefined) {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`workspace-owner:${input.ownerUserId}`}, 0))`,
       );
-      const [owned] = await tx
-        .select({ n: count() })
+      const owned = await tx
+        .select({ id: organizations.id, metadata: organizations.metadata })
         .from(members)
+        .innerJoin(organizations, eq(organizations.id, members.organizationId))
         .where(and(eq(members.userId, input.ownerUserId), eq(members.role, 'owner')));
-      if ((owned?.n ?? 0) >= input.maxOwned) throw new WorkspaceLimitReached(input.maxOwned);
+      const earlier = input.requestKey
+        ? owned.find((o) => creationRequestOf(o.metadata) === input.requestKey)
+        : undefined;
+      if (earlier) {
+        await open(earlier.id);
+        return { tenantId: earlier.id, created: false };
+      }
+      if (input.maxOwned !== undefined && owned.length >= input.maxOwned) {
+        throw new WorkspaceLimitReached(input.maxOwned);
+      }
     }
-    await tx
-      .insert(organizations)
-      .values(organizationRow(id, { name: input.name, slug: workspaceSlug(input.name), plan: input.plan }));
+
+    const id = `org_${randomUUID().slice(0, 12)}`;
+    await tx.insert(organizations).values(
+      organizationRow(id, {
+        name: input.name,
+        slug: workspaceSlug(input.name),
+        plan: input.plan,
+        metadata: input.requestKey ? JSON.stringify({ creationRequest: input.requestKey }) : null,
+      }),
+    );
     await tx.insert(members).values({
       id: `mem_${randomUUID().slice(0, 12)}`,
       organizationId: id,
       userId: input.ownerUserId,
       role: 'owner',
     });
+    if (input.ownerName) {
+      await tx.update(users).set({ name: input.ownerName }).where(eq(users.id, input.ownerUserId));
+    }
     await provisionDefaultsIn(tx, runtime.crypto, id, input.ownerUserId);
+    if (input.auditMetadata) {
+      await appendAuditEvent(tx, {
+        tenantId: id,
+        action: 'workspace.created',
+        actorKind: 'user',
+        actorUserId: input.ownerUserId,
+        metadata: input.auditMetadata,
+      });
+    }
+    await open(id);
+    return { tenantId: id, created: true };
   });
-  await runtime.db
-    .update(sessions)
-    .set({ activeOrganizationId: id })
-    .where(input.sessionId ? eq(sessions.id, input.sessionId) : eq(sessions.userId, input.ownerUserId));
-  return id;
 }

@@ -1,5 +1,5 @@
 import { ArrowLeft, Building2, Loader2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AuthFrame } from '../components/AuthFrame.tsx';
 import { ApiError, apiFetch, authClient } from '../lib/api.ts';
@@ -36,30 +36,39 @@ export function CreateWorkspacePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // One per form: a retry after a lost answer returns the workspace the first try created.
+  const [requestKey] = useState(() => crypto.randomUUID());
+
+  const load = useCallback(
+    (isActive: () => boolean = () => true) =>
+      apiFetch<NewWorkspaceContext>('/api/workspaces/new').then(
+        (context) => {
+          if (isActive()) setView({ kind: 'ready', context });
+        },
+        (e: unknown) => {
+          if (!isActive()) return;
+          if (e instanceof ApiError && e.code === 'unauthorized') {
+            navigate(SIGN_UP, { replace: true });
+          } else if (e instanceof ApiError && e.code === 'email_unverified') {
+            setView({ kind: 'unverified', message: e.message });
+          } else {
+            setView({
+              kind: 'closed',
+              message: e instanceof ApiError ? e.message : 'This page could not load. Try again in a moment.',
+            });
+          }
+        },
+      ),
+    [navigate],
+  );
+
   useEffect(() => {
     let active = true;
-    apiFetch<NewWorkspaceContext>('/api/workspaces/new').then(
-      (context) => {
-        if (active) setView({ kind: 'ready', context });
-      },
-      (e: unknown) => {
-        if (!active) return;
-        if (e instanceof ApiError && e.code === 'unauthorized') {
-          navigate(SIGN_UP, { replace: true });
-        } else if (e instanceof ApiError && e.code === 'email_unverified') {
-          setView({ kind: 'unverified', message: e.message });
-        } else {
-          setView({
-            kind: 'closed',
-            message: e instanceof ApiError ? e.message : 'This page could not load. Try again in a moment.',
-          });
-        }
-      },
-    );
+    void load(() => active);
     return () => {
       active = false;
     };
-  }, [navigate]);
+  }, [load]);
 
   const submit = async (e: FormEvent, context: NewWorkspaceContext) => {
     e.preventDefault();
@@ -71,7 +80,9 @@ export function CreateWorkspacePage() {
         body: JSON.stringify({
           workspaceName: workspaceName.trim(),
           ...(context.needsName ? { name: name.trim() } : {}),
-          ...(context.termsUrl ? { acceptTerms: agreed } : {}),
+          ...(context.termsUrl && agreed ? { acceptedTerms: context.termsUrl } : {}),
+          accountEmail: context.email,
+          requestKey,
         }),
       });
       // A full load, so the console starts in the new workspace.
@@ -79,6 +90,11 @@ export function CreateWorkspacePage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'That did not go through. Try again.');
       setBusy(false);
+      // The page showed an account or terms that are no longer current: show the current ones.
+      if (err instanceof ApiError && (err.code === 'account_changed' || err.code === 'terms_changed')) {
+        setAgreed(false);
+        void load();
+      }
     }
   };
 

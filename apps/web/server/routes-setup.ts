@@ -185,7 +185,7 @@ export function registerSetupAndSecurityRoutes(
       .set({ isPlatformAdmin: true, emailVerified: true })
       .where(eq(users.id, createdUser.id));
 
-    const tenantId = await createOwnedWorkspace(runtime, {
+    const { tenantId } = await createOwnedWorkspace(runtime, {
       name: parsed.data.workspaceName.trim(),
       ownerUserId: createdUser.id,
       plan: workspacePlan(config.deploymentMode),

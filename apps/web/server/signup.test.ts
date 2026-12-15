@@ -17,12 +17,11 @@ interface Me {
 
 const asJson = <T>(res: Response) => res.json() as Promise<T>;
 
-function client(t: TestServer, cookie: string) {
+/** Requests as one signed-in person; `from` sets the client address a trusted proxy reports. */
+function client(t: TestServer, cookie: string, from?: string) {
+  const headers = { Origin: 'https://verify.openkyc.dev', ...(from ? { 'X-Forwarded-For': from } : {}) };
   return (method: string, path: string, body?: unknown) =>
-    t.request(
-      path,
-      withAuth({ cookie }, { method, body, headers: { Origin: 'https://verify.openkyc.dev' } }),
-    );
+    t.request(path, withAuth({ cookie }, { method, body, headers }));
 }
 
 describe('signing up in cloud mode', () => {
@@ -127,8 +126,26 @@ describe('signing up in cloud mode', () => {
       0,
     );
 
-    const tenantId = await createOwnedWorkspace(t.testDb.runtime, input);
+    const { tenantId } = await createOwnedWorkspace(t.testDb.runtime, input);
     expect(await db.select().from(workflows).where(eq(workflows.tenantId, tenantId))).not.toHaveLength(0);
+  });
+
+  it('keeps no workspace whose creation record could not be written', async () => {
+    const userId = 'usr_audit_0001';
+    const db = t.testDb.runtime.db;
+    await db
+      .insert(users)
+      .values({ id: userId, name: 'Sara Lind', email: 'sara.lind@example.com', emailVerified: true });
+    const input = { name: 'Lind Payments', ownerUserId: userId, plan: 'cloud_starter', maxOwned: 1 };
+
+    // JSON has no big integers, so this record cannot be stored.
+    await expect(
+      createOwnedWorkspace(t.testDb.runtime, { ...input, auditMetadata: { unstorable: 1n } }),
+    ).rejects.toThrow();
+    expect(await db.select().from(members).where(eq(members.userId, userId))).toHaveLength(0);
+    expect(await db.select().from(organizations).where(eq(organizations.name, 'Lind Payments'))).toHaveLength(
+      0,
+    );
   });
 
   it('lets only one of several requests at once take the last place', async () => {
@@ -193,6 +210,8 @@ describe('what sign-up asks of a new owner', () => {
       DEPLOYMENT_MODE: 'cloud',
       CLOUD_TERMS_URL: terms,
       CLOUD_MAX_WORKSPACES_PER_USER: '2',
+      // So a test can come from its own address and stay clear of the others' rate limit.
+      TRUST_PROXY_HOPS: '1',
     });
   }, 60_000);
 
@@ -227,13 +246,13 @@ describe('what sign-up asks of a new owner', () => {
     expect(await errorOf({ workspaceName: 'Haddad Trading', name: 'Noor Haddad' })).toBe('terms_required');
     // Workspace names go into invitation emails, so a link in one could pass for a real one.
     expect(
-      await errorOf({ workspaceName: 'Claim at www.example.com', name: 'Noor Haddad', acceptTerms: true }),
+      await errorOf({ workspaceName: 'Claim at www.example.com', name: 'Noor Haddad', acceptedTerms: terms }),
     ).toBe('invalid_workspace_name');
 
     const first = await call('POST', '/api/workspaces', {
       workspaceName: 'Haddad Trading',
       name: 'Noor Haddad',
-      acceptTerms: true,
+      acceptedTerms: terms,
     });
     expect(first.status).toBe(201);
     const { tenantId } = await asJson<{ tenantId: string }>(first);
@@ -246,16 +265,61 @@ describe('what sign-up asks of a new owner', () => {
     // A second one opens in this session, and both are on the switcher.
     const second = await call('POST', '/api/workspaces', {
       workspaceName: 'Haddad Imports',
-      acceptTerms: true,
+      acceptedTerms: terms,
     });
     expect(second.status).toBe(201);
     const me = await asJson<Me>(await call('GET', '/api/security/me'));
     expect(me.tenant?.name).toBe('Haddad Imports');
     expect(me.workspaces).toHaveLength(2);
 
-    const third = await call('POST', '/api/workspaces', { workspaceName: 'Haddad Three', acceptTerms: true });
+    const third = await call('POST', '/api/workspaces', {
+      workspaceName: 'Haddad Three',
+      acceptedTerms: terms,
+    });
     expect(third.status).toBe(409);
     expect((await asJson<{ error: string }>(third)).error).toBe('workspace_limit');
+  });
+
+  it('refuses a form shown to another account or with other terms', async () => {
+    const who = await t.signInByCode('ines.duarte@example.com');
+    const call = client(t, who.cookie);
+    const body = { workspaceName: 'Duarte Exchange', name: 'Ines Duarte', acceptedTerms: terms };
+
+    const otherAccount = await call('POST', '/api/workspaces', {
+      ...body,
+      accountEmail: 'tomas@example.com',
+    });
+    expect(otherAccount.status).toBe(409);
+    expect((await asJson<{ error: string }>(otherAccount)).error).toBe('account_changed');
+
+    const oldTerms = await call('POST', '/api/workspaces', {
+      ...body,
+      acceptedTerms: 'https://openkyc.example/terms-2025',
+    });
+    expect(oldTerms.status).toBe(409);
+    expect((await asJson<{ error: string }>(oldTerms)).error).toBe('terms_changed');
+
+    const ok = await call('POST', '/api/workspaces', { ...body, accountEmail: 'Ines.Duarte@example.com' });
+    expect(ok.status).toBe(201);
+  });
+
+  it('answers a repeated request with the workspace it already created', async () => {
+    const who = await t.signInByCode('omar.farouk@example.com');
+    const call = client(t, who.cookie, '198.51.100.7');
+    const body = {
+      workspaceName: 'Farouk Trade',
+      name: 'Omar Farouk',
+      acceptedTerms: terms,
+      requestKey: '6f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7',
+    };
+
+    const first = await call('POST', '/api/workspaces', body);
+    expect(first.status).toBe(201);
+    const again = await call('POST', '/api/workspaces', body);
+    expect(again.status).toBe(200);
+    expect(await asJson<{ tenantId: string }>(again)).toEqual(await asJson<{ tenantId: string }>(first));
+    const owned = await asJson<{ owned: number }>(await call('GET', '/api/workspaces/new'));
+    expect(owned.owned).toBe(1);
   });
 });
 
@@ -306,9 +370,11 @@ describe('cloud mode settings', () => {
     expect(() => loadServerConfig({ ...base, CLOUD_TERMS_URL: 'http://example.com/terms' })).toThrow(
       /CLOUD_TERMS_URL/,
     );
-    expect(() => loadServerConfig({ ...base, CLOUD_MAX_WORKSPACES_PER_USER: '0' })).toThrow(
-      /CLOUD_MAX_WORKSPACES_PER_USER/,
-    );
+    for (const unusable of ['0', '1.5', '3 workspaces']) {
+      expect(() => loadServerConfig({ ...base, CLOUD_MAX_WORKSPACES_PER_USER: unusable })).toThrow(
+        /CLOUD_MAX_WORKSPACES_PER_USER/,
+      );
+    }
     expect(loadServerConfig(base).signUp.maxWorkspacesPerUser).toBe(3);
   });
 });

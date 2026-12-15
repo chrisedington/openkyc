@@ -2,7 +2,7 @@ import { and, count, eq } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { validatePlainTextName } from '@openkyc/core';
-import { appendAuditEvent, members, users, withTenant, type DbRuntime } from '@openkyc/db';
+import { members, type DbRuntime } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import {
@@ -16,7 +16,12 @@ import { createOwnedWorkspace, WorkspaceLimitReached, workspacePlan } from './te
 const CreateBody = z.object({
   workspaceName: z.string().trim().min(1).max(120),
   name: z.string().trim().min(1).max(80).optional(),
-  acceptTerms: z.boolean().optional(),
+  /** The address of the terms the form asked the person to agree to. */
+  acceptedTerms: z.string().max(2048).optional(),
+  /** The account the form was shown to. */
+  accountEmail: z.string().max(320).optional(),
+  /** One per form, sent with every try of it. */
+  requestKey: z.string().uuid().optional(),
 });
 
 type Refusal = { status: 400 | 401 | 403 | 409; error: string; message: string };
@@ -86,7 +91,23 @@ export function registerSignUpRoutes(
     if (!parsed.success) {
       return refuse(c, { status: 400, error: 'validation_error', message: 'Name your workspace.' });
     }
-    const { workspaceName, name, acceptTerms } = parsed.data;
+    const { workspaceName, name, acceptedTerms, accountEmail, requestKey } = parsed.data;
+    // A form left open while the browser signed in as someone else, or while the terms changed,
+    // did not show what it would now record.
+    if (accountEmail !== undefined && accountEmail.toLowerCase() !== user.email.toLowerCase()) {
+      return refuse(c, {
+        status: 409,
+        error: 'account_changed',
+        message: 'You signed in as someone else since this page opened. Check the account, then try again.',
+      });
+    }
+    if (signUp.termsUrl && acceptedTerms !== undefined && acceptedTerms !== signUp.termsUrl) {
+      return refuse(c, {
+        status: 409,
+        error: 'terms_changed',
+        message: 'The terms changed since this page opened. Read them again, then agree to continue.',
+      });
+    }
     const workspaceCheck = validatePlainTextName(workspaceName);
     if (!workspaceCheck.valid) {
       return refuse(c, {
@@ -113,17 +134,25 @@ export function registerSignUpRoutes(
         });
       }
     }
-    if (signUp.termsUrl && acceptTerms !== true) {
+    if (signUp.termsUrl && acceptedTerms === undefined) {
       return refuse(c, { status: 400, error: 'terms_required', message: 'Agree to the terms to continue.' });
     }
-    let tenantId: string;
+    let result: { tenantId: string; created: boolean };
     try {
-      tenantId = await createOwnedWorkspace(runtime, {
+      result = await createOwnedWorkspace(runtime, {
         name: workspaceName,
         ownerUserId: user.userId,
         plan: workspacePlan(config.deploymentMode),
         sessionId: user.sessionId,
         maxOwned: signUp.maxWorkspacesPerUser,
+        // Only an account without a name gets one here; changing a name is not this route's job.
+        ...(needsName && name ? { ownerName: name } : {}),
+        ...(requestKey ? { requestKey } : {}),
+        auditMetadata: {
+          plan: workspacePlan(config.deploymentMode),
+          ...(signUp.termsUrl ? { termsAccepted: signUp.termsUrl } : {}),
+          ...(signUp.privacyUrl ? { privacyNotice: signUp.privacyUrl } : {}),
+        },
       });
     } catch (error) {
       if (!(error instanceof WorkspaceLimitReached)) throw error;
@@ -133,21 +162,6 @@ export function registerSignUpRoutes(
         message: `You already own ${error.limit} workspaces, the most one person can have here.`,
       });
     }
-    // Only an account without a name gets one here; changing a name is not this route's job.
-    if (needsName && name) await runtime.db.update(users).set({ name }).where(eq(users.id, user.userId));
-    await withTenant(runtime.db, tenantId, (tx) =>
-      appendAuditEvent(tx, {
-        tenantId,
-        action: 'workspace.created',
-        actorKind: 'user',
-        actorUserId: user.userId,
-        metadata: {
-          plan: workspacePlan(config.deploymentMode),
-          ...(signUp.termsUrl ? { termsAccepted: signUp.termsUrl } : {}),
-          ...(signUp.privacyUrl ? { privacyNotice: signUp.privacyUrl } : {}),
-        },
-      }),
-    );
-    return c.json({ tenantId }, 201);
+    return c.json({ tenantId: result.tenantId }, result.created ? 201 : 200);
   });
 }

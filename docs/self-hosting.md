@@ -204,10 +204,10 @@ CI runs both on every pull request.
 
 ### Running a cloud server
 
-People sign up from **Create a workspace** on the sign-in page. They enter their email, type the code sent to it, then name their workspace and become its owner. There is no password to choose; they can add a passkey, a password or two-factor sign-in under **Settings** afterwards. The workspace switcher offers another workspace, up to the limit.
+People sign up from **Create a workspace** on the sign-in page. They enter their email, type the code sent to it, then name their workspace and become its owner. There is no password to choose; they can add a passkey under **Settings** afterwards. The workspace switcher offers another workspace, up to the limit.
 
 - **Email is required.** Production refuses to start in cloud mode without `SMTP_HOST`, because sign-up depends on the emailed code. Send from a domain with SPF and DKIM set up, or codes will land in spam.
-- **Leave `OUTBOUND_ALLOWED_NETWORKS` empty.** Cloud mode refuses to start with it set: every workspace's webhooks could reach those networks.
+- **Leave `OUTBOUND_ALLOWED_NETWORKS` empty.** Cloud mode refuses to start with it set, and outbound calls ignore it, the worker's included: every workspace's webhooks could reach those networks.
 - **Link your terms.** With `CLOUD_TERMS_URL` set, a new owner must agree to it before their workspace is created. `CLOUD_PRIVACY_URL` is linked beside it. Both are recorded in the workspace's audit log. A public service should set both.
 - **Limits.** `CLOUD_MAX_WORKSPACES_PER_USER` caps how many workspaces one person owns: 3 unless set. Each client address can create 10 an hour.
 - **Claim it too.** Sign-up works before anyone claims the server. Open the setup link from the log to create your own account and workspace; the link then stops working. Claiming gives no access to other people's workspaces.
