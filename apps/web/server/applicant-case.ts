@@ -6,6 +6,15 @@ import type { ServerConfig } from './config.ts';
 
 export type ApplicantCase = typeof cases.$inferSelect;
 
+export const MAX_CASE_DOCUMENT_UPLOADS = 20;
+
+export class ApplicantDocumentLimitError extends Error {
+  constructor() {
+    super('This case has reached its document upload limit.');
+    this.name = 'ApplicantDocumentLimitError';
+  }
+}
+
 /** The case a hosted-flow link belongs to, found by the hash of its token. */
 export async function resolveApplicantCase(
   runtime: DbRuntime,
@@ -36,6 +45,21 @@ export async function storeApplicantEvidence(
     payload?: unknown;
   },
 ): Promise<string> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${found.id}))`);
+  if (typeof details.metadata['slot'] === 'string') {
+    const [count] = await tx
+      .select({ n: sql<number>`count(*)` })
+      .from(evidence)
+      .where(
+        and(
+          eq(evidence.caseId, found.id),
+          eq(evidence.tenantId, found.tenantId),
+          sql`${evidence.metadata} ? 'slot'`,
+        ),
+      );
+    if (Number(count?.n ?? 0) >= MAX_CASE_DOCUMENT_UPLOADS) throw new ApplicantDocumentLimitError();
+  }
+
   const dek = await getOrCreateTenantDek(tx, runtime.crypto, found.tenantId);
   const id = `ev_${randomUUID().slice(0, 12)}`;
   const storageKey = `${found.tenantId}/${found.id}/${id}.enc`;
@@ -44,8 +68,7 @@ export async function storeApplicantEvidence(
     runtime.crypto.encryptBytes(dek, found.tenantId, file.bytes),
     'application/octet-stream',
   );
-  // Serialise citation numbers per case: the unique index would reject a concurrent duplicate.
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${found.id}))`);
+  // The same lock serialises citation numbers and document upload admission per case.
   const [next] = await tx
     .select({ n: sql<number>`coalesce(max(${evidence.citationNumber}), 0) + 1` })
     .from(evidence)

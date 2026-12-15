@@ -6,7 +6,7 @@ import type { DocumentReading } from '@openkyc/agents';
 import { appendAuditEvent, withTenant, type DbRuntime } from '@openkyc/db';
 import { readIdentityDocument, readingFeedback, UPLOAD_SLOTS, type UploadSlot } from '@openkyc/pipeline';
 import { decodeRgb, ImageRejected, measureQuality, normaliseUpload, qualityProblems } from '@openkyc/vision';
-import { openForApplicant, storeApplicantEvidence } from './applicant-case.ts';
+import { ApplicantDocumentLimitError, openForApplicant, storeApplicantEvidence } from './applicant-case.ts';
 import type { ServerConfig } from './config.ts';
 import { createRateLimiter, type AppVariables } from './middleware.ts';
 
@@ -89,30 +89,41 @@ export function registerApplicantDocumentRoutes(
 
       const target = SLOTS[slot.data];
       const sha256 = createHash('sha256').update(prepared.bytes).digest('hex');
-      const id = await withTenant(runtime.db, found.tenantId, async (tx) => {
-        const evidenceId = await storeApplicantEvidence(
-          runtime,
-          config,
-          tx,
-          found,
-          {
-            kind: target.kind,
-            title: target.title,
-            bytes: prepared.bytes,
-            mimeType: prepared.mimeType,
-            sha256,
-          },
-          { metadata: { slot: slot.data }, payload: { reading: prepared.reading } },
-        );
-        await appendAuditEvent(tx, {
-          tenantId: found.tenantId,
-          caseId: found.id,
-          action: 'applicant.document_uploaded',
-          actorKind: 'applicant',
-          metadata: { evidenceId, slot: slot.data },
+      let id: string;
+      try {
+        id = await withTenant(runtime.db, found.tenantId, async (tx) => {
+          const evidenceId = await storeApplicantEvidence(
+            runtime,
+            config,
+            tx,
+            found,
+            {
+              kind: target.kind,
+              title: target.title,
+              bytes: prepared.bytes,
+              mimeType: prepared.mimeType,
+              sha256,
+            },
+            { metadata: { slot: slot.data }, payload: { reading: prepared.reading } },
+          );
+          await appendAuditEvent(tx, {
+            tenantId: found.tenantId,
+            caseId: found.id,
+            action: 'applicant.document_uploaded',
+            actorKind: 'applicant',
+            metadata: { evidenceId, slot: slot.data },
+          });
+          return evidenceId;
         });
-        return evidenceId;
-      });
+      } catch (error) {
+        if (error instanceof ApplicantDocumentLimitError) {
+          return c.json(
+            { error: 'upload_limit_reached', message: 'Ask your review team to continue this case.' },
+            409,
+          );
+        }
+        throw error;
+      }
 
       return c.json(
         { ok: true, document: { id, slot: slot.data }, feedback: readingFeedback(prepared.reading) },
