@@ -2,6 +2,7 @@
 // The product's app chrome: top bar and sidebar. Illustrative only.
 import Logo from '../ui/Logo.astro';
 import Icon from '../ui/Icon.astro';
+import { APP_FRAME_SIDEBAR_PX } from './frame';
 
 interface Props {
   active?: string;
@@ -46,8 +47,10 @@ const groups = [
 
 <div class="overflow-hidden rounded-2xl bg-white text-[13px] text-ink-700 shadow-xl">
   <div class="flex h-12 items-center gap-4 border-b border-border px-4">
-    <Logo class="h-[22px] w-auto" />
-    <span class="ml-6 flex items-center gap-2 rounded-lg px-2 py-1 font-medium text-ink-900">
+    <span class="flex" data-crop-hide>
+      <Logo class="h-[22px] w-auto" />
+    </span>
+    <span class="ml-6 flex items-center gap-2 rounded-lg px-2 py-1 font-medium text-ink-900" data-crop-hide>
       <span class="flex size-5 items-center justify-center rounded-md bg-ink-950 text-[10px] font-semibold text-white">
         A
       </span>
@@ -80,7 +83,10 @@ const groups = [
     </span>
   </div>
   <div class="flex">
-    <aside class="w-[212px] shrink-0 border-r border-border bg-ink-50/60 px-3 py-4">
+    <aside
+      style={`width:${APP_FRAME_SIDEBAR_PX}px`}
+      class="shrink-0 border-r border-border bg-ink-50/60 px-3 py-4"
+    >
       <p class="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-400 uppercase">Queues</p>
       {queues.map((q) => (
         <div class="flex items-center justify-between rounded-md px-2 py-1.5">
