@@ -70,8 +70,7 @@ export class LogMailAdapter implements MailAdapter {
     console.info(
       JSON.stringify({
         event: 'mail.log_transport',
-        subject: message.subject,
-        ...(this.showsMessages ? { preview: message.text.slice(0, 240) } : {}),
+        ...(this.showsMessages ? { subject: message.subject, preview: message.text.slice(0, 240) } : {}),
       }),
     );
     return { delivered: false, transport: 'log' };
