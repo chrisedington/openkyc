@@ -1,6 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { ClipboardList, Loader2, MessageSquare } from 'lucide-react';
-import { ApiError, apiFetch } from '../../lib/api.ts';
+import { useState } from 'react';
+import { ClipboardList } from 'lucide-react';
 import { plural } from '../../lib/text.ts';
 import { AuditCheckButton, AuditCheckResult, useAuditCheck } from '../AuditVerify.tsx';
 import { humanizeKey } from './DataView.tsx';
@@ -108,87 +107,6 @@ export function QuestionnaireSection({ data }: { data: CaseDetailPayload }) {
           <p className="text-[11.5px] text-ink-500">Answered {new Date(qr.submittedAt).toLocaleString()}</p>
         </div>
       )}
-    </Section>
-  );
-}
-
-export function NotesSection({
-  caseId,
-  data,
-  onChanged,
-}: {
-  caseId: string;
-  data: CaseDetailPayload;
-  onChanged: () => Promise<void>;
-}) {
-  const [body, setBody] = useState('');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!body.trim() || pending) return;
-    setPending(true);
-    setError('');
-    try {
-      await apiFetch(`/api/v1/cases/${caseId}/notes`, {
-        method: 'POST',
-        body: JSON.stringify({ body: body.trim() }),
-      });
-      setBody('');
-      await onChanged();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'The note was not saved. Try again.');
-    } finally {
-      setPending(false);
-    }
-  };
-
-  return (
-    <Section id="notes" title="Notes">
-      <div className="surface-card p-4">
-        <form onSubmit={add} className="flex gap-2">
-          <input
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder="Add a note for other reviewers. The applicant never sees it."
-            data-testid="case-note-input"
-            maxLength={4000}
-            className="min-w-0 flex-1 rounded-lg border border-border px-3 py-2 text-[13px]"
-          />
-          <button
-            type="submit"
-            disabled={!body.trim() || pending}
-            data-testid="add-note-button"
-            className="btn-press inline-flex items-center gap-1.5 rounded-lg bg-ink-950 px-3.5 py-2 text-[13px] font-medium text-white disabled:opacity-40"
-          >
-            {pending && <Loader2 size={13} className="animate-spin" />}
-            Add
-          </button>
-        </form>
-        {error && (
-          <p role="alert" className="mt-2 text-[12.5px] text-declined">
-            {error}
-          </p>
-        )}
-        {data.notes.length === 0 ? (
-          <p className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-500">
-            <MessageSquare size={14} /> No notes yet.
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {data.notes.map((n) => (
-              <li key={n.id} className="fade-in rounded-lg bg-ink-50 px-3 py-2.5">
-                <p className="flex justify-between gap-3 text-[11.5px] text-ink-500">
-                  <span className="font-medium text-ink-700">{n.authorName ?? 'Reviewer'}</span>
-                  <time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>
-                </p>
-                <p className="mt-0.5 whitespace-pre-wrap text-ink-800">{n.body}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </Section>
   );
 }
