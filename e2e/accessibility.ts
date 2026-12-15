@@ -3,8 +3,11 @@ import { expect, type Page } from '@playwright/test';
 
 const WCAG_A_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-/** Fails with every WCAG 2.2 A or AA rule the page breaks, and the elements that break it. */
-export async function expectAccessible(page: Page, screen: string): Promise<void> {
+/**
+ * Fails with every WCAG 2.2 A or AA rule the page breaks, and the elements that break it. `within`
+ * scans only the part of the page a CSS selector names.
+ */
+export async function expectAccessible(page: Page, screen: string, within?: string): Promise<void> {
   // Contrast is measured on what is painted, so let entrance animations finish first. Ones that
   // loop for as long as the screen waits (a pulse, a spinner) never finish, and are not waited on.
   await page.waitForFunction(() =>
@@ -12,7 +15,8 @@ export async function expectAccessible(page: Page, screen: string): Promise<void
       .getAnimations()
       .every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity),
   );
-  const { violations } = await new AxeBuilder({ page }).withTags(WCAG_A_AA).analyze();
+  const axe = new AxeBuilder({ page }).withTags(WCAG_A_AA);
+  const { violations } = await (within ? axe.include(within) : axe).analyze();
   const found = violations.map(
     (v) =>
       `${v.id} (${v.impact ?? 'unrated'}): ${v.help}\n    ${v.nodes.map((n) => n.target.join(' ')).join('\n    ')}`,
