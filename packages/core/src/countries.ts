@@ -29,8 +29,12 @@ const ISO_3166 = [
   'VIRVI VNMVN VUTVU WLFWF WSMWS YEMYE ZAFZA ZMBZM ZWEZW',
 ].join(' ');
 
-/** Codes that appear on travel documents (ICAO Doc 9303) but not in ISO 3166-1. */
-const ICAO_ONLY: Record<string, string> = {
+/**
+ * Codes outside ISO 3166-1's assigned list that still name one country: those travel documents
+ * carry (ICAO Doc 9303), including Kosovo's and UNMIK's, and the two ISO reserves for the United
+ * Kingdom and Greece that people often write.
+ */
+const ALIASES: Record<string, string> = {
   D: 'DE',
   GBD: 'GB',
   GBN: 'GB',
@@ -38,10 +42,13 @@ const ICAO_ONLY: Record<string, string> = {
   GBP: 'GB',
   GBS: 'GB',
   RKS: 'XK',
+  UNK: 'XK',
+  UK: 'GB',
+  EL: 'GR',
 };
 
-/** Codes for no single country: the UN, stateless people and refugees, and the ICAO specimen. */
-const NOT_A_COUNTRY = new Set(['EUE', 'UNA', 'UNK', 'UNO', 'XXA', 'XXB', 'XXC', 'XXX', 'UTO']);
+/** Codes for no single country: the EU, the UN, stateless people and refugees, and the ICAO specimen. */
+const NOT_A_COUNTRY = new Set(['EUE', 'UNA', 'UNO', 'XXA', 'XXB', 'XXC', 'XXX', 'UTO']);
 
 const toAlpha2 = new Map<string, string>(
   ISO_3166.split(' ').map((pair) => [pair.slice(0, 3), pair.slice(3)] as const),
@@ -58,13 +65,20 @@ export function countryCode(raw: string | null | undefined): string | undefined 
   const code = raw.trim().toUpperCase().replace(/<+$/, '').split(/[_-]/)[0] ?? '';
   if (alpha2.has(code)) return code;
   if (NOT_A_COUNTRY.has(code)) return code;
-  return toAlpha2.get(code) ?? ICAO_ONLY[code];
+  return toAlpha2.get(code) ?? ALIASES[code];
 }
 
-export const COUNTRY_CODE_HINT = 'Use a country code, such as IR or IRN.';
+export const COUNTRY_CODE_HINT = 'Use a country code, such as GB or GBR.';
 
 /** Whether a policy or flow may name this code: a country, in either form, or a travel-document code. */
 export const isCountryCode = (raw: string): boolean => countryCode(raw) !== undefined;
+
+/** Whether two values name the same country; `null` when either names no country this table reads. */
+export function sameCountry(a: string | null | undefined, b: string | null | undefined): boolean | null {
+  const left = countryCode(a);
+  const right = countryCode(b);
+  return left && right ? left === right : null;
+}
 
 /**
  * The countries in `named` that are also in `listed`, as two-letter codes, each once. `PRK` on a

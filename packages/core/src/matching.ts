@@ -1,3 +1,4 @@
+import { sameCountry } from './countries.ts';
 export function normalizeEntityName(raw: string): string {
   return raw
     .normalize('NFD')
@@ -103,11 +104,10 @@ export function scoreWatchlistCandidate(
     else if (birthYearDelta >= 10) best = Math.max(0, best - 0.06);
   }
 
-  let nationalityMatch: boolean | null = null;
-  if (query.nationality && candidate.nationality) {
-    nationalityMatch = query.nationality.toUpperCase() === candidate.nationality.toUpperCase();
-    if (nationalityMatch) best = Math.min(1, best + 0.05);
-  }
+  // Unknown unless both are countries this reads: `IRN` and `IR` agree, and a list that writes
+  // `Iran` must not make a match look less likely.
+  const nationalityMatch = sameCountry(query.nationality, candidate.nationality);
+  if (nationalityMatch) best = Math.min(1, best + 0.05);
 
   return {
     score: Number(best.toFixed(3)),
