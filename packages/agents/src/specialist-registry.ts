@@ -333,10 +333,14 @@ export async function runRegistryAndOwnershipSpecialist(
           maxBytes: 250_000,
           fetchImpl: adapters.fetchImpl,
         });
-        websiteExcerpt = res.text
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .slice(0, 3000);
+        // An error page is not the company's website.
+        websiteExcerpt = res.ok
+          ? res.text
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 3000)
+          : '';
       } catch {
         websiteExcerpt = '';
       }
@@ -349,13 +353,26 @@ export async function runRegistryAndOwnershipSpecialist(
       metadata: { url: business.website, excerptLength: websiteExcerpt.length },
     });
 
+    // With nothing read there is nothing to compare, so no model is asked: an answer could only guess.
+    if (!websiteExcerpt) {
+      checks.push({
+        id: `chk_act_${randomUUID().slice(0, 8)}`,
+        kind: 'business_activity',
+        label: 'Business activity',
+        status: 'review',
+        detail: 'Website could not be read',
+        evidenceIds: [ev.id],
+        riskPoints: 12,
+        warnings: ['Review declared activity against public website.'],
+        reasonCodes: ['WEBSITE_NOT_RETRIEVED'],
+        data: {},
+      });
+      return { checks, claims, ownershipNodes, screeningTargets };
+    }
+
     const { legalName, declaredActivity } = business;
     const judged = await judge(adapters.decisionModel, (model) =>
-      model.judgeBusinessActivity({
-        legalName,
-        declaredActivity,
-        websiteExcerpt: websiteExcerpt || 'No website text retrieved.',
-      }),
+      model.judgeBusinessActivity({ legalName, declaredActivity, websiteExcerpt }),
     );
     if (!judged.ok) {
       checks.push({
@@ -380,7 +397,7 @@ export async function runRegistryAndOwnershipSpecialist(
     const aligned = matchesDeclared && !prohibited;
     const reasonCodes: CheckReasonCode[] = [];
     if (!matchesDeclared) {
-      reasonCodes.push(websiteExcerpt ? 'BUSINESS_ACTIVITY_MISMATCH' : 'WEBSITE_NOT_RETRIEVED');
+      reasonCodes.push('BUSINESS_ACTIVITY_MISMATCH');
     }
     if (prohibited) reasonCodes.push('PROHIBITED_ACTIVITY_SUSPECTED');
     checks.push({
