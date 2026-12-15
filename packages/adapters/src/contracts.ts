@@ -172,7 +172,6 @@ export interface DecisionModelAdapter {
     mrzWarnings: string[];
     extractedTextSummary: string;
     declaredName?: string;
-    declaredBirthDate?: string;
   }): Promise<DocumentJudgment>;
 
   judgeBusinessActivity(input: {

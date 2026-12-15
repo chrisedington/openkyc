@@ -168,7 +168,6 @@ export class TypeSafeJevAdapter implements DecisionModelAdapter {
     mrzWarnings: string[];
     extractedTextSummary: string;
     declaredName?: string;
-    declaredBirthDate?: string;
   }): Promise<DocumentJudgment> {
     const { answers } = await this.client.systemOne({
       model: this.model,
@@ -179,7 +178,6 @@ export class TypeSafeJevAdapter implements DecisionModelAdapter {
           mrzWarnings: input.mrzWarnings,
           extractedTextSummary: input.extractedTextSummary.slice(0, 2000),
           declaredName: input.declaredName ?? null,
-          declaredBirthDate: input.declaredBirthDate ?? null,
         },
       },
       questions: JEV_QUESTIONS.document,
