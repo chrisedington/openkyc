@@ -1,4 +1,10 @@
-import type { CheckResult, PolicyConfig, RiskLevel, ScreeningMatchRecord } from './types.ts';
+import {
+  isOpenScreeningStatus,
+  type CheckResult,
+  type PolicyConfig,
+  type RiskLevel,
+  type ScreeningMatchRecord,
+} from './types.ts';
 
 export const DEFAULT_KYC_POLICY: PolicyConfig = {
   id: 'pol-kyc-standard-v1',
@@ -121,7 +127,7 @@ export function evaluatePolicy(input: PolicyEvaluationInput): PolicyEvaluationOu
     );
   }
 
-  const pendingMatches = input.matches.filter((m) => m.status === 'pending' || m.status === 'escalated');
+  const pendingMatches = input.matches.filter((m) => isOpenScreeningStatus(m.status));
   const confirmedSanctions = input.matches.filter(
     (m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions',
   );

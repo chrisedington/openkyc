@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
+import { isOpenScreeningStatus } from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
+import { LikelyNotAMatch, matchStatusOf } from '../screening/match-status.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 import { CheckHeading } from './CheckStatus.tsx';
 import { humanizeKey } from './DataView.tsx';
 import { Section } from './Section.tsx';
 import { isClosed, type CaseDetailPayload, type ScreeningMatchRow } from './types.ts';
 
-const isOpen = (m: ScreeningMatchRow) => m.status === 'pending' || m.status === 'escalated';
+const isOpen = (m: ScreeningMatchRow) => isOpenScreeningStatus(m.status);
 
 type Resolution = 'false_positive' | 'confirmed_match' | 'escalated';
 
@@ -32,13 +34,6 @@ const RESOLUTIONS: Record<Resolution, { button: string; confirm: string; prompt:
       danger: false,
     },
   };
-
-const MATCH_STATUS: Record<string, { label: string; tone: 'approved' | 'declined' | 'review' }> = {
-  false_positive: { label: 'Not a match', tone: 'approved' },
-  confirmed_match: { label: 'Confirmed match', tone: 'declined' },
-  escalated: { label: 'Escalated', tone: 'review' },
-  pending: { label: 'Needs a person', tone: 'review' },
-};
 
 function Party({
   label,
@@ -79,7 +74,7 @@ function MatchCard({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const open = isOpen(match);
-  const status = MATCH_STATUS[match.status] ?? { label: match.status, tone: 'review' as const };
+  const status = matchStatusOf(match.status);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -113,12 +108,7 @@ function MatchCard({
         </span>
         <span className="ml-auto flex items-center gap-2 font-mono text-[11.5px] text-ink-500 tabular">
           {match.jevFalsePositiveProb !== null && (
-            <span
-              className="rounded-md bg-agent-soft px-1.5 py-0.5 text-agent"
-              title="The decision model's estimate that this is not the same person. A person decides."
-            >
-              likely not a match {Math.round(match.jevFalsePositiveProb * 100)}%
-            </span>
+            <LikelyNotAMatch probability={match.jevFalsePositiveProb} />
           )}
           name match {Math.round(match.matchScore * 100)}%
         </span>

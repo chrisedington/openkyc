@@ -1,16 +1,17 @@
 import { and, count, desc, eq, gte, ilike, inArray, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  CASE_STATES,
-  FINAL_CASE_STATES,
-  isCheckReasonCode,
-  publicCaseStatus,
-  sortReasonCodes,
   type CASE_QUEUES,
+  CASE_STATES,
   type CaseListItem,
   type CaseListPage,
+  FINAL_CASE_STATES,
+  isCheckReasonCode,
   type ListCasesQuerySchema,
+  OPEN_SCREENING_STATUSES,
+  publicCaseStatus,
   type PublicCaseStatus,
+  sortReasonCodes,
 } from '@openkyc/core';
 import { cases, checks, screeningMatches, subjects, type TenantTx } from '@openkyc/db';
 import { after, containing, decodeCursor, encodeCursor, timestampText } from './keyset.ts';
@@ -74,7 +75,7 @@ type CaseFindings = Pick<
   'checkCount' | 'reasonCodes' | 'openMatchCount' | 'confirmedMatchCount'
 >;
 
-const OPEN_MATCH = ['pending', 'escalated'] as const;
+const OPEN_MATCH = [...OPEN_SCREENING_STATUSES];
 
 /**
  * What the checks on each listed case found, for a reviewer to see why it waits before opening
