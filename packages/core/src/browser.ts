@@ -20,5 +20,6 @@ export type {
   EraseSubjectRequest,
   EraseSubjectResponse,
   SubjectListItem,
+  SubjectListPage,
 } from './api-contract.ts';
 export * from './webhook-deliveries.ts';

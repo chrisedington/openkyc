@@ -4,6 +4,7 @@ import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
+import { searchPeople } from './directory.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
@@ -460,6 +461,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     expect(withdrawn.ok()).toBe(true);
 
     await page.goto('/people');
+    await searchPeople(page, stillOpen, closed);
     await page.getByTestId(`erase-subject-${stillOpen.subjectId}`).click();
     await expect(page.getByTestId('erase-blocked')).toContainText('1 open case');
     await page.getByTestId('erase-cancel').click();

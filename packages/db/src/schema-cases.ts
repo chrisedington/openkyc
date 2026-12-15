@@ -115,7 +115,8 @@ export const subjects = pgTable(
   },
   (t) => [
     index('subjects_tenant_idx').on(t.tenantId),
-    index('subjects_kind_idx').on(t.tenantId, t.kind),
+    // The directory: one kind, newest first, paged by (created_at, id).
+    index('subjects_directory_idx').on(t.tenantId, t.kind, t.createdAt, t.id),
     index('subjects_external_ref_idx').on(t.tenantId, t.externalRef),
   ],
 );
@@ -171,6 +172,7 @@ export const cases = pgTable(
     index('cases_tenant_state_idx').on(t.tenantId, t.state),
     index('cases_claimed_by_idx').on(t.tenantId, t.claimedByUserId),
     index('cases_tenant_updated_idx').on(t.tenantId, t.updatedAt, t.id),
+    index('cases_subject_idx').on(t.tenantId, t.subjectId),
   ],
 );
 

@@ -1,12 +1,11 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { z } from 'zod';
 import {
   CreateCaseSchema,
   ListCasesQuerySchema,
+  ListSubjectsQuerySchema,
   publicCaseStatus,
   REVIEWER_ROLES,
-  SUBJECT_TYPES,
   type CreateCaseResponse,
 } from '@openkyc/core';
 import {
@@ -233,12 +232,15 @@ export function registerCaseRoutes(
 
   app.get('/api/v1/subjects', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
-    const kind = z.enum(SUBJECT_TYPES).optional().safeParse(c.req.query('kind'));
-    if (!kind.success) return c.json({ error: 'validation_error', issues: kind.error.issues }, 400);
-    const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
-      listSubjects(tx, authCtx.tenantId, kind.data),
+    const query = ListSubjectsQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: 'validation_error', issues: query.error.issues }, 400);
+    const page = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      listSubjects(tx, authCtx.tenantId, query.data),
     );
-    return c.json({ subjects: rows });
+    if (!page.ok) {
+      return c.json({ error: 'invalid_cursor', message: 'Start again without a cursor.' }, 400);
+    }
+    return c.json({ subjects: page.subjects, nextCursor: page.nextCursor });
   });
 
   app.get('/api/v1/screening', guard({ scope: 'cases:read' }), async (c) => {
