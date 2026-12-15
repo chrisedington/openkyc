@@ -1,5 +1,14 @@
 import type { Page, Request } from '@playwright/test';
 
+/** The fields of a frame answer the log shows, or '?' for one that is missing or not as expected. */
+function frameAnswer(body: unknown): { hint: string; step: string } {
+  const field = (key: string): unknown =>
+    typeof body === 'object' && body !== null ? Object.getOwnPropertyDescriptor(body, key)?.value : undefined;
+  const hint = field('hint');
+  const step = field('stepIndex');
+  return { hint: typeof hint === 'string' ? hint : '?', step: typeof step === 'number' ? String(step) : '?' };
+}
+
 /**
  * Keeps a log of the selfie step: each frame's answer from the server, and which way the face on
  * the camera points, sampled every half second. When the step does not pass, the log says whether
@@ -15,13 +24,8 @@ export function traceSelfie(page: Page): { log: () => string; stop: () => void }
     void request
       .response()
       .then(async (response) => {
-        const body = (await response?.json().catch(() => null)) as {
-          hint?: string;
-          stepIndex?: number;
-        } | null;
-        lines.push(
-          `${at()} frame ${response?.status() ?? '-'} ${body?.hint ?? '?'} (step ${body?.stepIndex ?? '?'})`,
-        );
+        const { hint, step } = frameAnswer(await response?.json().catch(() => null));
+        lines.push(`${at()} frame ${response?.status() ?? '-'} ${hint} (step ${step})`);
       })
       .catch(() => undefined);
   };
