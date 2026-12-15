@@ -114,6 +114,11 @@ export async function eraseSubject(
         .update(checks)
         .set({ detail: ERASED, warnings: [], encryptedData: null })
         .where(ofCases(checks));
+      // A rule's reason says what the person answered, such as a declared public role.
+      await tx
+        .update(cases)
+        .set({ secondApprovalReasons: [] })
+        .where(and(eq(cases.tenantId, tenantId), inArray(cases.id, caseIds)));
       await tx
         .update(screeningMatches)
         .set({ subjectName: ERASED, subjectBirthYear: null, subjectNationality: null })

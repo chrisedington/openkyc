@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { reviewPersonCase } from './case-review.ts';
+import { askAgainAndWithdraw, reviewPersonCase } from './case-review.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
@@ -242,14 +242,13 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(mobilePage.getByTestId('applicant-next-button')).toHaveText(/Skip for now/);
     await nextStep(mobilePage, 'questionnaire');
 
-    // Dynamic conditional questionnaire: selecting 'crypto' must reveal conditional 'crypto_details' field!
+    // Conditional questions: 'crypto' reveals its details, a public role (a second reviewer's case) its role.
     await expect(mobilePage.getByTestId('step-questionnaire')).toBeVisible();
     await mobilePage.getByTestId('q-field-employment_status').selectOption('employed');
     await mobilePage.getByTestId('q-opt-source_of_funds-crypto').click();
     await expect(mobilePage.getByTestId('q-field-crypto_details')).toBeVisible();
     await mobilePage.getByTestId('q-field-crypto_details').fill('ETH and USDC held on a regulated exchange');
     await mobilePage.getByTestId('q-field-expected_monthly_volume_usd').fill('15000');
-    // A declared public role: the questionnaire's rule asks for a second reviewer on whatever is decided.
     await mobilePage.getByTestId('q-bool-is_pep-true').click();
     await mobilePage.getByTestId('q-field-pep_role').fill('Member of an invented city council');
     await mobilePage.getByTestId('q-bool-us_tax_person-false').click();
@@ -265,7 +264,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await maybeShot(desktopPage, '10-2-applicant-finished-desktop.png', { fullPage: false });
     await desktopCtx.close();
 
-    await reviewPersonCase(page);
+    const personCase = await reviewPersonCase(page);
 
     // Verify Flows & Questionnaires Builder
     await page.goto('/flows');
@@ -298,7 +297,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
 
     await checkWebhooks(page);
 
-    await inviteTeammate(page, browser);
+    await inviteTeammate(page, browser, personCase);
+    await askAgainAndWithdraw(page, personCase);
   });
 
   test('3. A case opened by an integration sends the applicant back, and a withdrawn link says so', async ({

@@ -162,7 +162,12 @@ export function evaluateWorkflowBranches(
         break;
       case 'require_second_approval':
         forceReviewReasons.push(branch.action.reason);
-        forceSecondApprovalReasons.push(branch.action.reason);
+        // On the questionnaire's own second-approval flag, the rules that set it give the reasons.
+        if (!(
+          branch.condition.kind === 'questionnaire_flag' && branch.condition.flag === 'second_approval'
+        )) {
+          forceSecondApprovalReasons.push(branch.action.reason);
+        }
         break;
       case 'add_tag':
         tags.add(branch.action.tag);

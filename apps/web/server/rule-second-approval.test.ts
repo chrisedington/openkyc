@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { applyCaseTransition, auditEvents, cases, policies, withTenant } from '@openkyc/db';
+import { STARTER_KYC_WORKFLOW } from '@openkyc/core';
+import { agreeToNotice } from './applicant-test-helpers.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // A questionnaire or flow rule can ask for a second reviewer whatever the policy says. The
@@ -52,6 +54,25 @@ const queuedCase = async (secondApprovalReasons: string[]) => {
   });
   return id;
 };
+
+const storedReasons = (id: string) =>
+  withTenant(t.testDb.runtime.db, tenant, async (tx) => {
+    const [row] = await tx
+      .select({ reasons: cases.secondApprovalReasons })
+      .from(cases)
+      .where(and(eq(cases.id, id), eq(cases.tenantId, tenant)));
+    return row?.reasons;
+  });
+
+const applicantAnswers = (isPep: boolean) => ({
+  employment_status: 'employed',
+  source_of_funds: ['salary'],
+  expected_monthly_volume_usd: 2000,
+  is_pep: isPep,
+  ...(isPep ? { pep_role: 'Member of an invented city council' } : {}),
+  us_tax_person: false,
+  attestation: true,
+});
 
 const stateAfter = async (res: Response) => ((await res.json()) as { state: string }).state;
 
@@ -126,5 +147,88 @@ describe('a rule that asks for a second reviewer', () => {
     expect(
       ((await res.json()) as { case: { secondApprovalReasons: string[] } }).case.secondApprovalReasons,
     ).toEqual([PEP]);
+  });
+
+  it('comes from the applicant’s answers through a real investigation, and goes when they change', async () => {
+    // A flow of the starter's rules and questionnaire, with nothing to photograph.
+    const [kycPolicy] = await withTenant(t.testDb.runtime.db, tenant, (tx) =>
+      tx
+        .select({ id: policies.id })
+        .from(policies)
+        .where(and(eq(policies.tenantId, tenant), eq(policies.subjectType, 'person'))),
+    );
+    const flow = {
+      ...STARTER_KYC_WORKFLOW,
+      slug: 'questions-only',
+      policyId: kycPolicy?.id,
+      steps: STARTER_KYC_WORKFLOW.steps.map((step) =>
+        step.kind === 'id_document' || step.kind === 'liveness_selfie'
+          ? { ...step, enabled: false, required: false }
+          : step,
+      ),
+    };
+    const published = await t.request(
+      '/api/v1/workflows',
+      withAuth({ apiKey: key }, { method: 'POST', body: flow }),
+    );
+    expect(published.status).toBeLessThan(300);
+    const workflowId = ((await published.json()) as { workflow: { id: string } }).workflow.id;
+    const created = (await (
+      await t.request(
+        '/api/v1/cases',
+        withAuth(
+          { apiKey: key },
+          {
+            method: 'POST',
+            body: { subjectType: 'person', workflowId, person: { fullName: 'Invented Applicant' } },
+          },
+        ),
+      )
+    ).json()) as { id: string; applicantToken: string };
+    const token = created.applicantToken;
+    expect((await agreeToNotice(t.request, token)).status).toBe(200);
+    const answerAndSubmit = async (isPep: boolean) => {
+      const answered = await t.request(`/api/applicant/${token}/questionnaire`, {
+        method: 'POST',
+        body: JSON.stringify({ answers: applicantAnswers(isPep) }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      expect(answered.status).toBe(200);
+      const submitted = await t.request(`/api/applicant/${token}/submit`, {
+        method: 'POST',
+        body: JSON.stringify({ timezone: 'Europe/London', language: 'en-GB' }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      expect(submitted.status).toBe(200);
+      return storedReasons(created.id);
+    };
+
+    expect(await answerAndSubmit(true)).toEqual([PEP]);
+    const investigated = await withTenant(t.testDb.runtime.db, tenant, (tx) =>
+      tx
+        .select({ metadata: auditEvents.metadata })
+        .from(auditEvents)
+        .where(
+          and(
+            eq(auditEvents.tenantId, tenant),
+            eq(auditEvents.caseId, created.id),
+            eq(auditEvents.action, 'case.investigation_completed'),
+          ),
+        ),
+    );
+    expect(investigated.at(-1)?.metadata['reviewReasons']).toEqual(
+      expect.arrayContaining(['Questionnaire triggered senior second approval.']),
+    );
+
+    // The reviewer asks again; this time the applicant holds no public role, and the rule stops applying.
+    const asked = await t.request(
+      `/api/v1/cases/${created.id}/request-info`,
+      withAuth(
+        { cookie: reviewer },
+        { method: 'POST', body: { reason: 'Please check your answers again.' } },
+      ),
+    );
+    expect(asked.status).toBe(200);
+    expect(await answerAndSubmit(false)).toEqual([]);
   });
 });
