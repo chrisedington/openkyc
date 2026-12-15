@@ -1,5 +1,5 @@
 import type { CaseListItem, CaseListPage } from '@openkyc/core';
-import { AlertCircle, Plus } from 'lucide-react';
+import { AlertCircle, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { NewCaseModal } from '../components/NewCaseModal.tsx';
@@ -51,8 +51,10 @@ const ALL = {
 };
 
 export function CasesPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const queue = params.get('queue') ?? '';
+  // One person's or business's cases, opened from the directory. The URL carries the id, never the name.
+  const subjectId = params.get('subject') ?? '';
   const copy = QUEUES[queue] ?? ALL;
   const [query, setQuery] = useState(params.get('q') ?? '');
   const search = useDebouncedValue(query.trim(), 250);
@@ -65,6 +67,7 @@ export function CasesPage() {
       const qs = new URLSearchParams();
       if (queue) qs.set('queue', queue);
       if (typeFilter) qs.set('subjectType', typeFilter);
+      if (subjectId) qs.set('subjectId', subjectId);
       if (search) qs.set('q', search);
       if (cursor) qs.set('cursor', cursor);
       return apiFetch<CaseListPage>(`/api/v1/cases?${qs.toString()}`).then((page): Page<CaseListItem> => ({
@@ -72,10 +75,10 @@ export function CasesPage() {
         nextCursor: page.nextCursor,
       }));
     },
-    [queue, typeFilter, search],
+    [queue, typeFilter, search, subjectId],
   );
 
-  const list = usePagedList(`${queue}|${typeFilter}|${search}`, fetchPage);
+  const list = usePagedList(`${queue}|${typeFilter}|${search}|${subjectId}`, fetchPage);
   const { current, shown, refreshing, refreshFirstPage } = list;
 
   // J and K move between cases, Enter opens one, / jumps to the search.
@@ -116,7 +119,13 @@ export function CasesPage() {
     );
     return () => clearInterval(timer);
   }, [live, checking, refreshFirstPage]);
-  const filtered = Boolean(search) || typeFilter !== '';
+  const filtered = Boolean(search) || typeFilter !== '' || subjectId !== '';
+  const subjectName = shown?.items.find((c) => c.subject.id === subjectId)?.subject.displayName;
+  const showEverySubject = () =>
+    setParams((p) => {
+      p.delete('subject');
+      return p;
+    });
 
   return (
     <div className="p-4 sm:p-6">
@@ -163,6 +172,30 @@ export function CasesPage() {
             </button>
           ))}
         </div>
+        {subjectId && (
+          <span
+            className="fade-in flex items-center gap-1 rounded-xl border border-ink-950/15 bg-ink-50 py-1 pr-1 pl-3 text-[12.5px] text-ink-700"
+            data-testid="cases-subject-filter"
+          >
+            {subjectName ? (
+              <>
+                Cases for <span className="font-medium text-ink-950">{subjectName}</span>
+              </>
+            ) : (
+              'One person or business'
+            )}
+            <button
+              type="button"
+              onClick={showEverySubject}
+              aria-label="Show every case"
+              title="Show every case"
+              data-testid="cases-clear-subject"
+              className="rounded-lg p-1 text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-800"
+            >
+              <X size={13} />
+            </button>
+          </span>
+        )}
       </div>
 
       <div
@@ -199,6 +232,7 @@ export function CasesPage() {
                   onClick={() => {
                     setQuery('');
                     setTypeFilter('');
+                    showEverySubject();
                   }}
                   data-testid="cases-reset-filters"
                   className="btn-press mt-4 rounded-xl border border-border px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50"

@@ -62,6 +62,8 @@ export const ListCasesQuerySchema = z.object({
   subjectType: z.enum(SUBJECT_TYPES).optional(),
   q: z.string().trim().max(120).optional(),
   externalRef: z.string().min(1).max(120).optional(),
+  /** One person's or business's cases: the `subject.id` a case carries, or a directory entry's `id`. */
+  subjectId: z.string().min(1).max(80).optional(),
   updatedSince: z.iso.datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   cursor: z.string().max(200).optional(),

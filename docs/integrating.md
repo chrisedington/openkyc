@@ -225,6 +225,7 @@ Withdrawing answers `{ "status": "withdrawn", "state": "withdrawn" }`, or `409` 
 | Query | What it does |
 | --- | --- |
 | `externalRef=acct_1001` | Your own customer's cases. |
+| `subjectId=sub_…` | One person's or business's cases, by the `subject.id` each case carries. |
 | `status=in_review` | Cases with that public status. |
 | `updatedSince=2026-12-14T00:00:00Z` | Cases changed at or after that time. |
 | `limit=200` | Page size, 1 to 200. |
