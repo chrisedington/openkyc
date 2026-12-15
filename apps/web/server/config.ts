@@ -1,4 +1,4 @@
-import { isProductionAppUrl, type DeploymentMode } from '@openkyc/core';
+import { isProductionAppUrl, parseAllowedNetworks, type DeploymentMode } from '@openkyc/core';
 import {
   LogMailAdapter,
   SmtpMailAdapter,
@@ -99,6 +99,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   if (setupToken && setupToken.length < 24) {
     throw new Error('OPENKYC_SETUP_TOKEN must be at least 24 random characters.');
   }
+  // Read at each outbound call; parsed here too, so a typo stops the boot rather than the first webhook.
+  parseAllowedNetworks(env['OUTBOUND_ALLOWED_NETWORKS'] ?? '');
 
   const trustedOrigins = [
     ...new Set([

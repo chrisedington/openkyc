@@ -114,6 +114,13 @@ export const RULES = [
     patterns: [/Promise\.all\(\s*\[\s*tx\./g],
     fix: 'A transaction is one connection and runs one query at a time. Await its queries in turn.',
   },
+  {
+    id: 'console-core-entry',
+    appliesTo: (path) => path.startsWith('apps/web/src/'),
+    whole: true,
+    patterns: [/import\s+(?!type\s)[^;]*?from\s+'@openkyc\/core'/g],
+    fix: "The console runs in the browser: import values from '@openkyc/core/browser'. '@openkyc/core' is the server entry; `import type` from it is fine.",
+  },
 ];
 
 /**

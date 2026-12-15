@@ -16,6 +16,7 @@ x-app-env: &app-env
   # Set to 1 with the tls profile or any reverse proxy in front of the web container.
   TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
   EMBED_ALLOWED_ORIGINS: ${EMBED_ALLOWED_ORIGINS:-}
+  OUTBOUND_ALLOWED_NETWORKS: ${OUTBOUND_ALLOWED_NETWORKS:-}
   S3_ENDPOINT: ${S3_ENDPOINT:-}
   S3_BUCKET: ${S3_BUCKET:-}
   S3_REGION: ${S3_REGION:-us-east-1}

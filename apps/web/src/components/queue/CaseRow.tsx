@@ -1,4 +1,5 @@
-import { FINAL_CASE_STATES, type CaseListItem } from '@openkyc/core';
+import type { CaseListItem } from '@openkyc/core';
+import { FINAL_CASE_STATES } from '@openkyc/core/browser';
 import { Building2, UserRound } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router';

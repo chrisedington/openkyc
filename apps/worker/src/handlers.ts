@@ -136,6 +136,8 @@ async function executeWebhookDelivery(
         },
         body: rawBody,
         timeoutMs: 8_000,
+        // A receiver gives its final address; following a redirect would re-send the signed body elsewhere.
+        maxRedirects: 0,
       });
       httpStatus = res.status;
       status = res.ok ? 'delivered' : 'failed';
