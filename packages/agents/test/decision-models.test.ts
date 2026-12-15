@@ -164,6 +164,9 @@ const offline = async (): Promise<Response> => {
   throw new Error('offline');
 };
 
+const notFound = async (): Promise<Response> => new Response('<h1>Not found</h1>', { status: 404 });
+const noText = async (): Promise<Response> => new Response('<div> </div>');
+
 /** A business case whose website is read through the adapters' fetch, unless its text is given. */
 const kestrelmoor = (websiteHtmlOverride?: string): CaseInvestigationInput => ({
   caseId: 'case_models_kyb',
@@ -306,8 +309,7 @@ describe('several decision models on one case', () => {
 
   it('sends the activity check to a person, asking no model, when the website could not be read', async () => {
     const sure = fakeJudge('sure', { activity: { matches: 0.95, prohibited: 0 } });
-    const notFound = async () => new Response('<h1>Not found</h1>', { status: 404 });
-    for (const fetchImpl of [offline, notFound, async () => new Response('<div> </div>')]) {
+    for (const fetchImpl of [offline, notFound, noText]) {
       const output = await runCaseInvestigation(kestrelmoor(), {
         ...adaptersWith(sure),
         registries: [new FixtureRegistryAdapter()],
