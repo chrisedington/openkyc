@@ -14,6 +14,7 @@ export {
 } from './read-document.ts';
 export {
   enqueueDueRetentionPurges,
+  pruneFinishedJobs,
   pruneWebhookDeliveries,
   purgeExpiredCaseData,
   purgeExpiredEvidence,

@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API_SCOPES, type WebhookSettingsView } from '@openkyc/core';
 import { auditEvents, jobs, webhookDeliveries } from '@openkyc/db';
-import { pruneWebhookDeliveries } from '@openkyc/pipeline';
+import { pruneFinishedJobs, pruneWebhookDeliveries } from '@openkyc/pipeline';
 import { TEST_MEMBER_PASSWORD, createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // The webhook delivery log: every event sent to an endpoint, its attempts and where it stands, a
@@ -67,7 +67,13 @@ async function attempt(
     });
   await db()
     .update(jobs)
-    .set({ status: outcome.job, attempts: outcome.n, runAt: outcome.retryAt ?? new Date() })
+    .set({
+      status: outcome.job,
+      attempts: outcome.n,
+      runAt: outcome.retryAt ?? new Date(),
+      // As the worker does: a job that is done has the time it finished.
+      completedAt: outcome.job === 'queued' ? null : new Date(),
+    })
     .where(eq(jobs.id, jobId));
 }
 
@@ -232,14 +238,22 @@ describe('webhook delivery log', () => {
     expect((await settingsOf(a.admin)).webhooks).toHaveLength(1);
   });
 
-  it('prunes attempts older than the log shows', async () => {
+  it('prunes attempts older than the log shows, and then the job that sent them', async () => {
     const { tenantId, admin, webhookId } = await workspaceWithEndpoint('Pruned Ltd');
     const jobId = await idOf(await call(admin, 'POST', `/api/v1/webhooks/${webhookId}/test`));
     await attempt(tenantId, jobId, { n: 1, httpStatus: 200, job: 'completed' });
+    const jobLeft = async () =>
+      (await db().select({ id: jobs.id }).from(jobs).where(eq(jobs.id, jobId))).length;
     const now = new Date();
     await pruneWebhookDeliveries(t.testDb.runtime, now);
+    await pruneFinishedJobs(t.testDb.runtime, now);
     expect((await settingsOf(admin)).deliveries).toHaveLength(1);
-    await pruneWebhookDeliveries(t.testDb.runtime, new Date(now.getTime() + 31 * 86_400_000));
+    expect(await jobLeft()).toBe(1);
+
+    const later = new Date(now.getTime() + 31 * 86_400_000);
+    await pruneWebhookDeliveries(t.testDb.runtime, later);
+    await pruneFinishedJobs(t.testDb.runtime, later);
     expect((await settingsOf(admin)).deliveries).toEqual([]);
+    expect(await jobLeft()).toBe(0);
   });
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { OpenKycDb, TenantTx } from './client.ts';
-import { JOB_LEASE_MS, jobMove, type JobStatus } from './job-lifecycle.ts';
+import { FINISHED_JOB_STATUSES, JOB_LEASE_MS, jobMove, type JobStatus } from './job-lifecycle.ts';
 import { jobs } from './schema-ops.ts';
 
 export type JobType =
@@ -69,6 +69,37 @@ export async function cancelCaseTimers(dbOrTx: OpenKycDb | TenantTx, caseId: str
     .where(
       and(eq(jobs.caseId, caseId), inArray(jobs.type, timerTypes), inArray(jobs.status, [...cancel.from])),
     );
+}
+
+/**
+ * Deletes jobs that finished before the given time, a batch at a time, so a long backlog is not one
+ * statement holding the table. Returns how many went.
+ */
+export async function deleteFinishedJobs(
+  db: OpenKycDb,
+  finishedBefore: Date,
+  batchSize = 5_000,
+): Promise<number> {
+  let removed = 0;
+  for (;;) {
+    const batch = await db
+      .delete(jobs)
+      .where(
+        inArray(
+          jobs.id,
+          db
+            .select({ id: jobs.id })
+            .from(jobs)
+            .where(
+              and(inArray(jobs.status, [...FINISHED_JOB_STATUSES]), lt(jobs.completedAt, finishedBefore)),
+            )
+            .limit(batchSize),
+        ),
+      )
+      .returning({ id: jobs.id });
+    removed += batch.length;
+    if (batch.length < batchSize) return removed;
+  }
 }
 
 /** A job a worker holds. Only that worker can finish it, and only while it renews the lease. */

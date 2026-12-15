@@ -4,6 +4,7 @@ import { FINAL_CASE_STATES, WEBHOOK_DELIVERY_LOG_DAYS } from '@openkyc/core';
 import {
   appendAuditEvent,
   cases,
+  deleteFinishedJobs,
   enqueueJob,
   evidence,
   webhookDeliveries,
@@ -50,6 +51,15 @@ export async function pruneWebhookDeliveries(runtime: DbRuntime, now: Date = new
     .where(lt(webhookDeliveries.createdAt, before))
     .returning({ id: webhookDeliveries.id });
   return removed.length;
+}
+
+/**
+ * Deletes jobs that finished longer ago than the delivery log keeps attempts. A webhook job holds the
+ * event it sent, the case's metadata included, and nothing runs or reads a finished job again. A job
+ * finishes after its last attempt is logged, so by then the log shows no attempt of it.
+ */
+export async function pruneFinishedJobs(runtime: DbRuntime, now: Date = new Date()): Promise<number> {
+  return deleteFinishedJobs(runtime.db, new Date(now.getTime() - WEBHOOK_DELIVERY_LOG_DAYS * 86_400_000));
 }
 
 /**
