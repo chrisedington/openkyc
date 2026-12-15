@@ -1,6 +1,7 @@
 // An OpenAI-compatible model server for the suite, at the instance's OLLAMA_BASE_URL. Two judging
 // models give fixed answers, one wary and one calm, so a case they both judge shows where they
-// differ. It answers the four decision-model questions and nothing else, and nothing leaves the machine.
+// differ; about one listed person they agree. It answers the four decision-model questions and
+// nothing else, and nothing leaves the machine.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { E2E_MODEL_STUB_PORT } from './settings.ts';
 
@@ -45,6 +46,13 @@ const ANSWERS: Record<string, Record<Judge, Record<string, unknown>>> = {
   },
 };
 
+/** Both models find this person is not the one on the list. */
+export const AGREED_PERSON = 'Amara Okafor';
+const AGREED: Record<Judge, Record<string, unknown>> = {
+  wary: { sameEntityProbability: 0.3, matchStrength: 'weak' },
+  calm: { sameEntityProbability: 0.1, matchStrength: 'weak' },
+};
+
 const judgeOf = (model: unknown): Judge | undefined =>
   (Object.keys(STUB_JUDGES) as Judge[]).find((judge) => STUB_JUDGES[judge] === model);
 
@@ -62,6 +70,8 @@ function answer(raw: string): { status: number; body: unknown } {
   // The question is the one whose answer the requested schema describes.
   const field = Object.keys(ANSWERS).find((key) => raw.includes(`"${key}"`));
   if (!field) return { status: 400, body: { error: { message: 'Not a question this stub answers.' } } };
+  const agreed = field === 'sameEntityProbability' && raw.includes(AGREED_PERSON);
+  const content = agreed ? AGREED[judge] : ANSWERS[field]?.[judge];
   return {
     status: 200,
     body: {
@@ -72,7 +82,7 @@ function answer(raw: string): { status: number; body: unknown } {
       choices: [
         {
           index: 0,
-          message: { role: 'assistant', content: JSON.stringify(ANSWERS[field]?.[judge]) },
+          message: { role: 'assistant', content: JSON.stringify(content) },
           finish_reason: 'stop',
         },
       ],
