@@ -90,7 +90,7 @@ The first owner invites everyone else from **Settings → Team**. Each invitatio
 
 Invitations need one of those two ways in:
 
-- **Email** (`SMTP_HOST` and the other `SMTP_*` settings): the invitation and the sign-in codes are emailed.
+- **Email** (`SMTP_HOST` and the other `SMTP_*` settings): the invitation and the sign-in codes are emailed. With `SMTP_USER` and `SMTP_PASS` set, the relay must use TLS: port 465, or STARTTLS on 587. OpenKYC will not send a password over an unencrypted connection.
 - **Google** (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`): without email, the console shows each invitation link to pass on yourself, and the person signs in with the Google account for the invited address.
 
 With neither, a production server writes no sign-in codes anywhere, so the Team tab explains this instead of offering invitations. Outside production, the codes appear in the server log.

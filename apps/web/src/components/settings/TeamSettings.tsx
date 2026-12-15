@@ -30,11 +30,18 @@ interface Team {
   signIn: { emailed: boolean; emailCode: boolean; google: boolean };
 }
 
-/** What the inviter has to do once the invitation exists, when the server sends no email. */
-const handOver = (signIn: Team['signIn'], email: string) =>
-  signIn.google
-    ? `This server does not send email, so pass them this link. They sign in with the Google account for ${email}.`
+/** What the inviter has to do once the invitation exists but no email went out. */
+const handOver = (signIn: Team['signIn'], email: string) => {
+  const google = `They sign in with the Google account for ${email}.`;
+  if (signIn.emailed) {
+    return signIn.google
+      ? `The email could not be sent, so pass them this link. ${google}`
+      : 'The email could not be sent, so pass them this link. They also need a sign-in code by email, so ask whoever runs this server to check its mail settings first.';
+  }
+  return signIn.google
+    ? `This server does not send email, so pass them this link. ${google}`
     : 'This server does not send email, so pass them this link. Their sign-in code is written to the server log, which a production server never does.';
+};
 
 const roleLabel = (role: string) => ROLE_COPY[role as TenantRole]?.label ?? role;
 
