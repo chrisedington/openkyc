@@ -10,6 +10,8 @@ export type CaseEvent =
       riskLevel: RiskLevel;
       possibleMatchCount: number;
       confirmedSanctionsCount: number;
+      /** Why the flow's rules send the case to a person, whatever its checks found. Any one stops automatic approval. */
+      reviewReasons: readonly string[];
     }
   | { type: 'information_needed'; requestedSteps?: string[]; message?: string }
   | { type: 'investigation_timed_out' }
@@ -63,6 +65,8 @@ export interface CaseSnapshot {
   pendingOutcome: 'approved' | 'declined' | null;
   incomplete: boolean;
   policy: PolicyConfig;
+  /** Why the case's questionnaire or flow rules need a second reviewer to confirm any decision on it. */
+  secondApprovalReasons: readonly string[];
 }
 
 export type TimerKind =

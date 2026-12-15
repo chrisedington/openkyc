@@ -58,6 +58,7 @@ const queuedCase = async (key = api.keyA, tenantId = api.tenantA) => {
         riskLevel: 'low',
         possibleMatchCount: 0,
         confirmedSanctionsCount: 0,
+        reviewReasons: [],
       },
       { kind: 'worker' },
     );

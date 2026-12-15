@@ -47,6 +47,16 @@ export async function reviewPersonCase(page: Page): Promise<void> {
   await page.getByTestId('activity-list').scrollIntoViewIfNeeded();
   await maybeShot(page, '10g-case-activity-consent.png', { fullPage: false });
 
+  // The declared public role needs a second reviewer. Alone in the workspace, the reviewer is told
+  // before deciding that nobody could confirm it yet.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByTestId('approve-case-button').click();
+  await expect(page.getByTestId('second-reviewer-note')).toContainText('self-declared PEP status');
+  await expect(page.getByTestId('second-reviewer-nobody')).toBeVisible();
+  await maybeShot(page, '10g2-second-reviewer-desktop.png', { fullPage: false });
+  await page.getByTestId('decision-reason-input').press('Escape');
+  await expect(page.getByTestId('decision-composer')).toBeHidden();
+
   // At phone width the actions follow the reader in a bar at the bottom.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.scrollTo(0, 0));

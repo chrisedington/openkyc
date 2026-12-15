@@ -152,6 +152,8 @@ export async function persistInvestigation(
       riskLevel: output.riskLevel,
       riskScore: output.riskScore,
       tags: [...new Set([...scope.tags, ...output.tags])],
+      // Replaced, not merged: a rule that no longer applies after the applicant's answers change stops applying.
+      secondApprovalReasons: output.secondApprovalReasons,
       lastScreenedAt: new Date(),
       updatedAt: new Date(),
     })

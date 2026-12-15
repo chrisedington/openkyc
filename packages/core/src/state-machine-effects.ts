@@ -28,8 +28,10 @@ export function canAutoApprove(
   allChecksPassed: boolean,
   possibleMatchCount: number,
   confirmedSanctionsCount: number,
+  reviewReasons: readonly string[],
 ): boolean {
   if (!policy.autoApprove.enabled) return false;
+  if (reviewReasons.length > 0) return false;
   if (!allChecksPassed) return false;
   if (possibleMatchCount > 0 || confirmedSanctionsCount > 0) return false;
   if (riskLevel === 'high') return false;
@@ -37,16 +39,38 @@ export function canAutoApprove(
   return true;
 }
 
-export function needsSecondApproval(
+/**
+ * Why a decision on a case needs a second reviewer to confirm it, in words for the first reviewer: the
+ * case's own questionnaire and flow rules, then the policy's. Empty when one reviewer is enough.
+ */
+export function secondApprovalReasons(
   policy: PolicyConfig,
   outcome: 'approved' | 'declined',
   riskLevel: RiskLevel,
   hasConfirmedSanctions: boolean,
-): boolean {
-  if (hasConfirmedSanctions && policy.secondApproval.requiredOnConfirmedSanctions) return true;
-  if (riskLevel === 'high' && policy.secondApproval.requiredOnHighRisk) return true;
-  if (outcome === 'declined' && policy.secondApproval.requiredOnDecline) return true;
-  return false;
+  ruleReasons: readonly string[],
+): string[] {
+  const reasons = [...ruleReasons];
+  if (hasConfirmedSanctions && policy.secondApproval.requiredOnConfirmedSanctions) {
+    reasons.push('A sanctions match on this case is confirmed.');
+  }
+  if (riskLevel === 'high' && policy.secondApproval.requiredOnHighRisk)
+    reasons.push('This case is high risk.');
+  if (outcome === 'declined' && policy.secondApproval.requiredOnDecline) {
+    reasons.push('The policy has a second reviewer confirm every decline.');
+  }
+  return reasons;
+}
+
+export function needsSecondApproval(...args: Parameters<typeof secondApprovalReasons>): boolean {
+  return secondApprovalReasons(...args).length > 0;
+}
+
+/** The rule reasons that sent a decision to a second reviewer, for its audit entry. */
+export function ruleReasonsOf(current: CaseSnapshot): { secondApprovalReasons?: string[] } {
+  return current.secondApprovalReasons.length > 0
+    ? { secondApprovalReasons: [...current.secondApprovalReasons] }
+    : {};
 }
 
 export function makeSuccess(

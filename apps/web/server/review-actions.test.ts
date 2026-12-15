@@ -57,6 +57,7 @@ const queuedCase = async (riskLevel: 'low' | 'high' = 'low') => {
         riskLevel,
         possibleMatchCount: 0,
         confirmedSanctionsCount: 0,
+        reviewReasons: [],
       },
       { kind: 'worker' },
     );
