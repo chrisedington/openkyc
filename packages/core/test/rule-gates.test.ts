@@ -18,6 +18,7 @@ const caseIn = (state: CaseSnapshot['state'], overrides: Partial<CaseSnapshot> =
   claimedByUserId: state === 'in_review' ? 'u-1' : null,
   firstReviewerUserId: null,
   pendingOutcome: null,
+  declineReason: null,
   incomplete: false,
   policy: { ...DEFAULT_KYC_POLICY, apiDecisions: { enabled: true, allowApprove: true } },
   secondApprovalReasons: [],
@@ -58,7 +59,13 @@ describe('rules in a flow or questionnaire', () => {
     for (const outcome of ['approved', 'declined'] as const) {
       const res = transition(
         ruled,
-        { type: 'decided', outcome, reason: 'Checked every document.', riskLevel: 'low' },
+        {
+          type: 'decided',
+          outcome,
+          reason: 'Checked every document.',
+          riskLevel: 'low',
+          ...(outcome === 'declined' ? { declineReason: 'DETAILS_MISMATCH' as const } : {}),
+        },
         reviewer,
         now,
       );

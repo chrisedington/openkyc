@@ -19,6 +19,7 @@ function makeCase(overrides: Partial<CaseSnapshot> = {}): CaseSnapshot {
     claimedByUserId: null,
     firstReviewerUserId: null,
     pendingOutcome: null,
+    declineReason: null,
     incomplete: false,
     policy: DEFAULT_KYC_POLICY,
     secondApprovalReasons: [],
@@ -186,6 +187,7 @@ describe('Case lifecycle state machine', () => {
         type: 'decided',
         outcome: 'declined',
         reason: 'Confirmed sanctions match on applicant.',
+        declineReason: 'REQUIREMENTS_NOT_MET',
         riskLevel: 'high',
         hasConfirmedSanctions: true,
       },
@@ -278,7 +280,12 @@ describe('Case lifecycle state machine', () => {
 
     const declined = transition(
       makeCase({ state: 'in_review' }),
-      { type: 'decided', outcome: 'declined', reason: 'Document does not belong to the applicant.' },
+      {
+        type: 'decided',
+        outcome: 'declined',
+        reason: 'Document does not belong to the applicant.',
+        declineReason: 'DOCUMENT_NOT_GENUINE',
+      },
       reviewer,
       now,
     );

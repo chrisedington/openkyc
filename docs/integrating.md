@@ -84,9 +84,12 @@ Register an endpoint under **Settings → Webhooks**. OpenKYC sends `case.status
   "previousState": "ready_for_review",
   "state": "declined",
   "trigger": "api_decided",
+  "declineReason": "DOCUMENT_EXPIRED",
   "occurredAt": "2026-12-14T10:00:00.000Z"
 }
 ```
+
+`declineReason` says why, when the new status is `declined`, and is `null` otherwise (see [decline reasons](#decline-reasons)).
 
 | `status` | Meaning | What to do |
 | --- | --- | --- |
@@ -94,7 +97,7 @@ Register an endpoint under **Settings → Webhooks**. OpenKYC sends `case.status
 | `processing` | Checks are running. Usually under a minute. | Wait. |
 | `in_review` | A person needs to look. | Wait, or decide yourself (see 5). |
 | `approved` | Final. | Let them in. |
-| `declined` | Final. | Do not let them in. |
+| `declined` | Final. | Do not let them in. Tell them why with `declineReason`. |
 | `expired` | Final. The customer never finished. | Open a new case if they come back. |
 | `withdrawn` | Final. You or an operator cancelled it. | Nothing. |
 
@@ -161,6 +164,7 @@ Answer with any `2xx` within eight seconds; do slow work after replying. Redirec
     { "kind": "liveness_face", "status": "review", "reasonCodes": ["LIVENESS_METHOD_NOT_ACCEPTED"] },
     { "kind": "sanctions_pep", "status": "passed", "reasonCodes": [] }
   ],
+  "declineReason": null,
   "createdAt": "2026-12-14T09:58:12.000Z",
   "updatedAt": "2026-12-14T09:59:40.000Z",
   "decidedAt": null
@@ -173,6 +177,28 @@ This read never contains names, document numbers, reviewers' notes or images, so
 
 The full case (`GET /api/v1/cases/:id`) includes the customer's details and every finding with its evidence. It is meant for reviewers.
 
+### Decline reasons
+
+Every decline names one reason, picked by the reviewer, or by your system when it declines through the API (section 5). The decision read and the webhook carry it as `declineReason`, set only once the status is `declined`. Each comes with a sentence written for the customer, which you can show as it is or translate:
+
+| `declineReason` | For | Sentence for the customer |
+| --- | --- | --- |
+| `DOCUMENT_UNREADABLE` | People | We could not read your identity document. |
+| `DOCUMENT_EXPIRED` | People | Your identity document has expired. |
+| `DOCUMENT_NOT_ACCEPTED` | People | We cannot accept this type of identity document. |
+| `DOCUMENT_NOT_GENUINE` | Both | We could not confirm that your document is genuine. |
+| `DETAILS_MISMATCH` | Both | The details you gave do not match your documents. |
+| `SELFIE_MISMATCH` | People | Your selfie does not match the photo on your identity document. |
+| `SELFIE_NOT_LIVE` | People | We could not confirm that your selfie was taken live. |
+| `BUSINESS_NOT_VERIFIED` | Businesses | We could not verify your business’s registration. |
+| `OWNERSHIP_UNCLEAR` | Businesses | We could not confirm who owns or controls your business. |
+| `ACTIVITY_NOT_ACCEPTED` | Businesses | We cannot accept your business’s activity. |
+| `REQUIREMENTS_NOT_MET` | Both | Your application does not meet our requirements. |
+
+The same list is `DECLINE_REASON_COPY` in [`packages/core/src/decline-reasons.ts`](../packages/core/src/decline-reasons.ts). New reasons may be added; show an unknown one as the last sentence.
+
+A case with a confirmed sanctions match is always declined as `REQUIREMENTS_NOT_MET`, in the console and through the API, so neither OpenKYC nor your system tells the customer about the match. The written `reason` is for your staff and the audit log; it can name findings the customer must not see.
+
 ## 5. Decide in your own system (optional)
 
 If your staff review customers in your own tools, they can record the decision in OpenKYC. This is off until an admin turns it on in the policy (**Policies → Accept declines through the API**), and approving is a second switch. The key needs `cases:decide`. See [ADR 0013](decisions/0013-decisions-from-the-business-system.md).
@@ -182,10 +208,15 @@ A case keeps the policy version it was opened under. Turn the switches on before
 `POST /api/v1/cases/:id/decision`
 
 ```json
-{ "outcome": "declined", "reason": "Outside our risk appetite for this sector.", "decidedBy": "staff_42" }
+{
+  "outcome": "declined",
+  "reason": "Outside our risk appetite for this sector.",
+  "declineReason": "ACTIVITY_NOT_ACCEPTED",
+  "decidedBy": "staff_42"
+}
 ```
 
-`decidedBy` is your ID for the person who decided. It is kept in the audit log with the key's ID.
+`decidedBy` is your ID for the person who decided. It is kept in the audit log with the key's ID. A decline needs a `declineReason` from [the list](#decline-reasons); an approval takes none.
 
 The case must be waiting in the review queue. The answer is the new status, or one of these errors:
 
@@ -197,8 +228,9 @@ The case must be waiting in the review queue. The answer is the new status, or o
 | 409 | `claimed_by_reviewer` | A reviewer has it open in the console. |
 | 409 | `not_ready_for_decision` | Still waiting for the customer or the checks. |
 | 409 | `screening_unresolved`, `confirmed_sanctions` | An approval with a screening match open or confirmed. Resolve it in the console. |
+| 409 | `sanctions_decline_reason` | A decline of a case with a confirmed sanctions match must use `REQUIREMENTS_NOT_MET`. |
 | 409 | `investigation_incomplete`, `screening_not_finished` | An approval for a case whose checks did not all run, such as screening while the list was not loaded. Approve it in the console, where the reviewer sees what is missing. |
-| 400 | `validation_error` | `reason` (3 to 1000 characters) or `decidedBy` is missing. |
+| 400 | `validation_error` | `reason` (3 to 1000 characters) or `decidedBy` is missing, a decline has no `declineReason` or an unknown one, or an approval has one. |
 
 Declines have no screening rules: declining is always the cautious direction. They do need the case in the queue. To stop a case that has not got there yet, withdraw it (section 6).
 

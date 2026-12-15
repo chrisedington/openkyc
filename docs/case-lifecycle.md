@@ -45,15 +45,15 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | `investigating` | `investigation_completed` | `approved` | worker | policy allows auto-approval for this risk; no possible matches; every check passed; no questionnaire or flow rule sent it to a person |
 | `investigating` | `investigation_timed_out` | `ready_for_review` | scheduler | sets `incomplete` flag |
 | `ready_for_review` | `claimed` | `in_review` | reviewer | reviewer has the role for this queue |
-| `ready_for_review` | `api_decided` | `approved` / `declined` | API key, for a person the business names | policy allows API decisions (and approvals, for an approval); written reason; an approval has no possible or confirmed sanctions match, a finished investigation and finished screening; neither the policy nor the case's rules need a second approver |
+| `ready_for_review` | `api_decided` | `approved` / `declined` | API key, for a person the business names | policy allows API decisions (and approvals, for an approval); written reason; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; an approval has no possible or confirmed sanctions match, a finished investigation and finished screening; neither the policy nor the case's rules need a second approver |
 | `ready_for_review` | `api_decided` | `awaiting_second_approval` | API key, for a person the business names | as above; the policy or the case's rules need a second approver |
 | `in_review` | `released` | `ready_for_review` | reviewer | |
 | `in_review` | `claim_expired` | `ready_for_review` | scheduler | |
 | `in_review` | `information_requested` | `awaiting_applicant` | reviewer | written reason |
-| `in_review` | `decided` | `approved` / `declined` | reviewer | written reason; neither the policy nor the case's rules need a second approver |
-| `in_review` | `decided` | `awaiting_second_approval` | reviewer | written reason; the policy or the case's rules need a second approver |
+| `in_review` | `decided` | `approved` / `declined` | reviewer | written reason; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; neither the policy nor the case's rules need a second approver |
+| `in_review` | `decided` | `awaiting_second_approval` | reviewer | as above; the policy or the case's rules need a second approver |
 | `awaiting_second_approval` | `confirmed` | `approved` / `declined` | second approver | not the first reviewer |
-| `awaiting_second_approval` | `disagreed` | `in_review` | second approver | written reason; returns to the first reviewer |
+| `awaiting_second_approval` | `disagreed` | `in_review` | second approver | written reason; returns to the first reviewer and clears the proposed decline reason |
 | any non-final | `withdrawn` | `withdrawn` | operator, API | written reason |
 
 A decline never happens automatically. A case with a confirmed sanctions match can only be decided by a person.
@@ -66,5 +66,5 @@ A questionnaire rule (`require_second_approval`) or a flow branch (`require_seco
 
 - `transition(case, event, actor, now) → { state, effects } | Refusal` is pure. Effects (set or cancel timers, enqueue work, emit webhooks, append audit) are returned, not performed, and applied in one transaction by the caller.
 - The table above is data in `packages/core`. Unit tests run every row and every refused pair.
-- Webhook `case.status_changed` fires when the public status changes (`publicCaseStatus` in `packages/core/src/case-status.ts`), not on moves inside one status such as a claim or a pending second approval. It carries an event ID, the previous and new status and state, the trigger, and the case's external reference and metadata.
+- Webhook `case.status_changed` fires when the public status changes (`publicCaseStatus` in `packages/core/src/case-status.ts`), not on moves inside one status such as a claim or a pending second approval. It carries an event ID, the previous and new status and state, the trigger, the case's external reference and metadata, and, when the new status is `declined`, the decline reason (`decline_reason` on the case, [ADR 0032](decisions/0032-every-decline-names-a-reason.md)).
 - Concurrency: the transition updates the row `WHERE state = <expected>`; a lost race is a refusal the caller reports, not a retry loop.

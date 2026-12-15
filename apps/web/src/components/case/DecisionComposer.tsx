@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
+import { SANCTIONS_DECLINE_REASON, type DeclineReason } from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
+import { DeclineReasonPicker } from './DeclineReasonPicker.tsx';
 import { SecondReviewerNote } from './SecondReviewerNote.tsx';
 
 export type ComposerMode =
@@ -27,8 +29,8 @@ const MODES: Record<
   },
   decline: {
     title: 'Decline this case',
-    hint: 'Your reason is kept with the decision and in the audit log.',
-    label: 'Reason',
+    hint: 'Pick what the applicant can be told, then write the full reason for your team and the audit log.',
+    label: 'Reason for the record',
     confirm: 'Decline',
     danger: true,
   },
@@ -63,13 +65,20 @@ const MODES: Record<
   },
 };
 
-function request(caseId: string, mode: ComposerMode, reason: string, steps: string[]) {
+function request(
+  caseId: string,
+  mode: ComposerMode,
+  reason: string,
+  steps: string[],
+  declineReason: DeclineReason | null,
+) {
   const post = (path: string, body: unknown) =>
     apiFetch(`/api/v1/cases/${caseId}/${path}`, { method: 'POST', body: JSON.stringify(body) });
   switch (mode) {
     case 'approve':
+      return post('decide', { outcome: 'approved', reason });
     case 'decline':
-      return post('decide', { outcome: mode === 'approve' ? 'approved' : 'declined', reason });
+      return post('decide', { outcome: 'declined', reason, declineReason });
     case 'request_info':
       return post('request-info', { reason, requestedSteps: steps });
     case 'withdraw':
@@ -89,6 +98,7 @@ export function DecisionComposer({
   caseId,
   mode,
   subjectType,
+  sanctionsMatch,
   secondReviewReasons,
   userId,
   onDone,
@@ -98,6 +108,8 @@ export function DecisionComposer({
   caseId: string;
   mode: ComposerMode;
   subjectType: 'person' | 'business';
+  /** The case has a confirmed sanctions match, so a decline gives only the general reason. */
+  sanctionsMatch: boolean;
   /** Why this decision needs a second reviewer; empty when it does not. */
   secondReviewReasons: string[];
   userId: string | undefined;
@@ -111,9 +123,15 @@ export function DecisionComposer({
   const [steps, setSteps] = useState<string[]>(
     subjectType === 'business' ? ['corporate_documents'] : ['id_document'],
   );
+  const [declineReason, setDeclineReason] = useState<DeclineReason | null>(
+    sanctionsMatch ? SANCTIONS_DECLINE_REASON : null,
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const ready = (spec.optional || reason.trim().length >= 3) && (mode !== 'request_info' || steps.length > 0);
+  const ready =
+    (spec.optional || reason.trim().length >= 3) &&
+    (mode !== 'request_info' || steps.length > 0) &&
+    (mode !== 'decline' || declineReason !== null);
   const stepChoices = RFI_STEPS.filter(([id]) =>
     subjectType === 'business' ? id !== 'liveness_selfie' : id !== 'corporate_documents',
   );
@@ -124,7 +142,7 @@ export function DecisionComposer({
     setPending(true);
     setError('');
     try {
-      await request(caseId, mode, reason.trim(), steps);
+      await request(caseId, mode, reason.trim(), steps, declineReason);
       onDone(mode);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'That did not go through. Try again.');
@@ -177,10 +195,19 @@ export function DecisionComposer({
         </fieldset>
       )}
 
+      {mode === 'decline' && (
+        <DeclineReasonPicker
+          subjectType={subjectType}
+          sanctionsMatch={sanctionsMatch}
+          value={declineReason}
+          onChange={setDeclineReason}
+        />
+      )}
+
       <label className="mt-3 block text-[12px] font-medium text-ink-600">
         {spec.label}
         <textarea
-          autoFocus
+          autoFocus={mode !== 'decline'}
           rows={2}
           value={reason}
           maxLength={1000}

@@ -90,6 +90,7 @@ async function decidedCase(
   const decided = await asAdmin(ws, `/api/v1/cases/${created.id}/decide`, {
     outcome: 'declined',
     reason: 'Declined by the reviewer.',
+    declineReason: 'DETAILS_MISMATCH',
   });
   expect(decided.status).toBe(200);
   return created;

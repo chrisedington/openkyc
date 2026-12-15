@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CaseMetadataSchema, ReturnUrlSchema, type CaseMetadata } from './case-api.ts';
 import { PUBLIC_CASE_STATUSES, type PublicCaseStatus, type WebhookEvent } from './case-status.ts';
+import { DECLINE_REASONS, declineReasonMatchesOutcome, type DeclineReason } from './decline-reasons.ts';
 import type { CheckReasonCode } from './reason-codes.ts';
 import {
   BusinessProfileSchema,
@@ -126,17 +127,23 @@ export interface CaseDecisionView {
   /** Steps the applicant was asked to redo, while the status is awaiting_applicant after a request. */
   requestedSteps: string[];
   checks: Array<{ kind: string; status: CheckStatus; reasonCodes: CheckReasonCode[] }>;
+  /** Why the case was declined, in words the business may pass on (`DECLINE_REASON_COPY`). Null unless declined. */
+  declineReason: DeclineReason | null;
   createdAt: string;
   updatedAt: string;
   decidedAt: string | null;
 }
 
-export const RecordDecisionSchema = z.object({
-  outcome: z.enum(['approved', 'declined']),
-  reason: z.string().trim().min(3).max(1000),
-  /** Your ID for the person who decided. Recorded with the decision; not shown to the applicant. */
-  decidedBy: z.string().trim().min(1).max(120),
-});
+export const RecordDecisionSchema = z
+  .object({
+    outcome: z.enum(['approved', 'declined']),
+    reason: z.string().trim().min(3).max(1000),
+    /** Required with a decline: why, in words you may pass on to the applicant. Not allowed with an approval. */
+    declineReason: z.enum(DECLINE_REASONS).optional(),
+    /** Your ID for the person who decided. Recorded with the decision; not shown to the applicant. */
+    decidedBy: z.string().trim().min(1).max(120),
+  })
+  .superRefine(declineReasonMatchesOutcome);
 export type RecordDecisionRequest = z.input<typeof RecordDecisionSchema>;
 
 export interface RecordDecisionResponse extends CaseActionResponse {
@@ -173,6 +180,8 @@ export interface CaseStatusChangedEvent {
   state: CaseState;
   /** The lifecycle event that moved the case, such as `api_decided` or `investigation_completed`. */
   trigger: string;
+  /** Why the case was declined, in words the business may pass on. Null unless the new status is declined. */
+  declineReason: DeclineReason | null;
   occurredAt: string;
 }
 

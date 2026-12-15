@@ -83,6 +83,7 @@ The full list is `CHECK_REASON_CODES` in `packages/core/src/reason-codes.ts`.
 | Didit field | OpenKYC field |
 | --- | --- |
 | `comment` | `reason`, 3 to 1,000 characters |
+| None | `declineReason`, required with a decline: one of the [decline reasons](integrating.md#decline-reasons), each with a sentence for the customer. Use it where you showed Didit's decline reason to the customer. |
 | None | `decidedBy`, required: your ID for the person who decided. It is recorded with the decision and never shown to the customer. |
 | `send_email` | Not needed: OpenKYC does not email the customer. |
 
@@ -100,6 +101,7 @@ Turn **Accept declines through the API** on before you open the cases you want t
 | `webhook_type: "data.updated"` | None. Read the decision when the status changes. |
 | `session_id`, `status`, `vendor_data` | `caseId`, `status`, `externalRef` |
 | `decision` inside the payload | None. Read `GET /api/v1/cases/{id}/decision` when the status changes. |
+| The decline reason inside `decision` | `declineReason`, in the payload and the decision read, once the status is `declined` |
 | `X-Signature-V2` with `X-Timestamp`: HMAC-SHA256 of `<timestamp>:<body with keys sorted>` | `X-OpenKYC-Signature: t=…,v1=…`: HMAC-SHA256 of `<t>.<raw body>` |
 | Retried twice, over about five minutes | Retried for about a day |
 

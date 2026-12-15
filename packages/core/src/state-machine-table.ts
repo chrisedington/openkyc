@@ -1,4 +1,5 @@
 import type { PublicCaseStatus, WebhookEvent } from './case-status.ts';
+import type { DeclineReason } from './decline-reasons.ts';
 import type { CaseState, PolicyConfig, RiskLevel, TenantRole } from './types.ts';
 
 export type CaseEvent =
@@ -22,6 +23,8 @@ export type CaseEvent =
       type: 'decided';
       outcome: 'approved' | 'declined';
       reason: string;
+      /** Required with a decline: what the business may tell the applicant. */
+      declineReason?: DeclineReason;
       hasConfirmedSanctions?: boolean;
       riskLevel?: RiskLevel;
     }
@@ -33,6 +36,8 @@ export type CaseEvent =
       type: 'api_decided';
       outcome: 'approved' | 'declined';
       reason: string;
+      /** Required with a decline: what the business may tell the applicant. */
+      declineReason?: DeclineReason;
       decidedBy: string;
       apiKeyId: string;
       riskLevel: RiskLevel;
@@ -62,6 +67,8 @@ export interface CaseSnapshot {
   claimedByUserId: string | null;
   firstReviewerUserId: string | null;
   pendingOutcome: 'approved' | 'declined' | null;
+  /** The reason a decline gives the business: set by the first decision, kept through a second approval. */
+  declineReason: DeclineReason | null;
   incomplete: boolean;
   policy: PolicyConfig;
   /** Why the case's questionnaire or flow rules need a second reviewer to confirm any decision on it. */
@@ -115,6 +122,7 @@ export type TransitionResult =
       claimedByUserId: string | null;
       firstReviewerUserId: string | null;
       pendingOutcome: 'approved' | 'declined' | null;
+      declineReason: DeclineReason | null;
       incomplete: boolean;
       effects: TransitionEffect[];
     }
@@ -130,6 +138,8 @@ export type TransitionRefusalCode =
   | 'unauthorized_actor'
   | 'guard_failed'
   | 'missing_reason'
+  | 'missing_decline_reason'
+  | 'sanctions_decline_reason'
   | 'same_reviewer'
   | 'claimed_by_reviewer'
   | 'api_decisions_off'

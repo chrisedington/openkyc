@@ -52,6 +52,7 @@ describe('policy timeouts', () => {
       claimedByUserId: 'usr-1',
       firstReviewerUserId: null,
       pendingOutcome: null,
+      declineReason: null,
       incomplete: false,
       policy,
       secondApprovalReasons: [],

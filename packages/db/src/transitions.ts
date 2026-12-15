@@ -57,6 +57,7 @@ export async function applyCaseTransition(
       claimedByUserId: current.claimedByUserId,
       firstReviewerUserId: current.firstReviewerUserId,
       pendingOutcome: (current.pendingOutcome as 'approved' | 'declined' | null) ?? null,
+      declineReason: current.declineReason,
       incomplete: current.incomplete,
       policy: current.policySnapshot,
       secondApprovalReasons: current.secondApprovalReasons,
@@ -97,6 +98,7 @@ export async function applyCaseTransition(
       claimedAt: result.state === 'in_review' ? now : null,
       firstReviewerUserId: result.firstReviewerUserId,
       pendingOutcome: result.pendingOutcome,
+      declineReason: result.declineReason,
       incomplete: result.incomplete,
       requestedSteps,
       rfiMessage,
@@ -209,6 +211,7 @@ export async function applyCaseTransition(
           previousState: effect.previousState,
           state: effect.newState,
           trigger: effect.trigger,
+          declineReason: effect.status === 'declined' ? result.declineReason : null,
           occurredAt: now.toISOString(),
         };
         for (const wh of subscribed) {

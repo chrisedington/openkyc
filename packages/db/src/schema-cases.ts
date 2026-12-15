@@ -13,6 +13,7 @@ import { isNotNull } from 'drizzle-orm';
 import type {
   CaseState,
   CheckStatus,
+  DeclineReason,
   DeviceIpSnapshot,
   LivenessPose,
   LivenessProgress,
@@ -149,6 +150,8 @@ export const cases = pgTable(
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
     firstReviewerUserId: text('first_reviewer_user_id').references(() => users.id, { onDelete: 'set null' }),
     pendingOutcome: text('pending_outcome'),
+    /** What a decline tells the business it may pass on. Read only once the case is declined. */
+    declineReason: text('decline_reason').$type<DeclineReason>(),
     parentCaseId: text('parent_case_id'),
     /** Where the applicant goes after finishing, set by the business when it created the case. */
     returnUrl: text('return_url'),

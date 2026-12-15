@@ -92,7 +92,12 @@ const declineThroughApi = (id: string) =>
       { apiKey: key },
       {
         method: 'POST',
-        body: { outcome: 'declined', reason: 'Declined after our own review.', decidedBy: 'staff_42' },
+        body: {
+          outcome: 'declined',
+          reason: 'Declined after our own review.',
+          declineReason: 'REQUIREMENTS_NOT_MET',
+          decidedBy: 'staff_42',
+        },
       },
     ),
   );

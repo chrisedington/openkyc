@@ -125,7 +125,12 @@ const declineThroughApi = (w: Workspace, id: string) =>
       { apiKey: w.key },
       {
         method: 'POST',
-        body: { outcome: 'declined', reason: 'Declined after our own review.', decidedBy: 'staff_7' },
+        body: {
+          outcome: 'declined',
+          reason: 'Declined after our own review.',
+          declineReason: 'REQUIREMENTS_NOT_MET',
+          decidedBy: 'staff_7',
+        },
       },
     ),
   );

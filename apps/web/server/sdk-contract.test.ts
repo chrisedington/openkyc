@@ -76,7 +76,12 @@ describe('the SDK against the server', () => {
     // Not in the review queue yet: the refusal comes back as a code to branch on.
     expect(
       await refusalOf(
-        sdk.recordDecision(created.id, { outcome: 'declined', reason: 'Not for us.', decidedBy: 'staff_1' }),
+        sdk.recordDecision(created.id, {
+          outcome: 'declined',
+          reason: 'Not for us.',
+          declineReason: 'ACTIVITY_NOT_ACCEPTED',
+          decidedBy: 'staff_1',
+        }),
       ),
     ).toEqual({ status: 409, code: 'not_ready_for_decision' });
 
@@ -109,10 +114,12 @@ describe('the SDK against the server', () => {
       previousStatus: 'awaiting_applicant',
       status: 'withdrawn',
       trigger: 'withdrawn',
+      declineReason: null,
     });
     expect(Object.keys(event).toSorted()).toEqual(
       [
         'caseId',
+        'declineReason',
         'event',
         'externalRef',
         'id',

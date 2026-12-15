@@ -61,6 +61,7 @@ export function registerCaseDecisionRoutes(
           status: check.status,
           reasonCodes: check.reasonCodes.filter(isCheckReasonCode),
         })),
+        declineReason: state === 'declined' ? row.case.declineReason : null,
         createdAt: row.case.createdAt.toISOString(),
         updatedAt: row.case.updatedAt.toISOString(),
         decidedAt: row.case.decidedAt?.toISOString() ?? null,
@@ -81,7 +82,7 @@ export function registerCaseDecisionRoutes(
     }
     const parsed = RecordDecisionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
-    const { outcome, reason, decidedBy } = parsed.data;
+    const { outcome, reason, declineReason, decidedBy } = parsed.data;
     const tenantId = authCtx.tenantId;
     const caseId = c.req.param('id');
 
@@ -118,6 +119,7 @@ export function registerCaseDecisionRoutes(
           type: 'api_decided',
           outcome,
           reason,
+          ...(declineReason ? { declineReason } : {}),
           decidedBy,
           apiKeyId: authCtx.apiKeyId,
           riskLevel: row.riskLevel,

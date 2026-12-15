@@ -2,6 +2,7 @@ import {
   FINAL_CASE_STATES,
   type AgentRecommendation,
   type CaseState,
+  type DeclineReason,
   type DeviceIpSnapshot,
   type PolicyConfig,
   type QuestionnaireAnswers,
@@ -88,6 +89,8 @@ export interface CaseDetailPayload {
     claimedByUserId: string | null;
     firstReviewerUserId: string | null;
     pendingOutcome: 'approved' | 'declined' | null;
+    /** What a decline lets the business tell the applicant; set with the decline or the proposal. */
+    declineReason: DeclineReason | null;
     requestedSteps: string[];
     rfiMessage: string | null;
     tags: string[];

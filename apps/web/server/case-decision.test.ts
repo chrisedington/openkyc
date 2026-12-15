@@ -71,6 +71,7 @@ const decide = (id: string, body: Record<string, unknown>, key = api.keyA) =>
     outcome: 'declined',
     reason: 'Declined after our own risk review.',
     decidedBy: 'staff_42',
+    ...(body['outcome'] === 'approved' ? {} : { declineReason: 'REQUIREMENTS_NOT_MET' }),
     ...body,
   });
 
@@ -209,6 +210,33 @@ describe('reading a case decision and hearing about status changes', () => {
       );
       expect(audit).toMatchObject({ actorKind: 'api', metadata: { decidedBy: 'staff_42' } });
       expect((await decisionOf(api.keyA, id)).body.status).toBe('declined');
+    });
+
+    it('declines only with a reason the business can pass on, and says it in the read and the webhook', async () => {
+      await allowDecisions({ enabled: true, allowApprove: true });
+      const id = await queuedCase();
+      expect((await decisionOf(api.keyA, id)).body.declineReason).toBeNull();
+
+      expect(await errorOf(await decide(id, { declineReason: undefined }))).toEqual({
+        status: 400,
+        error: 'validation_error',
+      });
+      expect(await errorOf(await decide(id, { declineReason: 'NOT_A_REASON' }))).toEqual({
+        status: 400,
+        error: 'validation_error',
+      });
+      expect((await decide(id, { declineReason: 'DOCUMENT_EXPIRED' })).status).toBe(200);
+      expect((await decisionOf(api.keyA, id)).body.declineReason).toBe('DOCUMENT_EXPIRED');
+
+      const deliveries = await withTenant(api.runtime.db, api.tenantA, (tx) =>
+        tx
+          .select({ payload: jobs.payload })
+          .from(jobs)
+          .where(and(eq(jobs.caseId, id), eq(jobs.type, 'webhook.deliver'))),
+      );
+      expect(deliveries.map((d) => d.payload['body'])).toContainEqual(
+        expect.objectContaining({ status: 'declined', declineReason: 'DOCUMENT_EXPIRED' }),
+      );
     });
 
     it('approves only when the policy allows approving too', async () => {
