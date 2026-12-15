@@ -49,7 +49,7 @@ export function StepUpBanner({
     <div className="surface-card space-y-3 p-4" data-testid="step-up-banner">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <Lock size={16} className={active ? 'text-approved' : 'text-review'} />
+          <Lock size={16} className={`shrink-0 ${active ? 'text-approved' : 'text-review'}`} />
           <div>
             <p className="font-medium text-ink-950" data-testid={active ? 'step-up-unlocked' : undefined}>
               {active
@@ -94,7 +94,7 @@ export function StepUpBanner({
           onClick={() => void confirm(null)}
           disabled={pending}
           data-testid="step-up-recent-sign-in"
-          className="text-[12px] font-medium text-ink-600 underline-offset-2 hover:text-ink-950 hover:underline disabled:opacity-50"
+          className="ml-[26px] text-left text-[12px] font-medium text-ink-600 underline-offset-2 hover:text-ink-950 hover:underline disabled:opacity-50"
         >
           Forgot your password? Confirm with a sign-in from the last five minutes instead.
         </button>

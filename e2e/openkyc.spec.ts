@@ -263,6 +263,10 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     // Settings: step-up, an API key, then webhooks
     await page.goto('/settings');
     await expect(page.getByTestId('settings-page')).toBeVisible();
+    // Confirming needs the password, and offers a recent sign-in to someone who has forgotten it.
+    await expect(page.getByTestId('step-up-confirm-button')).toBeDisabled();
+    await expect(page.getByTestId('step-up-recent-sign-in')).toBeVisible();
+    await maybeShot(page, '13a-step-up-desktop.png');
     await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
     await page.getByTestId('step-up-confirm-button').click();
     await expect(page.getByText('Identity confirmed for the next 5 minutes.')).toBeVisible();
