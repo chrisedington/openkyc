@@ -13,7 +13,10 @@ import {
 import {
   DEFAULT_KYB_POLICY,
   DEFAULT_KYC_POLICY,
+  adverseArticleAnswers,
+  documentAnswers,
   ICAO_SPECIMEN_MRZ_TD3,
+  JUDGMENT_LINES,
   STARTER_KYB_WORKFLOW,
   STARTER_KYC_WORKFLOW,
   type WorkflowDefinition,
@@ -36,6 +39,8 @@ interface FakeJudge {
   media?: number | Error;
   screening?: Error;
   document?: Error;
+  /** The tamper risk the model sees in every document. */
+  tamperRisk?: number;
   /** How the model reads every website against its declared activity, or the error it fails with. */
   activity?: Error | { matches: number; prohibited: number };
   /** Sees what the document question was sent. */
@@ -54,7 +59,10 @@ function fakeJudge(id: string, fake: FakeJudge): DecisionModelAdapter {
     judgeDocumentQuality: async (input) => {
       fake.onDocument?.(input);
       if (fake.document) throw fake.document;
-      return rules.judgeDocumentQuality(input);
+      const judgment = await rules.judgeDocumentQuality(input);
+      return fake.tamperRisk === undefined
+        ? judgment
+        : { ...judgment, tamperRiskProbability: fake.tamperRisk, modelId: id };
     },
     judgeBusinessActivity: async (input) => {
       if (fake.activity instanceof Error) throw fake.activity;
@@ -211,6 +219,44 @@ describe('several decision models on one case', () => {
       { modelId: 'a', probability: 0.1, severity: 'none' },
       { modelId: 'b', probability: 0.9, severity: 'moderate' },
     ]);
+    // The case page reads the model that flagged it as the one that counted.
+    const [article] = adverseArticleAnswers(check?.data);
+    expect(article?.answers.map((a) => [a.modelId, a.finding, a.cautious])).toEqual([
+      ['a', 'not_adverse', false],
+      ['b', 'adverse', true],
+    ]);
+  });
+
+  it('decides a document on the line the case page reads each model against', async () => {
+    const line = JUDGMENT_LINES.documentTamperRisk;
+    const asXxa = { documents: passport(NON_SPECIMEN_MRZ), person: { nationality: 'XXA' } };
+    const judgedBy = async (wary: number, calm: number) => {
+      const output = await investigate(
+        new ConsensusDecisionAdapter([
+          fakeJudge('wary', { tamperRisk: wary }),
+          fakeJudge('calm', { tamperRisk: calm }),
+        ]),
+        asXxa,
+      );
+      const check = output.checks.find((c) => c.kind === 'id_document');
+      const answers = documentAnswers(check?.data['judgment']);
+      return { status: check?.status, findings: answers.map((a) => [a.modelId, a.finding]) };
+    };
+
+    expect(await judgedBy(line, 0.05)).toEqual({
+      status: 'review',
+      findings: [
+        ['wary', 'altered'],
+        ['calm', 'not_altered'],
+      ],
+    });
+    expect(await judgedBy(line - 0.01, 0.05)).toEqual({
+      status: 'passed',
+      findings: [
+        ['wary', 'not_altered'],
+        ['calm', 'not_altered'],
+      ],
+    });
   });
 
   it('sends the check to a person when a model does not answer, and finishes the investigation', async () => {
