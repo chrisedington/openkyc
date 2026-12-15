@@ -56,12 +56,38 @@ describe('writes from another site', () => {
   });
 });
 
+describe('writes to the sign-in routes from another site', () => {
+  let t: TestServer;
+
+  beforeAll(async () => {
+    t = await createTestServer();
+  }, 60_000);
+
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  // Better Auth on its own answered this with 200, so its routes need the same check.
+  it('are refused too', async () => {
+    const { tenantId } = await t.createTenant('Abara Payments');
+    const { cookie } = await t.signInMember(tenantId, 'admin');
+    const res = await t.request('/api/auth/sign-out', {
+      method: 'POST',
+      headers: { Cookie: cookie, Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error?: string }).error).toBe('cross_origin');
+  });
+});
+
 describe('trusted origins', () => {
   it('are written as a browser sends them, whatever the configured spelling', () => {
     const { trustedOrigins } = loadServerConfig({
       APP_ENV: 'production',
       APP_URL: 'https://Verify.OpenKYC.dev:443',
-      TRUSTED_ORIGINS: 'https://Admin.OpenKYC.dev:443/, http://intranet.example:8080/console',
+      TRUSTED_ORIGINS:
+        'https://Admin.OpenKYC.dev:443/, http://intranet.example:8080/console, https://*.partner.example, https://app.example:844?, null',
       BETTER_AUTH_SECRET: 'a-very-long-unique-random-production-secret-string-0001',
       OPENKYC_MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),
       DATABASE_URL: 'postgres://openkyc:unused@127.0.0.1:5439/unused',
@@ -70,6 +96,9 @@ describe('trusted origins', () => {
       'https://verify.openkyc.dev',
       'https://admin.openkyc.dev',
       'http://intranet.example:8080',
+      // Better Auth patterns are kept as written; `null`, which any page can send, is never trusted.
+      'https://*.partner.example',
+      'https://app.example:844?',
     ]);
   });
 });

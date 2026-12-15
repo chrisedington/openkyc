@@ -45,9 +45,11 @@ function list(value: string | undefined): string[] {
 
 /**
  * An http(s) address written the way a browser sends it in `Origin`, and the way links are built
- * from `APP_URL`: lower-case host, no default port, no path. Anything else is kept as written.
+ * from `APP_URL`: lower-case host, no default port, no path. A Better Auth pattern (with `*` or `?`)
+ * and anything else is kept as written.
  */
 function asOrigin(value: string): string {
+  if (/[*?]/.test(value)) return value;
   try {
     const url = new URL(value);
     return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : value;
@@ -128,7 +130,10 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
             ]
           : []),
         ...extraOrigins,
-      ].map(asOrigin),
+      ]
+        .map(asOrigin)
+        // `null` is the origin of sandboxed frames and local files: any page can send it.
+        .filter((origin) => origin !== 'null'),
     ),
   ];
 
