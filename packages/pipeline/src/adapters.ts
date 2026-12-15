@@ -20,12 +20,11 @@ import {
   type DecisionModelAdapter,
   type LlmGatewayProvider,
   type MediaSearchAdapter,
-  type ModelAdapter,
   type RegistryAdapter,
   type ScreeningAdapter,
 } from '@openkyc/adapters';
 import type { AgentAdapters } from '@openkyc/agents';
-import { JudgeModelIdsSchema } from '@openkyc/core';
+import { planModels } from '@openkyc/core';
 import {
   getOrCreateTenantDek,
   providerConfigs,
@@ -67,14 +66,6 @@ function localSanctions(db: OpenKycDb, tenantId: string): ScreeningAdapter {
       sourceUrl: e.sourceUrl ?? undefined,
     }));
   });
-}
-
-/** Checked when saved; a stored list that no longer parses becomes a member that cannot answer. */
-function judgeModelIdsOf(settings: Record<string, unknown>): string[] | 'invalid' {
-  const value = settings['judgeModelIds'];
-  if (value === undefined) return [];
-  const parsed = JudgeModelIdsSchema.safeParse(value);
-  return parsed.success ? parsed.data : 'invalid';
 }
 
 function stringSetting(settings: Record<string, unknown>, key: string): string | undefined {
@@ -135,51 +126,45 @@ export async function buildTenantAdapters(
       ? new FixtureMediaAdapter()
       : null;
 
-  // Every configured decision model judges: Jev, and the judging models any text-model provider
-  // lists. Two or more answer together and the most cautious answer counts; with none, the built-in
-  // rules judge.
-  const judges: DecisionModelAdapter[] = [];
-  const jev = enabled.find((c) => c.family === 'decision_model' && c.provider === 'typesafe-jev');
-  const jevKey = jev ? credentialsOf(jev.encryptedCredentials)['apiKey'] : undefined;
-  // A model set to judge that cannot be asked stays in the panel and fails every question, so the
-  // checks that need it go to a person rather than it being left out unnoticed.
-  if (jev) {
-    judges.push(
-      jevKey
-        ? new TypeSafeJevAdapter({ apiKey: jevKey, model: stringSetting(jev.settings, 'model') ?? 'jev' })
-        : new UnavailableDecisionAdapter('typesafe-jev', 'it has no usable API key'),
-    );
-  }
-
-  // The first usable provider, in a fixed order, writes the reviewer summary.
-  let summaryModel: ModelAdapter | null = null;
-  const textProviders = enabled
-    .filter((c) => c.family === 'model')
-    .toSorted((a, b) => a.provider.localeCompare(b.provider));
-  for (const cfg of textProviders) {
-    const provider = cfg.provider as LlmGatewayProvider;
-    const apiKey = credentialsOf(cfg.encryptedCredentials)['apiKey'];
-    const baseUrl = stringSetting(cfg.settings, 'baseUrl');
-    const usable = provider === 'ollama' || Boolean(apiKey);
-    const modelId = stringSetting(cfg.settings, 'modelId');
-    if (!summaryModel && modelId && usable) {
-      summaryModel = new AiSdkModelAdapter({ provider, modelId, apiKey, baseUrl });
+  // Who judges and who summarises comes from planModels, the same function the Providers page shows.
+  const keys = new Map(
+    rows.map((r) => [`${r.family}:${r.provider}`, credentialsOf(r.encryptedCredentials)['apiKey']]),
+  );
+  const keyOf = (family: string, provider: string) => keys.get(`${family}:${provider}`);
+  const settingsOf = (family: string, provider: string) =>
+    rows.find((r) => r.family === family && r.provider === provider)?.settings ?? {};
+  const plan = planModels(
+    rows.map((r) => ({
+      family: r.family,
+      provider: r.provider,
+      enabled: r.enabled,
+      hasKey: Boolean(keyOf(r.family, r.provider)),
+      settings: r.settings,
+    })),
+  );
+  const judges = plan.judges.map((judge): DecisionModelAdapter => {
+    if (judge.kind === 'unavailable') return new UnavailableDecisionAdapter(judge.id, judge.why);
+    if (judge.kind === 'jev') {
+      return new TypeSafeJevAdapter({
+        apiKey: keyOf('decision_model', judge.provider) ?? '',
+        model: judge.model,
+      });
     }
-    const judgeIds = judgeModelIdsOf(cfg.settings);
-    if (judgeIds === 'invalid') {
-      judges.push(
-        new UnavailableDecisionAdapter(`judge:${provider}`, 'its saved judging models are not valid'),
-      );
-      continue;
-    }
-    for (const id of judgeIds) {
-      judges.push(
-        usable
-          ? new AiSdkDecisionAdapter({ provider, modelId: id, apiKey, baseUrl })
-          : new UnavailableDecisionAdapter(`judge:${provider}:${id}`, 'its provider has no usable API key'),
-      );
-    }
-  }
+    return new AiSdkDecisionAdapter({
+      provider: judge.provider as LlmGatewayProvider,
+      modelId: judge.modelId,
+      apiKey: keyOf('model', judge.provider),
+      baseUrl: stringSetting(settingsOf('model', judge.provider), 'baseUrl'),
+    });
+  });
+  const summaryModel = plan.summary
+    ? new AiSdkModelAdapter({
+        provider: plan.summary.provider as LlmGatewayProvider,
+        modelId: plan.summary.modelId,
+        apiKey: keyOf('model', plan.summary.provider),
+        baseUrl: stringSetting(settingsOf('model', plan.summary.provider), 'baseUrl'),
+      })
+    : null;
   const llm = summaryModel ?? new DeterministicModelAdapter();
   const [onlyJudge] = judges;
   const decisionModel: DecisionModelAdapter =

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, count, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ADMIN_ROLES, JudgeModelIdsSchema } from '@openkyc/core';
+import { ADMIN_ROLES, JudgeModelIdsSchema, needsApiKey, planModels } from '@openkyc/core';
 import {
   appendAuditEvent,
   getOrCreateTenantDek,
@@ -25,32 +25,33 @@ const PROVIDER_CATALOG = [
     name: 'UK Companies House',
     costTier: 'free',
     requiresKey: true,
-    description: 'Official free UK registry: company profiles, officers, and PSC beneficial owners.',
+    description:
+      "The UK's official register: company profiles, officers and people with significant control.",
   },
   {
     family: 'registry',
     provider: 'gleif',
-    name: 'GLEIF Global LEI Registry',
+    name: 'GLEIF LEI register',
     costTier: 'free',
     requiresKey: false,
     description:
-      'Free global Legal Entity Identifier lookup and corporate parent links. No API key required.',
+      'Looks up Legal Entity Identifiers and the parent companies they name, worldwide. No key needed.',
   },
   {
     family: 'registry',
     provider: 'france-annuaire',
-    name: 'France Annuaire des Entreprises',
+    name: 'Annuaire des Entreprises (France)',
     costTier: 'free',
     requiresKey: false,
-    description: 'Official free French SIREN/SIRET registry. No API key required.',
+    description: "France's official register of companies by SIREN and SIRET. No key needed.",
   },
   {
     family: 'registry',
     provider: 'eu-vies-vat',
-    name: 'EU VIES VAT Validation',
+    name: 'EU VIES VAT check',
     costTier: 'free',
     requiresKey: false,
-    description: 'Official free EU VAT number check. No API key required.',
+    description: 'Checks an EU VAT number with the official VIES service. No key needed.',
   },
   {
     family: 'screening',
@@ -58,40 +59,42 @@ const PROVIDER_CATALOG = [
     name: 'Your screening lists',
     costTier: 'free',
     requiresKey: false,
-    description:
-      'Fuzzy screening against the sanctions, PEP and watch lists your admins import, stored in Postgres. Used unless OpenSanctions is on.',
+    description: 'The sanctions, PEP and watch lists your admins import. Used whenever OpenSanctions is off.',
   },
   {
     family: 'screening',
     provider: 'opensanctions',
-    name: 'OpenSanctions / Yente',
+    name: 'OpenSanctions',
     costTier: 'low_cost',
     requiresKey: false,
-    description: 'Global sanctions, PEP, and watchlist screening (hosted API or self-hosted yente).',
+    description:
+      "Screens names against OpenSanctions' sanctions, PEP and watch lists, through its hosted service or your own yente server.",
   },
   {
     family: 'media',
     provider: 'gdelt-media',
-    name: 'GDELT Global Adverse Media',
+    name: 'GDELT news search',
     costTier: 'free',
     requiresKey: false,
-    description: 'Free global news index for adverse media monitoring. No API key required.',
+    description:
+      'Searches the free GDELT news index for reports about each person and business. No key needed.',
   },
   {
     family: 'decision_model',
     provider: 'typesafe-jev',
-    name: 'TypeSafe Jev (System One)',
+    name: 'TypeSafe Jev',
     costTier: 'low_cost',
     requiresKey: true,
-    description: 'Calibrated System One decision model returning noul, choice, and score probabilities.',
+    description: 'A decision model that answers the judgment questions with calibrated probabilities.',
   },
   {
     family: 'model',
     provider: 'openrouter',
-    name: 'OpenRouter LLM Gateway',
+    name: 'OpenRouter',
     costTier: 'low_cost',
     requiresKey: true,
-    description: 'Multi-provider gateway for the model that writes reviewer summaries.',
+    description:
+      "Many vendors' models through one key. A model here can write reviewer summaries, judge, or both.",
   },
   {
     family: 'model',
@@ -99,15 +102,16 @@ const PROVIDER_CATALOG = [
     name: 'Vercel AI Gateway',
     costTier: 'low_cost',
     requiresKey: true,
-    description: 'Unified AI SDK gateway across OpenAI, Anthropic, and Google models.',
+    description:
+      'OpenAI, Anthropic, Google and other models through one key. Can write summaries, judge, or both.',
   },
   {
     family: 'model',
     provider: 'ollama',
-    name: 'Ollama (Local Self-Hosted)',
+    name: 'Ollama',
     costTier: 'free',
     requiresKey: false,
-    description: 'Run open-weights models locally with zero external data transfer.',
+    description: 'Open-weights models on a server you run. Case data goes only to that server.',
   },
 ] as const;
 
@@ -127,7 +131,9 @@ export function registerConfigRoutes(
 ): void {
   const guard = createGuard(runtime, auth);
 
-  app.get('/api/v1/providers', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+  // Every member may see which providers are on and which models judge; only an admin changes them.
+  // Keys never leave the server.
+  app.get('/api/v1/providers', guard({ sessionOnly: true }), async (c) => {
     const authCtx = sessionAuth(c);
     const configured = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
@@ -149,9 +155,11 @@ export function registerConfigRoutes(
       .select({ count: count() })
       .from(sanctionsEntries)
       .where(eq(sanctionsEntries.tenantId, authCtx.tenantId));
+    const rows = configured.map((r) => ({ ...r, hasCredentials: Boolean(r.hasCredentials) }));
     return c.json({
       catalog: PROVIDER_CATALOG,
-      configured: configured.map((r) => ({ ...r, hasCredentials: Boolean(r.hasCredentials) })),
+      configured: rows,
+      models: planModels(rows.map((r) => ({ ...r, hasKey: r.hasCredentials }))),
       sanctionsIndexCount: sanctions?.count ?? 0,
     });
   });
@@ -192,7 +200,7 @@ export function registerConfigRoutes(
         ? runtime.crypto.encryptJson(dek, authCtx.tenantId, credentials)
         : (existing?.encryptedCredentials ?? null);
       // A model that judges but cannot be asked sends every judged check to a person, so it is refused here.
-      if (!encryptedCredentials && provider !== 'ollama') {
+      if (!encryptedCredentials && needsApiKey(provider)) {
         if (judgeModelIds.length > 0) return "Judging models: add this provider's API key first.";
         if (enabled && family === 'decision_model')
           return "Add this provider's API key before turning it on.";
