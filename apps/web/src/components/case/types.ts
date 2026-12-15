@@ -91,6 +91,8 @@ export interface CaseDetailPayload {
     tags: string[];
     /** Why the case's questionnaire or flow rules need a second reviewer to confirm any decision. */
     secondApprovalReasons: string[];
+    /** When the case's personal data was removed, by erasure or at the end of its retention period. */
+    dataRemovedAt: string | null;
     createdAt: string;
     updatedAt: string;
   };

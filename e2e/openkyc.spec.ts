@@ -10,6 +10,7 @@ import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { allowApiDeclines } from './policies.ts';
 import { publishKeepsTheEditor } from './publishing.ts';
+import { expectRetentionPage } from './retention.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
@@ -478,11 +479,13 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     expect(detail.subject.displayName).not.toContain('Eriksson');
     expect(detail.case.state).toBe('withdrawn');
     await page.goto(`/cases/${closed.id}`);
-    await expect(page.getByTestId('case-subject-erased')).toBeVisible();
+    await expect(page.getByTestId('case-subject-erased')).toContainText('was removed on');
+    await maybeShot(page, '20b-case-data-removed-desktop.png', { fullPage: false });
     await page.goto('/people');
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByTestId(`erase-subject-${stillOpen.subjectId}`).click();
     await maybeShot(page, '21-erase-blocked-mobile.png', { fullPage: false });
+    await expectRetentionPage(page);
   });
 });

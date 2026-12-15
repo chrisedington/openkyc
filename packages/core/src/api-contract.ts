@@ -269,3 +269,24 @@ export interface ApiErrorBody {
   error: string;
   message?: string;
 }
+
+/** GET /api/v1/retention: what a workspace holds about people now, and when it goes. */
+export interface RetentionSummary {
+  /** The newest version of each policy, whose periods new cases follow. */
+  policies: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    version: number;
+    subjectType: string;
+    /** Days a document image or selfie is kept after it is sent. */
+    documentImagesDays: number;
+    /** Days a closed case keeps what it holds about the person after it closes. */
+    extractedDataDays: number;
+  }>;
+  filesStored: number;
+  filesDueThisWeek: number;
+  /** Closed cases that still hold personal data, and how many of them reach their date within 30 days. */
+  closedCasesHoldingData: number;
+  closedCasesDueThisMonth: number;
+}
