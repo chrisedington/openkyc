@@ -10,6 +10,11 @@ export const E2E_MODEL_STUB_PORT = 3107;
 export const E2E_DB_URL =
   process.env['E2E_DATABASE_URL'] ?? 'postgres://openkyc:openkyc_dev_password@127.0.0.1:5439/openkyc_e2e';
 
+/** A second server, in cloud mode, where people sign up and create their own workspaces. */
+export const E2E_CLOUD_PORT = 3108;
+export const E2E_CLOUD_DB_URL = E2E_DB_URL.replace(/\/([^/]+)$/, '/$1_cloud');
+export const E2E_CLOUD_TERMS_URL = 'https://example.com/openkyc-terms';
+
 /** The server's environment, apart from its address and database. */
 export const E2E_SERVER_ENV = {
   DEPLOYMENT_MODE: 'self_hosted',
