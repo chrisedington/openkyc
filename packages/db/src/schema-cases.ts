@@ -164,11 +164,20 @@ export const cases = pgTable(
       .default({}),
     lastScreenedAt: timestamp('last_screened_at', { withTimezone: true }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
+    /**
+     * Until when the case keeps what it holds about the person: set when the case closes, from its
+     * policy's `retention.extractedDataDays`, and cleared when that data is removed.
+     */
+    dataRetainedUntil: timestamp('data_retained_until', { withTimezone: true }),
+    /** When the case's personal data was removed, by its retention period or by erasure. */
+    dataRemovedAt: timestamp('data_removed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('cases_tenant_ref_uidx').on(t.tenantId, t.referenceCode),
+    // The retention sweep looks for closed cases past their date across every workspace.
+    index('cases_data_retained_idx').on(t.dataRetainedUntil).where(isNotNull(t.dataRetainedUntil)),
     index('cases_tenant_state_idx').on(t.tenantId, t.state),
     index('cases_claimed_by_idx').on(t.tenantId, t.claimedByUserId),
     index('cases_tenant_updated_idx').on(t.tenantId, t.updatedAt, t.id),
