@@ -3,6 +3,7 @@ export { OpenKYCWebhookError, verifyWebhook } from './webhooks.ts';
 export type {
   ApiErrorBody,
   AuditVerification,
+  CaseActionResponse,
   CaseDecisionView,
   CaseListItem,
   CaseListPage,
@@ -14,5 +15,4 @@ export type {
   PublicCaseStatus,
   RecordDecisionRequest,
   RecordDecisionResponse,
-  WithdrawCaseResponse,
 } from '@openkyc/core';

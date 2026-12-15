@@ -131,16 +131,15 @@ export const RecordDecisionSchema = z.object({
 });
 export type RecordDecisionRequest = z.input<typeof RecordDecisionSchema>;
 
-export interface RecordDecisionResponse {
-  status: PublicCaseStatus;
-  state: CaseState;
+export interface RecordDecisionResponse extends CaseActionResponse {
   /** True when a second person must confirm the decision in the console. */
   pendingSecondApproval: boolean;
 }
 
 export const WithdrawCaseSchema = z.object({ reason: z.string().trim().min(3).max(500) });
 
-export interface WithdrawCaseResponse {
+/** The answer to an action that moves a case: withdrawing it, and the console's review actions. */
+export interface CaseActionResponse {
   status: PublicCaseStatus;
   state: CaseState;
 }

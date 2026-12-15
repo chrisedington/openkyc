@@ -7,7 +7,7 @@ import {
   REVIEWER_ROLES,
   WithdrawCaseSchema,
   type NoteResponse,
-  type WithdrawCaseResponse,
+  type RecordDecisionResponse,
 } from '@openkyc/core';
 import {
   appendAuditEvent,
@@ -24,7 +24,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
-import { refusalResponse } from './api-refusal.ts';
+import { actionResponse, refusalResponse } from './action-response.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { investigateCase } from '@openkyc/pipeline';
 import type { ServerConfig } from './config.ts';
@@ -51,7 +51,7 @@ export function registerCaseActionRoutes(
     const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       applyCaseTransition(tx, authCtx.tenantId, caseId, { type: 'claimed' }, actorOf(authCtx)),
     );
-    return res.ok ? c.json(res) : c.json(res, res.code === 'not_found' ? 404 : 400);
+    return actionResponse(c, res);
   });
 
   app.post('/api/v1/cases/:id/release', guard({ sessionOnly: true, roles: REVIEWER_ROLES }), async (c) => {
@@ -60,7 +60,7 @@ export function registerCaseActionRoutes(
     const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       applyCaseTransition(tx, authCtx.tenantId, caseId, { type: 'released' }, actorOf(authCtx)),
     );
-    return res.ok ? c.json(res) : c.json(res, 400);
+    return actionResponse(c, res);
   });
 
   app.post(
@@ -70,7 +70,10 @@ export function registerCaseActionRoutes(
       const authCtx = sessionAuth(c);
       const caseId = c.req.param('id');
       const parsed = z
-        .object({ reason: z.string().min(3).max(1000), requestedSteps: z.array(z.string()).default([]) })
+        .object({
+          reason: z.string().trim().min(3).max(1000),
+          requestedSteps: z.array(z.string()).default([]),
+        })
         .safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
@@ -80,8 +83,16 @@ export function registerCaseActionRoutes(
           .from(cases)
           .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
           .limit(1);
-        if (caseRow?.state === 'ready_for_review') {
-          await applyCaseTransition(tx, authCtx.tenantId, caseId, { type: 'claimed' }, actorOf(authCtx));
+        if (!caseRow) return { ok: false as const, code: 'not_found', message: 'Case not found.' };
+        if (caseRow.state === 'ready_for_review') {
+          const claim = await applyCaseTransition(
+            tx,
+            authCtx.tenantId,
+            caseId,
+            { type: 'claimed' },
+            actorOf(authCtx),
+          );
+          if (!claim.ok) return claim;
         }
         return applyCaseTransition(
           tx,
@@ -95,7 +106,7 @@ export function registerCaseActionRoutes(
           actorOf(authCtx),
         );
       });
-      return res.ok ? c.json(res) : c.json(res, 400);
+      return actionResponse(c, res);
     },
   );
 
@@ -103,7 +114,7 @@ export function registerCaseActionRoutes(
     const authCtx = sessionAuth(c);
     const caseId = c.req.param('id');
     const parsed = z
-      .object({ outcome: z.enum(['approved', 'declined']), reason: z.string().min(3).max(1000) })
+      .object({ outcome: z.enum(['approved', 'declined']), reason: z.string().trim().min(3).max(1000) })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
@@ -148,7 +159,13 @@ export function registerCaseActionRoutes(
         actorOf(authCtx),
       );
     });
-    return res.ok ? c.json(res) : c.json(res, res.code === 'not_found' ? 404 : 400);
+    if (!res.ok) return refusalResponse(c, res, { invalid_transition: 'not_ready_for_decision' });
+    const response: RecordDecisionResponse = {
+      status: publicCaseStatus(res.state),
+      state: res.state,
+      pendingSecondApproval: res.state === 'awaiting_second_approval',
+    };
+    return c.json(response);
   });
 
   app.post(
@@ -157,10 +174,14 @@ export function registerCaseActionRoutes(
     async (c) => {
       const authCtx = sessionAuth(c);
       const caseId = c.req.param('id');
+      // Sending a decision back needs the second person's reason; agreeing with one may add a note.
       const parsed = z
-        .object({ action: z.enum(['confirmed', 'disagreed']), reason: z.string().max(1000).optional() })
+        .discriminatedUnion('action', [
+          z.object({ action: z.literal('confirmed'), reason: z.string().trim().max(1000).optional() }),
+          z.object({ action: z.literal('disagreed'), reason: z.string().trim().min(3).max(1000) }),
+        ])
         .safeParse(await c.req.json().catch(() => null));
-      if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+      if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
       const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
         applyCaseTransition(
@@ -168,12 +189,12 @@ export function registerCaseActionRoutes(
           authCtx.tenantId,
           caseId,
           parsed.data.action === 'confirmed'
-            ? { type: 'confirmed', reason: parsed.data.reason }
-            : { type: 'disagreed', reason: parsed.data.reason ?? '' },
+            ? { type: 'confirmed', reason: parsed.data.reason || undefined }
+            : { type: 'disagreed', reason: parsed.data.reason },
           actorOf(authCtx),
         ),
       );
-      return res.ok ? c.json(res) : c.json(res, 400);
+      return actionResponse(c, res);
     },
   );
 
@@ -195,9 +216,7 @@ export function registerCaseActionRoutes(
           operatorActorOf(authCtx),
         ),
       );
-      if (!res.ok) return refusalResponse(c, res);
-      const response: WithdrawCaseResponse = { status: publicCaseStatus(res.state), state: res.state };
-      return c.json(response);
+      return actionResponse(c, res);
     },
   );
 

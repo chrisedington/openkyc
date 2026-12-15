@@ -32,6 +32,7 @@ import { resolveApplicantCase } from './applicant-case.ts';
 import { applicantProgress, missingSteps } from './applicant-progress.ts';
 import type { ServerConfig } from './config.ts';
 import { clientIp, createRateLimiter, type AppVariables } from './middleware.ts';
+import { refusalResponse } from './action-response.ts';
 
 const isSet = (v: unknown) => v !== undefined && v !== null && v !== '';
 
@@ -388,7 +389,7 @@ export function registerApplicantRoutes(
       );
     });
 
-    if (!trans.ok) return c.json(trans, 400);
+    if (!trans.ok) return refusalResponse(c, trans);
 
     if (config.inlineWorkerEnabled) {
       await investigateCase(
