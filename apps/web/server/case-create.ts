@@ -4,13 +4,12 @@ import {
   appUrl,
   compileWorkflowToPolicySnapshot,
   CreateCaseSchema,
-  DEFAULT_KYB_POLICY,
-  DEFAULT_KYC_POLICY,
   generateOpaqueToken,
   hashSecret,
   newReferenceCode,
   STARTER_KYB_WORKFLOW,
   STARTER_KYC_WORKFLOW,
+  unpublishedPolicy,
 } from '@openkyc/core';
 import {
   appendAuditEvent,
@@ -68,7 +67,7 @@ export async function createCase(
       : isBusiness
         ? STARTER_KYB_WORKFLOW
         : STARTER_KYC_WORKFLOW;
-    const basePolicy = polRow?.config ?? (isBusiness ? DEFAULT_KYB_POLICY : DEFAULT_KYC_POLICY);
+    const basePolicy = polRow?.config ?? unpublishedPolicy(data.subjectType);
     const compiledPolicy = compileWorkflowToPolicySnapshot(workflowDef, basePolicy);
 
     const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);

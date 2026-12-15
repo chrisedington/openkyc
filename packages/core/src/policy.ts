@@ -19,7 +19,7 @@ export const DEFAULT_KYC_POLICY: PolicyConfig = {
   autoApprove: {
     enabled: true,
     maxRiskLevel: 'low',
-    trustBuiltInLiveness: false,
+    trustBuiltInLiveness: true,
     requireConsensus: false,
   },
   secondApproval: {
@@ -62,7 +62,7 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
   autoApprove: {
     enabled: false,
     maxRiskLevel: 'low',
-    trustBuiltInLiveness: false,
+    trustBuiltInLiveness: true,
     requireConsensus: false,
   },
   secondApproval: {
@@ -83,6 +83,15 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
   },
   highRiskCountries: ['KP', 'IR', 'MM'],
 };
+
+/**
+ * The policy a case gets when its workspace has none published for it: the defaults, approving
+ * nothing on its own. Automatic approval happens only where a published policy allows it.
+ */
+export function unpublishedPolicy(subjectType: 'person' | 'business'): PolicyConfig {
+  const base = subjectType === 'business' ? DEFAULT_KYB_POLICY : DEFAULT_KYC_POLICY;
+  return { ...base, autoApprove: { ...base.autoApprove, enabled: false, trustBuiltInLiveness: false } };
+}
 
 export interface PolicyEvaluationInput {
   policy: PolicyConfig;

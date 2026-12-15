@@ -222,7 +222,8 @@ export const PolicyConfigSchema = z.object({
     maxRiskLevel: z.enum(['low', 'medium']).default('low'),
     /**
      * Whether a selfie that passed OpenKYC's own head-turn challenge may count as a pass. Off, a
-     * person confirms every selfie. The challenge is not tested against presentation attacks.
+     * person confirms every selfie. On in the policies a new workspace starts with; a policy saved
+     * without it reads it as off. The challenge is not tested against presentation attacks (ADR 0031).
      */
     trustBuiltInLiveness: z.boolean().default(false),
     /**

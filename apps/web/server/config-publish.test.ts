@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { PolicyConfig, QuestionnaireTemplate, WorkflowDefinition } from '@openkyc/core';
-import { applyCaseTransition, cases, withTenant } from '@openkyc/db';
+import { applyCaseTransition, cases, policies, withTenant } from '@openkyc/db';
 import { agreeToNotice } from './applicant-test-helpers.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
@@ -161,6 +161,18 @@ describe('publishing', () => {
     const refused = await declineThroughApi(ws, before.id);
     expect(refused.status).toBeGreaterThanOrEqual(400);
     expect(((await refused.json()) as { error: string }).error).toBe('api_decisions_off');
+  });
+
+  it('approves nothing on its own for a case whose workspace has no policy published for it', async () => {
+    const bare = await newWorkspace('No person policy');
+    await withTenant(t.testDb.runtime.db, bare.tenant, (tx) =>
+      tx.delete(policies).where(and(eq(policies.tenantId, bare.tenant), eq(policies.subjectType, 'person'))),
+    );
+    const { id } = await openCase(bare);
+    expect((await opened(bare, id)).policy.autoApprove).toMatchObject({
+      enabled: false,
+      trustBuiltInLiveness: false,
+    });
   });
 
   it('a flow reaches the cases opened after it, with the newest questionnaire', async () => {
