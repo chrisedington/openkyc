@@ -90,7 +90,7 @@ The first owner invites everyone else from **Settings → Team**. Each invitatio
 
 Invitations need one of those two ways in:
 
-- **Email** (`SMTP_HOST` and the other `SMTP_*` settings): the invitation and the sign-in codes are emailed. A sign-in code goes only to an address that has an account, has a pending invitation, or may sign up, and to one address at most 5 times an hour.
+- **Email** (`SMTP_HOST` and the other `SMTP_*` settings): the invitation and the sign-in codes are emailed. A sign-in code goes only to an address that has an account, has a pending invitation, or may sign up. Asking again resends the same code while it is valid. One address gets at most 5 codes an hour from any one client, and 20 in all.
 - **Google** (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`): without email, the console shows each invitation link to pass on yourself, and the person signs in with the Google account for the invited address.
 
 With neither, a production server writes no sign-in codes anywhere, so the Team tab explains this instead of offering invitations. Outside production, the codes appear in the server log.

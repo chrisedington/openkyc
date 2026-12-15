@@ -52,19 +52,26 @@ export async function assertSignUpAllowed(
   if (!invite) throw new SignUpRefused('registration_invite_only');
 }
 
+/** Codes one client may have sent to one address in an hour. */
+export const CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR = 5;
 /** Codes one address may be sent in an hour, however many clients ask. */
-export const CODES_PER_ADDRESS_PER_HOUR = 5;
+export const CODES_PER_ADDRESS_PER_HOUR = 20;
+
+type CountOne = (key: string) => { allowed: boolean };
 
 /**
  * Why a sign-in code should not be emailed to this address, or null to send it. A code goes only
  * to an address that has an account or may create one, and only so often: otherwise anyone could
- * have the server email any address, from its domain, as many times as they liked.
+ * have the server email any address, from its domain, as many times as they liked. Each client has
+ * its own allowance for an address, so one client cannot use up another's; the cap per address
+ * bounds what many clients together can send.
  */
 export async function codeWithheld(
   db: OpenKycDb,
   registrationMode: RegistrationMode,
   email: string,
-  countCode: (key: string) => { allowed: boolean },
+  client: string,
+  counts: { perClient: CountOne; perAddress: CountOne },
 ): Promise<'no_account' | 'too_many_codes' | null> {
   const address = email.trim().toLowerCase();
   const [account] = await db
@@ -80,5 +87,6 @@ export async function codeWithheld(
       throw error;
     }
   }
-  return countCode(address).allowed ? null : 'too_many_codes';
+  if (!counts.perClient(`${client} ${address}`).allowed) return 'too_many_codes';
+  return counts.perAddress(address).allowed ? null : 'too_many_codes';
 }

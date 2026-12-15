@@ -3,7 +3,8 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LogMailAdapter } from '@openkyc/adapters';
 import { invitations, users } from '@openkyc/db';
-import { CODES_PER_ADDRESS_PER_HOUR } from './signup-policy.ts';
+import { CLIENT_IP_HEADER } from './auth.ts';
+import { CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, CODES_PER_ADDRESS_PER_HOUR } from './signup-policy.ts';
 import { createTestServer, type TestServer } from './test-harness.ts';
 
 function codesTo(t: TestServer, email: string): number {
@@ -12,8 +13,17 @@ function codesTo(t: TestServer, email: string): number {
   return mail.sent.filter((m) => m.to === email).length;
 }
 
-async function askForCode(t: TestServer, email: string) {
-  const answer = await t.server.auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+function codesSentTo(t: TestServer, email: string): string[] {
+  const mail = t.server.config.mail;
+  if (!(mail instanceof LogMailAdapter)) throw new Error('Tests expect the log mailer.');
+  return mail.sent.filter((m) => m.to === email).map((m) => m.text.match(/code (\d{6})/)?.[1] ?? '');
+}
+
+async function askForCode(t: TestServer, email: string, client = '203.0.113.10') {
+  const answer = await t.server.auth.api.sendVerificationOTP({
+    body: { email, type: 'sign-in' },
+    headers: new Headers({ [CLIENT_IP_HEADER]: client }),
+  });
   // Sent or not, the caller hears the same thing, so the answer does not reveal who has an account.
   expect(answer).toEqual({ success: true });
 }
@@ -53,12 +63,33 @@ describe('sign-in codes on an invite-only server', () => {
     expect(codesTo(t, 'ines.duarte@example.com')).toBe(1);
   });
 
-  it(`emails one address at most ${CODES_PER_ADDRESS_PER_HOUR} codes an hour`, async () => {
+  it(`emails one address ${CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR} codes an hour per client, and ${CODES_PER_ADDRESS_PER_HOUR} in all`, async () => {
     const { ownerUserId } = await t.createTenant('Mensah Remit');
     const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
     const email = owner?.email ?? '';
-    for (let i = 0; i < CODES_PER_ADDRESS_PER_HOUR + 3; i++) await askForCode(t, email);
+
+    for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR + 3; i++)
+      await askForCode(t, email, '198.51.100.1');
+    expect(codesTo(t, email)).toBe(CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR);
+
+    // Another client still gets its own allowance, until the address's cap.
+    for (let client = 2; client <= 6; client++) {
+      for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++) {
+        await askForCode(t, email, `198.51.100.${client}`);
+      }
+    }
     expect(codesTo(t, email)).toBe(CODES_PER_ADDRESS_PER_HOUR);
+  });
+
+  it('resends the code already issued, so someone else asking does not void it', async () => {
+    const { ownerUserId } = await t.createTenant('Okafor Freight');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const email = owner?.email ?? '';
+    await askForCode(t, email, '192.0.2.1');
+    await askForCode(t, email, '192.0.2.99');
+    const [first, second] = codesSentTo(t, email);
+    expect(first).toMatch(/^\d{6}$/);
+    expect(second).toBe(first);
   });
 });
 

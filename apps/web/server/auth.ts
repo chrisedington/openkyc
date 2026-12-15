@@ -9,10 +9,11 @@ import { appUrl } from '@openkyc/core';
 import type { OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
-import { createWindowCounter } from './middleware.ts';
+import { createWindowCounter, rateLimitKey } from './middleware.ts';
 import {
   assertSignUpAllowed,
   codeWithheld,
+  CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR,
   CODES_PER_ADDRESS_PER_HOUR,
   SignUpRefused,
 } from './signup-policy.ts';
@@ -20,9 +21,21 @@ import {
 /** Header the server sets from the real client address; any client-sent value is replaced. */
 export const CLIENT_IP_HEADER = 'x-openkyc-client-ip';
 
+/** A mail failure's code (such as EAUTH or ETLS) for the log, never its message, which can name the recipient. */
+function mailErrorCode(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string') {
+    return error.code;
+  }
+  return error instanceof Error ? error.name : 'unknown';
+}
+
 export function createAuth(db: OpenKycDb, config: ServerConfig) {
   const parsedOrigin = new URL(config.appUrl);
-  const countCode = createWindowCounter({ max: CODES_PER_ADDRESS_PER_HOUR, windowMs: 60 * 60 * 1000 });
+  const hour = 60 * 60 * 1000;
+  const codeCounts = {
+    perClient: createWindowCounter({ max: CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, windowMs: hour }),
+    perAddress: createWindowCounter({ max: CODES_PER_ADDRESS_PER_HOUR, windowMs: hour }),
+  };
 
   return betterAuth({
     appName: 'OpenKYC',
@@ -109,8 +122,12 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       emailOTP({
         otpLength: 6,
         expiresIn: 600,
-        async sendVerificationOTP({ email, otp, type }) {
-          const withheld = await codeWithheld(db, config.registrationMode, email, countCode);
+        // Asking again resends the code already issued, so no one else's request can void the one
+        // a person is about to type.
+        resendStrategy: 'reuse',
+        async sendVerificationOTP({ email, otp, type }, ctx) {
+          const client = rateLimitKey(ctx?.headers?.get(CLIENT_IP_HEADER) ?? 'server');
+          const withheld = await codeWithheld(db, config.registrationMode, email, client, codeCounts);
           if (withheld) {
             // The caller is told it was sent either way, so no one learns which addresses have accounts.
             console.info(JSON.stringify({ event: 'auth.code_withheld', reason: withheld }));
@@ -120,11 +137,17 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
             type === 'sign-in'
               ? `Your OpenKYC sign-in code: ${otp}`
               : `Your OpenKYC verification code: ${otp}`;
-          await config.mail.send({
-            to: email,
-            subject,
-            text: `Use code ${otp} to continue signing in to OpenKYC. This code expires in 10 minutes.`,
-          });
+          // Not awaited: waiting on the mail server only when a code is sent would let the response
+          // time show which addresses have accounts.
+          void config.mail
+            .send({
+              to: email,
+              subject,
+              text: `Use code ${otp} to continue signing in to OpenKYC. This code expires in 10 minutes.`,
+            })
+            .catch((error: unknown) => {
+              console.error(JSON.stringify({ event: 'auth.code_send_failed', error: mailErrorCode(error) }));
+            });
         },
       }),
       twoFactor({
