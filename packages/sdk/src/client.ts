@@ -44,6 +44,14 @@ export interface QueueCounts {
   totalCases: number;
 }
 
+const parseJson = (text: string): unknown => {
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+};
+
 const path = (caseId: string, rest = '') => `/api/v1/cases/${encodeURIComponent(caseId)}${rest}`;
 
 /**
@@ -65,32 +73,31 @@ export class OpenKYCClient {
     this.timeoutMs = options.timeoutMs ?? 15_000;
   }
 
-  private async request<T>(route: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-    const headers = new Headers({ Authorization: `Bearer ${this.apiKey}`, Accept: 'application/json' });
+  private send(route: string, init: { method?: string; body?: unknown }): Promise<Response> {
+    const headers = new Headers({ Authorization: `Bearer ${this.apiKey}` });
     if (init.body !== undefined) headers.set('Content-Type', 'application/json');
-    const res = await this.fetchImpl(`${this.baseUrl}${route}`, {
+    return this.fetchImpl(`${this.baseUrl}${route}`, {
       method: init.method ?? 'GET',
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
+  }
 
-    const text = await res.text();
-    let parsed: unknown = null;
-    try {
-      parsed = text ? JSON.parse(text) : null;
-    } catch {
-      parsed = null;
-    }
-    if (!res.ok) {
-      const body = (parsed ?? {}) as { error?: unknown; message?: unknown };
-      throw new OpenKYCSdkError(
-        res.status,
-        typeof body.error === 'string' ? body.error : 'request_failed',
-        typeof body.message === 'string' ? body.message : `OpenKYC answered HTTP ${res.status}.`,
-      );
-    }
-    return parsed as T;
+  /** Turns a refused request into an error carrying the server's code. */
+  private async refusal(res: Response): Promise<OpenKYCSdkError> {
+    const body = parseJson(await res.text()) as { error?: unknown; message?: unknown } | null;
+    return new OpenKYCSdkError(
+      res.status,
+      typeof body?.error === 'string' ? body.error : 'request_failed',
+      typeof body?.message === 'string' ? body.message : `OpenKYC answered HTTP ${res.status}.`,
+    );
+  }
+
+  private async request<T>(route: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+    const res = await this.send(route, init);
+    if (!res.ok) throw await this.refusal(res);
+    return parseJson(await res.text()) as T;
   }
 
   health(): Promise<{ ok: boolean }> {
@@ -138,6 +145,19 @@ export class OpenKYCClient {
 
   getEvidence(caseId: string, evidenceId: string): Promise<{ evidence: Record<string, unknown> }> {
     return this.request(path(caseId, `/evidence/${encodeURIComponent(evidenceId)}`));
+  }
+
+  /** A photo the applicant sent, checked against the hash taken when it arrived. */
+  async downloadEvidenceFile(
+    caseId: string,
+    evidenceId: string,
+  ): Promise<{ contentType: string; bytes: Uint8Array }> {
+    const res = await this.send(path(caseId, `/evidence/${encodeURIComponent(evidenceId)}/file`), {});
+    if (!res.ok) throw await this.refusal(res);
+    return {
+      contentType: res.headers.get('Content-Type') ?? 'application/octet-stream',
+      bytes: new Uint8Array(await res.arrayBuffer()),
+    };
   }
 
   exportCase(caseId: string): Promise<Record<string, unknown>> {

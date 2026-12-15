@@ -77,7 +77,10 @@ export function securityHeadersMiddleware(config: ServerConfig): MiddlewareHandl
     c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     c.header('Permissions-Policy', 'camera=(self), geolocation=(), microphone=()');
     c.header('Cross-Origin-Opener-Policy', 'same-origin');
-    c.header('Content-Security-Policy', contentSecurityPolicy(config, c.req.path));
+    // A route serving a file sets a stricter policy of its own; keep it.
+    if (!c.res.headers.has('Content-Security-Policy')) {
+      c.header('Content-Security-Policy', contentSecurityPolicy(config, c.req.path));
+    }
     if (!c.req.path.startsWith('/verify/')) {
       c.header('X-Frame-Options', 'DENY');
     }
