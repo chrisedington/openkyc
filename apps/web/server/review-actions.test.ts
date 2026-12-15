@@ -144,7 +144,7 @@ describe('review actions', () => {
       needs_review: 'needsReview',
       assigned: 'assignedToMe',
       waiting: 'waitingOnApplicant',
-      alerts: 'monitoringAlerts',
+      high_risk: 'highRisk',
     } as const;
 
     for (const cookie of [reviewer, senior]) {
@@ -158,7 +158,8 @@ describe('review actions', () => {
     expect(proposerQueue.cases.map((c) => c.id)).not.toContain(id);
     const secondQueue = await get(senior, '/api/v1/cases?queue=needs_review&limit=200');
     expect(secondQueue.cases.map((c) => c.id)).toContain(id);
-    const alerts = await get(senior, '/api/v1/cases?queue=alerts&limit=200');
-    expect(alerts.cases.map((c) => c.id)).toContain(id);
+    // High risk and still open (it waits on a second approval), so it shows.
+    const highRisk = await get(senior, '/api/v1/cases?queue=high_risk&limit=200');
+    expect(highRisk.cases.map((c) => c.id)).toContain(id);
   });
 });

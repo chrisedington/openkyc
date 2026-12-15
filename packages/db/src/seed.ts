@@ -231,7 +231,6 @@ export async function seedDemoData(connectionString?: string): Promise<void> {
           workflowId: STARTER_KYB_WORKFLOW.id,
           workflowSnapshot: STARTER_KYB_WORKFLOW,
           applicantTokenHash: hashSecret('demo-kyb-2041-token'),
-          monitoringEnabled: true,
           lastScreenedAt: now,
         })
         .onConflictDoNothing();

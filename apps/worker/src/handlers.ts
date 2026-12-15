@@ -88,8 +88,11 @@ export async function handleJob(deps: WorkerDeps, job: ClaimedJob): Promise<void
       if (!job.tenantId) return;
       await purgeExpiredEvidence(runtime, deps.storage, job.tenantId);
       return;
-    default:
-      return;
+    default: {
+      // A job no handler knows fails, and so shows, rather than counting as done.
+      const unknown: never = job.type;
+      throw new Error(`No handler for job type ${String(unknown)}.`);
+    }
   }
 }
 

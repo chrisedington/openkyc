@@ -26,7 +26,7 @@ export function createOpenKYCMcpServer(client: OpenKYCClient): McpServer {
     {
       title: 'List case queue counts',
       description:
-        'Return how many cases need review, are assigned to the key’s person, wait on the applicant, have monitoring alerts, or are being investigated.',
+        'Return how many cases need review, are assigned to the key’s person, wait on the applicant, are open and high risk, or are being investigated.',
       annotations: { readOnlyHint: true },
     },
     async () => textResult(await client.listQueues()),

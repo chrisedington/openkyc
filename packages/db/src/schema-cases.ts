@@ -161,8 +161,6 @@ export const cases = pgTable(
       .$type<Record<string, string | number | boolean | null>>()
       .notNull()
       .default({}),
-    monitoringEnabled: boolean('monitoring_enabled').notNull().default(false),
-    monitoringAlertCount: integer('monitoring_alert_count').notNull().default(0),
     lastScreenedAt: timestamp('last_screened_at', { withTimezone: true }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
