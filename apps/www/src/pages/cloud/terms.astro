@@ -28,14 +28,18 @@ import Section from '../../components/sections/Section.astro';
         <p>
           OpenKYC Cloud runs the open-source OpenKYC software for you. It helps you check the identity of
           people and businesses: it collects documents and selfies from the people you invite, runs checks on
-          them, and suggests a decision for a person on your team to make.
+          them, and suggests a decision for a person on your team to make. Where your workspace's policy
+          allows it, the service approves a case on its own; a decline or a confirmed sanctions match always
+          needs a person.
         </p>
         <p>
           The service is in early access. It has no uptime commitment and is free while that lasts. Features
           may change, and we may stop offering the service. If we decide to stop it, we will give you at least
           30 days' notice by email so you can export your cases or move to your own server. A case's export
-          holds its details, checks, decisions and audit log. It does not include uploaded documents, selfies
-          or reviewers' notes, so save those from the case in the console before the service ends.
+          holds its details, checks, decisions and audit log. It does not include uploaded documents, selfies,
+          questionnaire answers or reviewers' notes, so save any you need from the case in the console before
+          the service ends. A closed case loses its documents, selfies and answers sooner if its policy's
+          retention period ends first.
         </p>
 
         <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">2. Your account and workspace</h2>
@@ -68,7 +72,7 @@ import Section from '../../components/sections/Section.astro';
           <li>tell applicants who you are, why you are checking them, and how long you keep their data;</li>
           <li>
             have a person review each decline and each confirmed sanctions match. The software suggests
-            decisions; it does not make them for you;
+            decisions, and approves on its own only where your policy allows it;
           </li>
           <li>answer applicants who ask to see, correct or delete their data. We will help you do so.</li>
         </ul>
@@ -159,7 +163,7 @@ import Section from '../../components/sections/Section.astro';
         <p>
           The service is provided as it is, during early access and without charge. To the extent the law
           allows, we give no warranty that it will be available, error-free or fit for a particular purpose. A
-          check can be wrong: a person on your team decides.
+          check can be wrong, so a person on your team decides, or sets the policy that approves on its own.
         </p>
         <p>
           To the extent the law allows, we are not liable for indirect or consequential loss, or for loss of
