@@ -40,3 +40,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0012](0012-check-reason-codes.md) | Every check result carries stable reason codes, part of the public API | Accepted |
 | [0013](0013-decisions-from-the-business-system.md) | A person in the business's own system may decide a queued case through the API, when the policy allows it | Accepted |
 | [0014](0014-audit-chains.md) | Each case has its own audit chain, written under a lock and ordered by a sequence | Accepted |
+| [0015](0015-findings-sealed-at-rest.md) | What checks read from documents and registries is sealed with the tenant's key | Accepted |

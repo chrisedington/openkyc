@@ -172,15 +172,16 @@ describe('@openkyc/worker job handlers', () => {
         title: 'Identity document · front',
         source: 'Captured by the applicant',
         storageKey: `${tenantId}/${caseId}/passport.enc`,
-        metadata: {
-          slot: 'id_front',
+        metadata: { slot: 'id_front' },
+        // What the upload route read from the photo, sealed as it stores it.
+        encryptedPayload: runtime.crypto.encryptJson(dek, tenantId, {
           reading: {
             side: 'front',
             mrzLines: [...ICAO_SPECIMEN_MRZ_TD3],
             portraitFound: true,
             qualityProblems: [],
           },
-        },
+        }),
       });
     });
 
