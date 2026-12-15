@@ -26,7 +26,7 @@ import {
   type TenantTx,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
-import type { ServerConfig } from './config.ts';
+import { inviteeSignIn, type ServerConfig } from './config.ts';
 import {
   createGuard,
   createRateLimiter,
@@ -35,6 +35,7 @@ import {
   type AppVariables,
 } from './middleware.ts';
 
+const AcceptBody = z.object({ name: z.string().trim().min(1).max(80).optional() });
 const InviteBody = z.object({ email: z.email().max(254), role: z.enum(TENANT_ROLES) });
 const RoleBody = z.object({ role: z.enum(TENANT_ROLES) });
 
@@ -103,6 +104,7 @@ export function registerTeamRoutes(
     return c.json({
       members: teamMembers,
       invitations: pending.map((i) => ({ ...i, inviteUrl: appUrl(`/invite/${i.id}`, config.appUrl) })),
+      signIn: inviteeSignIn(config),
     });
   });
 
@@ -121,6 +123,15 @@ export function registerTeamRoutes(
       }
       const { role } = body.data;
       const email = lower(body.data.email);
+      const signIn = inviteeSignIn(config);
+      if (!signIn.emailCode && !signIn.google) {
+        return refuse(c, {
+          status: 409,
+          error: 'no_sign_in_method',
+          message:
+            'No one could accept an invitation yet: this server sends no email and Google sign-in is off. Set SMTP_HOST or turn on Google sign-in first.',
+        });
+      }
       if (!canGrantRole(authCtx.role, role)) {
         return refuse(c, { status: 403, error: 'owner_only', message: 'Only an owner can invite an owner.' });
       }
@@ -276,12 +287,17 @@ export function registerTeamRoutes(
       expiresAt: row.expiresAt.toISOString(),
       inviterName: row.inviterName,
       signedInAs: user?.email ?? null,
+      // An account made by an emailed code has no name yet; teammates should see one.
+      needsName: Boolean(user && !user.name.trim()),
+      signIn: inviteeSignIn(config),
     });
   });
 
   app.post('/api/invitations/:id/accept', invitationLimiter, async (c) => {
     const user = await resolveSignedInUser(runtime, auth, c.req.raw.headers);
     if (!user) return refuse(c, { status: 401, error: 'unauthorized', message: 'Sign in to accept it.' });
+    const given = AcceptBody.safeParse(await c.req.json().catch(() => ({})));
+    const name = given.success ? given.data.name : undefined;
     const id = c.req.param('id');
     const [found] = await runtime.db
       .select({ tenantId: invitations.organizationId })
@@ -323,6 +339,14 @@ export function registerTeamRoutes(
           if (!inviter || !canGrantRole(inviter.role as TenantRole, role)) {
             state = invitationTransition(state, 'revoke') ?? 'revoked';
             await tx.update(invitations).set({ status: state }).where(eq(invitations.id, id));
+            await appendAuditEvent(tx, {
+              tenantId: found.tenantId,
+              action: 'team.invitation_revoked',
+              // Withdrawn by the server when this person tried it, not by their choice.
+              actorKind: 'user',
+              actorUserId: user.userId,
+              metadata: { invitationId: id, reason: 'sender_lost_access' },
+            });
           }
         }
         if (state !== 'pending') {
@@ -344,10 +368,18 @@ export function registerTeamRoutes(
           };
         }
 
+        if (!user.name.trim() && !name && !membership) {
+          return { status: 400, error: 'name_required', message: 'Add your name, as teammates will see it.' };
+        }
+
         const next = invitationTransition(state, 'accept');
         if (!next)
           return { status: 409, error: 'not_pending', message: 'This invitation can no longer be used.' };
         await tx.update(invitations).set({ status: next }).where(eq(invitations.id, id));
+        // Only an account without a name gets one here; changing a name is not this route's job.
+        if (name && !user.name.trim()) {
+          await tx.update(users).set({ name }).where(eq(users.id, user.userId));
+        }
         if (!membership) {
           await tx.insert(members).values({
             id: `mem_${randomUUID().slice(0, 12)}`,

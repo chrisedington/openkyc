@@ -26,7 +26,15 @@ interface PendingInvitation {
 interface Team {
   members: TeamMember[];
   invitations: PendingInvitation[];
+  /** How an invited person can prove their address here: a code by real email, by the dev log, or Google. */
+  signIn: { emailed: boolean; emailCode: boolean; google: boolean };
 }
+
+/** What the inviter has to do once the invitation exists, when the server sends no email. */
+const handOver = (signIn: Team['signIn'], email: string) =>
+  signIn.google
+    ? `This server does not send email, so pass them this link. They sign in with the Google account for ${email}.`
+    : 'This server does not send email, so pass them this link. Their sign-in code is written to the server log, which a production server never does.';
 
 const roleLabel = (role: string) => ROLE_COPY[role as TenantRole]?.label ?? role;
 
@@ -166,7 +174,23 @@ export function TeamSettings(props: {
         </p>
       )}
 
-      {isAdmin ? (
+      {isAdmin && !team.signIn.emailCode && !team.signIn.google ? (
+        <div className="surface-card p-5" data-testid="team-invite-unavailable">
+          <div className="flex items-center gap-2 font-semibold text-ink-950">
+            <MailPlus size={16} className="text-ink-400" /> Invite someone
+          </div>
+          <p className="body-pretty mt-1.5 text-[13px] leading-relaxed text-ink-600">
+            Someone you invite proves they own their address with a code sent by email, or with Google. This
+            server has neither yet, so no one could accept an invitation.
+          </p>
+          <p className="mt-2 text-[12.5px] text-ink-500">
+            Set <code className="rounded bg-surface-2 px-1">SMTP_HOST</code> to send email, or{' '}
+            <code className="rounded bg-surface-2 px-1">GOOGLE_CLIENT_ID</code> and{' '}
+            <code className="rounded bg-surface-2 px-1">GOOGLE_CLIENT_SECRET</code> for Google sign-in, then
+            restart. The self-hosting guide has the details.
+          </p>
+        </div>
+      ) : isAdmin ? (
         <form onSubmit={(e) => void invite(e)} className="surface-card p-5" data-testid="team-invite-form">
           <div className="flex items-center gap-2 font-semibold text-ink-950">
             <MailPlus size={16} className="text-brand" /> Invite someone
@@ -174,7 +198,9 @@ export function TeamSettings(props: {
           <p className="mt-1 text-[12.5px] text-ink-500">
             {alone
               ? 'It is just you so far. Invite a senior reviewer, so a case that needs a second approval can get one.'
-              : 'They get an email with a link that works for 48 hours. Only that address can use it.'}
+              : team.signIn.emailed
+                ? 'They get an email with a link that works for 48 hours. Only that address can use it.'
+                : 'You get a link to pass on, which works for 48 hours. Only that address can use it.'}
           </p>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <input
@@ -221,11 +247,7 @@ export function TeamSettings(props: {
                   ? `Invitation emailed to ${sent.email}.`
                   : `Invitation ready for ${sent.email}.`}
               </p>
-              {!sent.emailed && (
-                <p className="mt-0.5 text-ink-600">
-                  This server does not send email, so pass them this link yourself.
-                </p>
-              )}
+              {!sent.emailed && <p className="mt-0.5 text-ink-600">{handOver(team.signIn, sent.email)}</p>}
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <code className="min-w-0 flex-1 truncate rounded-lg bg-white px-2.5 py-1.5 text-[12px] text-ink-700">
                   {sent.inviteUrl}

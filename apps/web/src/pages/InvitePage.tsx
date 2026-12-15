@@ -13,6 +13,8 @@ interface InvitationView {
   expiresAt: string;
   inviterName: string;
   signedInAs: string | null;
+  needsName: boolean;
+  signIn: { emailCode: boolean; google: boolean };
 }
 
 function Frame({ children, testId }: { children: ReactNode; testId: string }) {
@@ -54,6 +56,7 @@ export function InvitePage() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [name, setName] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -78,7 +81,10 @@ export function InvitePage() {
     setBusy(true);
     setError('');
     try {
-      await apiFetch(`/api/invitations/${id}/accept`, { method: 'POST' });
+      await apiFetch(`/api/invitations/${id}/accept`, {
+        method: 'POST',
+        body: JSON.stringify(name.trim() ? { name: name.trim() } : {}),
+      });
       // A full load, so the console starts in the workspace just joined.
       window.location.assign('/cases');
     } catch (e) {
@@ -177,21 +183,46 @@ export function InvitePage() {
           </button>
         </div>
       ) : inv.signedInAs ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void accept()}
-          data-testid="invite-accept"
-          className="btn-press mt-6 flex w-full items-center justify-center gap-1.5 rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800 disabled:opacity-40"
+        <form
+          className="mt-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void accept();
+          }}
         >
-          {busy ? (
-            <Loader2 size={16} className="animate-spin" />
-          ) : (
-            <>
-              Join {inv.workspace} <ArrowRight size={15} />
-            </>
+          {inv.needsName && (
+            <div className="mb-4">
+              <label htmlFor="invite-name" className="block text-[12px] font-medium text-ink-700">
+                Your name
+              </label>
+              <input
+                id="invite-name"
+                required
+                autoComplete="name"
+                maxLength={80}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                data-testid="invite-name"
+                className="mt-1 h-11 w-full rounded-xl border border-border px-3 text-[14px] outline-none focus:border-ink-400"
+              />
+              <p className="mt-1 text-[12px] text-ink-400">How your teammates will see you.</p>
+            </div>
           )}
-        </button>
+          <button
+            type="submit"
+            disabled={busy || (inv.needsName && !name.trim())}
+            data-testid="invite-accept"
+            className="btn-press flex w-full items-center justify-center gap-1.5 rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800 disabled:opacity-40"
+          >
+            {busy ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <>
+                Join {inv.workspace} <ArrowRight size={15} />
+              </>
+            )}
+          </button>
+        </form>
       ) : (
         <>
           <button
@@ -203,7 +234,9 @@ export function InvitePage() {
             Continue as {inv.email} <ArrowRight size={15} />
           </button>
           <p className="mt-2.5 text-center text-[12px] text-ink-400">
-            No account yet? A code sent to that address creates one.
+            {inv.signIn.emailCode
+              ? 'No account yet? A code sent to that address creates one.'
+              : 'Sign in with the Google account for that address.'}
           </p>
         </>
       )}

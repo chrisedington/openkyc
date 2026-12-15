@@ -80,10 +80,11 @@ try {
   console.info('ok      healthy, migrations applied, console served');
 
   await resetE2eDatabase(E2E_DB_URL);
-  await startContainer('test');
+  const suiteContainer = await startContainer('test');
   const suite = spawnSync('pnpm', ['exec', 'playwright', 'test'], {
     stdio: 'inherit',
-    env: { ...process.env, E2E_BASE_URL: BASE_URL },
+    // The suite reads sign-in codes from this container's log.
+    env: { ...process.env, E2E_BASE_URL: BASE_URL, E2E_CONTAINER: suiteContainer },
   });
   exitCode = suite.status ?? 1;
 } catch (error) {

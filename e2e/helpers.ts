@@ -1,7 +1,9 @@
-import { mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
+import { E2E_MAIL_LOG } from './settings.ts';
 
 const SCREENSHOT_DIR = process.env['E2E_SCREENSHOT_DIR'] ?? '';
 export const fixture = (name: string) =>
@@ -44,3 +46,31 @@ export async function agreeToNotice(page: Page, shot?: string): Promise<void> {
   await page.getByTestId('consent-agree').click();
   await expect(page.getByTestId('consent-screen')).toBeHidden();
 }
+
+/** The mail log the server under test writes: a file locally, the container's output for the image. */
+function mailLog(): string {
+  const container = process.env['E2E_CONTAINER'];
+  if (!container) return existsSync(E2E_MAIL_LOG) ? readFileSync(E2E_MAIL_LOG, 'utf8') : '';
+  return spawnSync('docker', ['logs', container], { encoding: 'utf8' }).stdout ?? '';
+}
+
+/** The newest emailed sign-in code, once a message newer than `seen` lines has arrived. */
+export async function nextSignInCode(seen: number): Promise<string> {
+  let code = '';
+  await expect
+    .poll(() => {
+      const lines = mailLog()
+        .split('\n')
+        .filter((l) => l.includes('"mail.log_transport"'));
+      code = lines.length > seen ? (lines.at(-1)?.match(/code (\d{6})/)?.[1] ?? '') : '';
+      return code;
+    })
+    .toMatch(/^\d{6}$/);
+  return code;
+}
+
+/** How many messages the mail log holds now, to wait for the next one. */
+export const mailCount = (): number =>
+  mailLog()
+    .split('\n')
+    .filter((l) => l.includes('"mail.log_transport"')).length;

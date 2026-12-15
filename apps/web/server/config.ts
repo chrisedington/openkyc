@@ -90,7 +90,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
         pass: env['SMTP_PASS'],
         from: env['SMTP_FROM'] ?? 'OpenKYC <no-reply@example.com>',
       })
-    : new LogMailAdapter();
+    : // A developer reads sign-in codes from the log; a production server never writes them there.
+      new LogMailAdapter({ showMessages: appEnv !== 'production' });
 
   const extraOrigins = list(env['TRUSTED_ORIGINS']);
   const trustProxyHops = Math.max(0, Number.parseInt(env['TRUST_PROXY_HOPS'] ?? '0', 10) || 0);
@@ -128,5 +129,22 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     embedAllowedOrigins: list(env['EMBED_ALLOWED_ORIGINS']),
     setupToken,
     pipeline: pipelineOptionsFromEnv(env),
+  };
+}
+
+/**
+ * The ways someone invited to a workspace can prove they own the invited address. With neither, an
+ * invitation could never be accepted, so none is sent.
+ */
+export function inviteeSignIn(config: ServerConfig): {
+  emailCode: boolean;
+  google: boolean;
+  emailed: boolean;
+} {
+  const emailed = !(config.mail instanceof LogMailAdapter);
+  return {
+    emailed,
+    emailCode: emailed || (config.mail instanceof LogMailAdapter && config.mail.showsMessages),
+    google: Boolean(config.googleClientId && config.googleClientSecret),
   };
 }
