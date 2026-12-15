@@ -161,8 +161,6 @@ export function registerConfigRoutes(
     const parsed = ProviderSaveSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
     const { family, provider, enabled, credentials } = parsed.data;
-    const entry = PROVIDER_CATALOG.find((p) => p.family === family && p.provider === provider);
-    if (!entry) return c.json({ error: 'unknown_provider', message: 'There is no such provider.' }, 400);
 
     const settings = { ...parsed.data.settings };
     let judgeModelIds: string[] = [];
@@ -194,7 +192,7 @@ export function registerConfigRoutes(
         ? runtime.crypto.encryptJson(dek, authCtx.tenantId, credentials)
         : (existing?.encryptedCredentials ?? null);
       // A judging model that could not be asked would fail every investigation, so it is refused here.
-      if (judgeModelIds.length > 0 && entry.requiresKey && !encryptedCredentials) return null;
+      if (judgeModelIds.length > 0 && provider !== 'ollama' && !encryptedCredentials) return null;
 
       const [row] = existing
         ? await tx

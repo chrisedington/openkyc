@@ -63,13 +63,15 @@ export function ProvidersPage() {
   const saveProvider = async (item: (typeof catalog)[number], enabled: boolean) => {
     const apiKey = apiKeysByProvider[item.provider]?.trim();
     const modelId = modelsByProvider[item.provider]?.trim();
+    const cfg = configured.find((c) => c.family === item.family && c.provider === item.provider);
     await apiFetch('/api/v1/providers', {
       method: 'PUT',
       body: JSON.stringify({
         family: item.family,
         provider: item.provider,
         enabled,
-        settings: modelId ? { modelId } : {},
+        // The saved settings are replaced whole, so the ones this form does not show are sent back as they were.
+        settings: { ...cfg?.settings, ...(modelId ? { modelId } : {}) },
         credentials: apiKey ? { apiKey } : undefined,
       }),
     });

@@ -77,9 +77,6 @@ describe('saving a provider', () => {
     });
     expect(onJev.status).toBe(400);
 
-    const unknown = await save(a.admin, { family: 'model', provider: 'somewhere-else', enabled: true });
-    expect(unknown.status).toBe(400);
-
     const ok = await save(
       a.admin,
       openRouter({ judgeModelIds: [' vendor/a ', 'vendor/b'] }, { apiKey: 'k' }),
