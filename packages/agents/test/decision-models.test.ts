@@ -36,7 +36,8 @@ interface FakeJudge {
   media?: number | Error;
   screening?: Error;
   document?: Error;
-  activity?: Error;
+  /** How the model reads every website against its declared activity, or the error it fails with. */
+  activity?: Error | { matches: number; prohibited: number };
   /** Sees what the document question was sent. */
   onDocument?: (input: Parameters<DecisionModelAdapter['judgeDocumentQuality']>[0]) => void;
 }
@@ -56,8 +57,16 @@ function fakeJudge(id: string, fake: FakeJudge): DecisionModelAdapter {
       return rules.judgeDocumentQuality(input);
     },
     judgeBusinessActivity: async (input) => {
-      if (fake.activity) throw fake.activity;
-      return rules.judgeBusinessActivity(input);
+      if (fake.activity instanceof Error) throw fake.activity;
+      const judgment = await rules.judgeBusinessActivity(input);
+      return fake.activity
+        ? {
+            ...judgment,
+            matchesDeclaredActivityProbability: fake.activity.matches,
+            prohibitedRiskProbability: fake.activity.prohibited,
+            modelId: id,
+          }
+        : judgment;
     },
     judgeAdverseMedia: async (input): Promise<AdverseMediaJudgment> => {
       if (fake.media instanceof Error) throw fake.media;
@@ -150,6 +159,28 @@ const investigate = (
     },
     adaptersWith(decisionModel, extra.onList),
   );
+
+const offline = async (): Promise<Response> => {
+  throw new Error('offline');
+};
+
+/** A business case whose website is read through the adapters' fetch, unless its text is given. */
+const kestrelmoor = (websiteHtmlOverride?: string): CaseInvestigationInput => ({
+  caseId: 'case_models_kyb',
+  tenantId: 'org_models',
+  subjectType: 'business',
+  business: {
+    legalName: 'Kestrelmoor Trading Ltd',
+    registrationNumber: '99481736',
+    jurisdiction: 'GB',
+    website: 'https://kestrelmoor.example.com',
+    declaredActivity: 'Wholesale logistics and industrial equipment distribution',
+  },
+  ...(websiteHtmlOverride ? { websiteHtmlOverride } : {}),
+  documents: [],
+  policy: DEFAULT_KYB_POLICY,
+  workflow: STARTER_KYB_WORKFLOW,
+});
 
 const mediaCheck = (output: Awaited<ReturnType<typeof investigate>>) =>
   output.checks.find((c) => c.kind === 'adverse_media');
@@ -273,25 +304,28 @@ describe('several decision models on one case', () => {
     expect(output.eligibleForAutoApprove).toBe(false);
   });
 
+  it('sends the activity check to a person, asking no model, when the website could not be read', async () => {
+    const sure = fakeJudge('sure', { activity: { matches: 0.95, prohibited: 0 } });
+    const notFound = async () => new Response('<h1>Not found</h1>', { status: 404 });
+    for (const fetchImpl of [offline, notFound, async () => new Response('<div> </div>')]) {
+      const output = await runCaseInvestigation(kestrelmoor(), {
+        ...adaptersWith(sure),
+        registries: [new FixtureRegistryAdapter()],
+        fetchImpl,
+      });
+      expect(output.checks.find((c) => c.kind === 'business_activity')).toMatchObject({
+        status: 'review',
+        reasonCodes: ['WEBSITE_NOT_RETRIEVED'],
+        data: {},
+      });
+    }
+  });
+
   it('sends the business activity check to a person when the model does not answer', async () => {
     const output = await runCaseInvestigation(
-      {
-        caseId: 'case_models_kyb',
-        tenantId: 'org_models',
-        subjectType: 'business',
-        business: {
-          legalName: 'Kestrelmoor Trading Ltd',
-          registrationNumber: '99481736',
-          jurisdiction: 'GB',
-          website: 'https://kestrelmoor.example.com',
-          declaredActivity: 'Wholesale logistics and industrial equipment distribution',
-        },
-        websiteHtmlOverride:
-          'Kestrelmoor Trading Ltd provides wholesale logistics and industrial equipment distribution.',
-        documents: [],
-        policy: DEFAULT_KYB_POLICY,
-        workflow: STARTER_KYB_WORKFLOW,
-      },
+      kestrelmoor(
+        'Kestrelmoor Trading Ltd provides wholesale logistics and industrial equipment distribution.',
+      ),
       {
         ...adaptersWith(fakeJudge('alone', { activity: new Error('timeout') })),
         registries: [new FixtureRegistryAdapter()],
