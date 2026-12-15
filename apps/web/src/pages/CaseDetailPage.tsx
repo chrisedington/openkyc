@@ -465,7 +465,7 @@ export function CaseDetailPage({ onCrumbs }: { onCrumbs?: (crumbs: string[]) => 
               <FileText size={13} /> {selectedEvidence.source} · Viewed event recorded in audit log
             </p>
             <pre className="mt-4 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-ink-50 p-4 font-mono text-[11.5px] text-ink-700">
-              {JSON.stringify(selectedEvidence.metadata, null, 2)}
+              {JSON.stringify(selectedEvidence.payload ?? selectedEvidence.metadata, null, 2)}
             </pre>
           </div>
         </div>

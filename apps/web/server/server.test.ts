@@ -211,6 +211,20 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     expect(detail.recommendation?.claims.length).toBeGreaterThanOrEqual(1);
     expect(detail.agentTraces.length).toBeGreaterThanOrEqual(3);
 
+    // What was read from the passport reaches the reviewer, but is stored only sealed.
+    const documentNumber = 'L898902C3';
+    expect(JSON.stringify(check('id_document')?.data)).toContain(documentNumber);
+    const stored = await api.runtime.pool.query<{ row: string }>(
+      `select row_to_json(c)::text as row from checks c where case_id = $1
+       union all select row_to_json(e)::text from evidence e where case_id = $1`,
+      [created.id],
+    );
+    expect(stored.rows.length).toBeGreaterThan(detail.checks.length);
+    for (const { row } of stored.rows) {
+      expect(row).not.toContain(documentNumber);
+      expect(row.toLowerCase()).not.toContain('eriksson');
+    }
+
     const firstEvId = detail.evidence[0]?.id;
     if (firstEvId) {
       const evRes = await server.app.request(`/api/v1/cases/${created.id}/evidence/${firstEvId}`, {

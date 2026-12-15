@@ -1,0 +1,1 @@
+ALTER TABLE "checks" ADD COLUMN "encrypted_data" text;

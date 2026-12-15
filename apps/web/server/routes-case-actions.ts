@@ -25,6 +25,7 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { actionResponse, refusalResponse } from './action-response.ts';
+import { listedEvidence, openChecks } from './case-records.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { investigateCase } from '@openkyc/pipeline';
 import type { ServerConfig } from './config.ts';
@@ -440,6 +441,7 @@ export function registerCaseActionRoutes(
         metadata: { chainValid: chain.valid },
       });
 
+      const dek = await getOrCreateTenantDek(tx, runtime.crypto, authCtx.tenantId);
       const evRows = await tx
         .select()
         .from(evidence)
@@ -457,9 +459,11 @@ export function registerCaseActionRoutes(
         exportedAt: new Date().toISOString(),
         auditChainVerification: chain,
         case: { ...caseRow, applicantTokenHash: undefined },
-        checks: chkRows,
+        checks: openChecks(chkRows, (sealed) =>
+          runtime.crypto.decryptJson<Record<string, unknown>>(dek, authCtx.tenantId, sealed),
+        ),
         decisions: decRows,
-        evidence: evRows.map((e) => ({ ...e, encryptedPayload: undefined })),
+        evidence: listedEvidence(evRows),
         auditEvents: audRows,
       };
     });

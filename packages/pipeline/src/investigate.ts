@@ -55,6 +55,7 @@ export async function investigateCase(
       tx,
       { tenantId, caseId, evidenceCount: prepared.loaded.evidenceCount, tags: prepared.loaded.tags },
       output,
+      (value) => runtime.crypto.encryptJson(loaded.dek, tenantId, value),
     );
     const moved = await applyCaseTransition(
       tx,

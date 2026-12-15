@@ -103,7 +103,7 @@ export function registerApplicantDocumentRoutes(
             mimeType: prepared.mimeType,
             sha256,
           },
-          { reading: prepared.reading, slot: slot.data },
+          { metadata: { slot: slot.data }, payload: { reading: prepared.reading } },
         );
         await appendAuditEvent(tx, {
           tenantId: found.tenantId,
