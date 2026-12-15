@@ -16,11 +16,12 @@ export function PolicySection(props: { title: string; note?: ReactNode; children
 const CARD =
   'rounded-xl border border-border p-3.5 transition-colors has-[:disabled]:cursor-default has-[:disabled]:hover:bg-transparent';
 
-function Label(props: { title: string; help: string }) {
+function Label(props: { title: string; help: string; children?: ReactNode }) {
   return (
     <span className="min-w-0">
       <span className="block font-medium text-ink-950">{props.title}</span>
       <span className="mt-0.5 block text-[12px] leading-relaxed text-ink-500">{props.help}</span>
+      {props.children}
     </span>
   );
 }
@@ -34,6 +35,8 @@ export function PolicyToggle(props: {
   disabled?: boolean;
   onChange: (checked: boolean) => void;
   testId: string;
+  /** Shown under the help, such as what the rule depends on. */
+  children?: ReactNode;
 }) {
   return (
     <label
@@ -41,7 +44,9 @@ export function PolicyToggle(props: {
         props.disabled ? 'opacity-50' : ''
       }`}
     >
-      <Label title={props.title} help={props.help} />
+      <Label title={props.title} help={props.help}>
+        {props.children}
+      </Label>
       <input
         type="checkbox"
         className="mt-1 size-4 shrink-0 accent-[var(--ink-950)]"
