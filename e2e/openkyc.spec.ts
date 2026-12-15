@@ -1,33 +1,7 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { reviewPersonCase } from './case-review.ts';
+import { fixture, maybeShot, signIn } from './helpers.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
-
-const SCREENSHOT_DIR = process.env['E2E_SCREENSHOT_DIR'] ?? '';
-const fixture = (name: string) =>
-  fileURLToPath(new URL(`../packages/vision/test/fixtures/${name}.jpg`, import.meta.url));
-
-async function maybeShot(
-  page: import('@playwright/test').Page,
-  name: string,
-  { fullPage = true }: { fullPage?: boolean } = {},
-): Promise<void> {
-  if (!SCREENSHOT_DIR) return;
-  mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  // Let entrance animations finish so the picture shows the settled screen.
-  await page.waitForTimeout(450);
-  await page.screenshot({ path: join(SCREENSHOT_DIR, name), fullPage });
-}
-
-async function signIn(page: import('@playwright/test').Page): Promise<void> {
-  await page.goto('/login');
-  await page.getByTestId('tab-password').click();
-  await page.getByTestId('login-email-input').fill('maya@example.com');
-  await page.getByTestId('login-password-input').fill('OpenKycPassphrase2026!');
-  await page.getByTestId('login-password-submit').click();
-  await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
-}
 
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
   test('1. First-owner setup claim -> sanctions CSV import -> KYB hosted flow -> recursive UBO & sanctions review -> approval -> audit chain', async ({
@@ -117,64 +91,68 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('agent-recommendation-card')).toBeVisible();
     await maybeShot(page, '02-kyb-case-overview-desktop.png');
 
-    // Click first inline citation -> verify evidence drawer opens with decrypted payload and audit notice
+    // A citation opens its source in place on the page, and opening it is recorded.
     await page.locator('[data-testid^="citation-"]').first().click();
-    await expect(page.getByTestId('evidence-drawer')).toBeVisible();
-    await expect(page.getByTestId('evidence-drawer')).toContainText('Viewed event recorded in audit log');
-    await expect(page.getByTestId('evidence-drawer')).toContainText('99481736');
-    await maybeShot(page, '03-evidence-drawer.png');
-    await page.keyboard.press('Escape');
-    // Close drawer via close button inside drawer
-    const drawerClose = page.getByTestId('evidence-drawer').locator('button').first();
-    if (await drawerClose.isVisible()) await drawerClose.click();
+    const source = page.locator('[data-testid^="evidence-detail-"]').first();
+    await expect(source).toBeVisible();
+    await expect(source).toContainText('recorded in the audit log');
+    await expect(source).toContainText('99481736');
+    await maybeShot(page, '03-source-inline-desktop.png', { fullPage: false });
 
-    // Inspect Ownership Tree tab (must show Vossmeer Holdings B.V. & Lotte de Vries resolved recursively!)
-    await page.getByTestId('case-tab-ownership').click();
+    // The owners, resolved through the Dutch holding company, are one link away.
+    await page.getByTestId('case-section-link-company').click();
     await expect(page.getByTestId('ownership-tree-panel')).toBeVisible();
     await expect(page.getByTestId('ownership-tree-panel')).toContainText('Vossmeer Holdings B.V.');
     await expect(page.getByTestId('ownership-tree-panel')).toContainText('Lotte de Vries');
-    await maybeShot(page, '04-ownership-tree.png');
+    await maybeShot(page, '04-ownership-desktop.png', { fullPage: false });
 
-    // Inspect Device & IP tab
-    await page.getByTestId('case-tab-device').click();
+    await page.getByTestId('case-section-link-device').click();
     await expect(page.getByTestId('device-ip-panel')).toBeVisible();
-    await maybeShot(page, '05-device-ip.png');
 
-    // Inspect Agent Trace tab
-    await page.getByTestId('case-tab-trace').click();
+    await page.getByTestId('trace-toggle').click();
     await expect(page.getByTestId('agent-trace-panel')).toBeVisible();
-    await maybeShot(page, '06-agent-trace.png');
+    await maybeShot(page, '06-agent-trace-desktop.png', { fullPage: false });
 
-    // Return to Overview, dismiss possible sanctions match on Daniel Reyes, and Approve with written reason
-    await page.getByTestId('case-tab-overview').click();
+    // The possible match on Daniel Reyes needs a written reason before it is set aside.
+    await page.getByTestId('case-section-link-screening').click();
     const dismissBtn = page.locator('[data-testid^="dismiss-match-"]').first();
     await expect(dismissBtn).toBeVisible();
     await dismissBtn.click();
+    const matchReason = page.locator('[data-testid^="match-reason-input-"]').first();
+    await expect(matchReason).toBeFocused();
+    await matchReason.fill('Different birth year and nationality from the list entry.');
+    await maybeShot(page, '05-screening-resolve-desktop.png', { fullPage: false });
+    await page.locator('[data-testid^="match-resolve-submit-"]').first().click();
     await expect(dismissBtn).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByTestId('case-section-screening')).toContainText('Not a match');
 
-    await page.getByTestId('approve-case-button').click();
-    await expect(page.getByTestId('decision-modal')).toBeVisible();
+    // Deciding happens under the case header, with the case still in view.
+    await page.keyboard.press('a');
+    await expect(page.getByTestId('decision-composer')).toHaveAttribute('data-mode', 'approve');
+    await expect(page.getByTestId('confirm-decision-button')).toBeDisabled();
     await page
       .getByTestId('decision-reason-input')
       .fill('Registry filing, recursive UBO ownership, and dismissed sanctions false positive verified.');
+    await maybeShot(page, '07-decision-composer-desktop.png', { fullPage: false });
     await page.getByTestId('confirm-decision-button').click();
-    await expect(page.getByTestId('decision-modal')).toBeHidden();
-    await expect(page.getByTestId('case-detail-page')).toContainText('Approved');
+    await expect(page.getByTestId('decision-composer')).toBeHidden();
+    await expect(page.getByTestId('case-banner-final')).toContainText('Approved');
+    await expect(page.getByTestId('approve-case-button')).toBeHidden();
 
-    // Notes & Audit -> add reviewer note -> verify cryptographic audit hash chain
-    await page.getByTestId('case-tab-audit').click();
+    // A reviewer note, then the case's audit chain checked against its hashes.
     await page
       .getByTestId('case-note-input')
       .fill('Confirmed Dutch holding company UBO Lotte de Vries at 30%.');
     await page.getByTestId('add-note-button').click();
     await expect(page.getByText('Confirmed Dutch holding company UBO Lotte de Vries at 30%.')).toBeVisible();
+    await expect(page.getByTestId('case-section-activity')).toContainText('Decision recorded');
     await page.getByTestId('verify-case-chain-button').click();
     await expect(page.getByTestId('chain-verification-result')).toContainText('match their hashes');
 
-    // Mobile screenshot of case detail
+    // The same page at phone width.
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByTestId('case-tab-overview').click();
-    await maybeShot(page, '07-case-detail-mobile.png');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await maybeShot(page, '07b-case-detail-mobile.png');
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
@@ -246,6 +224,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(mobilePage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 20_000 });
     await maybeShot(mobilePage, '10f-applicant-complete-mobile.png');
     await mobileCtx.close();
+
+    await reviewPersonCase(page);
 
     // Verify Flows & Questionnaires Builder
     await page.goto('/flows');

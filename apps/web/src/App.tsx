@@ -91,7 +91,7 @@ function ProtectedApp() {
       <Routes>
         <Route path="/" element={<Navigate to="/cases" replace />} />
         <Route path="/cases" element={<CasesPage />} />
-        <Route path="/cases/:id" element={<CaseDetailPage onCrumbs={setCaseCrumbs} />} />
+        <Route path="/cases/:id" element={<CaseDetailPage me={me} onCrumbs={setCaseCrumbs} />} />
         <Route path="/people" element={<SubjectsDirectoryPage key="person" kind="person" me={me} />} />
         <Route
           path="/businesses"
