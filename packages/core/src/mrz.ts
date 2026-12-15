@@ -21,6 +21,8 @@ export interface MrzValidationResult {
   isExpired: boolean;
   isSpecimen: boolean;
   checkDigitsValid: boolean;
+  /** The MRZ fields that failed validation, by name. Unlike the warnings, these never hold a value. */
+  failedFields: string[];
   warnings: string[];
   rawLines: string[];
 }
@@ -66,6 +68,7 @@ export function validateMrz(inputLines: string[] | string, now: Date = new Date(
       isExpired: false,
       isSpecimen: false,
       checkDigitsValid: false,
+      failedFields: ['lineCount'],
       warnings: [`Expected 2 or 3 MRZ lines, received ${rawLines.length}`],
       rawLines,
     };
@@ -129,6 +132,7 @@ export function validateMrz(inputLines: string[] | string, now: Date = new Date(
       isExpired,
       isSpecimen,
       checkDigitsValid,
+      failedFields: failedChecks.map((d) => d.field ?? 'unknown'),
       warnings,
       rawLines,
     };
@@ -150,6 +154,7 @@ export function validateMrz(inputLines: string[] | string, now: Date = new Date(
       isExpired: false,
       isSpecimen: false,
       checkDigitsValid: false,
+      failedFields: ['format'],
       warnings: [message],
       rawLines,
     };

@@ -169,6 +169,7 @@ export interface DecisionModelAdapter {
   judgeDocumentQuality(input: {
     documentType: string;
     mrzValid: boolean;
+    /** What is wrong with the MRZ, by field name: never a value read from it or from the application. */
     mrzWarnings: string[];
     extractedTextSummary: string;
     declaredName?: string;
