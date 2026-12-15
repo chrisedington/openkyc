@@ -23,11 +23,15 @@ export class SmtpMailAdapter implements MailAdapter {
     from: string;
   }) {
     this.fromAddress = options.from;
+    const secure = options.secure ?? options.port === 465;
+    const auth = options.user && options.pass ? { user: options.user, pass: options.pass } : undefined;
     this.transporter = createTransport({
       host: options.host,
       port: options.port,
-      secure: options.secure ?? options.port === 465,
-      auth: options.user && options.pass ? { user: options.user, pass: options.pass } : undefined,
+      secure,
+      // A password never crosses an unencrypted connection: a relay that does not offer STARTTLS is refused.
+      requireTLS: !secure && auth !== undefined,
+      auth,
     });
   }
 
