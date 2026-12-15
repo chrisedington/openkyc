@@ -245,7 +245,12 @@ describe('closed cases keep personal data for their period, counted from closing
           tx,
           tenantA,
           c.id,
-          { type: 'decided', outcome, reason: 'Invented test reason' },
+          {
+            type: 'decided',
+            outcome,
+            reason: 'Invented test reason',
+            ...(outcome === 'declined' ? { declineReason: 'REQUIREMENTS_NOT_MET' as const } : {}),
+          },
           { kind: 'reviewer', userId: reviewer, role: 'admin' },
           closedAt,
         ),

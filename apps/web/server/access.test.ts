@@ -69,7 +69,12 @@ describe('API access rules', () => {
         { apiKey: readOnlyKeyA },
         {
           method: 'POST',
-          body: { outcome: 'declined', reason: 'Outside our risk appetite.', decidedBy: 'staff_1' },
+          body: {
+            outcome: 'declined',
+            reason: 'Outside our risk appetite.',
+            declineReason: 'REQUIREMENTS_NOT_MET',
+            decidedBy: 'staff_1',
+          },
         },
       ),
     );
@@ -173,7 +178,11 @@ describe('API access rules', () => {
       ['POST', `/api/v1/cases/${caseA}/claim`, {}],
       ['POST', `/api/v1/cases/${caseA}/release`, {}],
       ['POST', `/api/v1/cases/${caseA}/request-info`, { reason: 'Please upload the back of your ID' }],
-      ['POST', `/api/v1/cases/${caseA}/decide`, { outcome: 'declined', reason: 'Cross-tenant decision' }],
+      [
+        'POST',
+        `/api/v1/cases/${caseA}/decide`,
+        { outcome: 'declined', reason: 'Cross-tenant decision', declineReason: 'REQUIREMENTS_NOT_MET' },
+      ],
       ['POST', `/api/v1/cases/${caseA}/second-approval`, { approve: true, reason: 'Cross-tenant approval' }],
       [
         'POST',

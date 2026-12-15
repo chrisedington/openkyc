@@ -7,6 +7,7 @@ import {
   ruleReasonsOf,
 } from './state-machine-effects.ts';
 import { decideThroughApi } from './api-decision.ts';
+import { declineReasonRefusal } from './decline-reasons.ts';
 
 export { secondApprovalReasons } from './state-machine-effects.ts';
 import type { CaseEvent, CaseSnapshot, TransitionActor, TransitionResult } from './state-machine-table.ts';
@@ -197,6 +198,12 @@ export function transition(
         if (!hasText(event.reason)) {
           return { ok: false, code: 'missing_reason', message: 'A decision requires a written reason.' };
         }
+        const declineRefusal =
+          event.outcome === 'declined'
+            ? declineReasonRefusal(event.declineReason, Boolean(event.hasConfirmedSanctions))
+            : null;
+        if (declineRefusal) return { ok: false, ...declineRefusal };
+        const declineReason = event.outcome === 'declined' ? (event.declineReason ?? null) : null;
         const riskLevel = event.riskLevel ?? 'low';
         const requiresSecond = needsSecondApproval(
           current.policy,
@@ -210,10 +217,12 @@ export function transition(
             claimedByUserId: null,
             firstReviewerUserId: actor.userId,
             pendingOutcome: event.outcome,
+            declineReason,
             reason: event.reason.trim(),
             auditMetadata: {
               proposedOutcome: event.outcome,
               riskLevel,
+              ...(declineReason ? { declineReason } : {}),
               ...ruleReasonsOf(current),
             },
           });
@@ -222,8 +231,9 @@ export function transition(
           claimedByUserId: null,
           firstReviewerUserId: actor.userId,
           pendingOutcome: null,
+          declineReason,
           reason: event.reason.trim(),
-          auditMetadata: { outcome: event.outcome, riskLevel },
+          auditMetadata: { outcome: event.outcome, riskLevel, ...(declineReason ? { declineReason } : {}) },
         });
       }
       break;
@@ -279,6 +289,7 @@ export function transition(
         return makeSuccess(current, 'in_review', event, actor, now, {
           claimedByUserId: current.firstReviewerUserId,
           pendingOutcome: null,
+          declineReason: null,
           reason: event.reason.trim(),
         });
       }

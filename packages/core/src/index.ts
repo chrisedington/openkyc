@@ -1,5 +1,6 @@
 export * from './types.ts';
 export * from './reason-codes.ts';
+export * from './decline-reasons.ts';
 export * from './reason-labels.ts';
 export * from './branding.ts';
 export * from './consent.ts';

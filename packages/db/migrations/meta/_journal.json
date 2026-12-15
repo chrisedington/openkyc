@@ -169,6 +169,13 @@
       "when": 1797327702937,
       "tag": "0023_model_settings_without_address",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797336246235,
+      "tag": "0024_case_decline_reason",
+      "breakpoints": true
     }
   ]
 }

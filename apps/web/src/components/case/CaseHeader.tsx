@@ -1,6 +1,11 @@
 import { Building2, Check, CheckCircle2, Clock, Download, Loader2, UserRound, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { secondApprovalReasons, type RiskLevel } from '@openkyc/core/browser';
+import {
+  DECLINE_REASON_COPY,
+  secondApprovalReasons,
+  type DeclineReason,
+  type RiskLevel,
+} from '@openkyc/core/browser';
 import { CaseStateChip, RiskBadge, SubjectBadge } from '../StatusChip.tsx';
 import { DecisionComposer, type ComposerMode } from './DecisionComposer.tsx';
 import { NextCase } from './NextCase.tsx';
@@ -32,6 +37,9 @@ export function caseAbilities(
   } satisfies CaseAbilities;
 }
 
+const hasConfirmedSanctions = (data: CaseDetailPayload) =>
+  data.screeningMatches.some((m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions');
+
 /** Why this outcome on this case needs a second reviewer, by the same rules the server applies. */
 function secondReviewReasonsFor(data: CaseDetailPayload, outcome: 'approved' | 'declined'): string[] {
   const c = data.case;
@@ -39,8 +47,18 @@ function secondReviewReasonsFor(data: CaseDetailPayload, outcome: 'approved' | '
     c.policySnapshot,
     outcome,
     c.riskLevel as RiskLevel,
-    data.screeningMatches.some((m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions'),
+    hasConfirmedSanctions(data),
     c.secondApprovalReasons,
+  );
+}
+
+function DeclineReasonLine({ reason }: { reason: DeclineReason | null }) {
+  if (!reason) return null;
+  return (
+    <p className="mt-0.5 text-ink-600" data-testid="case-decline-reason">
+      The applicant can be told:{' '}
+      <span className="font-medium text-ink-950">{DECLINE_REASON_COPY[reason].label}</span>
+    </p>
   );
 }
 
@@ -140,6 +158,7 @@ function StateBanner({
           ) : (
             lastDecision && <p className="mt-0.5 text-ink-600">“{lastDecision.reason}”</p>
           )}
+          {c.pendingOutcome === 'declined' && <DeclineReasonLine reason={c.declineReason} />}
           <SecondApprovalReasons
             reasons={secondReviewReasonsFor(data, c.pendingOutcome === 'declined' ? 'declined' : 'approved')}
             testId="case-second-approval-reasons"
@@ -186,6 +205,7 @@ function StateBanner({
             {closing ? ` · ${new Date(closing.createdAt).toLocaleString()}` : ''}
           </p>
           {closing?.reason && <p className="mt-0.5 text-ink-600">“{closing.reason}”</p>}
+          {c.state === 'declined' && <DeclineReasonLine reason={c.declineReason} />}
           <NextCase currentId={c.id} />
         </Banner>
       );
@@ -362,6 +382,7 @@ export function CaseHeader({
             caseId={c.id}
             mode={composing}
             subjectType={c.subjectType}
+            sanctionsMatch={hasConfirmedSanctions(data)}
             secondReviewReasons={
               composing === 'approve' || composing === 'decline'
                 ? secondReviewReasonsFor(data, composing === 'approve' ? 'approved' : 'declined')

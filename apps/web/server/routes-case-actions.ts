@@ -3,6 +3,8 @@ import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  DECLINE_REASONS,
+  declineReasonMatchesOutcome,
   isOpenScreeningStatus,
   type NoteResponse,
   publicCaseStatus,
@@ -117,7 +119,12 @@ export function registerCaseActionRoutes(
     const authCtx = sessionAuth(c);
     const caseId = c.req.param('id');
     const parsed = z
-      .object({ outcome: z.enum(['approved', 'declined']), reason: z.string().trim().min(3).max(1000) })
+      .object({
+        outcome: z.enum(['approved', 'declined']),
+        reason: z.string().trim().min(3).max(1000),
+        declineReason: z.enum(DECLINE_REASONS).optional(),
+      })
+      .superRefine(declineReasonMatchesOutcome)
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
@@ -156,6 +163,7 @@ export function registerCaseActionRoutes(
           type: 'decided',
           outcome: parsed.data.outcome,
           reason: parsed.data.reason,
+          ...(parsed.data.declineReason ? { declineReason: parsed.data.declineReason } : {}),
           riskLevel: caseRow.riskLevel,
           hasConfirmedSanctions,
         },

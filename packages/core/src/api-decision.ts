@@ -1,3 +1,4 @@
+import { declineReasonRefusal } from './decline-reasons.ts';
 import type { CheckReasonCode } from './reason-codes.ts';
 import { hasText, makeSuccess, needsSecondApproval, ruleReasonsOf } from './state-machine-effects.ts';
 import type { CheckStatus } from './types.ts';
@@ -78,6 +79,10 @@ export function decideThroughApi(
   if (!hasText(event.reason)) {
     return refuse('missing_reason', 'A decision requires a written reason.');
   }
+  if (event.outcome === 'declined') {
+    const refusal = declineReasonRefusal(event.declineReason, event.hasConfirmedSanctions);
+    if (refusal) return refuse(refusal.code, refusal.message);
+  }
   if (event.outcome === 'approved' && event.hasConfirmedSanctions) {
     return refuse(
       'confirmed_sanctions',
@@ -104,8 +109,10 @@ export function decideThroughApi(
   }
 
   const reason = event.reason.trim();
+  const declineReason = event.outcome === 'declined' ? (event.declineReason ?? null) : null;
   const audit = {
     outcome: event.outcome,
+    ...(declineReason ? { declineReason } : {}),
     riskLevel: event.riskLevel,
     decidedBy: event.decidedBy.trim(),
     apiKeyId: event.apiKeyId,
@@ -123,6 +130,7 @@ export function decideThroughApi(
       claimedByUserId: null,
       firstReviewerUserId: null,
       pendingOutcome: event.outcome,
+      declineReason,
       reason,
       auditMetadata: { ...audit, proposedOutcome: event.outcome, ...ruleReasonsOf(current) },
     });
@@ -131,6 +139,7 @@ export function decideThroughApi(
     claimedByUserId: null,
     firstReviewerUserId: null,
     pendingOutcome: null,
+    declineReason,
     reason,
     auditMetadata: audit,
   });

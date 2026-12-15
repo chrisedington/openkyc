@@ -31,6 +31,7 @@ const decision: CaseDecisionView = {
   state: 'ready_for_review',
   requestedSteps: [],
   checks: [{ kind: 'company_registry', status: 'review', reasonCodes: ['COMPANY_NOT_ACTIVE'] }],
+  declineReason: null,
   createdAt: '2026-12-14T09:00:00.000Z',
   updatedAt: '2026-12-14T09:05:00.000Z',
   decidedAt: null,

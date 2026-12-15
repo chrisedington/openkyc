@@ -1,4 +1,5 @@
 import { CASE_WEBHOOK_EVENT, publicCaseStatus } from './case-status.ts';
+import type { DeclineReason } from './decline-reasons.ts';
 import type {
   CaseEvent,
   CaseSnapshot,
@@ -83,6 +84,7 @@ export function makeSuccess(
     claimedByUserId?: string | null;
     firstReviewerUserId?: string | null;
     pendingOutcome?: 'approved' | 'declined' | null;
+    declineReason?: DeclineReason | null;
     incomplete?: boolean;
     reason?: string;
     extraEffects?: TransitionEffect[];
@@ -161,6 +163,7 @@ export function makeSuccess(
         : current.firstReviewerUserId,
     pendingOutcome:
       overrides.pendingOutcome !== undefined ? overrides.pendingOutcome : current.pendingOutcome,
+    declineReason: overrides.declineReason !== undefined ? overrides.declineReason : current.declineReason,
     incomplete: overrides.incomplete !== undefined ? overrides.incomplete : current.incomplete,
     effects,
   };

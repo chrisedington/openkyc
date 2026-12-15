@@ -6,6 +6,7 @@ import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
+import { declineAConfirmedMatch, declineWithAReason } from './decline-reason.ts';
 import { openBusinessCase } from './kyb-case.ts';
 import { searchPeople } from './directory.ts';
 import { importListFromConsole } from './lists.ts';
@@ -459,5 +460,14 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
   }) => {
     await signIn(page);
     await applicantProblemsSayWhatToDo(page, browser);
+  });
+
+  test('10. A reviewer declines a business case with what the applicant can be told, and only the general reason once a sanctions match is confirmed', async ({
+    page,
+    browser,
+  }) => {
+    await signIn(page);
+    await declineWithAReason(page, browser);
+    await declineAConfirmedMatch(page, browser);
   });
 });

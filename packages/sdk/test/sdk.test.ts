@@ -37,6 +37,7 @@ describe('OpenKYCClient', () => {
       .recordDecision('case_1', {
         outcome: 'declined',
         reason: 'Outside our appetite.',
+        declineReason: 'REQUIREMENTS_NOT_MET',
         decidedBy: 'staff_1',
       })
       .catch((e: unknown) => e);

@@ -8,8 +8,9 @@ const STATUS: Partial<Record<string, 400 | 403 | 404>> = {
   api_approvals_off: 403,
   missing_decider: 400,
   missing_reason: 400,
+  missing_decline_reason: 400,
 };
-const VALIDATION = new Set(['missing_decider', 'missing_reason']);
+const VALIDATION = new Set(['missing_decider', 'missing_reason', 'missing_decline_reason']);
 
 /**
  * How a refused case action reads to a client: an HTTP status and a stable code to branch on.
