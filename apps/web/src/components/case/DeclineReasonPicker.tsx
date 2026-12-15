@@ -29,7 +29,7 @@ export function DeclineReasonPicker({
     <fieldset className="mt-3" data-testid="decline-reason-picker">
       <legend className="text-[12px] font-medium text-ink-600">What the applicant can be told</legend>
       <div className="mt-1.5 flex flex-wrap gap-2">
-        {choices.map((code) => {
+        {choices.map((code, i) => {
           const on = value === code;
           return (
             <label
@@ -45,6 +45,8 @@ export function DeclineReasonPicker({
                 name="decline-reason"
                 className="sr-only"
                 checked={on}
+                // The picker comes first in a decline, so it takes the focus the composer opens with.
+                autoFocus={value ? on : i === 0}
                 onChange={() => onChange(code)}
                 data-testid={`decline-reason-${code}`}
               />

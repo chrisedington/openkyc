@@ -123,9 +123,9 @@ export function DecisionComposer({
   const [steps, setSteps] = useState<string[]>(
     subjectType === 'business' ? ['corporate_documents'] : ['id_document'],
   );
-  const [declineReason, setDeclineReason] = useState<DeclineReason | null>(
-    sanctionsMatch ? SANCTIONS_DECLINE_REASON : null,
-  );
+  const [pickedReason, setPickedReason] = useState<DeclineReason | null>(null);
+  // A match confirmed while the composer is open leaves only the general reason.
+  const declineReason = sanctionsMatch ? SANCTIONS_DECLINE_REASON : pickedReason;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const ready =
@@ -200,7 +200,7 @@ export function DecisionComposer({
           subjectType={subjectType}
           sanctionsMatch={sanctionsMatch}
           value={declineReason}
-          onChange={setDeclineReason}
+          onChange={setPickedReason}
         />
       )}
 
@@ -237,7 +237,7 @@ export function DecisionComposer({
         >
           Cancel
         </button>
-        <span className="ml-auto hidden text-[11.5px] text-ink-400 sm:inline">
+        <span className="ml-auto hidden text-[11.5px] text-ink-500 sm:inline">
           ⌘↵ to confirm · Esc to cancel
         </span>
       </div>
