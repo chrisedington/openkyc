@@ -2,6 +2,7 @@ export * from './types.ts';
 export * from './reason-codes.ts';
 export * from './state-machine.ts';
 export * from './mrz.ts';
+export * from './check-findings.ts';
 export * from './citations.ts';
 export * from './questionnaire.ts';
 export * from './workflow.ts';

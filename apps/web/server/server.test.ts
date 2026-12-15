@@ -1,3 +1,4 @@
+import { DocumentFindingsSchema, FaceFindingsSchema } from '@openkyc/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiFixture, fixturePhoto as fixture, type ApiFixture } from './api-test-fixture.ts';
 import type { OpenKycServer } from './app.ts';
@@ -210,6 +211,13 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     expect(match?.similarity).toBeGreaterThan(0.5);
     expect(detail.recommendation?.claims.length).toBeGreaterThanOrEqual(1);
     expect(detail.agentTraces.length).toBeGreaterThanOrEqual(3);
+
+    // The console reads the findings through these schemas: what the server stores must parse.
+    const documentFindings = DocumentFindingsSchema.parse(check('id_document')?.data);
+    expect(documentFindings.comparisons).toContainEqual(
+      expect.objectContaining({ field: 'fullName', onDocument: 'ANNA MARIA ERIKSSON', matches: true }),
+    );
+    expect(FaceFindingsSchema.parse(check('liveness_face')?.data).liveness.status).toBe('passed');
 
     // What was read from the passport reaches the reviewer, but is stored only sealed.
     const documentNumber = 'L898902C3';

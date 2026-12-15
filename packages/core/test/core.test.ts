@@ -321,6 +321,11 @@ describe('ICAO 9303 MRZ validation', () => {
     expect(mismatch.matched).toBe(false);
     expect(mismatch.mismatches.length).toBe(2);
     expect(mismatch.mismatchedFields).toEqual(['fullName', 'dateOfBirth']);
+    // Every field compared is listed for the reviewer, with both sides.
+    expect(mismatch.comparisons).toEqual([
+      expect.objectContaining({ field: 'fullName', inApplication: 'Different Person', matches: false }),
+      expect.objectContaining({ field: 'dateOfBirth', inApplication: '1990-01-01', matches: false }),
+    ]);
   });
 
   it('compares the issuing country the application expects with the MRZ', () => {
@@ -329,6 +334,16 @@ describe('ICAO 9303 MRZ validation', () => {
     expect(crossCheckMrzAgainstProfile(res, { ...declared, idCountry: 'UTO' })).toMatchObject({
       matched: true,
       mismatchedFields: [],
+      comparisons: [
+        {
+          field: 'fullName',
+          inApplication: 'Anna Maria Eriksson',
+          onDocument: 'ANNA MARIA ERIKSSON',
+          matches: true,
+        },
+        { field: 'dateOfBirth', inApplication: '1974-08-12', onDocument: '1974-08-12', matches: true },
+        { field: 'idCountry', inApplication: 'UTO', onDocument: 'UTO', matches: true },
+      ],
     });
     const other = crossCheckMrzAgainstProfile(res, { ...declared, idCountry: 'NLD' });
     expect(other.matched).toBe(false);

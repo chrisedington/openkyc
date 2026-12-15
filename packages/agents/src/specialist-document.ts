@@ -7,6 +7,7 @@ import {
   type CheckResult,
   type MrzProfileField,
   type RecommendationClaim,
+  type FieldComparison,
 } from '@openkyc/core';
 import { identityImages } from './identity-images.ts';
 import type { EvidenceLedger } from './ledger.ts';
@@ -60,6 +61,7 @@ async function fromMrz(
         matched: false,
         mismatches: ['There are no application details to compare the document with.'],
         mismatchedFields: [],
+        comparisons: [],
       };
   const judgment = await adapters.decisionModel.judgeDocumentQuality({
     documentType: mrz.format,
@@ -69,7 +71,14 @@ async function fromMrz(
     declaredName: person?.fullName,
     declaredBirthDate: person?.dateOfBirth,
   });
-  const data = { source: 'mrz', mrz, corrections: reading.mrzCorrections ?? 0, judgment, qualityProblems };
+  const data = {
+    source: 'mrz',
+    mrz,
+    comparisons: cross.comparisons,
+    corrections: reading.mrzCorrections ?? 0,
+    judgment,
+    qualityProblems,
+  };
   const country = mrz.issuingState ?? undefined;
   const tampered = judgment.tamperRiskProbability >= 0.6;
   // Every finding, whichever one sets the detail. Fields read from an MRZ whose check digits fail
@@ -160,24 +169,40 @@ function fromZaBarcode(
   const za = parseZaIdNumber(idNumber, now);
   const pdf417 = barcodes.find((b) => b.format === 'PDF417')?.text ?? null;
   const person = input.person;
+  const comparisons: FieldComparison[] = [];
+  if (person?.dateOfBirth && za.dateOfBirth) {
+    comparisons.push({
+      field: 'dateOfBirth',
+      inApplication: person.dateOfBirth,
+      onDocument: za.dateOfBirth,
+      matches: person.dateOfBirth === za.dateOfBirth,
+    });
+  }
+  if (person?.idNumber) {
+    comparisons.push({
+      field: 'idNumber',
+      inApplication: person.idNumber,
+      onDocument: idNumber,
+      matches: person.idNumber.replace(/\s/g, '') === idNumber,
+    });
+  }
   const findings: Array<{ code: CheckReasonCode; message: string }> = [
     ...za.problems.map((message) => ({ code: 'ID_NUMBER_INVALID' as const, message })),
-    ...(person?.dateOfBirth && za.dateOfBirth && person.dateOfBirth !== za.dateOfBirth
-      ? [
-          {
-            code: 'DATE_OF_BIRTH_MISMATCH' as const,
-            message: `Declared date of birth (${person.dateOfBirth}) differs from the ID number (${za.dateOfBirth}).`,
-          },
-        ]
-      : []),
-    ...(person?.idNumber && person.idNumber.replace(/\s/g, '') !== idNumber
-      ? [{ code: 'ID_NUMBER_MISMATCH' as const, message: 'Declared ID number differs from the barcode.' }]
-      : []),
+    ...comparisons
+      .filter((c) => !c.matches)
+      .map((c) =>
+        c.field === 'dateOfBirth'
+          ? {
+              code: 'DATE_OF_BIRTH_MISMATCH' as const,
+              message: `Declared date of birth (${c.inApplication}) differs from the ID number (${c.onDocument}).`,
+            }
+          : { code: 'ID_NUMBER_MISMATCH' as const, message: 'Declared ID number differs from the barcode.' },
+      ),
     ...(pdf417 !== null && !pdf417.includes(idNumber)
       ? [{ code: 'ID_BARCODES_DISAGREE' as const, message: 'The two barcodes carry different ID numbers.' }]
       : []),
   ];
-  const data = { source: 'za_id_barcode', idNumber, za, pdf417Text: pdf417 };
+  const data = { source: 'za_id_barcode', idNumber, za, pdf417Text: pdf417, comparisons };
   const messages = findings.map((f) => f.message);
   return findings.length > 0
     ? review([...new Set(findings.map((f) => f.code))], messages[0]!, messages, data, 20)
