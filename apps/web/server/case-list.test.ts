@@ -9,6 +9,7 @@ interface ListBody {
     externalRef: string | null;
     status: string;
     referenceCode: string;
+    subject: { id: string };
     checkCount: number;
     reasonCodes: string[];
     openMatchCount: number;
@@ -54,6 +55,17 @@ describe('listing cases', () => {
     } while (cursor && pages < 10);
     expect(pages).toBe(3);
     expect(seen).toEqual(created.toReversed());
+  });
+
+  it('lists one subject’s cases, within its workspace only', async () => {
+    const all = (await list('?limit=200')).body.cases;
+    const subjectId = all.find((c) => c.id === created[2])?.subject.id;
+    expect(subjectId).toBeTruthy();
+    const { status, body } = await list(`?subjectId=${subjectId}`);
+    expect(status).toBe(200);
+    expect(body.cases.map((c) => c.id)).toEqual([created[2]]);
+    expect((await list(`?subjectId=${subjectId}`, api.keyB)).body.cases).toEqual([]);
+    expect((await list(`?subjectId=${'x'.repeat(81)}`)).status).toBe(400);
   });
 
   it('finds a case by the business’s own reference, within its workspace only', async () => {

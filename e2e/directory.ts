@@ -52,4 +52,21 @@ export async function searchPeople(page: Page, found: { subjectId: string }, oth
   await maybeShot(page, '19c-people-search-mobile.png', { fullPage: false });
   await page.setViewportSize({ width: 1440, height: 900 });
   await search.fill('');
+
+  // A name opens that person's cases; the chip says whose, and clears back to every case.
+  await page.getByTestId(`subject-cases-${found.subjectId}`).click();
+  await expect(page).toHaveURL(new RegExp(`/cases\\?subject=${found.subjectId}$`));
+  const chip = page.getByTestId('cases-subject-filter');
+  await expect(chip).toContainText('Cases for Invented Waiting Applicant');
+  const caseRows = page.locator('[data-queue-row]');
+  await expect(caseRows).toHaveCount(1);
+  await maybeShot(page, '19d-person-cases-desktop.png', { fullPage: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await maybeShot(page, '19e-person-cases-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId('cases-clear-subject').click();
+  await expect(chip).toHaveCount(0);
+  await expect(page).toHaveURL(/\/cases$/);
+  await expect.poll(() => caseRows.count()).toBeGreaterThan(1);
+  await page.goto('/people');
 }
