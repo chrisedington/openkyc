@@ -238,8 +238,12 @@ export function FlowsPage({ me }: { me: MePayload }) {
             ))}
           </div>
 
-          {/* Workflow Editor */}
-          <div className="surface-card p-6 space-y-6">
+          {/* Workflow Editor: read-only for anyone who cannot publish it. */}
+          <fieldset
+            disabled={!canPublish}
+            data-testid="workflow-editor"
+            className="surface-card min-w-0 p-6 space-y-6"
+          >
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -247,7 +251,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
                     value={selected.name}
                     onChange={(e) => setSelected({ ...selected, name: e.target.value })}
                     data-testid="workflow-name-input"
-                    className="rounded-lg border border-transparent bg-transparent text-[17px] font-semibold text-ink-950 hover:border-border focus:border-brand px-1 -ml-1"
+                    className="rounded-lg border border-transparent bg-transparent text-[17px] font-semibold text-ink-950 enabled:hover:border-border focus:border-brand px-1 -ml-1"
                   />
                   <StatusChip tone="brand" size="xs">
                     v{selected.version}
@@ -259,7 +263,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="flex rounded-xl border border-border bg-ink-50 p-0.5 text-[12px]">
                   <button
                     type="button"
@@ -312,7 +316,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
                       className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors ${
                         activeStep
                           ? 'border-brand/40 bg-brand-soft/40'
-                          : 'border-border bg-white hover:bg-ink-50'
+                          : 'border-border bg-white enabled:hover:bg-ink-50'
                       }`}
                     >
                       <div>
@@ -345,14 +349,16 @@ export function FlowsPage({ me }: { me: MePayload }) {
                       Evaluate country, risk scores, VPN flags, and questionnaire outcomes automatically.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={addBranch}
-                    data-testid="add-workflow-branch"
-                    className="btn-press flex items-center gap-1.5 rounded-xl border border-border bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-800 hover:bg-ink-50"
-                  >
-                    <Plus size={14} /> Add branch rule
-                  </button>
+                  {canPublish && (
+                    <button
+                      type="button"
+                      onClick={addBranch}
+                      data-testid="add-workflow-branch"
+                      className="btn-press flex items-center gap-1.5 rounded-xl border border-border bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-800 hover:bg-ink-50"
+                    >
+                      <Plus size={14} /> Add branch rule
+                    </button>
+                  )}
                 </div>
 
                 {/* Visual pipeline nodes */}
@@ -388,7 +394,9 @@ export function FlowsPage({ me }: { me: MePayload }) {
                             ),
                           })
                         }
-                        className="min-w-[160px] flex-1 rounded-lg border border-border px-2.5 py-1.5 text-[13px] font-medium text-ink-950"
+                        aria-label="Branch name"
+                        data-testid={`workflow-branch-name-${br.id}`}
+                        className="min-w-[160px] flex-1 rounded-lg border border-border px-2.5 py-1.5 text-[13px] font-medium text-ink-950 disabled:border-transparent disabled:bg-transparent"
                       />
                       <span className="rounded-md bg-ink-50 px-2.5 py-1 font-mono text-[11.5px] text-ink-700">
                         IF {br.condition.kind.replace(/_/g, ' ')}
@@ -396,19 +404,23 @@ export function FlowsPage({ me }: { me: MePayload }) {
                       <span className="rounded-md bg-review-soft px-2.5 py-1 font-mono text-[11.5px] text-review">
                         THEN {br.action.kind.replace(/_/g, ' ')}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => removeBranch(br.id)}
-                        className="rounded-lg p-1.5 text-ink-400 hover:bg-declined-soft hover:text-declined"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {canPublish && (
+                        <button
+                          type="button"
+                          onClick={() => removeBranch(br.id)}
+                          aria-label={`Remove ${br.name}`}
+                          data-testid={`remove-workflow-branch-${br.id}`}
+                          className="rounded-lg p-1.5 text-ink-400 hover:bg-declined-soft hover:text-declined"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
               </div>
             )}
-          </div>
+          </fieldset>
         </div>
       )}
     </div>
