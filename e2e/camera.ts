@@ -16,32 +16,67 @@ export async function contextWithCamera(
     return browser.newContext({ ...options, permissions: [...(options.permissions ?? []), 'camera'] });
   }
   const context = await browser.newContext(options);
-  await context.addInitScript(drawCameraOnCanvas, await canvasCameraLoop());
+  await context.addInitScript(drawCameraOnCanvas, {
+    loop: await canvasCameraLoop(),
+    stateKey: CANVAS_CAMERA_STATE,
+  });
   return context;
 }
+
+/** What the canvas camera has done, kept on `window` for the selfie trace (`selfie-trace.ts`). */
+export interface CanvasCameraState {
+  /** `getUserMedia` calls answered, and tracks stopped. */
+  calls: number;
+  stops: number;
+  /** Times the canvas was drawn, and the pose last drawn. */
+  draws: number;
+  pose: number;
+  /** Each pose image's width once decoded; 0 for one that did not decode. */
+  sizes: string;
+  canvas: HTMLCanvasElement | null;
+}
+
+export const CANVAS_CAMERA_STATE = '__e2eCanvasCamera';
 
 /**
  * Runs in the page, before its own scripts: `getUserMedia` answers with a canvas's stream. It is
  * set on the prototype because WebKit can hand the page a fresh `navigator.mediaDevices` later,
  * without anything set on the old one.
+ *
+ * The pose images are made on the first request, not as the page starts: an image still loading
+ * holds back the page's load event, and WebKit on Linux sometimes left those started this early
+ * loading, so opening the page waited until the test timed out.
  */
-function drawCameraOnCanvas(loop: CanvasCameraLoop): void {
-  const poses = loop.poses.map((src) => {
-    const image = new Image();
-    image.src = src;
-    return image;
-  });
+function drawCameraOnCanvas({ loop, stateKey }: { loop: CanvasCameraLoop; stateKey: string }): void {
+  const state: CanvasCameraState = { calls: 0, stops: 0, draws: 0, pose: -1, sizes: '', canvas: null };
+  Object.defineProperty(window, stateKey, { value: state });
+  let loaded: Promise<HTMLImageElement[]> | undefined;
+  const loadPoses = () =>
+    (loaded ??= Promise.all(
+      loop.poses.map(async (src) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return image;
+      }),
+    ));
   MediaDevices.prototype.getUserMedia = async (constraints) => {
     if (!constraints?.video) throw new DOMException('Requested device not found', 'NotFoundError');
-    await Promise.all(poses.map((image) => image.decode()));
+    const poses = await loadPoses();
+    state.calls += 1;
+    state.sizes = poses.map((pose) => pose.naturalWidth).join(',');
     const canvas = document.createElement('canvas');
+    state.canvas = canvas;
     canvas.width = loop.width;
     canvas.height = loop.height;
     const context = canvas.getContext('2d');
     const startedAt = performance.now();
     const draw = () => {
-      const pose = poses[Math.floor((performance.now() - startedAt) / loop.holdMs) % poses.length];
+      const index = Math.floor((performance.now() - startedAt) / loop.holdMs) % poses.length;
+      const pose = poses[index];
       if (pose) context?.drawImage(pose, 0, 0, loop.width, loop.height);
+      state.draws += 1;
+      state.pose = index;
     };
     draw();
     const timer = setInterval(draw, 1000 / loop.fps);
@@ -49,6 +84,7 @@ function drawCameraOnCanvas(loop: CanvasCameraLoop): void {
     for (const track of stream.getTracks()) {
       const stop = track.stop.bind(track);
       track.stop = () => {
+        state.stops += 1;
         clearInterval(timer);
         stop();
       };
