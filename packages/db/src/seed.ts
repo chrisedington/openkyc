@@ -71,6 +71,7 @@ export async function seedDemoData(connectionString?: string): Promise<void> {
       .insert(schema.sanctionsEntries)
       .values([
         {
+          tenantId,
           id: 'sanc_specimen_1',
           sourceList: 'SPECIMEN_CONSOLIDATED',
           category: 'sanctions',
@@ -84,6 +85,7 @@ export async function seedDemoData(connectionString?: string): Promise<void> {
           sourceUrl: 'https://openkyc.dev/docs/fixtures',
         },
         {
+          tenantId,
           id: 'sanc_specimen_2',
           sourceList: 'SPECIMEN_PEP',
           category: 'pep',

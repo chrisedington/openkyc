@@ -1,0 +1,1 @@
+DROP TABLE "sanctions_entries" CASCADE;

@@ -83,6 +83,26 @@ OpenKYC sends nothing to its authors and runs no analytics. Outbound connections
 
 ONNX Runtime, which runs the face models, would send usage telemetry to Microsoft unless `ORT_DISABLE_TELEMETRY=1` is set when it loads. The image sets it. Outside Docker, keep it in `.env` and in the environment of any process you start yourself. If it is missing, the face checks stay off rather than load with telemetry, and those checks go to a person. The vision self-check fails when the switch is missing.
 
+## Sanctions lists
+
+Screening runs against OpenSanctions or a self-hosted `yente` when a workspace configures one in Settings. Without one, it uses a local index. Each workspace's admins fill that index by importing lists, and one workspace's lists never affect another's screening.
+
+Nothing downloads lists for you. Export the lists you screen against, convert them to this CSV with a header row, and import each one under a name:
+
+```
+id,name,type,program,nationality,birth_year
+1001,Invented Person,individual,FIXTURE,UTO,1961
+1002,Invented Trading Co,entity,FIXTURE,,
+```
+
+```bash
+curl -X POST https://verify.example.com/api/v1/sanctions/import \
+  -H 'Content-Type: application/json' -b "$SESSION_COOKIE" \
+  -d "$(jq -n --arg csv "$(cat list.csv)" '{sourceList: "UN Consolidated", csv: $csv}')"
+```
+
+Importing a list again replaces every entry under that name, so people who were delisted stop matching. Rows of type `entity` or `company` screen businesses, and all others screen people. Every row is recorded as a sanctions entry. A file can be up to 5 MB. The Providers page shows how many entries the workspace holds. Upgrading to the version that made the index per workspace empties it: import the lists again afterwards.
+
 ## Upgrades
 
 Database migrations are versioned and run when `web` or `worker` starts, one process at a time under a Postgres advisory lock. To upgrade:
