@@ -147,6 +147,17 @@ export function transition(
             'A reviewer has this case open in the console. It is theirs to decide until they release it.',
         };
       }
+      if (
+        (event.type === 'released' || event.type === 'information_requested' || event.type === 'decided') &&
+        actor.kind === 'reviewer' &&
+        actor.userId !== current.claimedByUserId
+      ) {
+        return {
+          ok: false,
+          code: 'claimed_by_reviewer',
+          message: 'Only the reviewer who claimed this case may change it.',
+        };
+      }
       if (event.type === 'released') {
         if (actor.kind !== 'reviewer') {
           return { ok: false, code: 'unauthorized_actor', message: 'Only a reviewer may release a claim.' };
