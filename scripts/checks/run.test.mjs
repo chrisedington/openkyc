@@ -55,6 +55,17 @@ test('flags concurrent queries on one transaction', () => {
   );
 });
 
+test('flags values the console imports from the server entry of core', () => {
+  const file = 'apps/web/src/components/Row.tsx';
+  assert.deepEqual(rules(file, "import { FINAL_CASE_STATES, type X } from '@openkyc/core';"), [
+    'console-core-entry',
+  ]);
+  assert.deepEqual(rules(file, "import {\n  A,\n  type B,\n} from '@openkyc/core';"), ['console-core-entry']);
+  assert.deepEqual(rules(file, "import type { X } from '@openkyc/core';\nimport { A } from './a.ts';"), []);
+  assert.deepEqual(rules(file, "import { A } from '@openkyc/core/browser';"), []);
+  assert.deepEqual(rules('apps/web/server/x.ts', "import { A } from '@openkyc/core';"), []);
+});
+
 test('flags code files over 500 lines, not documents', () => {
   const long = 'x\n'.repeat(501);
   assert.deepEqual(rules('apps/www/src/pages/big.astro', long), ['file-length']);

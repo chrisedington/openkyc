@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { isPrivateOrLoopbackIp } from './device-ip.ts';
+import { isIP } from 'node:net';
+import { mayReachAddress } from './outbound-address.ts';
 
 const DEV_DEFAULT_APP_URL = 'http://localhost:3000';
 
@@ -44,14 +45,13 @@ export function appUrl(path = '/', configuredBaseUrl?: string): string {
   return new URL(path, parsedBase.origin).toString();
 }
 
-const BLOCKED_HOSTNAMES = new Set([
-  'localhost',
-  'localhost.localdomain',
-  'metadata.google.internal',
-  'metadata',
-  'instance-data',
-]);
+const METADATA_HOSTNAMES = new Set(['metadata.google.internal', 'metadata', 'instance-data']);
 
+/**
+ * Checks an outbound URL before it is stored or called: http(s), no credentials, and no address it
+ * names outright that outbound calls may not reach. A host name is checked again when it is
+ * resolved, in safeFetch, since only then are its addresses known.
+ */
 export function assertSafeOutboundUrl(rawUrl: string): URL {
   let parsed: URL;
   try {
@@ -68,11 +68,15 @@ export function assertSafeOutboundUrl(rawUrl: string): URL {
   }
 
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (BLOCKED_HOSTNAMES.has(host) || host.endsWith('.local') || host.endsWith('.internal')) {
+  if (METADATA_HOSTNAMES.has(host)) {
     throw new Error(`Blocked internal outbound host: ${host}`);
   }
-  if (isPrivateOrLoopbackIp(host)) {
-    throw new Error(`Blocked private or loopback IP: ${host}`);
+  // localhost names are loopback by definition (RFC 6761), whatever a resolver says.
+  const loopbackName =
+    host === 'localhost' || host.endsWith('.localhost') || host === 'localhost.localdomain';
+  const address = loopbackName ? '127.0.0.1' : isIP(host) ? host : null;
+  if (address !== null && !mayReachAddress(address)) {
+    throw new Error(`Blocked private or loopback address: ${host}`);
   }
   return parsed;
 }

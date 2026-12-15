@@ -1,4 +1,7 @@
 import { assertSafeOutboundUrl } from '@openkyc/core';
+import { pinnedRequest, type Resolver } from './pinned-request.ts';
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface SafeFetchOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'HEAD';
@@ -6,8 +9,12 @@ export interface SafeFetchOptions {
   body?: string;
   timeoutMs?: number;
   maxBytes?: number;
+  /** Redirects followed, each checked like the first URL. At 0 a redirect is the answer. */
   maxRedirects?: number;
-  fetchImpl?: typeof fetch;
+  /** For tests: answers in place of the network, so nothing is resolved or checked past the URL. */
+  fetchImpl?: FetchLike;
+  /** For tests: how host names resolve on the way to the network. */
+  resolve?: Resolver;
 }
 
 export interface SafeFetchResponse {
@@ -19,11 +26,11 @@ export interface SafeFetchResponse {
 }
 
 /**
- * Outbound HTTP client that blocks SSRF targets (private, loopback, link-local,
- * cloud metadata hosts) on both the initial request and every redirect hop.
+ * Outbound HTTP client for addresses someone outside the server chose. Every URL, the first and each
+ * redirect's, is checked, and the connection goes only to an address its host resolved to that may
+ * be reached: public, or in a network the operator allowed. Never a metadata service.
  */
 export async function safeFetch(rawUrl: string, options: SafeFetchOptions = {}): Promise<SafeFetchResponse> {
-  const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 10_000;
   const maxBytes = options.maxBytes ?? 5 * 1024 * 1024;
   const maxRedirects = options.maxRedirects ?? 3;
@@ -31,15 +38,26 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions = {}):
   let currentUrl = assertSafeOutboundUrl(rawUrl).toString();
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const response = await fetchImpl(currentUrl, {
-      method: options.method ?? 'GET',
-      headers: options.headers,
-      body: options.body,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const signal = AbortSignal.timeout(timeoutMs);
+    const method = options.method ?? 'GET';
+    const response = options.fetchImpl
+      ? await options.fetchImpl(currentUrl, {
+          method,
+          headers: options.headers,
+          body: options.body,
+          redirect: 'manual',
+          signal,
+        })
+      : await pinnedRequest(new URL(currentUrl), {
+          method,
+          headers: options.headers,
+          body: options.body,
+          signal,
+          maxBytes,
+          resolve: options.resolve,
+        });
 
-    if (response.status >= 300 && response.status < 400) {
+    if (response.status >= 300 && response.status < 400 && maxRedirects > 0) {
       const location = response.headers.get('location');
       if (!location) {
         return {

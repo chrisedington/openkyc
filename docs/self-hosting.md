@@ -92,11 +92,14 @@ Second approvals need someone other than the first reviewer, with the senior rev
 
 ## What leaves the server
 
-OpenKYC sends nothing to its authors and runs no analytics. Outbound connections go only where you configure them:
+OpenKYC sends nothing to its authors and runs no analytics. Outbound connections go only to:
 - the data providers a tenant turns on in Settings (registries, sanctions lists, media search, models)
 - webhook endpoints
+- the website a business gives during a KYB check
 - your SMTP server
 - Google, if you set up Google sign-in
+
+Webhooks, providers and website checks reach only public addresses. OpenKYC resolves the host name itself and connects to an address it checked, so a name that points at a private network, loopback or a cloud metadata service is refused, however the DNS record changes. If a webhook receiver runs on your own network, list that network in `OUTBOUND_ALLOWED_NETWORKS` as CIDR ranges, such as `172.18.0.0/16` for a Docker network. Leave it empty in `cloud` mode, where every workspace's webhooks could reach it. Metadata addresses stay refused either way ([ADR 0024](decisions/0024-outbound-address-checks.md)).
 
 ONNX Runtime, which runs the face models, would send usage telemetry to Microsoft unless `ORT_DISABLE_TELEMETRY=1` is set when it loads. The image sets it. Outside Docker, keep it in `.env` and in the environment of any process you start yourself. If it is missing, the face checks stay off rather than load with telemetry, and those checks go to a person. The vision self-check fails when the switch is missing.
 
