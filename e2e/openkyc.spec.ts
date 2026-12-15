@@ -176,13 +176,25 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const kycUrl = (await page.getByTestId('created-applicant-url').textContent())?.trim() ?? '';
     expect(kycUrl).toContain('/verify/');
 
-    // Complete KYC applicant flow at mobile viewport (390x844) to test mobile responsiveness too!
+    // Opened on a computer, the flow offers the person's phone, and follows it from here.
+    const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const desktopPage = await desktopCtx.newPage();
+    await desktopPage.goto(kycUrl);
+    const handoff = desktopPage.getByTestId('phone-handoff');
+    await expect(handoff).toBeVisible();
+    await expect(desktopPage.getByTestId('handoff-qr')).toBeVisible();
+    await expect(desktopPage.getByTestId('handoff-step-id_document')).toHaveAttribute('data-done', 'false');
+    await maybeShot(desktopPage, '10-0-applicant-handoff-desktop.png', { fullPage: false });
+    const phoneUrl = (await handoff.getAttribute('data-handoff-link')) ?? '';
+    expect(phoneUrl).toBe(`${kycUrl}?handoff=1`);
+
+    // The phone, at 390x844, does the rest.
     const mobileCtx = await browser.newContext({
       viewport: { width: 390, height: 844 },
       permissions: ['camera'],
     });
     const mobilePage = await mobileCtx.newPage();
-    await mobilePage.goto(kycUrl);
+    await mobilePage.goto(phoneUrl);
     await expect(mobilePage.getByTestId('step-id-document')).toBeVisible();
     await maybeShot(mobilePage, '10-applicant-kyc-mobile.png');
     // The server reads the photo itself: the applicant sends nothing but the image.
@@ -191,7 +203,15 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
       .setInputFiles(fixture('specimen-passport-photo'));
     await expect(mobilePage.getByTestId('capture-id_front-done')).toBeVisible({ timeout: 30_000 });
     await maybeShot(mobilePage, '10b-applicant-id-read-mobile.png');
+    // The computer ticks the photo off as soon as the phone has sent it.
+    await expect(desktopPage.getByTestId('handoff-step-id_document')).toHaveAttribute('data-done', 'true', {
+      timeout: 15_000,
+    });
+    await expect(desktopPage.getByTestId('handoff-status')).toHaveText('Keep going on your phone');
+    await maybeShot(desktopPage, '10-1-applicant-handoff-progress-desktop.png', { fullPage: false });
+    // A reload on the phone, as after its camera app, picks up where the person was.
     await mobilePage.getByTestId('applicant-next-button').click();
+    await mobilePage.reload();
 
     // Selfie: the fake camera plays an invented person looking straight, then turning each way.
     await expect(mobilePage.getByTestId('step-selfie')).toBeVisible();
@@ -222,8 +242,14 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await mobilePage.getByTestId('applicant-next-button').click();
 
     await expect(mobilePage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 20_000 });
+    await expect(mobilePage.getByTestId('applicant-back-to-computer')).toBeVisible();
     await maybeShot(mobilePage, '10f-applicant-complete-mobile.png');
     await mobileCtx.close();
+    // The computer, where the person started, finishes too.
+    await expect(desktopPage.getByTestId('applicant-complete-screen')).toBeVisible({ timeout: 15_000 });
+    await expect(desktopPage.getByTestId('applicant-back-to-computer')).toHaveCount(0);
+    await maybeShot(desktopPage, '10-2-applicant-finished-desktop.png', { fullPage: false });
+    await desktopCtx.close();
 
     await reviewPersonCase(page);
 
