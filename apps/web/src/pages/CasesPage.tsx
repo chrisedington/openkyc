@@ -1,15 +1,16 @@
 import type { CaseListItem, CaseListPage } from '@openkyc/core';
-import { AlertCircle, Plus, Search, X } from 'lucide-react';
+import { AlertCircle, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { NewCaseModal } from '../components/NewCaseModal.tsx';
+import { SearchField } from '../components/SearchField.tsx';
 import { CaseRow, QUEUE_COLUMNS, SkeletonRows } from '../components/queue/CaseRow.tsx';
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
+import { useDebouncedValue } from '../lib/use-debounced-value.ts';
+import { usePagedList, type Page } from '../lib/use-paged-list.ts';
 
 type SubjectFilter = '' | 'person' | 'business';
-
-type Outcome = { ok: true; cases: CaseListItem[]; nextCursor: string | null; pages: number } | { ok: false };
 
 /** How often the first page refreshes itself: quickly while a listed case is being checked. */
 const REFRESH_MS = { checking: 4_000, idle: 30_000 };
@@ -54,18 +55,10 @@ export function CasesPage() {
   const queue = params.get('queue') ?? '';
   const copy = QUEUES[queue] ?? ALL;
   const [query, setQuery] = useState(params.get('q') ?? '');
-  const [search, setSearch] = useState(query.trim());
+  const search = useDebouncedValue(query.trim(), 250);
   const [typeFilter, setTypeFilter] = useState<SubjectFilter>('');
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ key: string; outcome: Outcome } | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(query.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   const fetchPage = useCallback(
     (cursor?: string) => {
@@ -74,48 +67,16 @@ export function CasesPage() {
       if (typeFilter) qs.set('subjectType', typeFilter);
       if (search) qs.set('q', search);
       if (cursor) qs.set('cursor', cursor);
-      return apiFetch<CaseListPage>(`/api/v1/cases?${qs.toString()}`);
+      return apiFetch<CaseListPage>(`/api/v1/cases?${qs.toString()}`).then((page): Page<CaseListItem> => ({
+        items: page.cases,
+        nextCursor: page.nextCursor,
+      }));
     },
     [queue, typeFilter, search],
   );
 
-  const key = `${queue}|${typeFilter}|${search}|${attempt}`;
-  useEffect(() => {
-    let active = true;
-    fetchPage().then(
-      (page) => {
-        if (active) setResult({ key, outcome: { ok: true, ...page, pages: 1 } });
-      },
-      () => {
-        if (active) setResult({ key, outcome: { ok: false } });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [fetchPage, key]);
-
-  const loadMore = async (cursor: string) => {
-    setLoadingMore(true);
-    try {
-      const page = await fetchPage(cursor);
-      setResult((prev) =>
-        prev?.outcome.ok
-          ? {
-              key: prev.key,
-              outcome: {
-                ok: true,
-                cases: [...prev.outcome.cases, ...page.cases],
-                nextCursor: page.nextCursor,
-                pages: prev.outcome.pages + 1,
-              },
-            }
-          : prev,
-      );
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  const list = usePagedList(`${queue}|${typeFilter}|${search}`, fetchPage);
+  const { current, shown, refreshing, refreshFirstPage } = list;
 
   // J and K move between cases, Enter opens one, / jumps to the search.
   useEffect(() => {
@@ -140,10 +101,7 @@ export function CasesPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [modalOpen]);
 
-  const current = result?.key === key ? result.outcome : null;
-  const shown = result?.outcome.ok ? result.outcome : null;
-  const refreshing = shown !== null && result?.key !== key;
-  const checking = shown?.cases.some((c) => c.state === 'investigating') ?? false;
+  const checking = shown?.items.some((c) => c.state === 'investigating') ?? false;
   const live = shown !== null && shown.pages === 1 && !refreshing;
 
   // The first page stays current by itself, so a case that finishes its checks shows up without a
@@ -152,21 +110,12 @@ export function CasesPage() {
     if (!live) return;
     const timer = setInterval(
       () => {
-        if (document.visibilityState !== 'visible') return;
-        fetchPage().then(
-          (page) =>
-            setResult((prev) =>
-              prev?.key === key && prev.outcome.ok && prev.outcome.pages === 1
-                ? { key, outcome: { ok: true, ...page, pages: 1 } }
-                : prev,
-            ),
-          () => undefined,
-        );
+        if (document.visibilityState === 'visible') refreshFirstPage();
       },
       checking ? REFRESH_MS.checking : REFRESH_MS.idle,
     );
     return () => clearInterval(timer);
-  }, [live, checking, fetchPage, key]);
+  }, [live, checking, refreshFirstPage]);
   const filtered = Boolean(search) || typeFilter !== '';
 
   return (
@@ -189,43 +138,15 @@ export function CasesPage() {
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
-        <div className="relative max-w-sm min-w-[220px] flex-1">
-          <Search
-            size={14}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-400"
-          />
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                setQuery('');
-                e.currentTarget.blur();
-              }
-            }}
-            placeholder="Name, reference or company number"
-            aria-label="Search cases"
-            data-testid="cases-search-input"
-            className="w-full rounded-xl border border-border bg-white py-2 pr-8 pl-9 text-[13px] text-ink-950 placeholder:text-ink-400 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              data-testid="cases-clear-search"
-              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
-            >
-              <X size={13} />
-            </button>
-          ) : (
-            <kbd className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-border px-1.5 font-mono text-[10.5px] text-ink-400 sm:block">
-              /
-            </kbd>
-          )}
-        </div>
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder="Name, reference or company number"
+          label="Search cases"
+          testIdPrefix="cases"
+          inputRef={searchRef}
+          shortcutHint
+        />
         <div className="flex rounded-xl border border-border bg-white p-0.5 text-[12.5px]">
           {(['', 'person', 'business'] as const).map((t) => (
             <button
@@ -256,14 +177,14 @@ export function CasesPage() {
             <p className="mt-1 text-[13px] text-ink-500">Check the connection and try again.</p>
             <button
               type="button"
-              onClick={() => setAttempt((n) => n + 1)}
+              onClick={list.reload}
               data-testid="cases-retry"
               className="btn-press mt-4 rounded-xl border border-border px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
             >
               Try again
             </button>
           </div>
-        ) : shown && shown.cases.length === 0 && !refreshing ? (
+        ) : shown && shown.items.length === 0 && !refreshing ? (
           <div className="p-12 text-center" data-testid="cases-empty">
             {filtered ? (
               <>
@@ -315,7 +236,7 @@ export function CasesPage() {
               <tbody
                 className={`divide-y divide-border transition-opacity duration-150 ${refreshing ? 'opacity-50' : ''}`}
               >
-                {shown ? shown.cases.map((item) => <CaseRow key={item.id} item={item} />) : <SkeletonRows />}
+                {shown ? shown.items.map((item) => <CaseRow key={item.id} item={item} />) : <SkeletonRows />}
               </tbody>
             </table>
             {shown && (
@@ -327,16 +248,20 @@ export function CasesPage() {
                 {shown.nextCursor ? (
                   <button
                     type="button"
-                    onClick={() => shown.nextCursor && void loadMore(shown.nextCursor)}
-                    disabled={loadingMore}
+                    onClick={() => void list.loadMore()}
+                    disabled={list.more === 'loading' || refreshing}
                     data-testid="cases-load-more"
                     className="btn-press mx-auto rounded-xl px-4 py-1.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-ink-50 disabled:opacity-60 lg:mx-0"
                   >
-                    {loadingMore ? 'Loading…' : 'Show more cases'}
+                    {list.more === 'loading'
+                      ? 'Loading…'
+                      : list.more === 'failed'
+                        ? 'Couldn’t load more cases. Try again'
+                        : 'Show more cases'}
                   </button>
                 ) : (
                   <p className="mx-auto text-[11.5px] text-ink-400 lg:mx-0">
-                    {plural(shown.cases.length, 'case', 'cases')}
+                    {plural(shown.items.length, 'case', 'cases')}
                   </p>
                 )}
               </div>
@@ -345,9 +270,7 @@ export function CasesPage() {
         )}
       </div>
 
-      {modalOpen && (
-        <NewCaseModal onClose={() => setModalOpen(false)} onCreated={() => setAttempt((n) => n + 1)} />
-      )}
+      {modalOpen && <NewCaseModal onClose={() => setModalOpen(false)} onCreated={list.reload} />}
     </div>
   );
 }

@@ -185,7 +185,6 @@ export interface AuditVerification {
   brokenAtId?: string;
 }
 
-/** The body of every refusal. Branch on `error`; `message` is for people. */
 /** A person or business in the workspace's directory. */
 export interface SubjectListItem {
   id: string;
@@ -201,6 +200,21 @@ export interface SubjectListItem {
   createdAt: string;
 }
 
+export const ListSubjectsQuerySchema = z.object({
+  kind: z.enum(SUBJECT_TYPES).optional(),
+  /** Part of a name, registration number, LEI, jurisdiction or your own reference. */
+  q: z.string().trim().max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(200).optional(),
+});
+export type ListSubjectsFilters = z.input<typeof ListSubjectsQuerySchema>;
+
+/** One page of the directory, newest first. Pass `nextCursor` back as `cursor` for the next. */
+export interface SubjectListPage {
+  subjects: SubjectListItem[];
+  nextCursor: string | null;
+}
+
 export const EraseSubjectSchema = z.object({ reason: z.string().trim().min(3).max(500) });
 export type EraseSubjectRequest = z.input<typeof EraseSubjectSchema>;
 
@@ -210,6 +224,7 @@ export interface EraseSubjectResponse {
   fileCount: number;
 }
 
+/** The body of every refusal. Branch on `error`; `message` is for people. */
 export interface ApiErrorBody {
   error: string;
   message?: string;
