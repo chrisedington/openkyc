@@ -43,3 +43,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0015](0015-findings-sealed-at-rest.md) | What checks read from documents and registries is sealed with the tenant's key | Accepted |
 | [0016](0016-erasure-keeps-the-decision.md) | Erasing a person removes what describes them and keeps what was decided | Accepted |
 | [0017](0017-sanctions-lists-per-workspace.md) | Each workspace keeps its own sanctions lists | Accepted |
+| [0018](0018-phone-handoff.md) | A computer hands the hosted flow to a phone with the same link, drawn as a QR code in the page | Accepted |

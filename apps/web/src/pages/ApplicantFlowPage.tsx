@@ -1,6 +1,6 @@
-import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Smartphone } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import type {
   CaseState,
   QuestionnaireAnswers,
@@ -15,14 +15,10 @@ import {
   RegistryOwnershipStep,
   type RegistrySuggestion,
 } from '../components/applicant/KybSteps.tsx';
-import {
-  IdDocumentStep,
-  ProofOfAddressStep,
-  SelfieStep,
-  type UploadCounts,
-} from '../components/applicant/KycSteps.tsx';
-import type { LivenessProgress } from '../components/applicant/LivenessCapture.tsx';
+import { IdDocumentStep, ProofOfAddressStep, SelfieStep } from '../components/applicant/KycSteps.tsx';
+import { PhoneHandoff, useIsComputer } from '../components/applicant/PhoneHandoff.tsx';
 import { QuestionnaireStep } from '../components/applicant/QuestionnaireStep.tsx';
+import { CAMERA_STEPS, STEP_COPY, stepDone, type ApplicantProgress } from '../components/applicant/steps.ts';
 import { apiFetch, ApiError } from '../lib/api.ts';
 
 interface ApplicantPayload {
@@ -38,24 +34,29 @@ interface ApplicantPayload {
   workflow: { name: string; steps: WorkflowStep[] };
   questionnaire: QuestionnaireTemplate;
   profile: Record<string, unknown>;
-  progress: { uploads: UploadCounts; liveness: LivenessProgress; questionnaire: boolean };
+  progress: ApplicantProgress;
   missingSteps: string[];
   questionnaireAnswers: QuestionnaireAnswers;
 }
 
-/** What each step asks of the person, in their terms. */
-const STEP_COPY: Partial<Record<WorkflowStep['kind'], { title: string; lead: string }>> = {
-  id_document: {
-    title: 'Photograph your ID',
-    lead: 'We check it is genuine and matches the details you gave.',
-  },
-  liveness_selfie: { title: 'Take a video selfie', lead: 'So we can match your face to your ID.' },
-  proof_of_address: { title: 'Confirm your address', lead: 'A document that shows where you live.' },
-  company_details: { title: 'About the company', lead: 'We look it up in the official registry.' },
-  registry_ownership: { title: 'Who owns the company', lead: 'Check what the registry says.' },
-  corporate_documents: { title: 'Company documents', lead: 'The certificate from the registry.' },
-  questionnaire: { title: 'A few questions', lead: 'About how you’ll use the account.' },
-};
+const activeStepsOf = (flow: ApplicantPayload) =>
+  flow.requestedSteps.length > 0
+    ? flow.workflow.steps.filter((s) => flow.requestedSteps.includes(s.kind))
+    : flow.workflow.steps;
+
+/**
+ * Where to pick the flow up: the first step not done once anything has been sent, so a second
+ * device, or a reload after the phone's camera app, does not start over. A fresh flow starts at
+ * the beginning, since steps with nothing to send cannot say whether they were seen.
+ */
+function resumeAt(flow: ApplicantPayload): number {
+  const steps = activeStepsOf(flow);
+  const { uploads, liveness, questionnaire } = flow.progress;
+  const started = Object.values(uploads).some((n) => n > 0) || liveness.state !== null || questionnaire;
+  if (!started) return 0;
+  const next = steps.findIndex((s) => !stepDone(s.kind, flow.progress));
+  return next >= 0 ? next : Math.max(steps.length - 1, 0);
+}
 
 const text = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
 const withoutBlanks = (fields: Record<string, string>) =>
@@ -63,6 +64,11 @@ const withoutBlanks = (fields: Record<string, string>) =>
 
 export function ApplicantFlowPage() {
   const { token } = useParams();
+  const [params] = useSearchParams();
+  // This device is the phone a computer handed the flow to; the person goes back to the computer.
+  const handedOff = params.get('handoff') === '1';
+  const isComputer = useIsComputer();
+  const [device, setDevice] = useState<'phone' | 'here' | null>(null);
   const [flow, setFlow] = useState<ApplicantPayload | null>(null);
   const [stepIdx, setStepIdx] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -86,11 +92,17 @@ export function ApplicantFlowPage() {
     return res;
   }, [token]);
 
+  const finishedOnPhone = useCallback((state: CaseState) => {
+    setJustSubmitted(true);
+    setSubmittedState(state);
+  }, []);
+
   useEffect(() => {
     if (!token) return;
     apiFetch<ApplicantPayload>(`/api/applicant/${token}`)
       .then((res) => {
         setFlow(res);
+        setStepIdx(resumeAt(res));
         setAnswers(res.questionnaireAnswers ?? {});
         if (res.subjectType === 'business') {
           setCompanyName(text(res.profile['legalName']));
@@ -128,23 +140,13 @@ export function ApplicantFlowPage() {
     );
   }
 
-  const activeSteps =
-    flow.requestedSteps.length > 0
-      ? flow.workflow.steps.filter((s) => flow.requestedSteps.includes(s.kind))
-      : flow.workflow.steps;
+  const activeSteps = activeStepsOf(flow);
   const currentStep = activeSteps[stepIdx];
   const isLast = stepIdx === activeSteps.length - 1;
   const { uploads, liveness } = flow.progress;
-
-  /** Whether the person has done what this step asks; optional steps can be skipped. */
-  const stepComplete = (kind: WorkflowStep['kind']): boolean => {
-    if (kind === 'id_document') return uploads.id_front > 0;
-    if (kind === 'liveness_selfie') return liveness.settled;
-    if (kind === 'proof_of_address') return uploads.proof_of_address > 0;
-    if (kind === 'corporate_documents') return uploads.corporate_document > 0;
-    return true;
-  };
-  const complete = currentStep ? stepComplete(currentStep.kind) : true;
+  // The questionnaire is saved when the person moves on, so its own step never waits on it.
+  const complete =
+    !currentStep || currentStep.kind === 'questionnaire' ? true : stepDone(currentStep.kind, flow.progress);
   const canContinue = complete || !currentStep?.required;
 
   const lookupRegistry = async () => {
@@ -229,10 +231,21 @@ export function ApplicantFlowPage() {
   const onUploaded = () => void refresh();
   const copy = currentStep ? STEP_COPY[currentStep.kind] : undefined;
 
+  // On a computer, a flow with photos to take starts by offering the person's phone.
+  const cameraLeft = activeSteps.some((s) => CAMERA_STEPS.has(s.kind) && !stepDone(s.kind, flow.progress));
+  const onPhone =
+    !submittedState && (device ?? (isComputer && !handedOff && cameraLeft ? 'phone' : 'here')) === 'phone';
+  const continueHere = () => {
+    setDevice('here');
+    void refresh().then((latest) => {
+      if (latest) setStepIdx(resumeAt(latest));
+    });
+  };
+
   return (
     <ApplicantShell
       brand={flow.brand}
-      progress={submittedState ? undefined : { step: stepIdx + 1, total: activeSteps.length }}
+      progress={submittedState || onPhone ? undefined : { step: stepIdx + 1, total: activeSteps.length }}
     >
       {submittedState ? (
         <CompleteScreen
@@ -241,8 +254,17 @@ export function ApplicantFlowPage() {
           brandName={flow.brand.name}
           referenceCode={flow.referenceCode}
           retentionDays={flow.retentionDays}
-          returnUrl={flow.returnUrl}
+          returnUrl={handedOff ? null : flow.returnUrl}
           autoReturn={justSubmitted}
+          handedOff={handedOff}
+        />
+      ) : onPhone ? (
+        <PhoneHandoff
+          token={token}
+          steps={activeSteps}
+          progress={flow.progress}
+          onFinished={finishedOnPhone}
+          onContinueHere={continueHere}
         />
       ) : currentStep ? (
         <div key={currentStep.id} className="fade-in flex flex-1 flex-col">
@@ -259,6 +281,16 @@ export function ApplicantFlowPage() {
             {copy?.lead ?? ''}
             {!currentStep.required && <span className="text-ink-400"> Optional.</span>}
           </p>
+          {isComputer && !handedOff && CAMERA_STEPS.has(currentStep.kind) && (
+            <button
+              type="button"
+              onClick={() => setDevice('phone')}
+              data-testid="handoff-switch"
+              className="-mt-3 mb-5 inline-flex items-center gap-1.5 self-start text-[12.5px] font-medium text-ink-500 underline-offset-2 hover:text-ink-900 hover:underline"
+            >
+              <Smartphone size={13} /> Use your phone’s camera instead
+            </button>
+          )}
 
           {currentStep.kind === 'id_document' && (
             <IdDocumentStep token={token} uploads={uploads} onUploaded={onUploaded} />
