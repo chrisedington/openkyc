@@ -168,11 +168,38 @@ export const OwnershipNodeSchema = z.object({
 export type OwnershipNode = z.infer<typeof OwnershipNodeSchema>;
 
 /**
- * A timeout's length. Each sets a timer on a case, so it is bounded: a timer past the last date a
- * Date can hold would stop the move that sets it, and the case could not leave its state.
+ * The ranges a policy's numbers accept; the console's fields use the same ones. Timeouts each set a
+ * timer on a case, so they are bounded too: a timer past the last date a Date can hold would stop
+ * the move that sets it, and the case could not leave its state.
  */
-const timerLength = (max: number, limit: string, fallback: number) =>
-  z.number().int().min(1, 'Use a whole number above 0.').max(max, `At most ${limit}.`).default(fallback);
+export const POLICY_LIMITS = {
+  uboThresholdPercent: { min: 1, max: 100, unit: 'percent' },
+  proofOfAddressMaxAgeDays: { min: 30, max: 365, unit: 'days' },
+  applicantHours: { min: 1, max: 2160, unit: 'hours' },
+  investigationMinutes: { min: 1, max: 1440, unit: 'minutes' },
+  claimLeaseMinutes: { min: 1, max: 1440, unit: 'minutes' },
+  reviewSlaHours: { min: 1, max: 720, unit: 'hours' },
+  secondApprovalSlaHours: { min: 1, max: 720, unit: 'hours' },
+  documentImagesDays: { min: 1, max: 3650, unit: 'days' },
+  extractedDataDays: { min: 30, max: 3650, unit: 'days' },
+} as const;
+type PolicyLimit = (typeof POLICY_LIMITS)[keyof typeof POLICY_LIMITS];
+
+/** "2160 hours (90 days)", "1 hour": a limit, and in days when it is a whole number of them. */
+function limitText(n: number, unit: PolicyLimit['unit']): string {
+  if (unit === 'percent') return `${n}%`;
+  const days = unit === 'hours' ? n / 24 : unit === 'minutes' ? n / 1440 : null;
+  const inDays = days !== null && Number.isInteger(days) ? ` (${days} day${days === 1 ? '' : 's'})` : '';
+  return `${n} ${n === 1 ? unit.slice(0, -1) : unit}${inDays}`;
+}
+
+const policyNumber = (limit: PolicyLimit, fallback: number) =>
+  z
+    .number('Enter a number.')
+    .int('Use a whole number.')
+    .min(limit.min, `At least ${limitText(limit.min, limit.unit)}.`)
+    .max(limit.max, `At most ${limitText(limit.max, limit.unit)}.`)
+    .default(fallback);
 
 export const PolicyConfigSchema = z.object({
   id: z.string().min(1),
@@ -181,8 +208,12 @@ export const PolicyConfigSchema = z.object({
   name: z.string().min(1).max(160),
   subjectType: z.enum(SUBJECT_TYPES),
   requiredChecks: z.array(z.enum(CHECK_KINDS)).min(1),
-  uboThresholdPercent: z.number().min(1).max(100).default(25),
-  proofOfAddressMaxAgeDays: z.number().int().min(30).max(365).default(90),
+  uboThresholdPercent: z
+    .number('Enter a number.')
+    .min(POLICY_LIMITS.uboThresholdPercent.min, 'At least 1%.')
+    .max(POLICY_LIMITS.uboThresholdPercent.max, 'At most 100%.')
+    .default(25),
+  proofOfAddressMaxAgeDays: policyNumber(POLICY_LIMITS.proofOfAddressMaxAgeDays, 90),
   autoApprove: z.object({
     enabled: z.boolean().default(false),
     maxRiskLevel: z.enum(['low', 'medium']).default('low'),
@@ -210,19 +241,19 @@ export const PolicyConfigSchema = z.object({
     .optional(),
   timeouts: z.object({
     /** How long the applicant has to finish before the case expires. */
-    applicantHours: timerLength(2160, '2160 hours (90 days)', 336),
+    applicantHours: policyNumber(POLICY_LIMITS.applicantHours, 336),
     /** How long the checks may run before the case goes to a person anyway. */
-    investigationMinutes: timerLength(1440, '1440 minutes (1 day)', 60),
+    investigationMinutes: policyNumber(POLICY_LIMITS.investigationMinutes, 60),
     /** How long a reviewer holds a claimed case before it returns to the queue. */
-    claimLeaseMinutes: timerLength(1440, '1440 minutes (1 day)', 30),
+    claimLeaseMinutes: policyNumber(POLICY_LIMITS.claimLeaseMinutes, 30),
     /** How long a case may wait for review, or for a second approver, before it is flagged late. */
-    reviewSlaHours: timerLength(720, '720 hours (30 days)', 24),
-    secondApprovalSlaHours: timerLength(720, '720 hours (30 days)', 24),
+    reviewSlaHours: policyNumber(POLICY_LIMITS.reviewSlaHours, 24),
+    secondApprovalSlaHours: policyNumber(POLICY_LIMITS.secondApprovalSlaHours, 24),
   }),
   retention: z.object({
-    documentImagesDays: z.number().int().min(1).max(3650).default(90),
+    documentImagesDays: policyNumber(POLICY_LIMITS.documentImagesDays, 90),
     /** Days a closed case keeps what it holds about the person, counted from when it closed. */
-    extractedDataDays: z.number().int().min(30).max(3650).default(1825),
+    extractedDataDays: policyNumber(POLICY_LIMITS.extractedDataDays, 1825),
   }),
   highRiskCountries: z.array(z.string().refine(isCountryCode, COUNTRY_CODE_HINT)).default([]),
 });
