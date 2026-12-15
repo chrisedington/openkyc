@@ -53,3 +53,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0025](0025-rules-that-need-a-second-approver.md) | Rules that ask for a second approver hold every decision on the case | Accepted |
 | [0026](0026-new-cases-use-the-newest-version.md) | New cases use the newest published version of a flow, policy and questionnaire | Accepted |
 | [0027](0027-closed-cases-lose-personal-data-after-their-period.md) | Closed cases lose their personal data after their policy's period | Accepted |
+| [0028](0028-decision-models-answer-together.md) | Several decision models can answer together, and the most cautious answer counts | Accepted |
