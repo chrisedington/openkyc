@@ -192,7 +192,7 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
   const documentFindings = documentCheck ? DocumentFindingsSchema.safeParse(documentCheck.data) : null;
   const faceFindings = faceCheck ? FaceFindingsSchema.safeParse(faceCheck.data) : null;
   const closed = isClosed(data.case.state);
-  const erased = Boolean(data.subject?.erasedAt);
+  const erased = Boolean(data.case.dataRemovedAt);
 
   return (
     <Section id="identity" title="Identity">
@@ -206,7 +206,7 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
           <ScanFace size={20} className="shrink-0 text-ink-300" />
           <p>
             {erased
-              ? 'The photos and what was read from them were erased.'
+              ? 'The photos and what was read from them were removed.'
               : closed
                 ? 'No document or selfie was sent before the case closed.'
                 : 'The applicant has not sent a document or selfie yet. They appear here once they do.'}

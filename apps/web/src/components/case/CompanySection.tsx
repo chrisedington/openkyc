@@ -14,7 +14,7 @@ export function CompanySection({ caseId, data }: { caseId: string; data: CaseDet
   return (
     <Section id="company" title="Company and owners">
       <div className="space-y-4">
-        {!data.subject?.erasedAt && (
+        {!data.case.dataRemovedAt && (
           <ApplicationCard title="What the business gave" profile={data.subject?.profile ?? {}} />
         )}
         {(companyChecks.length > 0 || files.length > 0) && (
