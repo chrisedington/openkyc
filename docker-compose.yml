@@ -6,6 +6,10 @@ x-app-env: &app-env
   APP_ENV: production
   NODE_ENV: production
   DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-self_hosted}
+  DISABLE_REGISTRATION: ${DISABLE_REGISTRATION:-}
+  CLOUD_TERMS_URL: ${CLOUD_TERMS_URL:-}
+  CLOUD_PRIVACY_URL: ${CLOUD_PRIVACY_URL:-}
+  CLOUD_MAX_WORKSPACES_PER_USER: ${CLOUD_MAX_WORKSPACES_PER_USER:-}
   APP_URL: ${APP_URL:?Set APP_URL to the address people will use, e.g. https://verify.example.com or http://localhost:3000 for a local trial}
   DATABASE_URL: postgres://${POSTGRES_USER:-openkyc}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-openkyc}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET (at least 32 characters)}

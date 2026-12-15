@@ -107,7 +107,10 @@ export function parseAllowedNetworks(raw: string): BlockList {
 let allowedRaw: string | null = null;
 let allowed = new BlockList();
 function allowedNetworks(): BlockList {
-  const raw = process.env['OUTBOUND_ALLOWED_NETWORKS'] ?? '';
+  // On a cloud server every workspace's webhooks would reach them, so none is allowed whatever the
+  // setting says. The web server refuses to start with one; this holds in the worker as well.
+  const raw =
+    process.env['DEPLOYMENT_MODE'] === 'cloud' ? '' : (process.env['OUTBOUND_ALLOWED_NETWORKS'] ?? '');
   if (raw !== allowedRaw) {
     allowed = parseAllowedNetworks(raw);
     allowedRaw = raw;

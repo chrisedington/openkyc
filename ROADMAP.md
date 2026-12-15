@@ -46,6 +46,8 @@ Running OpenKYC for years, not just for onboarding.
 - [x] One-command single-host Docker Compose self-hosting with Caddy TLS
 - [x] Scoped MCP server for your own agents
 - [x] `self_hosted` and `cloud` deployment modes on the same open code
+- [x] Cloud sign-up: people create and own their workspaces
+- [ ] Cloud operations: billing and plan limits, an operator's view of every workspace, suspending and deleting workspaces
 - [ ] Scheduled ongoing sanctions re-screening and periodic case review automation
 - [ ] Additional registry and eID adapters contributed by operators
 

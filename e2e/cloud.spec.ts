@@ -1,0 +1,87 @@
+import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from './accessibility.ts';
+import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
+import { E2E_CLOUD_PORT } from './settings.ts';
+
+// Cloud mode: a person signs up with an emailed code, names a workspace and lands in it. Each
+// workspace is theirs alone; another person who signs up sees only their own.
+
+test.skip(
+  Boolean(process.env['E2E_BASE_URL']),
+  'The image and compose runs start a self-hosted server only.',
+);
+test.use({ baseURL: `http://127.0.0.1:${E2E_CLOUD_PORT}` });
+
+/** Types the address, waits for the emailed code and enters it, as the person would from their inbox. */
+async function proveAddress(page: Page, email: string): Promise<void> {
+  await page.getByTestId('login-email-input').fill(email);
+  const seen = mailCount();
+  await page.getByTestId('login-otp-submit').click();
+  await page.getByTestId('login-otp-input').fill(await nextSignInCode(seen));
+  await page.getByTestId('login-otp-submit').click();
+}
+
+async function nameWorkspace(page: Page, workspace: string, yourName?: string): Promise<void> {
+  if (yourName) await page.getByTestId('new-workspace-your-name').fill(yourName);
+  await page.getByTestId('new-workspace-name').fill(workspace);
+  await page.getByTestId('new-workspace-terms').check();
+  await page.getByTestId('new-workspace-submit').click();
+  await expect(page).toHaveURL(/\/cases/);
+  await expect(page.getByTestId('workspace-switcher')).toContainText(workspace);
+}
+
+test.describe.serial('Cloud sign-up', () => {
+  test('a new person signs up with an emailed code, names a workspace and starts another', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await page.getByTestId('sign-up-link').click();
+    await expect(page.getByRole('heading', { name: 'Create your OpenKYC account' })).toBeVisible();
+    // Signing up is by emailed code only: no password to choose, no passkey yet.
+    await expect(page.getByTestId('tab-password')).toHaveCount(0);
+    await expect(page.getByTestId('passkey-signin-button')).toHaveCount(0);
+    await expectAccessible(page, 'sign-up');
+    await maybeShot(page, 'cloud-sign-up.png', { fullPage: false });
+
+    await proveAddress(page, 'ines.duarte@example.com');
+    await expect(page).toHaveURL(/\/new-workspace/);
+    await expect(page.getByRole('heading', { name: 'Name your workspace' })).toBeVisible();
+    await expect(page.getByTestId('new-workspace')).toContainText('ines.duarte@example.com');
+    await expect(page.getByRole('link', { name: 'terms of service' })).toBeVisible();
+    await expectAccessible(page, 'new workspace');
+    await maybeShot(page, 'cloud-new-workspace.png', { fullPage: false });
+
+    await nameWorkspace(page, 'Duarte Payments', 'Inês Duarte');
+    await maybeShot(page, 'cloud-first-cases.png', { fullPage: false });
+
+    // Another starts from the switcher, opens in its place, and both stay on the switcher.
+    await page.getByTestId('workspace-switcher').click();
+    await page.getByTestId('new-workspace-link').click();
+    await expect(page.getByRole('heading', { name: 'Create another workspace' })).toBeVisible();
+    await expect(page.getByTestId('new-workspace-your-name')).toHaveCount(0);
+    await nameWorkspace(page, 'Duarte Labs');
+    await page.getByTestId('workspace-switcher').click();
+    await expect(page.getByTestId('workspace-menu')).toContainText('Duarte Payments');
+  });
+
+  test('someone who signs in with no workspace is offered one, and sees only their own', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto('/login');
+    await proveAddress(page, 'kofi.mensah@example.com');
+
+    await expect(page.getByTestId('no-workspace')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Create your workspace' })).toBeVisible();
+    await expectAccessible(page, 'no workspace');
+    await page.getByTestId('no-workspace-create').click();
+
+    await nameWorkspace(page, 'Mensah Remit', 'Kofi Mensah');
+    await page.getByTestId('workspace-switcher').click();
+    const menu = page.getByTestId('workspace-menu');
+    await expect(menu).toContainText('Mensah Remit');
+    await expect(menu).not.toContainText('Duarte');
+    await context.close();
+  });
+});

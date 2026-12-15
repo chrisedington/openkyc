@@ -200,7 +200,20 @@ CI runs both on every pull request.
 `DEPLOYMENT_MODE` chooses how accounts are created; the code is the same:
 
 - `self_hosted` (default): one organisation claims the instance at first boot, then invites its team.
-- `cloud`: anyone can create a workspace. Each workspace is a separate tenant, with its own encryption key, API keys and webhooks.
+- `cloud`: anyone can sign up and create a workspace. Each workspace is a separate tenant, with its own encryption key, API keys and webhooks ([ADR 0033](decisions/0033-cloud-sign-up.md)).
+
+### Running a cloud server
+
+People sign up from **Create a workspace** on the sign-in page. They enter their email, type the code sent to it, then name their workspace and become its owner. There is no password to choose; they can add a passkey under **Settings** afterwards. The workspace switcher offers another workspace, up to the limit.
+
+- **Email is required.** Production refuses to start in cloud mode without `SMTP_HOST`, because sign-up depends on the emailed code. Send from a domain with SPF and DKIM set up, or codes will land in spam.
+- **Leave `OUTBOUND_ALLOWED_NETWORKS` empty.** Cloud mode refuses to start with it set, and outbound calls ignore it, the worker's included: every workspace's webhooks could reach those networks.
+- **Link your terms.** With `CLOUD_TERMS_URL` set, a new owner must agree to it before their workspace is created. `CLOUD_PRIVACY_URL` is linked beside it. Both are recorded in the workspace's audit log. A public service should set both.
+- **Limits.** `CLOUD_MAX_WORKSPACES_PER_USER` caps how many workspaces one person owns: 3 unless set. Each client address can create 10 an hour.
+- **Claim it too.** Sign-up works before anyone claims the server. Open the setup link from the log to create your own account and workspace; the link then stops working. Claiming gives no access to other people's workspaces.
+- **Close sign-up** with `DISABLE_REGISTRATION=invite_only`. Existing workspaces keep working and grow by invitation.
+
+Not built yet: billing or plan limits, an operator's view of every workspace, suspending or deleting a workspace, and deleting an account.
 
 ## Limitations
 
