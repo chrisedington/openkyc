@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { reviewPersonCase } from './case-review.ts';
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
+import { inviteTeammate } from './team.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
@@ -293,6 +294,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('new-webhook-url').fill('http://169.254.169.254/latest/meta-data');
     await page.getByTestId('create-webhook-button').click();
     await expect(page.getByText(/Blocked|private|loopback/i)).toBeVisible();
+
+    await inviteTeammate(page, browser);
   });
 
   test('3. A case opened by an integration sends the applicant back, and a withdrawn link says so', async ({
