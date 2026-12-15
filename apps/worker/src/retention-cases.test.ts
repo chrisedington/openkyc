@@ -15,6 +15,7 @@ import {
   jobs,
   organizations,
   subjects,
+  users,
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
@@ -59,7 +60,14 @@ async function newSubject(tenantId: string): Promise<string> {
 }
 
 /** An open case, opened years ago, holding a stored photo and a check's findings. */
-async function openCase(tenantId: string, subjectId: string, keepDays: number) {
+async function openCase(
+  tenantId: string,
+  subjectId: string,
+  keepDays: number,
+  at: { state: 'awaiting_applicant' | 'in_review'; claimedByUserId?: string } = {
+    state: 'awaiting_applicant',
+  },
+) {
   const id = `case_rc_${randomUUID().slice(0, 8)}`;
   const evId = `ev_rc_${randomUUID().slice(0, 8)}`;
   const key = `${tenantId}/${id}/${evId}.enc`;
@@ -76,7 +84,8 @@ async function openCase(tenantId: string, subjectId: string, keepDays: number) {
         retention: { ...DEFAULT_KYC_POLICY.retention, extractedDataDays: keepDays },
       },
       workflowSnapshot: STARTER_KYC_WORKFLOW,
-      state: 'awaiting_applicant',
+      state: at.state,
+      claimedByUserId: at.claimedByUserId ?? null,
       createdAt: LONG_AGO,
     });
     await tx.insert(evidence).values({
@@ -216,6 +225,64 @@ describe('closed cases keep personal data for their period, counted from closing
       failed: 0,
     });
     expect((await stateOf(tenantA, c)).auditCount).toBe(after.auditCount);
+  });
+
+  it('dates a case from the moment it closes, however it closes, and not before', async () => {
+    const closedAt = new Date('2026-06-01T00:00:00Z');
+    const until = new Date(closedAt.getTime() + 30 * DAY);
+    const reviewer = `usr_rc_${randomUUID().slice(0, 8)}`;
+    await runtime.db
+      .insert(users)
+      .values({ id: reviewer, name: 'Invented Reviewer', email: `${reviewer}@example.test` });
+    const decide = async (outcome: 'approved' | 'declined') => {
+      const c = await openCase(tenantA, await newSubject(tenantA), 30, {
+        state: 'in_review',
+        claimedByUserId: reviewer,
+      });
+      expect((await stateOf(tenantA, c)).retainedUntil).toBeNull();
+      const out = await withTenant(runtime.db, tenantA, (tx) =>
+        applyCaseTransition(
+          tx,
+          tenantA,
+          c.id,
+          { type: 'decided', outcome, reason: 'Invented test reason' },
+          { kind: 'reviewer', userId: reviewer, role: 'admin' },
+          closedAt,
+        ),
+      );
+      expect(out.ok).toBe(true);
+      return stateOf(tenantA, c);
+    };
+    expect(await decide('approved')).toMatchObject({ state: 'approved', retainedUntil: until });
+    expect(await decide('declined')).toMatchObject({ state: 'declined', retainedUntil: until });
+
+    const lapsed = await openCase(tenantA, await newSubject(tenantA), 30);
+    await withTenant(runtime.db, tenantA, (tx) =>
+      applyCaseTransition(
+        tx,
+        tenantA,
+        lapsed.id,
+        { type: 'applicant_timed_out' },
+        { kind: 'scheduler' },
+        closedAt,
+      ),
+    );
+    expect(await stateOf(tenantA, lapsed)).toMatchObject({ state: 'expired', retainedUntil: until });
+  });
+
+  it('finishes a case whose files went in an earlier run that then stopped', async () => {
+    const closedAt = new Date('2026-06-01T00:00:00Z');
+    const tenant = await newTenant('Retention C');
+    const c = await openCase(tenant, await newSubject(tenant), 30);
+    await close(tenant, c.id, closedAt);
+    await deps.storage.deleteObject(c.key);
+    expect(
+      await purgeExpiredCaseData(runtime, deps.storage, tenant, new Date(closedAt.getTime() + 31 * DAY)),
+    ).toEqual({
+      removed: 1,
+      failed: 0,
+    });
+    expect(await stateOf(tenant, c)).toMatchObject({ hasPayload: false, file: false });
   });
 
   it('never removes anything from an open case, whatever its dates say', async () => {
