@@ -117,6 +117,8 @@ export class DecisionModelUnavailableError extends Error {
  */
 export class UnavailableDecisionAdapter implements DecisionModelAdapter {
   readonly descriptor: AdapterDescriptor;
+  /** A model set to judge, though it cannot be asked: everything it judges goes to a person. */
+  readonly judgingModels = 1;
 
   constructor(
     id: string,
@@ -153,6 +155,7 @@ export class UnavailableDecisionAdapter implements DecisionModelAdapter {
  */
 export class ConsensusDecisionAdapter implements DecisionModelAdapter {
   readonly descriptor: AdapterDescriptor;
+  readonly judgingModels: number;
   private readonly members: readonly DecisionModelAdapter[];
 
   constructor(members: readonly DecisionModelAdapter[]) {
@@ -160,6 +163,7 @@ export class ConsensusDecisionAdapter implements DecisionModelAdapter {
     const ids = members.map((m) => m.descriptor.id);
     if (new Set(ids).size !== ids.length) throw new Error('Each decision model can take part once.');
     this.members = members;
+    this.judgingModels = members.reduce((n, m) => n + m.judgingModels, 0);
     this.descriptor = {
       id: `consensus(${ids.join(',')})`,
       family: 'decision_model',

@@ -95,6 +95,7 @@ export const JEV_QUESTIONS = {
 } as const;
 
 export class TypeSafeJevAdapter implements DecisionModelAdapter {
+  readonly judgingModels = 1;
   readonly descriptor: AdapterDescriptor = {
     id: 'typesafe-jev',
     family: 'decision_model',
@@ -251,6 +252,8 @@ export class TypeSafeJevAdapter implements DecisionModelAdapter {
  * Uses transparent rules in code to return calibrated probability estimates.
  */
 export class DeterministicDecisionAdapter implements DecisionModelAdapter {
+  /** Rules in code, not a model. */
+  readonly judgingModels = 0;
   readonly descriptor: AdapterDescriptor = {
     id: 'deterministic-decision',
     family: 'decision_model',

@@ -92,6 +92,7 @@ export type AiSdkDecisionConfig = AiSdkModelConfig & {
  */
 export class AiSdkDecisionAdapter implements DecisionModelAdapter {
   readonly descriptor: AdapterDescriptor;
+  readonly judgingModels = 1;
   readonly modelId: string;
   private readonly model: LanguageModel;
   private readonly timeoutMs: number;
