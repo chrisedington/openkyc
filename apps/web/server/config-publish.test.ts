@@ -324,4 +324,22 @@ describe('publishing', () => {
       expect((await listed<unknown>(ws, kind))[0]?.version).toBe(current?.version);
     }
   });
+
+  it('keeps each slug to one subject type', async () => {
+    for (const kind of ['workflows', 'policies', 'questionnaires'] as const) {
+      const current = await forPeople<Record<string, unknown>>(ws, kind);
+      const body = { ...(current.definition ?? current.config), subjectType: 'business' };
+      const res = await post(ws, `/api/v1/${kind}`, body);
+      expect([kind, res.status, ((await res.json()) as { error: string }).error]).toEqual([
+        kind,
+        400,
+        'subject_type_changed',
+      ]);
+      expect((await forPeople<unknown>(ws, kind)).version).toBe(current.version);
+    }
+    // A malformed publish says which field is wrong, so the console can show it.
+    const malformed = await post(ws, '/api/v1/policies', { slug: 'kyc-standard' });
+    expect(malformed.status).toBe(400);
+    expect(((await malformed.json()) as { message: string }).message).toMatch(/^\w+: /);
+  });
 });

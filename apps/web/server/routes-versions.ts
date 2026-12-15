@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Hono } from 'hono';
+import type { z } from 'zod';
 import {
   ADMIN_ROLES,
   PolicyConfigSchema,
@@ -17,17 +18,24 @@ import {
   type TenantTx,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
-import { newestOfEach, nextVersion, ownsVersion } from './config-versions.ts';
+import { newestOfEach, nextVersion, ownsVersion, type Refusal } from './config-versions.ts';
 import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().slice(0, 12)}`;
+
+/** A refusal the console can show as it is: the first field that is wrong, and why. */
+function invalid(issues: z.core.$ZodIssue[]) {
+  const first = issues[0];
+  const where = first?.path.length ? `${first.path.join('.')}: ` : '';
+  return { error: 'validation_error', message: `${where}${first?.message ?? 'Invalid input.'}`, issues };
+}
 
 /** Why a flow cannot be published: it names a policy or questionnaire this workspace does not have. */
 async function unknownReference(
   tx: TenantTx,
   tenantId: string,
   def: WorkflowDefinition,
-): Promise<{ error: string; message: string } | null> {
+): Promise<Refusal | null> {
   if (def.policyId && !(await ownsVersion(tx, policies, tenantId, def.policyId))) {
     return { error: 'unknown_policy', message: `This workspace has no policy ${def.policyId}.` };
   }
@@ -65,14 +73,16 @@ export function registerVersionRoutes(
     const authCtx = sessionAuth(c);
     const { tenantId } = authCtx;
     const parsed = WorkflowDefinitionSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
+    if (!parsed.success) return c.json(invalid(parsed.error.issues), 400);
     const def = parsed.data;
 
     const result = await withTenant(runtime.db, tenantId, async (tx) => {
       const refused = await unknownReference(tx, tenantId, def);
       if (refused) return { refused };
+      const next = await nextVersion(tx, workflows, tenantId, def);
+      if ('refused' in next) return next;
+      const { version } = next;
       const id = newId('wf');
-      const version = await nextVersion(tx, workflows, tenantId, def.slug);
       const [row] = await tx
         .insert(workflows)
         .values({
@@ -110,12 +120,14 @@ export function registerVersionRoutes(
     const authCtx = sessionAuth(c);
     const { tenantId } = authCtx;
     const parsed = QuestionnaireTemplateSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
+    if (!parsed.success) return c.json(invalid(parsed.error.issues), 400);
     const def = parsed.data;
 
-    const row = await withTenant(runtime.db, tenantId, async (tx) => {
+    const result = await withTenant(runtime.db, tenantId, async (tx) => {
+      const next = await nextVersion(tx, questionnaires, tenantId, def);
+      if ('refused' in next) return next;
+      const { version } = next;
       const id = newId('q');
-      const version = await nextVersion(tx, questionnaires, tenantId, def.slug);
       const [inserted] = await tx
         .insert(questionnaires)
         .values({
@@ -135,9 +147,10 @@ export function registerVersionRoutes(
         actorUserId: userIdOf(authCtx),
         metadata: { questionnaireId: id, slug: def.slug, version },
       });
-      return inserted;
+      return { row: inserted };
     });
-    return c.json({ questionnaire: row }, 201);
+    if ('refused' in result) return c.json(result.refused, 400);
+    return c.json({ questionnaire: result.row }, 201);
   });
 
   app.get('/api/v1/policies', guard({ scope: 'workflows:manage' }), async (c) => {
@@ -150,12 +163,14 @@ export function registerVersionRoutes(
     const authCtx = sessionAuth(c);
     const { tenantId } = authCtx;
     const parsed = PolicyConfigSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
+    if (!parsed.success) return c.json(invalid(parsed.error.issues), 400);
     const pol = parsed.data;
 
-    const row = await withTenant(runtime.db, tenantId, async (tx) => {
+    const result = await withTenant(runtime.db, tenantId, async (tx) => {
+      const next = await nextVersion(tx, policies, tenantId, pol);
+      if ('refused' in next) return next;
+      const { version } = next;
       const id = newId('pol');
-      const version = await nextVersion(tx, policies, tenantId, pol.slug);
       const [inserted] = await tx
         .insert(policies)
         .values({
@@ -177,8 +192,9 @@ export function registerVersionRoutes(
         actorUserId: userIdOf(authCtx),
         metadata: { policyId: id, slug: pol.slug, version },
       });
-      return inserted;
+      return { row: inserted };
     });
-    return c.json({ policy: row }, 201);
+    if ('refused' in result) return c.json(result.refused, 400);
+    return c.json({ policy: result.row }, 201);
   });
 }
