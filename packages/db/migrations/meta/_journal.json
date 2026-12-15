@@ -78,6 +78,20 @@
       "when": 1797293470984,
       "tag": "0010_subject_erased_at",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797294499889,
+      "tag": "0011_drop_shared_sanctions_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797294507679,
+      "tag": "0012_sanctions_index_per_workspace",
+      "breakpoints": true
     }
   ]
 }

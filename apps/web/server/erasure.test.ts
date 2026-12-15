@@ -103,12 +103,16 @@ async function listed(ws: Workspace, subjectId: string) {
   return res.subjects.find((s) => s.id === subjectId);
 }
 
-/** Every row the workspace holds, in every table that has a tenant, as lower-case text. */
+/**
+ * Every row the workspace holds, in every table that has a tenant, as lower-case text. The workspace's
+ * own sanctions lists are left out: they are the lists, not anything about the people screened.
+ */
 async function workspaceRows(tenantId: string): Promise<Array<{ table: string; row: string }>> {
   const { pool } = t.testDb.runtime;
   const tables = await pool.query<{ table_name: string }>(
     `select table_name from information_schema.columns
-     where table_schema = 'public' and column_name = 'tenant_id' order by table_name`,
+     where table_schema = 'public' and column_name = 'tenant_id' and table_name <> 'sanctions_entries'
+     order by table_name`,
   );
   const rows: Array<{ table: string; row: string }> = [];
   for (const { table_name: table } of tables.rows) {

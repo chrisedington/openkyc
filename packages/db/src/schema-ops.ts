@@ -1,4 +1,14 @@
-import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 import type { AgentRecommendation, TraceStep } from '@openkyc/core';
 import { organizations, users } from './schema-auth.ts';
 import { cases } from './schema-cases.ts';
@@ -215,10 +225,17 @@ export const jobs = pgTable(
   ],
 );
 
+/**
+ * Each workspace's own sanctions, PEP and watchlist entries, imported by its admins. One workspace's
+ * lists never change another's screening.
+ */
 export const sanctionsEntries = pgTable(
   'sanctions_entries',
   {
-    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
     sourceList: text('source_list').notNull(),
     category: text('category').notNull(),
     entityType: text('entity_type').notNull(),
@@ -233,7 +250,7 @@ export const sanctionsEntries = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index('sanctions_norm_name_idx').on(t.normalizedName),
-    index('sanctions_source_idx').on(t.sourceList),
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    index('sanctions_tenant_source_idx').on(t.tenantId, t.sourceList),
   ],
 );

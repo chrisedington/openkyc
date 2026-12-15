@@ -46,9 +46,10 @@ export function pipelineOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): Pi
   return { allowFixtures: appEnv === 'development' || appEnv === 'test' };
 }
 
-function localSanctions(db: OpenKycDb): ScreeningAdapter {
+/** Screens against every entry the workspace imported, and nothing another workspace did. */
+function localSanctions(db: OpenKycDb, tenantId: string): ScreeningAdapter {
   return new LocalSanctionsAdapter(async () => {
-    const list = await db.select().from(sanctionsEntries).limit(5000);
+    const list = await db.select().from(sanctionsEntries).where(eq(sanctionsEntries.tenantId, tenantId));
     return list.map((e) => ({
       id: e.id,
       sourceList: e.sourceList,
@@ -113,7 +114,7 @@ export async function buildTenantAdapters(
         baseUrl: stringSetting(openSanctions.settings, 'baseUrl'),
         apiKey: credentialsOf(openSanctions.encryptedCredentials)['apiKey'],
       })
-    : localSanctions(runtime.db);
+    : localSanctions(runtime.db, tenantId);
 
   const gdelt = enabled.find((c) => c.family === 'media' && c.provider === 'gdelt-media');
   const media: MediaSearchAdapter | null = gdelt
