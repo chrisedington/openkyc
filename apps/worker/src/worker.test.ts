@@ -11,6 +11,7 @@ import {
   checks,
   evidence,
   getOrCreateTenantDek,
+  jobs,
   organizations,
   policies,
   subjects,
@@ -21,6 +22,7 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { LocalEncryptedStorageAdapter } from '@openkyc/adapters';
+import { enqueueDueRetentionPurges } from '@openkyc/pipeline';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 
@@ -376,5 +378,54 @@ describe('@openkyc/worker job handlers', () => {
       expect(stuck?.storageKey).toBe(key(stuckId));
       expect(stuck?.expiresAt).not.toBeNull();
     });
+  });
+
+  it('queues one purge for each workspace with files past their date, and no second while it waits', async () => {
+    const subId = `sub_due_${randomUUID().slice(0, 8)}`;
+    const caseId = `case_due_${randomUUID().slice(0, 8)}`;
+    await withTenant(runtime.db, tenantId, async (tx) => {
+      const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
+      await tx.insert(subjects).values({
+        id: subId,
+        tenantId,
+        kind: 'person',
+        displayName: 'Due Subject',
+        encryptedProfile: runtime.crypto.encryptJson(dek, tenantId, { fullName: 'Due Subject' }),
+      });
+      await tx.insert(cases).values({
+        id: caseId,
+        tenantId,
+        referenceCode: `KYC-${randomUUID().slice(0, 4).toUpperCase()}`,
+        subjectId: subId,
+        subjectType: 'person',
+        policyId,
+        policySnapshot: DEFAULT_KYC_POLICY,
+        workflowSnapshot: STARTER_KYC_WORKFLOW,
+        state: 'approved',
+      });
+      await tx.insert(evidence).values({
+        id: `ev_due_${randomUUID().slice(0, 8)}`,
+        tenantId,
+        caseId,
+        citationNumber: 1,
+        kind: 'document',
+        title: 'Scan past its date',
+        source: 'applicant_upload',
+        expiresAt: new Date(Date.now() - 60_000),
+      });
+    });
+    const queued = () =>
+      runtime.db
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(eq(jobs.tenantId, tenantId), eq(jobs.type, 'retention.purge'), eq(jobs.status, 'queued')));
+
+    // Nothing was past its date in 1970.
+    expect(await enqueueDueRetentionPurges(runtime, new Date('1970-01-02'))).toBe(0);
+    expect(await queued()).toHaveLength(0);
+
+    expect(await enqueueDueRetentionPurges(runtime)).toBeGreaterThanOrEqual(1);
+    await enqueueDueRetentionPurges(runtime);
+    expect(await queued()).toHaveLength(1);
   });
 });

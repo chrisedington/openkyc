@@ -92,6 +92,13 @@
       "when": 1797294507679,
       "tag": "0012_sanctions_index_per_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797299355895,
+      "tag": "0013_evidence_expiry_index",
+      "breakpoints": true
     }
   ]
 }

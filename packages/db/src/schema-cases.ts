@@ -9,6 +9,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { isNotNull } from 'drizzle-orm';
 import type {
   CaseState,
   CheckStatus,
@@ -224,6 +225,8 @@ export const evidence = pgTable(
   (t) => [
     uniqueIndex('evidence_case_citation_uidx').on(t.caseId, t.citationNumber),
     index('evidence_tenant_case_idx').on(t.tenantId, t.caseId),
+    // The retention sweep looks for files past their date across every workspace.
+    index('evidence_expires_idx').on(t.expiresAt).where(isNotNull(t.expiresAt)),
   ],
 );
 
