@@ -10,6 +10,7 @@ import { CountryCodesField } from '../components/policy/CountryCodesField.tsx';
 import { PolicyRules } from '../components/policy/PolicyRules.tsx';
 import type { ProvidersResponse } from '../components/providers/types.ts';
 import { apiFetch } from '../lib/api.ts';
+import { useDrafts } from '../lib/use-drafts.ts';
 
 interface PolicyRow {
   id: string;
@@ -22,15 +23,10 @@ interface PolicyRow {
 
 type Load = { status: 'loading' } | { status: 'failed' } | { status: 'ready' };
 
-const without = <T,>(drafts: Record<string, T>, key: string) =>
-  Object.fromEntries(Object.entries(drafts).filter(([k]) => k !== key));
-
 /** The workspace's policies, each edited as a draft and published as a new version. */
 export function PoliciesPage({ me }: { me: MePayload }) {
   const [list, setList] = useState<PolicyRow[]>([]);
   const [load, setLoad] = useState<Load>({ status: 'loading' });
-  const [slug, setSlug] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, PolicyConfig>>({});
   // Fields hold their text as typed; a new key remounts them after a discard or a publish.
   const [resets, setResets] = useState(0);
   const { busy, notice, publish } = usePublish();
@@ -41,7 +37,6 @@ export function PoliciesPage({ me }: { me: MePayload }) {
       apiFetch<{ policies: PolicyRow[] }>('/api/v1/policies')
         .then((res) => {
           setList(res.policies);
-          setSlug((prev) => prev ?? res.policies[0]?.slug ?? null);
           setLoad({ status: 'ready' });
         })
         .catch(() => setLoad({ status: 'failed' })),
@@ -74,13 +69,11 @@ export function PoliciesPage({ me }: { me: MePayload }) {
     };
   }, []);
 
+  const drafts = useDrafts(useMemo(() => list.map((p) => ({ slug: p.slug, definition: p.config })), [list]));
+  const slug = drafts.slug;
   const saved = list.find((p) => p.slug === slug);
-  const draft = slug ? (drafts[slug] ?? saved?.config) : undefined;
-  const isEdited = (s: string) => {
-    const row = list.find((p) => p.slug === s);
-    return Boolean(drafts[s] && row && JSON.stringify(drafts[s]) !== JSON.stringify(row.config));
-  };
-  const edited = slug ? isEdited(slug) : false;
+  const draft = drafts.current;
+  const edited = slug !== undefined && drafts.changed(slug);
   const issues = useMemo(() => {
     const parsed = draft ? PolicyConfigSchema.safeParse(draft) : null;
     return new Map(
@@ -88,12 +81,9 @@ export function PoliciesPage({ me }: { me: MePayload }) {
     );
   }, [draft]);
 
-  const change = (next: PolicyConfig) => {
-    if (slug) setDrafts((d) => ({ ...d, [slug]: next }));
-  };
+  const change = (next: PolicyConfig) => drafts.edit(next);
   const discard = () => {
-    if (!slug) return;
-    setDrafts((d) => without(d, slug));
+    drafts.discard();
     setResets((n) => n + 1);
   };
   const publishPolicy = async () => {
@@ -107,13 +97,13 @@ export function PoliciesPage({ me }: { me: MePayload }) {
     });
     if (!row) return;
     setList((rows) => withPublished(rows, row));
-    setDrafts((d) => without(d, row.slug));
+    drafts.published(row.slug);
     setResets((n) => n + 1);
   };
 
   return (
     <div className="p-6" data-testid="policies-page">
-      <LeaveGuard unpublished={list.filter((p) => isEdited(p.slug)).map((p) => p.name)} />
+      <LeaveGuard unpublished={drafts.unpublished.map((p) => p.name)} />
       <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">Policies</h1>
       <p className="mt-0.5 max-w-3xl text-[13px] text-ink-500">
         The rules each case is held to: when it may be approved without a person, when a second person must
@@ -167,7 +157,7 @@ export function PoliciesPage({ me }: { me: MePayload }) {
                 type="button"
                 data-testid={`select-policy-${p.slug}`}
                 aria-pressed={slug === p.slug}
-                onClick={() => setSlug(p.slug)}
+                onClick={() => drafts.select(p.slug)}
                 className={`w-full rounded-xl p-2.5 text-left transition-colors ${
                   slug === p.slug ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
                 }`}
@@ -178,7 +168,7 @@ export function PoliciesPage({ me }: { me: MePayload }) {
                 </div>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] opacity-70">
                   {p.subjectType === 'business' ? 'Businesses' : 'People'}
-                  {isEdited(p.slug) && (
+                  {drafts.changed(p.slug) && (
                     <span className="flex items-center gap-1" data-testid={`policy-edited-${p.slug}`}>
                       · <span className="size-1.5 rounded-full bg-review" /> Not published
                     </span>
