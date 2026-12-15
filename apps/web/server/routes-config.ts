@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { parseOfficialSanctionsCsv } from '@openkyc/adapters';
@@ -24,6 +24,9 @@ import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
 import { registerOpsRoutes } from './routes-ops.ts';
+
+/** Rows per insert when importing a list: official lists run to tens of thousands of entries. */
+const SANCTIONS_IMPORT_BATCH = 1000;
 
 const PROVIDER_CATALOG = [
   {
@@ -308,12 +311,14 @@ export function registerConfigRoutes(
         .from(providerConfigs)
         .where(eq(providerConfigs.tenantId, authCtx.tenantId)),
     );
-    const sanctionsCount = (await runtime.db.select({ id: sanctionsEntries.id }).from(sanctionsEntries))
-      .length;
+    const [sanctions] = await runtime.db
+      .select({ count: count() })
+      .from(sanctionsEntries)
+      .where(eq(sanctionsEntries.tenantId, authCtx.tenantId));
     return c.json({
       catalog: PROVIDER_CATALOG,
       configured: configured.map((r) => ({ ...r, hasCredentials: Boolean(r.hasCredentials) })),
-      sanctionsIndexCount: sanctionsCount,
+      sanctionsIndexCount: sanctions?.count ?? 0,
     });
   });
 
@@ -410,38 +415,52 @@ export function registerConfigRoutes(
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
 
-    const entries = parseOfficialSanctionsCsv(parsed.data.csv, parsed.data.sourceList);
-    for (const entry of entries) {
-      await runtime.db
-        .insert(sanctionsEntries)
-        .values({
-          id: entry.id,
-          sourceList: entry.sourceList,
-          category: entry.category,
-          entityType: entry.entityType,
-          primaryName: entry.primaryName,
-          normalizedName: entry.normalizedName,
-          aliases: entry.aliases,
-          birthYear: entry.birthYear ?? null,
-          nationality: entry.nationality ?? null,
-          programs: entry.programs,
-          sourceUrl: entry.sourceUrl ?? null,
-          rawRecord: { imported: true },
-        })
-        .onConflictDoNothing();
-    }
+    const { sourceList } = parsed.data;
+    // A file that lists an ID twice keeps its last row.
+    const entries = [
+      ...new Map(parseOfficialSanctionsCsv(parsed.data.csv, sourceList).map((e) => [e.id, e])).values(),
+    ];
+    const tenantId = authCtx.tenantId;
 
-    await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+    // A file is the whole list as it stands today: entries no longer in it were delisted.
+    const replaced = await withTenant(runtime.db, tenantId, async (tx) => {
+      const removed = await tx
+        .delete(sanctionsEntries)
+        .where(and(eq(sanctionsEntries.tenantId, tenantId), eq(sanctionsEntries.sourceList, sourceList)))
+        .returning({ id: sanctionsEntries.id });
+      for (let start = 0; start < entries.length; start += SANCTIONS_IMPORT_BATCH) {
+        await tx
+          .insert(sanctionsEntries)
+          .values(
+            entries.slice(start, start + SANCTIONS_IMPORT_BATCH).map((entry) => ({
+              tenantId,
+              id: entry.id,
+              sourceList: entry.sourceList,
+              category: entry.category,
+              entityType: entry.entityType,
+              primaryName: entry.primaryName,
+              normalizedName: entry.normalizedName,
+              aliases: entry.aliases,
+              birthYear: entry.birthYear ?? null,
+              nationality: entry.nationality ?? null,
+              programs: entry.programs,
+              sourceUrl: entry.sourceUrl ?? null,
+              rawRecord: { imported: true },
+            })),
+          )
+          .onConflictDoNothing();
+      }
       await appendAuditEvent(tx, {
-        tenantId: authCtx.tenantId,
+        tenantId,
         action: 'sanctions.index_imported',
         actorKind: 'operator',
         actorUserId: userIdOf(authCtx),
-        metadata: { sourceList: parsed.data.sourceList, count: entries.length },
+        metadata: { sourceList, count: entries.length, replaced: removed.length },
       });
+      return removed.length;
     });
 
-    return c.json({ imported: entries.length });
+    return c.json({ imported: entries.length, replaced });
   });
 
   registerOpsRoutes(app, runtime, auth, config);

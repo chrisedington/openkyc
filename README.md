@@ -45,7 +45,7 @@ It runs on a single host with Postgres, with your data providers and your choice
 
 - **KYC**: identity documents with ICAO machine-readable zone (MRZ) validation, selfie/liveness step, proof of address, dynamic conditional questionnaires, device & IP intelligence and screening.
 - **KYB**: free global registry adapters (UK Companies House, GLEIF, France Annuaire des Entreprises, EU VIES VAT), recursive beneficial ownership resolution through holding companies, website activity checks and screening of every officer and owner.
-- **Screening**: local Postgres sanctions index (OFAC, UN, EU, UK OFSI) plus optional OpenSanctions / self-hosted `yente` and GDELT adverse media, with each possible match laid out for a person to confirm or dismiss.
+- **Screening**: OpenSanctions or a self-hosted `yente`, or a local Postgres index of the sanctions lists each workspace imports, plus optional GDELT adverse media, with each possible match laid out for a person to confirm or dismiss.
 - **Agentic investigation**: hybrid System One decision models (TypeSafe Jev) for calibrated triage plus provider-neutral LLMs (OpenRouter, Vercel AI Gateway or local Ollama) with deterministic offline fallbacks and code-enforced evidence citations.
 - **Workflows, questionnaires and policies as code**: Simple and Advanced branching workflow builder, dynamic conditional questionnaires with custom risk/status rules, and versioned JSON policies.
 - **Case management**: queues, reviewer assignment, second approvals (4-eyes), requests for information (RFI) and replayable agent traces.

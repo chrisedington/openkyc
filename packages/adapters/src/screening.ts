@@ -27,19 +27,24 @@ export class LocalSanctionsAdapter implements ScreeningAdapter {
     family: 'screening',
     name: 'Local Official Sanctions Index',
     description:
-      'Zero-cost fuzzy screening against synced OFAC, UN, EU, and UK OFSI watchlists stored in PostgreSQL.',
+      'Fuzzy screening against the sanctions, PEP and watchlist files a workspace imports, stored in PostgreSQL.',
     costTier: 'free',
     requiresCredentials: false,
   };
 
-  private readonly loader: () => Promise<LocalWatchlistEntry[]>;
+  private readonly load: () => Promise<LocalWatchlistEntry[]>;
+  private entries: Promise<LocalWatchlistEntry[]> | null = null;
 
+  /**
+   * `loader` reads the whole list. An adapter lives for one investigation, which screens the subject
+   * and each officer and owner, so the list is read once and shared by every screen.
+   */
   constructor(loader: () => Promise<LocalWatchlistEntry[]>) {
-    this.loader = loader;
+    this.load = () => (this.entries ??= loader());
   }
 
   async coverage(): Promise<ScreeningCoverage> {
-    const entries = await this.loader();
+    const entries = await this.load();
     if (entries.length === 0) {
       return { ready: false, detail: 'No sanctions list has been imported into the local index.' };
     }
@@ -49,7 +54,7 @@ export class LocalSanctionsAdapter implements ScreeningAdapter {
 
   async screen(query: ScreeningQuery): Promise<ScreeningCandidate[]> {
     const threshold = query.minScore ?? 0.78;
-    const entries = await this.loader();
+    const entries = await this.load();
     const candidates: ScreeningCandidate[] = [];
 
     for (const entry of entries) {
