@@ -27,6 +27,7 @@ const inQueue = (p: PolicyConfig, overrides: Partial<CaseSnapshot> = {}): CaseSn
   pendingOutcome: null,
   incomplete: false,
   policy: p,
+  secondApprovalReasons: [],
   ...overrides,
 });
 

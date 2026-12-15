@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
+import { returnAsSecondReviewer } from './case-review.ts';
 import { expectListsReadOnly } from './lists.ts';
 
 /** Invites an address from the Team tab and returns the path of the link the console hands over. */
@@ -18,10 +19,11 @@ async function inviteFromTeamTab(page: Page, email: string, role: string): Promi
 
 /**
  * The owner, already past step-up on Settings, invites a senior reviewer. On a phone, she opens the
- * link, signs in with a code sent to the invited address, and joins. The owner, signed in as
- * someone else, is told the link is not hers. A second invitation, withdrawn, stops working.
+ * link, signs in with a code sent to the invited address, joins, and returns the decision that
+ * was waiting for a second reviewer. The owner, signed in as someone else, is told the link is not
+ * hers. A second invitation, withdrawn, stops working.
  */
-export async function inviteTeammate(page: Page, browser: Browser): Promise<void> {
+export async function inviteTeammate(page: Page, browser: Browser, waitingCase: string): Promise<void> {
   await page.getByTestId('settings-tab-team').click();
   await expect(page.getByTestId('team-members')).toContainText('(you)');
   await expect(page.getByTestId('team-invite-form')).toContainText('It is just you so far');
@@ -65,6 +67,7 @@ export async function inviteTeammate(page: Page, browser: Browser): Promise<void
   await expect(nina).toHaveURL(/\/cases$/);
   await expect(nina.getByTestId('user-avatar-link')).toHaveText('NB');
   await expectListsReadOnly(nina, 'EU Consolidated Sanctions (Fixture)');
+  await returnAsSecondReviewer(nina, waitingCase);
 
   // The owner sees her in the team; a second invitation, withdrawn, stops working.
   await page.goto('/settings?tab=team');

@@ -137,6 +137,8 @@ export const cases = pgTable(
     riskLevel: text('risk_level').$type<RiskLevel>().notNull().default('low'),
     riskScore: integer('risk_score').notNull().default(0),
     incomplete: boolean('incomplete').notNull().default(false),
+    /** Why the case's questionnaire or flow rules need a second reviewer. Rewritten by each investigation. */
+    secondApprovalReasons: jsonb('second_approval_reasons').$type<string[]>().notNull().default([]),
     policyId: text('policy_id').references(() => policies.id, { onDelete: 'set null' }),
     policySnapshot: jsonb('policy_snapshot').$type<PolicyConfig>().notNull(),
     workflowId: text('workflow_id').references(() => workflows.id, { onDelete: 'set null' }),

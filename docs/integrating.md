@@ -202,7 +202,7 @@ The case must be waiting in the review queue. The answer is the new status, or o
 
 Declines have no screening rules: declining is always the cautious direction. They do need the case in the queue. To stop a case that has not got there yet, withdraw it (section 6).
 
-When the policy needs a second approver, the answer has `"pendingSecondApproval": true` and the status stays `in_review` until someone confirms it in the console.
+When the policy or one of the case's rules needs a second approver, the answer has `"pendingSecondApproval": true` and the status stays `in_review` until someone confirms it in the console. A rule asks for one when the applicant's answers trigger it, such as the starter questionnaire's rule for a declared public role (PEP), so a decision your staff record for that applicant always waits for a senior reviewer, an admin or an owner in OpenKYC.
 
 ## 6. Other calls
 

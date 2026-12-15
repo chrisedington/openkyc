@@ -21,6 +21,7 @@ function makeCase(overrides: Partial<CaseSnapshot> = {}): CaseSnapshot {
     pendingOutcome: null,
     incomplete: false,
     policy: DEFAULT_KYC_POLICY,
+    secondApprovalReasons: [],
     ...overrides,
   };
 }
@@ -74,6 +75,7 @@ describe('Case lifecycle state machine', () => {
         riskLevel: 'low',
         possibleMatchCount: 0,
         confirmedSanctionsCount: 0,
+        reviewReasons: [],
       },
       { kind: 'worker' },
       now,
@@ -88,6 +90,7 @@ describe('Case lifecycle state machine', () => {
         riskLevel: 'low',
         possibleMatchCount: 1,
         confirmedSanctionsCount: 0,
+        reviewReasons: [],
       },
       { kind: 'worker' },
       now,
@@ -102,6 +105,7 @@ describe('Case lifecycle state machine', () => {
         riskLevel: 'low',
         possibleMatchCount: 0,
         confirmedSanctionsCount: 0,
+        reviewReasons: [],
       },
       { kind: 'worker' },
       now,

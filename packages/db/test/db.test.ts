@@ -109,6 +109,7 @@ describe('PostgreSQL schema, tenant scoping, append-only audit log, jobs, and tr
           riskLevel: 'medium',
           possibleMatchCount: 1,
           confirmedSanctionsCount: 0,
+          reviewReasons: [],
         },
         { kind: 'worker' },
       );

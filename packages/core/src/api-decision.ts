@@ -1,5 +1,5 @@
 import type { CheckReasonCode } from './reason-codes.ts';
-import { hasText, makeSuccess, needsSecondApproval } from './state-machine-effects.ts';
+import { hasText, makeSuccess, needsSecondApproval, ruleReasonsOf } from './state-machine-effects.ts';
 import type { CheckStatus } from './types.ts';
 import type {
   CaseEvent,
@@ -110,13 +110,21 @@ export function decideThroughApi(
     decidedBy: event.decidedBy.trim(),
     apiKeyId: event.apiKeyId,
   };
-  if (needsSecondApproval(current.policy, event.outcome, event.riskLevel, event.hasConfirmedSanctions)) {
+  if (
+    needsSecondApproval(
+      current.policy,
+      event.outcome,
+      event.riskLevel,
+      event.hasConfirmedSanctions,
+      current.secondApprovalReasons,
+    )
+  ) {
     return makeSuccess(current, 'awaiting_second_approval', event, actor, now, {
       claimedByUserId: null,
       firstReviewerUserId: null,
       pendingOutcome: event.outcome,
       reason,
-      auditMetadata: { ...audit, proposedOutcome: event.outcome },
+      auditMetadata: { ...audit, proposedOutcome: event.outcome, ...ruleReasonsOf(current) },
     });
   }
   return makeSuccess(current, event.outcome, event, actor, now, {

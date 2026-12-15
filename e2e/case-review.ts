@@ -1,15 +1,23 @@
 import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 
+/** A case action, in the header at the top of the page or in the bar that replaces it further down. */
+const visibleAction = (page: Page, testId: string) =>
+  page.locator(`[data-testid="${testId}"], [data-testid="${testId}-dock"]`).filter({ visible: true }).first();
+
+const queueRow = (page: Page) =>
+  page.locator('[data-testid^="case-row-"]', { hasText: 'Anna Maria Eriksson' });
+
 /**
  * A reviewer works the specimen passport case the applicant test just finished: finds it in the
- * queue by why it waits, reads the photos against the application, checks the audit chain, then at
- * phone width asks the applicant for more and finally withdraws the case.
+ * queue by why it waits, reads the photos against the application and checks the audit chain. The
+ * applicant declared a public role, so approving waits for a second reviewer, and the workspace has
+ * none yet. Returns the case's address.
  */
-export async function reviewPersonCase(page: Page): Promise<void> {
+export async function reviewPersonCase(page: Page): Promise<string> {
   // The queue says why the case waits, and catches up by itself once the checks finish.
   await page.goto('/cases');
-  const row = page.locator('[data-testid^="case-row-"]', { hasText: 'Anna Maria Eriksson' });
+  const row = queueRow(page);
   const reasons = row.locator('[data-testid^="queue-reasons-"]');
   await expect(reasons).toContainText('Specimen document', { timeout: 30_000 });
   await expect(reasons).not.toContainText('Checking');
@@ -47,8 +55,52 @@ export async function reviewPersonCase(page: Page): Promise<void> {
   await page.getByTestId('activity-list').scrollIntoViewIfNeeded();
   await maybeShot(page, '10g-case-activity-consent.png', { fullPage: false });
 
+  // The declared public role needs a second reviewer. Alone in the workspace, the reviewer is told
+  // before deciding that nobody could confirm it yet.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByTestId('approve-case-button').click();
+  await expect(page.getByTestId('second-reviewer-note')).toContainText('self-declared PEP status');
+  await expect(page.getByTestId('second-reviewer-nobody')).toBeVisible();
+  await maybeShot(page, '10g2-second-reviewer-desktop.png', { fullPage: false });
+  await page.getByTestId('decision-reason-input').fill('Documents and answers are consistent.');
+  await page.getByTestId('confirm-decision-button').click();
+  const waiting = page.getByTestId('case-banner-second-approval');
+  await expect(waiting).toContainText('You proposed this');
+  await expect(waiting.getByTestId('case-second-approval-reasons')).toContainText('self-declared PEP status');
+  await expect(waiting.getByTestId('second-reviewer-nobody')).toBeVisible();
+  await maybeShot(page, '10g3-second-approval-waiting-desktop.png', { fullPage: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await maybeShot(page, '10g4-second-approval-waiting-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  return page.url();
+}
+
+/** A senior reviewer, on a phone, sees why the decision waits for them and returns it with a reason. */
+export async function returnAsSecondReviewer(page: Page, caseUrl: string): Promise<void> {
+  await page.goto(caseUrl);
+  await expect(page.getByTestId('case-second-approval-reasons')).toContainText('self-declared PEP status');
+  await expect(page.getByTestId('second-reviewer-nobody')).toHaveCount(0);
+  await visibleAction(page, 'second-approval-disagree').click();
+  await page.getByTestId('decision-reason-input').fill('Please ask for proof of address first.');
+  await maybeShot(page, '10g5-second-reviewer-return-mobile.png', { fullPage: false });
+  await page.getByTestId('confirm-decision-button').click();
+  await expect(page.getByTestId('case-banner-second-approval')).toBeHidden();
+}
+
+/**
+ * Back with the case the second reviewer returned: at phone width the reviewer sees the second
+ * reviewer is there now, asks the applicant for more, and finally withdraws the case.
+ */
+export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<void> {
+  await page.goto(caseUrl);
+  const row = queueRow(page);
   // At phone width the actions follow the reader in a bar at the bottom.
   await page.setViewportSize({ width: 390, height: 844 });
+  await visibleAction(page, 'approve-case-button').click();
+  await expect(page.getByTestId('second-reviewer-note')).toContainText('self-declared PEP status');
+  await expect(page.getByTestId('second-reviewer-nobody')).toHaveCount(0);
+  await maybeShot(page, '10g6-second-reviewer-note-mobile.png', { fullPage: false });
+  await page.getByTestId('decision-reason-input').press('Escape');
   await page.evaluate(() => window.scrollTo(0, 0));
   await maybeShot(page, '10h-person-case-top-mobile.png', { fullPage: false });
   await page.getByTestId('case-section-identity').scrollIntoViewIfNeeded();

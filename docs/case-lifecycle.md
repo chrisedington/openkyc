@@ -42,22 +42,24 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | `awaiting_applicant` | `applicant_submitted` | `investigating` | applicant, API | required inputs present |
 | `awaiting_applicant` | `applicant_timed_out` | `expired` | scheduler | |
 | `investigating` | `investigation_completed` | `ready_for_review` | worker | |
-| `investigating` | `investigation_completed` | `approved` | worker | policy allows auto-approval for this risk; no possible matches; every check passed |
+| `investigating` | `investigation_completed` | `approved` | worker | policy allows auto-approval for this risk; no possible matches; every check passed; no questionnaire or flow rule sent it to a person |
 | `investigating` | `information_needed` | `awaiting_applicant` | worker | policy allows automatic requests |
 | `investigating` | `investigation_timed_out` | `ready_for_review` | scheduler | sets `incomplete` flag |
 | `ready_for_review` | `claimed` | `in_review` | reviewer | reviewer has the role for this queue |
-| `ready_for_review` | `api_decided` | `approved` / `declined` | API key, for a person the business names | policy allows API decisions (and approvals, for an approval); written reason; an approval has no possible or confirmed sanctions match, a finished investigation and finished screening; policy needs no second approver |
-| `ready_for_review` | `api_decided` | `awaiting_second_approval` | API key, for a person the business names | as above; policy needs a second approver |
+| `ready_for_review` | `api_decided` | `approved` / `declined` | API key, for a person the business names | policy allows API decisions (and approvals, for an approval); written reason; an approval has no possible or confirmed sanctions match, a finished investigation and finished screening; neither the policy nor the case's rules need a second approver |
+| `ready_for_review` | `api_decided` | `awaiting_second_approval` | API key, for a person the business names | as above; the policy or the case's rules need a second approver |
 | `in_review` | `released` | `ready_for_review` | reviewer | |
 | `in_review` | `claim_expired` | `ready_for_review` | scheduler | |
 | `in_review` | `information_requested` | `awaiting_applicant` | reviewer | written reason |
-| `in_review` | `decided` | `approved` / `declined` | reviewer | written reason; policy needs no second approver |
-| `in_review` | `decided` | `awaiting_second_approval` | reviewer | written reason; policy needs a second approver |
+| `in_review` | `decided` | `approved` / `declined` | reviewer | written reason; neither the policy nor the case's rules need a second approver |
+| `in_review` | `decided` | `awaiting_second_approval` | reviewer | written reason; the policy or the case's rules need a second approver |
 | `awaiting_second_approval` | `confirmed` | `approved` / `declined` | second approver | not the first reviewer |
 | `awaiting_second_approval` | `disagreed` | `in_review` | second approver | written reason; returns to the first reviewer |
 | any non-final | `withdrawn` | `withdrawn` | operator, API | written reason |
 
 A decline never happens automatically. A case with a confirmed sanctions match can only be decided by a person.
+
+A questionnaire rule (`require_second_approval`) or a flow branch (`require_second_approval`) can ask for a second approver whatever the policy says. Each investigation stores those rules' reasons on the case (`second_approval_reasons`), replacing what an earlier run stored, and every decision on the case, in the console or through the API, then waits for a second approver. A flow branch that routes the case to review (`route_review`, or `require_second_approval`) stops automatic approval even when every check passed. `secondApprovalReasons` in `packages/core/src/state-machine-effects.ts` is the one place that says why a decision needs a second approver; the console uses it to say so before the reviewer decides. See [ADR 0025](decisions/0025-rules-that-need-a-second-approver.md).
 
 `api_decided` records a decision a person made in the business's own system ([ADR 0013](decisions/0013-decisions-from-the-business-system.md)). It applies only to a case in the queue: a case a reviewer has claimed is theirs, and the API is refused with `claimed_by_reviewer`.
 
