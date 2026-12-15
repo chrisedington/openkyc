@@ -50,6 +50,7 @@ export async function persistInvestigation(
         evidenceIds: c.evidenceIds,
         riskPoints: c.riskPoints,
         warnings: c.warnings,
+        reasonCodes: c.reasonCodes,
         data: c.data,
       })),
     );

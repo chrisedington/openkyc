@@ -284,6 +284,32 @@ describe('ICAO 9303 MRZ validation', () => {
     });
     expect(mismatch.matched).toBe(false);
     expect(mismatch.mismatches.length).toBe(2);
+    expect(mismatch.mismatchedFields).toEqual(['fullName', 'dateOfBirth']);
+  });
+
+  it('compares the issuing country the application expects with the MRZ', () => {
+    const res = validateMrz([...ICAO_SPECIMEN_MRZ_TD3], new Date('2026-12-14T00:00:00Z'));
+    const declared = { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12' };
+    expect(crossCheckMrzAgainstProfile(res, { ...declared, idCountry: 'UTO' })).toMatchObject({
+      matched: true,
+      mismatchedFields: [],
+    });
+    const other = crossCheckMrzAgainstProfile(res, { ...declared, idCountry: 'NLD' });
+    expect(other.matched).toBe(false);
+    expect(other.mismatchedFields).toEqual(['idCountry']);
+    expect(other.mismatches[0]).toMatch(/NLD.*UTO/);
+    // Germany writes its code as a single letter in the MRZ.
+    expect(crossCheckMrzAgainstProfile({ ...res, issuingState: 'D' }, { idCountry: 'DEU' }).matched).toBe(
+      true,
+    );
+  });
+
+  it('finds the ID number given in the document number or the optional data', () => {
+    const res = validateMrz([...ICAO_SPECIMEN_MRZ_TD3], new Date('2026-12-14T00:00:00Z'));
+    for (const idNumber of ['L898902C3', 'ze 184226b']) {
+      expect(crossCheckMrzAgainstProfile(res, { idNumber }).matched).toBe(true);
+    }
+    expect(crossCheckMrzAgainstProfile(res, { idNumber: 'X1234567' }).mismatchedFields).toEqual(['idNumber']);
   });
 });
 

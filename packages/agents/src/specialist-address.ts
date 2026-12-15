@@ -30,6 +30,10 @@ export function proofOfAddressCheck(
     evidenceIds: [ev.id, poa.id],
     riskPoints: 0,
     warnings: problems.length > 0 ? [`Photo quality: ${problems.join(', ')}.`] : [],
+    reasonCodes:
+      problems.length > 0
+        ? ['PROOF_OF_ADDRESS_NOT_READ', 'DOCUMENT_PHOTO_QUALITY_POOR']
+        : ['PROOF_OF_ADDRESS_NOT_READ'],
     data: { notRead: 'not_supported', maxAgeDays: maxAge, qualityProblems: problems },
   };
 }

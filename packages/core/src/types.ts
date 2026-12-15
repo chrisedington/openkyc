@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CheckReasonCodeSchema } from './reason-codes.ts';
 
 export const CASE_STATES = [
   'awaiting_applicant',
@@ -102,6 +103,11 @@ export const PersonProfileSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   nationality: z.string().min(2).max(3).optional(),
+  /** ICAO alpha-3 code of the country that issued the identity document the applicant is expected to use. */
+  idCountry: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
   /** The national ID or document number the applicant gave, compared with what the server reads. */
   idNumber: z.string().min(1).max(40).optional(),
   email: z.email().optional(),
@@ -210,6 +216,11 @@ export const CheckResultSchema = z.object({
   evidenceIds: z.array(z.string()).default([]),
   riskPoints: z.number().min(0).max(100).default(0),
   warnings: z.array(z.string()).default([]),
+  /**
+   * Why the check did not pass, as codes from `CHECK_REASON_CODES`. A pass carries a code only for a
+   * finding that did not block it.
+   */
+  reasonCodes: z.array(CheckReasonCodeSchema).default([]),
   data: z.record(z.string(), z.unknown()).default({}),
 });
 export type CheckResult = z.infer<typeof CheckResultSchema>;
