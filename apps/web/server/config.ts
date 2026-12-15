@@ -58,6 +58,21 @@ function list(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
+/**
+ * An http(s) address written the way a browser sends it in `Origin`, and the way links are built
+ * from `APP_URL`: lower-case host, no default port, no path. A Better Auth pattern (with `*` or `?`)
+ * and anything else is kept as written.
+ */
+function asOrigin(value: string): string {
+  if (/[*?]/.test(value)) return value;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : value;
+  } catch {
+    return value;
+  }
+}
+
 export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const rawEnv = (env['APP_ENV'] ?? env['NODE_ENV'] ?? 'development').toLowerCase();
   const appEnv: ServerConfig['appEnv'] =
@@ -119,14 +134,26 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
 
   const signUp = signUpFromEnv(env, deploymentMode, registrationMode, appEnv);
 
+  // The console's own address is a URL, never a pattern: only its origin is trusted, whatever path or
+  // query it carries.
+  const appOrigin = URL.canParse(appUrl) ? new URL(appUrl).origin : appUrl;
   const trustedOrigins = [
-    ...new Set([
-      appUrl,
-      ...(appEnv !== 'production'
-        ? ['http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173', 'http://127.0.0.1:3000']
-        : []),
-      ...extraOrigins,
-    ]),
+    ...new Set(
+      [
+        appOrigin,
+        ...(appEnv !== 'production'
+          ? [
+              'http://localhost:5173',
+              'http://localhost:3000',
+              'http://127.0.0.1:5173',
+              'http://127.0.0.1:3000',
+            ]
+          : []),
+        ...extraOrigins.map(asOrigin),
+      ]
+        // `null` is the origin of sandboxed frames and local files: any page can send it.
+        .filter((origin) => origin !== 'null'),
+    ),
   ];
 
   return {

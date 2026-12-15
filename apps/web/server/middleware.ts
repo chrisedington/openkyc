@@ -67,6 +67,26 @@ function contentSecurityPolicy(config: ServerConfig, path: string): string {
   ].join('; ');
 }
 
+const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * Refuses a write sent by a page on another origin. Session cookies are SameSite=Lax, which still
+ * sends them from a sibling subdomain, and a plain-text form post needs no CORS preflight; the
+ * browser names the sending page in `Origin`, so that is what is checked. A request without one
+ * did not come from a page (an API client, a provider's callback) and is left to the route's own
+ * authentication.
+ */
+export function sameOriginWrites(config: Pick<ServerConfig, 'trustedOrigins'>): MiddlewareHandler {
+  const trusted = new Set(config.trustedOrigins);
+  return async (c, next) => {
+    const origin = c.req.header('origin');
+    if (WRITES.has(c.req.method) && origin !== undefined && !trusted.has(origin)) {
+      return c.json({ error: 'cross_origin', message: 'This request came from another site.' }, 403);
+    }
+    await next();
+  };
+}
+
 export function securityHeadersMiddleware(config: ServerConfig): MiddlewareHandler {
   return async (c, next) => {
     const requestId = crypto.randomUUID();

@@ -5,7 +5,7 @@ import { cors } from 'hono/cors';
 import { createDb, runMigrations, type DbRuntime } from '@openkyc/db';
 import { CLIENT_IP_HEADER, createAuth, type OpenKycAuth } from './auth.ts';
 import { loadServerConfig, type ServerConfig } from './config.ts';
-import { clientIp, securityHeadersMiddleware, type AppVariables } from './middleware.ts';
+import { clientIp, sameOriginWrites, securityHeadersMiddleware, type AppVariables } from './middleware.ts';
 import { registerApplicantConsentRoutes } from './routes-applicant-consent.ts';
 import { registerApplicantDocumentRoutes } from './routes-applicant-documents.ts';
 import { registerApplicantLivenessRoutes } from './routes-applicant-liveness.ts';
@@ -65,6 +65,7 @@ export async function createServer(options?: {
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
+  app.use('/api/*', sameOriginWrites(config));
 
   // The organization plugin keeps the workspace, member and invitation tables in Better Auth's
   // shape, but its own endpoints are closed: they would rename, re-role or delete a workspace with
