@@ -108,6 +108,8 @@ OpenKYC sends nothing to its authors and runs no analytics. Outbound connections
 
 Webhooks, providers and website checks reach only public addresses. OpenKYC resolves the host name itself and connects to an address it checked, so a name that points at a private network, loopback or a cloud metadata service is refused, however the DNS record changes. If a webhook receiver runs on your own network, list that network in `OUTBOUND_ALLOWED_NETWORKS` as CIDR ranges, such as `172.18.0.0/16` for a Docker network. Leave it empty in `cloud` mode, where every workspace's webhooks could reach it. Metadata addresses stay refused either way ([ADR 0024](decisions/0024-outbound-address-checks.md)).
 
+Model requests do not go through these checks; instead, no workspace chooses where they go. They reach OpenRouter, Vercel AI Gateway and TypeSafe at their own addresses with the workspace's own key, and Ollama at the instance's `OLLAMA_BASE_URL`, which may be on your network. Keys set in the instance's environment are never used for a workspace.
+
 ONNX Runtime, which runs the face models, would send usage telemetry to Microsoft unless `ORT_DISABLE_TELEMETRY=1` is set when it loads. The image sets it. Outside Docker, keep it in `.env` and in the environment of any process you start yourself. If it is missing, the face checks stay off rather than load with telemetry, and those checks go to a person. The vision self-check fails when the switch is missing.
 
 ## Sanctions lists
@@ -144,7 +146,7 @@ Nothing needs a model. Without one, built-in rules make four judgments in each i
 The **Models** section of **Providers** says who makes them now. An admin can change it:
 
 - **TypeSafe Jev** answers the judgments with calibrated probabilities. It needs an API key and cannot be turned on without one.
-- **OpenRouter**, **Vercel AI Gateway** and **Ollama** reach text models. Under each, a summary model writes the reviewer summary, and up to three judging models answer the judgments. OpenRouter and Vercel AI Gateway need a key before their models can be chosen. Ollama needs no key. Set `OLLAMA_BASE_URL` to your Ollama server's OpenAI-compatible address as the `web` and `worker` containers reach it, such as `http://ollama:11434/v1` for an `ollama` service on the same Docker network. Inside a container, `127.0.0.1` is the container itself.
+- **OpenRouter**, **Vercel AI Gateway** and **Ollama** reach text models. Under each, a summary model writes the reviewer summary, and up to three judging models answer the judgments. OpenRouter and Vercel AI Gateway need a key before their models can be chosen. Ollama needs no key. Every workspace's Ollama models use the one server at `OLLAMA_BASE_URL`: its OpenAI-compatible address as the `web` and `worker` containers reach it, such as `http://ollama:11434/v1` for an `ollama` service on the same Docker network. Left empty, it is `http://127.0.0.1:11434/v1`, which inside a container is the container itself.
 
 With two or more judges, each is asked every question and the most cautious answer counts, so any one of them can send a check to a person ([ADR 0028](decisions/0028-decision-models-answer-together.md)). If a judge does not answer, or is set up but cannot be asked, the checks that needed it go to a person with the reason code `DECISION_MODEL_UNAVAILABLE`, and the page names the judge and why. Every member can see who judges; only admins change it, and every change is recorded in the audit log.
 
