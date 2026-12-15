@@ -4,6 +4,7 @@ import {
   ROLES_BY_ACCESS,
   ROLE_COPY,
   TENANT_ROLES,
+  canGrantRole,
   checkMemberChange,
   invitationStateOf,
   invitationTransition,
@@ -59,6 +60,13 @@ describe('member changes', () => {
     expect(checkMemberChange({ actorRole: 'owner', from: 'owner', to: null, ownerCount: 2 })).toEqual({
       ok: true,
     });
+  });
+
+  it('lets admins grant roles, and only owners grant owner', () => {
+    expect(canGrantRole('admin', 'senior_reviewer')).toBe(true);
+    expect(canGrantRole('admin', 'owner')).toBe(false);
+    expect(canGrantRole('owner', 'owner')).toBe(true);
+    expect(canGrantRole('senior_reviewer', 'viewer')).toBe(false);
   });
 
   it('describes every role', () => {
