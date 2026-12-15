@@ -67,7 +67,7 @@ export async function expectEachModelsAnswer(page: Page, browser: Browser): Prom
   await page.goto('/policies');
   const judging = page.getByTestId('policy-judging-models');
   await expect(judging).toHaveAttribute('data-enough', 'true');
-  await expect(judging).toContainText('2 models are set up to judge.');
+  await expect(judging).toContainText('2 models can judge.');
   await expect(page.getByTestId('policy-judging-models-link')).toHaveCount(0);
   await judging.scrollIntoViewIfNeeded();
   await maybeShot(page, '08e-policy-consensus-two-models-desktop.png', { fullPage: false });

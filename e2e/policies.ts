@@ -46,11 +46,14 @@ async function consensusNeedsModels(page: Page): Promise<void> {
   const judges = page.getByTestId('policy-judging-models');
   await expect(rule).not.toBeChecked();
   await expect(judges).toHaveAttribute('data-enough', 'false');
-  await expect(judges).toHaveText(/^No model is set up to judge; the built-in rules do\./);
+  await expect(judges).toHaveText(/^No model can judge; the built-in rules do\./);
   await rule.check();
   await expect(judges).toHaveAttribute('data-short', 'true');
-  await expect(judges).toHaveText(/^No model is set up to judge, so every case waits for a person\./);
-  await expect(page.getByTestId('policy-judging-models-link')).toHaveAttribute('href', '/providers');
+  await expect(judges).toHaveText(/^No model can judge, so every case waits for a person\./);
+  const link = page.getByTestId('policy-judging-models-link');
+  await expect(link).toHaveAttribute('href', '/providers');
+  // Providers opens in another tab, so the unpublished rule stays.
+  await expect(link).toHaveAttribute('target', '_blank');
   await rule.scrollIntoViewIfNeeded();
   await maybeShot(page, '16d-policy-consensus-no-models-desktop.png', { fullPage: false });
   await page.setViewportSize({ width: 390, height: 844 });

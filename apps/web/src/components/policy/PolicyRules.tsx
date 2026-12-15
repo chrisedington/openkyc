@@ -85,7 +85,7 @@ export function PolicyRules(props: {
           onChange={(next) => auto({ requireConsensus: next })}
           testId="policy-require-consensus"
         >
-          <JudgesSetUp count={props.judgingModels} required={requireConsensus} />
+          <JudgesSetUp count={props.judgingModels} required={requireConsensus && p.autoApprove.enabled} />
         </PolicyToggle>
       </PolicySection>
 
