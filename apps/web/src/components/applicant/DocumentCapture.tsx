@@ -158,7 +158,7 @@ export function DocumentCapture(props: {
   const keepFocus = useKeepFocus(() => retakeRef.current ?? buttonsRef.current?.querySelector('button'));
 
   return (
-    <div className="space-y-2.5" data-testid={`capture-${props.slot}`} onFocus={keepFocus.onFocus}>
+    <div className="space-y-2.5" data-testid={`capture-${props.slot}`} {...keepFocus}>
       <input
         ref={cameraRef}
         id={`${inputId}-camera`}

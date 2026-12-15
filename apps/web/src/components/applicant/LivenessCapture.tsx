@@ -252,7 +252,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
       <div
         className="fade-in flex flex-col items-center rounded-2xl bg-approved-soft px-6 py-8 text-center"
         data-testid="liveness-passed"
-        onFocus={keepFocus.onFocus}
+        {...keepFocus}
       >
         <span className="capture-pop flex size-14 items-center justify-center rounded-full bg-approved text-white">
           <Check size={28} strokeWidth={2.5} />
@@ -269,7 +269,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
       <div
         className="fade-in flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-8 text-center"
         data-testid="liveness-handed-off"
-        onFocus={keepFocus.onFocus}
+        {...keepFocus}
       >
         <span className="capture-pop flex size-14 items-center justify-center rounded-full bg-white text-brand shadow-sm">
           <UserCheck size={26} />
@@ -287,7 +287,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
     const pose = phase.steps[phase.stepIndex] ?? 'center';
     const hint = HINT_COPY[phase.hint];
     return (
-      <div className="space-y-3" data-testid="liveness-running" onFocus={keepFocus.onFocus}>
+      <div className="space-y-3" data-testid="liveness-running" {...keepFocus}>
         <div className="relative mx-auto aspect-[3/4] w-full max-w-[340px] overflow-hidden rounded-3xl bg-ink-950">
           <video
             ref={videoRef}
@@ -362,7 +362,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
 
   const problem = phase.kind === 'retry' || phase.kind === 'camera_error' ? phase.reason : null;
   return (
-    <div className="space-y-4" data-testid="liveness-intro" onFocus={keepFocus.onFocus}>
+    <div className="space-y-4" data-testid="liveness-intro" {...keepFocus}>
       <div className="flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-7 text-center">
         <span className="flex size-14 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">
           {phase.kind === 'camera_error' ? <VideoOff size={26} /> : <ScanFace size={28} />}
