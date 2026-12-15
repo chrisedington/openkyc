@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API_SCOPES, CONSENT_NOTICE_VERSION } from '@openkyc/core';
@@ -32,6 +32,36 @@ const upload = (who: Member, bytes: Buffer, type: string) => {
 };
 
 const errorOf = async (res: Response) => ((await res.json()) as { error: string }).error;
+
+/** Opens a case for an invented person through the API and returns its applicant token. */
+async function openCase(tenantId: string): Promise<string> {
+  const key = await t.createApiKey(tenantId, [...API_SCOPES]);
+  const res = await t.request(
+    '/api/v1/cases',
+    withAuth(
+      { apiKey: key },
+      { method: 'POST', body: { subjectType: 'person', person: { fullName: 'Anna Maria Eriksson' } } },
+    ),
+  );
+  return ((await res.json()) as { applicantToken: string }).applicantToken;
+}
+
+interface ApplicantFlow {
+  brand: Record<string, unknown>;
+  consent: {
+    given: boolean;
+    noticeSha256: string;
+    notice: { version: number; privacyPolicy: string | null };
+  };
+}
+const applicantFlow = async (token: string) =>
+  (await (await t.request(`/api/applicant/${token}`)).json()) as ApplicantFlow;
+const agree = (token: string, noticeSha256: string) =>
+  t.request(`/api/applicant/${token}/consent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ noticeSha256 }),
+  });
 
 const actionsIn = async (tenantId: string) =>
   (
@@ -140,24 +170,43 @@ describe('workspace branding', () => {
       brandColor: '#7C3AED',
       privacyPolicyUrl: 'https://shown.example.com/privacy',
     });
-    const key = await t.createApiKey(tenantId, [...API_SCOPES]);
-    const created = (await (
-      await t.request(
-        '/api/v1/cases',
-        withAuth(
-          { apiKey: key },
-          { method: 'POST', body: { subjectType: 'person', person: { fullName: 'Anna Maria Eriksson' } } },
-        ),
-      )
-    ).json()) as { applicantToken: string };
-    const flow = (await (await t.request(`/api/applicant/${created.applicantToken}`)).json()) as {
-      brand: Record<string, unknown>;
-      consent: { notice: { version: number; privacyPolicy: string | null } };
-    };
+    const flow = await applicantFlow(await openCase(tenantId));
     expect(flow.brand).toEqual({ name: 'Shown Ltd', brandColor: '#7C3AED', logo: null });
     expect(flow.consent.notice).toMatchObject({
       version: CONSENT_NOTICE_VERSION,
       privacyPolicy: 'https://shown.example.com/privacy',
+    });
+  });
+
+  it('shows the new notice to someone reading the old one, and does not ask again of someone who agreed', async () => {
+    const { tenantId } = await t.createTenant('Moving Ltd');
+    const admin = await t.signInMember(tenantId, 'owner');
+    await confirm(admin);
+    const token = await openCase(tenantId);
+    const opened = await applicantFlow(token);
+
+    // The admin links a privacy policy while the applicant is reading the notice without one.
+    await call(admin, 'PATCH', '/api/v1/workspace', {
+      privacyPolicyUrl: 'https://moving.example.com/privacy',
+    });
+    const stale = await agree(token, opened.consent.noticeSha256);
+    expect(stale.status).toBe(409);
+    expect(await errorOf(stale)).toBe('notice_changed');
+    const reread = await applicantFlow(token);
+    expect(reread.consent.notice.privacyPolicy).toBe('https://moving.example.com/privacy');
+    expect((await agree(token, reread.consent.noticeSha256)).status).toBe(200);
+
+    // A later change does not undo the agreement or ask for a new one: the chain keeps what they read.
+    await call(admin, 'PATCH', '/api/v1/workspace', {
+      privacyPolicyUrl: 'https://moving.example.com/privacy-v2',
+    });
+    expect((await applicantFlow(token)).consent.given).toBe(true);
+    const [consented] = await t.testDb.runtime.db
+      .select({ metadata: auditEvents.metadata })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.tenantId, tenantId), eq(auditEvents.action, 'applicant.consented')));
+    expect(consented?.metadata).toMatchObject({
+      notice: { privacyPolicy: 'https://moving.example.com/privacy' },
     });
   });
 
