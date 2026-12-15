@@ -122,6 +122,14 @@ export const RULES = [
     patterns: [/import\s+(?!type\s)[^;]*?from\s+'@openkyc\/core'/g],
     fix: "The console runs in the browser: import values from '@openkyc/core/browser'. '@openkyc/core' is the server entry; `import type` from it is fine.",
   },
+  {
+    id: 'faint-text',
+    appliesTo: (path) => path.startsWith('apps/web/src/'),
+    // ink-400 and ink-300 measure under 3:1 on white, in any variant (hover:, sm:, placeholder:).
+    // Only a disabled control is exempt from contrast, so a class with `disabled:` in it is not matched.
+    patterns: [/(?<![\w:-])(?![\w:-]*disabled:)(?:[\w-]+:)*text-ink-(?:300|400)\b/],
+    fix: 'Text in the console needs 4.5:1 contrast (WCAG AA): use text-ink-500 or darker. ink-300 and ink-400 are for borders and backgrounds.',
+  },
 ];
 
 /**
