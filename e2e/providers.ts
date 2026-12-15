@@ -26,7 +26,12 @@ export async function expectProviderSaveKeepsSettings(page: Page) {
   });
   expect(seeded.ok()).toBe(true);
 
+  // A failed load says so and offers another try.
+  await page.route('**/api/v1/providers', (route) => route.abort(), { times: 1 });
   await page.goto('/providers');
+  await expect(page.getByTestId('providers-load-error')).toBeVisible();
+  await maybeShot(page, '02k-providers-load-error-desktop.png', { fullPage: false });
+  await page.getByTestId('providers-retry').click();
   const judges = page.getByTestId('model-plan-judges');
   await expect(judges).toContainText('The built-in rules make the judgments');
   // A provider that needs a key cannot be switched on, and offers no models, until it has one.
@@ -55,6 +60,7 @@ export async function expectProviderSaveKeepsSettings(page: Page) {
   await page.getByTestId('provider-judge-ollama-1').fill('judge-a');
   await page.getByTestId('provider-save-ollama').click();
   await expect(page.getByTestId('provider-judges-error-ollama')).toHaveText('List each model once.');
+  await maybeShot(page, '02l-providers-judges-error-desktop.png', { fullPage: false });
   await page.getByTestId('provider-judge-ollama-1').fill('judge-c');
   await page.getByTestId('provider-save-ollama').click();
   await expect(page.getByTestId('provider-saved-ollama')).toBeVisible();
@@ -81,7 +87,35 @@ export async function expectProviderSaveKeepsSettings(page: Page) {
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await expect(judges).toContainText('The built-in rules make the judgments');
+
+  await expectKeySaves(page);
   await page.goto('/cases');
+}
+
+/**
+ * Saving a key lets a provider be switched on, and a text-model provider's key and models save
+ * together. Both stay off, so no case reaches them.
+ */
+async function expectKeySaves(page: Page) {
+  await page.getByTestId('provider-key-uk-companies-house').fill('ch-test-key');
+  await page.getByTestId('provider-save-uk-companies-house').click();
+  await expect(page.getByTestId('provider-saved-uk-companies-house')).toBeVisible();
+  await expect(page.getByTestId('provider-switch-uk-companies-house')).toBeEnabled();
+  await expect(page.getByTestId('provider-needs-key-uk-companies-house')).toHaveCount(0);
+  await expect(page.getByTestId('provider-key-uk-companies-house')).toHaveAttribute(
+    'placeholder',
+    'Saved · type a new key to replace it',
+  );
+
+  await page.getByTestId('provider-key-openrouter').fill('or-test-key');
+  await page.getByTestId('provider-judge-add-openrouter').click();
+  await page.getByTestId('provider-judge-openrouter-0').fill('vendor/judge');
+  await page.getByTestId('provider-save-openrouter').click();
+  await expect(page.getByTestId('provider-saved-openrouter')).toBeVisible();
+  await expect(page.getByTestId('provider-switch-openrouter')).toBeEnabled();
+  await expect(page.getByTestId('provider-judge-openrouter-0')).toHaveValue('vendor/judge');
+  // Off, it judges nothing.
+  await expect(page.getByTestId('model-plan-judges')).toContainText('The built-in rules make the judgments');
 }
 
 /** Someone who is not an admin sees who judges, and nothing they can change. */
@@ -93,5 +127,6 @@ export async function expectProvidersReadOnly(page: Page) {
   await expect(page.getByTestId('provider-switch-ollama')).toBeDisabled();
   await expect(page.getByTestId('provider-model-ollama')).toHaveCount(0);
   await expect(page.getByTestId('provider-key-openrouter')).toHaveCount(0);
+  await expect(page.getByTestId('providers-lists-link')).toHaveText(/^See lists · /);
   await maybeShot(page, '14i-providers-reviewer-mobile.png');
 }

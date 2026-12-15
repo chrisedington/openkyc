@@ -138,7 +138,13 @@ export function ProviderRow(props: {
 
   return (
     <div className="px-4 py-4 sm:px-5" data-testid={`provider-${provider}`}>
-      <div className="flex items-start justify-between gap-4">
+      <div
+        className={
+          props.control
+            ? 'flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4'
+            : 'flex items-start justify-between gap-4'
+        }
+      >
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <h3 className="font-medium text-ink-950">{item.name}</h3>
