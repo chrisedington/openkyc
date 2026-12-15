@@ -6,7 +6,7 @@ import type { DocumentReading } from '@openkyc/agents';
 import { appendAuditEvent, withTenant, type DbRuntime } from '@openkyc/db';
 import { readIdentityDocument, readingFeedback, UPLOAD_SLOTS, type UploadSlot } from '@openkyc/pipeline';
 import { decodeRgb, ImageRejected, measureQuality, normaliseUpload, qualityProblems } from '@openkyc/vision';
-import { resolveApplicantCase, storeApplicantEvidence } from './applicant-case.ts';
+import { openForApplicant, storeApplicantEvidence } from './applicant-case.ts';
 import type { ServerConfig } from './config.ts';
 import { createRateLimiter, type AppVariables } from './middleware.ts';
 
@@ -64,10 +64,9 @@ export function registerApplicantDocumentRoutes(
       onError: (c) => c.json({ error: 'too_large', message: 'That file is over 12 MB.' }, 413),
     }),
     async (c) => {
-      const found = await resolveApplicantCase(runtime, c.req.param('token'));
-      if (!found || found.state !== 'awaiting_applicant') {
-        return c.json({ error: 'invalid_state', message: 'This verification is not accepting files.' }, 400);
-      }
+      const gate = await openForApplicant(runtime, c.req.param('token'));
+      if (!gate.ok) return c.json(gate.body, gate.status);
+      const found = gate.found;
       const form = await c.req.parseBody().catch(() => null);
       const slot = z.enum(UPLOAD_SLOTS).safeParse(form?.['slot']);
       const file = form?.['file'];

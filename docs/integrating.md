@@ -57,7 +57,7 @@ Store `id`. Store `applicantUrl` too: it is shown only once, because the server 
 
 ## 2. Send the customer
 
-Redirect the customer to `applicantUrl`, or send it to them. It works on a phone or a computer. They photograph their document, take a guided selfie, and answer any questions the workflow asks. On a computer the flow first offers a QR code to carry on with the phone's camera; the computer follows along and, when the phone finishes, it is the computer that goes to your `returnUrl`.
+Redirect the customer to `applicantUrl`, or send it to them. It works on a phone or a computer. The first screen tells them what will be collected, that their face is compared with their document, and how long files are kept. Nothing is collected until they tick to agree, and the agreement is recorded on the case's audit trail with the exact notice they saw. They photograph their document, take a guided selfie, and answer any questions the workflow asks. On a computer the flow first offers a QR code to carry on with the phone's camera; the computer follows along and, when the phone finishes, it is the computer that goes to your `returnUrl`.
 
 When they finish, the last screen sends them to `returnUrl` with `caseId` and `status` added:
 

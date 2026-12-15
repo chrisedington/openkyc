@@ -12,6 +12,7 @@ import {
 } from '@openkyc/db';
 import { investigateCase } from '@openkyc/pipeline';
 import { fixturePhoto } from './api-test-fixture.ts';
+import { agreeToNotice } from './applicant-test-helpers.ts';
 import { createTestServer, TEST_MEMBER_PASSWORD, withAuth, type TestServer } from './test-harness.ts';
 
 const PERSON = { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' };
@@ -58,6 +59,7 @@ async function decidedCase(
   request: CreateCaseRequest = { subjectType: 'person', person: PERSON },
 ) {
   const created = await openCase(ws, request);
+  expect((await agreeToNotice(t.request, created.applicantToken)).status).toBe(200);
   if (request.subjectType === 'person') {
     const form = new FormData();
     form.set('slot', 'id_front');

@@ -40,7 +40,7 @@ import {
   type NormalisedImage,
   type RgbImage,
 } from '@openkyc/vision';
-import { resolveApplicantCase, storeApplicantEvidence, type ApplicantCase } from './applicant-case.ts';
+import { openForApplicant, storeApplicantEvidence, type ApplicantCase } from './applicant-case.ts';
 import type { ServerConfig } from './config.ts';
 import { createRateLimiter, type AppVariables } from './middleware.ts';
 
@@ -163,10 +163,9 @@ export function registerApplicantLivenessRoutes(
   });
 
   app.post('/api/applicant/:token/liveness', startLimiter, async (c) => {
-    const found = await resolveApplicantCase(runtime, c.req.param('token'));
-    if (!found || found.state !== 'awaiting_applicant') {
-      return c.json({ error: 'invalid_state', message: 'This verification is not accepting a selfie.' }, 400);
-    }
+    const gate = await openForApplicant(runtime, c.req.param('token'));
+    if (!gate.ok) return c.json(gate.body, gate.status);
+    const found = gate.found;
     // An applicant with no usable camera can end the step. That only sends their case to a person,
     // so trusting what the browser says here cannot make a check pass.
     const body = StartBody.safeParse(await c.req.json().catch(() => ({})));
@@ -240,8 +239,9 @@ export function registerApplicantLivenessRoutes(
     bodyLimit({ maxSize: MAX_FRAME_BYTES + 16 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }),
     async (c) => {
       const at = Date.now();
-      const found = await resolveApplicantCase(runtime, c.req.param('token'));
-      if (!found || found.state !== 'awaiting_applicant') return c.json({ error: 'invalid_state' }, 400);
+      const gate = await openForApplicant(runtime, c.req.param('token'));
+      if (!gate.ok) return c.json(gate.body, gate.status);
+      const found = gate.found;
       const form = await c.req.parseBody().catch(() => null);
       const file = form?.['frame'];
       if (!(file instanceof File) || file.size === 0 || file.size > MAX_FRAME_BYTES) {

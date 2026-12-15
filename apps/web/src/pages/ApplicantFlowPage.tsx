@@ -3,12 +3,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import type {
   CaseState,
+  ConsentNotice,
   QuestionnaireAnswers,
   QuestionnaireTemplate,
   WorkflowStep,
 } from '@openkyc/core/browser';
 import { ApplicantShell, type Brand } from '../components/applicant/ApplicantShell.tsx';
 import { CompleteScreen } from '../components/applicant/CompleteScreen.tsx';
+import { ConsentScreen } from '../components/applicant/ConsentScreen.tsx';
 import {
   CompanyDetailsStep,
   CorporateDocumentsStep,
@@ -27,6 +29,7 @@ interface ApplicantPayload {
   subjectType: 'person' | 'business';
   state: CaseState;
   returnUrl: string | null;
+  consent: { given: boolean; notice: ConsentNotice; noticeSha256: string };
   requestedSteps: string[];
   rfiMessage: string | null;
   retentionDays: number;
@@ -233,8 +236,12 @@ export function ApplicantFlowPage() {
 
   // On a computer, a flow with photos to take starts by offering the person's phone.
   const cameraLeft = activeSteps.some((s) => CAMERA_STEPS.has(s.kind) && !stepDone(s.kind, flow.progress));
+  // Nothing is taken until the person has read what will be and agreed.
+  const needsConsent = !submittedState && !flow.consent.given;
   const onPhone =
-    !submittedState && (device ?? (isComputer && !handedOff && cameraLeft ? 'phone' : 'here')) === 'phone';
+    !submittedState &&
+    !needsConsent &&
+    (device ?? (isComputer && !handedOff && cameraLeft ? 'phone' : 'here')) === 'phone';
   const continueHere = () => {
     setDevice('here');
     void refresh().then((latest) => {
@@ -245,7 +252,11 @@ export function ApplicantFlowPage() {
   return (
     <ApplicantShell
       brand={flow.brand}
-      progress={submittedState || onPhone ? undefined : { step: stepIdx + 1, total: activeSteps.length }}
+      progress={
+        submittedState || needsConsent || onPhone
+          ? undefined
+          : { step: stepIdx + 1, total: activeSteps.length }
+      }
     >
       {submittedState ? (
         <CompleteScreen
@@ -257,6 +268,14 @@ export function ApplicantFlowPage() {
           returnUrl={handedOff ? null : flow.returnUrl}
           autoReturn={justSubmitted}
           handedOff={handedOff}
+        />
+      ) : needsConsent ? (
+        <ConsentScreen
+          token={token}
+          brandName={flow.brand.name}
+          notice={flow.consent.notice}
+          noticeSha256={flow.consent.noticeSha256}
+          onAgreed={refresh}
         />
       ) : onPhone ? (
         <PhoneHandoff

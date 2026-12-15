@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './reason-codes.ts';
 export * from './reason-labels.ts';
+export * from './consent.ts';
 export * from './state-machine.ts';
 export * from './mrz.ts';
 export * from './check-findings.ts';

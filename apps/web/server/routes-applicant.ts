@@ -28,7 +28,8 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { investigateCase } from '@openkyc/pipeline';
-import { resolveApplicantCase } from './applicant-case.ts';
+import { openForApplicant, resolveApplicantCase } from './applicant-case.ts';
+import { noticeOf } from './routes-applicant-consent.ts';
 import { applicantProgress, missingSteps } from './applicant-progress.ts';
 import type { ServerConfig } from './config.ts';
 import { clientIp, createRateLimiter, type AppVariables } from './middleware.ts';
@@ -103,6 +104,10 @@ export function registerApplicantRoutes(
         subjectType: found.subjectType,
         state: found.state,
         returnUrl: found.returnUrl,
+        consent: (() => {
+          const { notice, sha256 } = noticeOf(found, org?.name ?? 'OpenKYC');
+          return { given: found.applicantConsentedAt !== null, notice, noticeSha256: sha256 };
+        })(),
         requestedSteps: found.requestedSteps,
         rfiMessage: found.rfiMessage,
         retentionDays: found.policySnapshot.retention.documentImagesDays,
@@ -139,13 +144,9 @@ export function registerApplicantRoutes(
 
   app.post('/api/applicant/:token/profile', limiter, async (c) => {
     const token = c.req.param('token');
-    const found = await resolveApplicantCase(runtime, token);
-    if (!found || found.state !== 'awaiting_applicant') {
-      return c.json(
-        { error: 'invalid_state', message: 'This verification is no longer accepting edits.' },
-        400,
-      );
-    }
+    const gate = await openForApplicant(runtime, token);
+    if (!gate.ok) return c.json(gate.body, gate.status);
+    const found = gate.found;
 
     const schema =
       found.subjectType === 'business' ? BusinessProfileSchema.partial() : PersonProfileSchema.partial();
@@ -210,9 +211,8 @@ export function registerApplicantRoutes(
   });
 
   app.post('/api/applicant/:token/registry-lookup', limiter, async (c) => {
-    const token = c.req.param('token');
-    const found = await resolveApplicantCase(runtime, token);
-    if (!found) return c.json({ error: 'not_found' }, 404);
+    const gate = await openForApplicant(runtime, c.req.param('token'));
+    if (!gate.ok) return c.json(gate.body, gate.status);
 
     const parsed = z
       .object({
@@ -252,10 +252,9 @@ export function registerApplicantRoutes(
 
   app.post('/api/applicant/:token/questionnaire', limiter, async (c) => {
     const token = c.req.param('token');
-    const found = await resolveApplicantCase(runtime, token);
-    if (!found || found.state !== 'awaiting_applicant') {
-      return c.json({ error: 'invalid_state' }, 400);
-    }
+    const gate = await openForApplicant(runtime, token);
+    if (!gate.ok) return c.json(gate.body, gate.status);
+    const found = gate.found;
 
     const parsed = z
       .object({ answers: z.record(z.string(), z.unknown()) })
@@ -326,13 +325,9 @@ export function registerApplicantRoutes(
 
   app.post('/api/applicant/:token/submit', limiter, async (c) => {
     const token = c.req.param('token');
-    const found = await resolveApplicantCase(runtime, token);
-    if (!found || found.state !== 'awaiting_applicant') {
-      return c.json(
-        { error: 'invalid_state', message: 'This verification has already been submitted.' },
-        400,
-      );
-    }
+    const gate = await openForApplicant(runtime, token);
+    if (!gate.ok) return c.json(gate.body, gate.status);
+    const found = gate.found;
 
     const body = z
       .object({

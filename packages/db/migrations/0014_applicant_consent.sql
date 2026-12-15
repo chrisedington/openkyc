@@ -1,0 +1,1 @@
+ALTER TABLE "cases" ADD COLUMN "applicant_consented_at" timestamp with time zone;

@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONSENT_NOTICE_VERSION,
+  WORKFLOW_STEP_KINDS,
+  consentNotice,
+  consentNoticeSha256,
+} from '../src/index.ts';
+
+/**
+ * The notice's hash for each version, with every step on. Changing the wording changes it and fails
+ * the test below: raise CONSENT_NOTICE_VERSION and add its hashes here. Never edit an old entry, so
+ * agreements already recorded still name the notice they were.
+ */
+const PINNED: Record<number, { person: string; business: string }> = {
+  1: {
+    person: '09cd2ada1c56ad3f803bc10f4f475f7886da71dd3b30e65f50a588d9a6b18dd5',
+    business: '3d7b1fff9478db313512bec0785599a4db84fe417b7f384a0e3a7d494de8e98a',
+  },
+};
+
+const hashOf = (subjectType: 'person' | 'business') =>
+  consentNoticeSha256(
+    consentNotice({ business: 'Acme Pay', subjectType, steps: WORKFLOW_STEP_KINDS, retentionDays: 90 }),
+  );
+
+describe('consent notice', () => {
+  it('changes its wording only with a new version', () => {
+    expect({ person: hashOf('person'), business: hashOf('business') }).toEqual(
+      PINNED[CONSENT_NOTICE_VERSION],
+    );
+  });
+
+  it('mentions the face only when the workflow takes a selfie', () => {
+    const company = consentNotice({
+      business: 'Acme Pay',
+      subjectType: 'business',
+      steps: ['company_details', 'registry_ownership', 'corporate_documents', 'questionnaire'],
+      retentionDays: 30,
+    });
+    expect(company.lead).toContain('your company');
+    expect(company.collects).toEqual([
+      'Your company’s details and who owns it',
+      'Documents about your company',
+      'Answers to a few questions',
+    ]);
+    expect(company.paragraphs.join(' ')).not.toMatch(/biometric|face|sanctions/);
+    expect(company.paragraphs.join(' ')).toContain('IP address');
+    expect(company.paragraphs.join(' ')).toContain('deleted after 30 days');
+    expect(company.agreement).toBe('I agree that Acme Pay may use what I send to verify my company.');
+
+    const person = consentNotice({
+      business: 'Acme Pay',
+      subjectType: 'person',
+      steps: ['id_document', 'liveness_selfie', 'sanctions_screening'],
+      retentionDays: 90,
+    });
+    expect(person.paragraphs[0]).toMatch(/biometric data/);
+    expect(person.agreement).toContain('including my face');
+    expect(person.paragraphs.join(' ')).toContain('sanctions lists');
+  });
+});

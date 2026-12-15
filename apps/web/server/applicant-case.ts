@@ -68,3 +68,40 @@ export async function storeApplicantEvidence(
   });
   return id;
 }
+
+export type ApplicantGate =
+  | { ok: true; found: ApplicantCase }
+  | { ok: false; status: 400 | 403 | 404; body: { error: string; message: string } };
+
+/**
+ * The case a link belongs to, if the applicant may send it anything now: it is waiting on them,
+ * and they have agreed to the notice. Every route that takes something from them goes through here.
+ */
+export async function openForApplicant(runtime: DbRuntime, rawToken: string): Promise<ApplicantGate> {
+  const found = await resolveApplicantCase(runtime, rawToken);
+  if (!found) {
+    return {
+      ok: false,
+      status: 404,
+      body: { error: 'not_found', message: 'Verification link is invalid or expired.' },
+    };
+  }
+  if (found.state !== 'awaiting_applicant') {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: 'invalid_state', message: 'This verification is no longer taking anything from you.' },
+    };
+  }
+  if (!found.applicantConsentedAt) {
+    return {
+      ok: false,
+      status: 403,
+      body: {
+        error: 'consent_required',
+        message: 'Read how your details are used, and agree, before sending anything.',
+      },
+    };
+  }
+  return { ok: true, found };
+}
