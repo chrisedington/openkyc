@@ -170,6 +170,7 @@ export async function listCases(
         query.status ? inArray(cases.state, statesWith(query.status)) : undefined,
         query.subjectType ? eq(cases.subjectType, query.subjectType) : undefined,
         query.externalRef ? eq(subjects.externalRef, query.externalRef) : undefined,
+        query.subjectId ? eq(cases.subjectId, query.subjectId) : undefined,
         query.updatedSince ? gte(cases.updatedAt, new Date(query.updatedSince)) : undefined,
         search
           ? or(

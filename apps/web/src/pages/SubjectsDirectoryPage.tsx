@@ -199,13 +199,20 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
                     <td className="px-4 py-3">
                       <span className="flex items-center gap-2.5">
                         <copy.Icon size={15} className="shrink-0 text-ink-400" />
-                        {s.erasedAt ? (
-                          <span className="text-ink-400 italic" data-testid="subject-erased">
-                            Erased {new Date(s.erasedAt).toLocaleDateString()}
-                          </span>
-                        ) : (
-                          <span className="font-medium text-ink-950">{s.displayName}</span>
-                        )}
+                        <Link
+                          to={`/cases?subject=${encodeURIComponent(s.id)}`}
+                          data-testid={`subject-cases-${s.id}`}
+                          title={`See ${plural(s.caseCount, 'case', 'cases')}`}
+                          className="rounded-sm underline-offset-4 hover:underline focus-visible:underline"
+                        >
+                          {s.erasedAt ? (
+                            <span className="text-ink-400 italic" data-testid="subject-erased">
+                              Erased {new Date(s.erasedAt).toLocaleDateString()}
+                            </span>
+                          ) : (
+                            <span className="font-medium text-ink-950">{s.displayName}</span>
+                          )}
+                        </Link>
                       </span>
                     </td>
                     <td className="hidden px-4 py-3 font-mono text-[12px] text-ink-600 sm:table-cell">
