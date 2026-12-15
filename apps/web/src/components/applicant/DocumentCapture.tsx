@@ -195,7 +195,7 @@ export function DocumentCapture(props: {
             <img src={preview} alt="" className="absolute inset-0 size-full object-contain" />
           ) : (
             <div className="flex flex-col items-center gap-2 text-ink-500">
-              <FileText size={34} strokeWidth={1.5} className="text-ink-400" />
+              <FileText size={34} strokeWidth={1.5} className="text-ink-500" />
               <span className="max-w-[24ch] truncate text-[12.5px]">{fileName || 'Your document'}</span>
             </div>
           ))}

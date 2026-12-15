@@ -43,7 +43,7 @@ export function SummarySection({
             </span>
             <span className="font-medium text-ink-950">Recommendation</span>
             {data.agentRun && (
-              <span className="ml-auto font-mono text-[11px] text-ink-400 tabular">
+              <span className="ml-auto font-mono text-[11px] text-ink-500 tabular">
                 {(data.agentRun.durationMs / 1000).toFixed(1)}s · {data.agentRun.toolCallCount} tool calls
               </span>
             )}
@@ -54,7 +54,7 @@ export function SummarySection({
               <ul className="mt-2.5 space-y-2 leading-relaxed text-ink-600">
                 {recommendation.claims.map((claim) => (
                   <li key={`${claim.text}-${claim.evidenceIds.join(',')}`} className="flex gap-2">
-                    <span className="text-ink-300">–</span>
+                    <span className="text-ink-500">–</span>
                     <span>
                       {claim.text}{' '}
                       {claim.evidenceIds.map((evId) => (
@@ -83,7 +83,7 @@ export function SummarySection({
                   </span>
                 )}
               </div>
-              <p className="mt-3 text-[11.5px] text-ink-400">
+              <p className="mt-3 text-[11.5px] text-ink-500">
                 The agent recommends. A person decides; every claim links to its source.
               </p>
             </>
@@ -115,7 +115,7 @@ export function SummarySection({
             )}
           </p>
           {checks.length === 0 ? (
-            <p className="p-4 text-ink-400">
+            <p className="p-4 text-ink-500">
               {investigating
                 ? 'Checks are running.'
                 : isClosed(data.case.state)
@@ -144,7 +144,7 @@ export function SummarySection({
                   {target && (
                     <ChevronRight
                       size={14}
-                      className="mt-1 shrink-0 text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-500"
+                      className="mt-1 shrink-0 text-ink-500 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-800"
                     />
                   )}
                 </button>

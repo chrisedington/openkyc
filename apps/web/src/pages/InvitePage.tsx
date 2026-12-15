@@ -102,7 +102,7 @@ export function InvitePage() {
   if (!view || view.id !== id) {
     return (
       <Frame testId="invite-loading">
-        <div className="mt-8 flex justify-center text-ink-400">
+        <div className="mt-8 flex justify-center text-ink-500">
           <Loader2 className="animate-spin" size={20} />
         </div>
       </Frame>
@@ -112,7 +112,7 @@ export function InvitePage() {
   if (!inv) {
     return (
       <Frame testId="invite-not-found">
-        <MailX className="mt-6 text-ink-400" size={26} />
+        <MailX className="mt-6 text-ink-500" size={26} />
         <h1 className="mt-3 text-[20px] font-semibold tracking-tight text-ink-950">
           This link does not work
         </h1>
@@ -124,7 +124,7 @@ export function InvitePage() {
     const ended = ENDED[inv.state];
     return (
       <Frame testId={`invite-${inv.state}`}>
-        <Clock className="mt-6 text-ink-400" size={26} />
+        <Clock className="mt-6 text-ink-500" size={26} />
         <h1 className="mt-3 text-[20px] font-semibold tracking-tight text-ink-950">{ended.title}</h1>
         <p className="mt-1 text-[13.5px] text-ink-500">{ended.body}</p>
         <button
@@ -205,7 +205,7 @@ export function InvitePage() {
                 data-testid="invite-name"
                 className="mt-1 h-11 w-full rounded-xl border border-border px-3 text-[14px] outline-none focus:border-ink-400"
               />
-              <p className="mt-1 text-[12px] text-ink-400">How your teammates will see you.</p>
+              <p className="mt-1 text-[12px] text-ink-500">How your teammates will see you.</p>
             </div>
           )}
           <button
@@ -233,7 +233,7 @@ export function InvitePage() {
           >
             Continue as {inv.email} <ArrowRight size={15} />
           </button>
-          <p className="mt-2.5 text-center text-[12px] text-ink-400">
+          <p className="mt-2.5 text-center text-[12px] text-ink-500">
             {inv.signIn.emailCode
               ? 'No account yet? A code sent to that address creates one.'
               : 'Sign in with the Google account for that address.'}

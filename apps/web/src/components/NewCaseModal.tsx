@@ -78,7 +78,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
             type="button"
             onClick={onClose}
             data-testid="close-new-case-modal"
-            className="rounded-lg p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
+            className="rounded-lg p-1 text-ink-500 hover:bg-ink-100 hover:text-ink-700"
           >
             <X size={16} />
           </button>
@@ -153,7 +153,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
                   subjectType === 'person' ? 'border-brand bg-brand-soft/50' : 'border-border hover:bg-ink-50'
                 }`}
               >
-                <UserRound size={18} className={subjectType === 'person' ? 'text-brand' : 'text-ink-400'} />
+                <UserRound size={18} className={subjectType === 'person' ? 'text-brand' : 'text-ink-500'} />
                 <div>
                   <p className="font-medium text-ink-950">Individual (KYC)</p>
                   <p className="text-[11.5px] text-ink-500">ID, selfie, PoA, AML</p>
@@ -169,7 +169,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
                     : 'border-border hover:bg-ink-50'
                 }`}
               >
-                <Building2 size={18} className={subjectType === 'business' ? 'text-brand' : 'text-ink-400'} />
+                <Building2 size={18} className={subjectType === 'business' ? 'text-brand' : 'text-ink-500'} />
                 <div>
                   <p className="font-medium text-ink-950">Business (KYB)</p>
                   <p className="text-[11.5px] text-ink-500">Registry, UBOs, docs</p>

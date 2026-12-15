@@ -42,7 +42,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
     <div className="space-y-5" data-testid="device-ip-panel">
       <div className="grid gap-4 md:grid-cols-3">
         <div className="surface-card p-4">
-          <div className="flex items-center gap-2 text-ink-400">
+          <div className="flex items-center gap-2 text-ink-500">
             <Wifi size={14} strokeWidth={1.75} />
             <span className="font-mono text-[10.5px] uppercase tracking-wider">Network & IP</span>
           </div>
@@ -54,7 +54,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
         </div>
 
         <div className="surface-card p-4">
-          <div className="flex items-center gap-2 text-ink-400">
+          <div className="flex items-center gap-2 text-ink-500">
             <Globe size={14} strokeWidth={1.75} />
             <span className="font-mono text-[10.5px] uppercase tracking-wider">Geolocation</span>
           </div>
@@ -69,7 +69,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
         </div>
 
         <div className="surface-card p-4">
-          <div className="flex items-center gap-2 text-ink-400">
+          <div className="flex items-center gap-2 text-ink-500">
             <Laptop size={14} strokeWidth={1.75} />
             <span className="font-mono text-[10.5px] uppercase tracking-wider">Device runtime</span>
           </div>
@@ -115,7 +115,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-ink-50 p-3.5">
-              <p className="text-[11.5px] text-ink-400">IP ↔ Document country</p>
+              <p className="text-[11.5px] text-ink-500">IP ↔ Document country</p>
               <p className="mt-1 font-mono text-[18px] font-semibold text-ink-950 tabular">
                 {report.distanceToDocumentKm !== null
                   ? `${report.distanceToDocumentKm.toLocaleString()} km`
@@ -123,7 +123,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
               </p>
             </div>
             <div className="rounded-xl bg-ink-50 p-3.5">
-              <p className="text-[11.5px] text-ink-400">IP ↔ Declared address</p>
+              <p className="text-[11.5px] text-ink-500">IP ↔ Declared address</p>
               <p className="mt-1 font-mono text-[18px] font-semibold text-ink-950 tabular">
                 {report.distanceToAddressKm !== null
                   ? `${report.distanceToAddressKm.toLocaleString()} km`

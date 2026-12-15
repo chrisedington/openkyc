@@ -93,7 +93,7 @@ export function ImportListForm(props: {
             maxLength={120}
             placeholder="For example UN Consolidated"
             data-testid="list-name-input"
-            className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-[13px] text-ink-950 placeholder:text-ink-400"
+            className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-[13px] text-ink-950 placeholder:text-ink-500"
           />
         </label>
 
@@ -113,11 +113,11 @@ export function ImportListForm(props: {
             dragging ? 'border-brand bg-brand/5' : 'border-ink-300 hover:border-ink-400 hover:bg-ink-50'
           }`}
         >
-          <FileUp size={16} className="shrink-0 text-ink-400" />
+          <FileUp size={16} className="shrink-0 text-ink-500" />
           <span className="min-w-0 flex-1 truncate">
             {file ? (
               <span className="text-ink-950">
-                {file.name} <span className="text-ink-400">· {(file.size / 1024).toFixed(0)} KB</span>
+                {file.name} <span className="text-ink-500">· {(file.size / 1024).toFixed(0)} KB</span>
               </span>
             ) : (
               <span className="text-ink-500">Choose a CSV file, or drop one here</span>

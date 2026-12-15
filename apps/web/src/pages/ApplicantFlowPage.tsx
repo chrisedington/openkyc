@@ -123,7 +123,7 @@ export function ApplicantFlowPage() {
   if (loading) {
     return (
       <div
-        className="flex min-h-dvh items-center justify-center bg-ink-50 text-ink-400"
+        className="flex min-h-dvh items-center justify-center bg-ink-50 text-ink-500"
         data-testid="applicant-loading"
       >
         <Loader2 size={22} className="animate-spin" />

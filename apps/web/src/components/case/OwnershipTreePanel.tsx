@@ -27,7 +27,7 @@ function renderNodeTree(
             <span className="ml-auto font-semibold text-ink-950 tabular">{node.ownershipPercent}%</span>
           )}
         </div>
-        <p className="mt-1 text-[12px] text-ink-400">
+        <p className="mt-1 text-[12px] text-ink-500">
           {node.kind === 'company'
             ? `${node.jurisdiction ?? 'Entity'}${node.registrationNumber ? ` · ${node.registrationNumber}` : ''}${depth > 0 ? ' · holding company looked through' : ' · applicant'}`
             : `${node.jurisdiction ?? 'Natural person'}`}

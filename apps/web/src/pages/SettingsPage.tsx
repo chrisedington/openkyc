@@ -252,7 +252,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
               Sign in with Touch ID, Face ID, Windows Hello, or a hardware security key.
             </p>
             {me.security.passkeys.length === 0 ? (
-              <p className="rounded-lg bg-ink-50 p-3 text-[12.5px] text-ink-400">
+              <p className="rounded-lg bg-ink-50 p-3 text-[12.5px] text-ink-500">
                 No passkeys registered yet.
               </p>
             ) : (
@@ -362,7 +362,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
                         </StatusChip>
                       )}
                     </p>
-                    <p className="font-mono text-[11px] text-ink-400">
+                    <p className="font-mono text-[11px] text-ink-500">
                       IP {s.ipAddress ?? 'local'} · Active {new Date(s.updatedAt).toLocaleString()}
                     </p>
                   </div>

@@ -42,7 +42,7 @@ export function CountryCodesField(props: {
       </p>
       <ul className="mt-3 flex flex-wrap gap-1.5" data-testid="policy-countries">
         {props.codes.length === 0 && (
-          <li className="text-[12.5px] text-ink-400">No countries yet. Add one by its code.</li>
+          <li className="text-[12.5px] text-ink-500">No countries yet. Add one by its code.</li>
         )}
         {props.codes.map((code) => (
           <li
@@ -58,7 +58,7 @@ export function CountryCodesField(props: {
                 aria-label={`Remove ${code}`}
                 onClick={() => props.onChange(props.codes.filter((c) => c !== code))}
                 data-testid={`policy-country-remove-${code}`}
-                className="rounded-md p-0.5 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
+                className="rounded-md p-0.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
               >
                 <X size={13} />
               </button>
@@ -83,7 +83,7 @@ export function CountryCodesField(props: {
             aria-label="Country code to add"
             aria-invalid={Boolean(problem)}
             data-testid="policy-country-input"
-            className="w-48 rounded-lg border border-border bg-white px-2.5 py-1.5 font-mono text-[13px] text-ink-950 uppercase placeholder:font-sans placeholder:normal-case placeholder:text-ink-400 focus:border-ink-400 focus:outline-none"
+            className="w-48 rounded-lg border border-border bg-white px-2.5 py-1.5 font-mono text-[13px] text-ink-950 uppercase placeholder:font-sans placeholder:normal-case placeholder:text-ink-500 focus:border-ink-400 focus:outline-none"
           />
           <button
             type="button"

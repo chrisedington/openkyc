@@ -183,7 +183,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   if (load.state === 'failed') {
     return (
       <div className="mx-auto max-w-md px-6 py-20 text-center" data-testid="case-load-error">
-        <AlertCircle size={24} className="mx-auto text-ink-300" />
+        <AlertCircle size={24} className="mx-auto text-ink-500" />
         <p className="mt-3 font-medium text-ink-900">
           {load.notFound ? 'This case does not exist in this workspace.' : load.message}
         </p>
@@ -330,7 +330,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
             </p>
           )}
         </Section>
-        <p className="hidden text-center text-[11.5px] text-ink-400 lg:block">
+        <p className="hidden text-center text-[11.5px] text-ink-500 lg:block">
           Shortcuts: <kbd className="font-mono">A</kbd> approve · <kbd className="font-mono">D</kbd> decline ·{' '}
           <kbd className="font-mono">R</kbd> request info · <kbd className="font-mono">N</kbd> note
         </p>

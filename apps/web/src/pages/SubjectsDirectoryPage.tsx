@@ -134,7 +134,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
             className="flex flex-col items-center gap-2 px-6 py-12 text-center"
             data-testid="directory-no-match"
           >
-            <SearchX size={22} className="text-ink-300" />
+            <SearchX size={22} className="text-ink-500" />
             <p className="font-medium text-ink-950">
               No {copy.noun} match “{search}”
             </p>
@@ -158,7 +158,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
             className="flex flex-col items-center gap-2 px-6 py-12 text-center"
             data-testid="directory-empty"
           >
-            <copy.Icon size={22} className="text-ink-300" />
+            <copy.Icon size={22} className="text-ink-500" />
             <p className="font-medium text-ink-950">No {copy.noun} yet</p>
             <p className="max-w-sm text-[13px] text-ink-500">
               A {copy.one} appears here when a case is opened for them, from the API or from Cases.
@@ -176,7 +176,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
         {!failed && shown && shown.items.length > 0 && (
           <table className="w-full text-left text-[13px]">
             <thead>
-              <tr className="border-b border-border bg-ink-50/60 font-mono text-[10.5px] text-ink-400 uppercase">
+              <tr className="border-b border-border bg-ink-50/60 font-mono text-[10.5px] text-ink-500 uppercase">
                 <th className="px-4 py-2.5">Name</th>
                 <th className="hidden px-4 py-2.5 sm:table-cell">
                   {kind === 'business' ? 'Registration' : 'Jurisdiction'}
@@ -196,7 +196,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
                   <tr className="hover:bg-ink-50/60" data-testid={`subject-row-${s.id}`}>
                     <td className="px-4 py-3">
                       <span className="flex items-center gap-2.5">
-                        <copy.Icon size={15} className="shrink-0 text-ink-400" />
+                        <copy.Icon size={15} className="shrink-0 text-ink-500" />
                         <Link
                           to={`/cases?subject=${encodeURIComponent(s.id)}`}
                           data-testid={`subject-cases-${s.id}`}
@@ -204,7 +204,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
                           className="rounded-sm underline-offset-4 hover:underline focus-visible:underline"
                         >
                           {s.erasedAt ? (
-                            <span className="text-ink-400 italic" data-testid="subject-erased">
+                            <span className="text-ink-500 italic" data-testid="subject-erased">
                               Erased {new Date(s.erasedAt).toLocaleDateString()}
                             </span>
                           ) : (
@@ -226,7 +226,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
                         </>
                       )}
                     </td>
-                    <td className="hidden px-4 py-3 text-right font-mono text-[11.5px] text-ink-400 tabular sm:table-cell">
+                    <td className="hidden px-4 py-3 text-right font-mono text-[11.5px] text-ink-500 tabular sm:table-cell">
                       {new Date(s.createdAt).toLocaleDateString()}
                     </td>
                     {canErase && (

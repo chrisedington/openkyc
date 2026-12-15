@@ -48,7 +48,7 @@ export function CaseRow({ item }: { item: CaseListItem }) {
               </Link>
               <SubjectBadge type={item.subjectType} />
             </div>
-            <p className="mt-0.5 truncate text-[11.5px] text-ink-400">
+            <p className="mt-0.5 truncate text-[11.5px] text-ink-500">
               <span className="font-mono">{item.referenceCode}</span>
               {item.subject.registrationNumber ? ` · No. ${item.subject.registrationNumber}` : ''}
               {item.subject.jurisdiction ? ` · ${item.subject.jurisdiction}` : ''}
@@ -76,7 +76,7 @@ export function CaseRow({ item }: { item: CaseListItem }) {
         {item.policySlug} v{item.policyVersion}
       </td>
       <td
-        className="hidden px-4 py-3 text-right text-[12px] whitespace-nowrap text-ink-400 tabular md:table-cell"
+        className="hidden px-4 py-3 text-right text-[12px] whitespace-nowrap text-ink-500 tabular md:table-cell"
         title={new Date(item.updatedAt).toLocaleString()}
       >
         {timeAgo(item.updatedAt)}

@@ -125,7 +125,7 @@ export function SetupPage({ onAuthenticated }: { onAuthenticated: () => void }) 
               required
               className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-[14px] text-ink-950 focus:border-brand"
             />
-            <p className="mt-1 text-[11.5px] text-ink-400">
+            <p className="mt-1 text-[11.5px] text-ink-500">
               Commonly breached passwords are refused. Add a passkey and TOTP 2FA after signing in.
             </p>
           </div>

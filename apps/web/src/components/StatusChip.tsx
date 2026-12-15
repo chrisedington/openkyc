@@ -154,7 +154,7 @@ export function RiskBadge({
       }
     >
       {label}
-      {score !== undefined ? <span className="tabular opacity-80">· {score}</span> : null}
+      {score !== undefined ? <span className="tabular">· {score}</span> : null}
     </StatusChip>
   );
 }

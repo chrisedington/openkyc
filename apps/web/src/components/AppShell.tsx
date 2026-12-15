@@ -144,7 +144,7 @@ export function AppShell({
       label: 'High risk',
       count: queues.highRisk,
       to: '/cases?queue=high_risk',
-      tone: queues.highRisk > 0 ? 'text-declined' : 'text-ink-400',
+      tone: queues.highRisk > 0 ? 'text-declined' : 'text-ink-500',
       testId: 'queue-alerts',
     },
   ];
@@ -202,7 +202,7 @@ export function AppShell({
 
   const sidebarContent = (
     <nav className="flex h-full flex-col px-3 py-4 text-[13px] text-ink-700" aria-label="Main navigation">
-      <p className="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-400 uppercase">Queues</p>
+      <p className="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-500 uppercase">Queues</p>
       <div className="space-y-0.5">
         {queueItems.map((q) => {
           const active = `${location.pathname}${location.search}` === q.to;
@@ -225,7 +225,7 @@ export function AppShell({
 
       {navGroups.map((group) => (
         <div key={group.title} className="pt-5">
-          <p className="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-400 uppercase">
+          <p className="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-500 uppercase">
             {group.title}
           </p>
           <div className="space-y-0.5">
@@ -244,7 +244,7 @@ export function AppShell({
                     active ? 'bg-white font-medium text-ink-950 shadow-sm' : 'hover:bg-ink-100/70'
                   }`}
                 >
-                  <Icon size={15} strokeWidth={1.75} className={active ? 'text-brand' : 'text-ink-400'} />
+                  <Icon size={15} strokeWidth={1.75} className={active ? 'text-brand' : 'text-ink-500'} />
                   {item.label}
                 </Link>
               );
@@ -257,14 +257,14 @@ export function AppShell({
         <div className="flex items-center justify-between px-2 py-1">
           <div className="min-w-0">
             <p className="truncate text-[12px] font-medium text-ink-900">{me.user.name || me.user.email}</p>
-            <p className="truncate text-[11px] text-ink-400">{me.user.role}</p>
+            <p className="truncate text-[11px] text-ink-500">{me.user.role}</p>
           </div>
           <button
             type="button"
             onClick={handleSignOut}
             data-testid="sign-out-button"
             title="Sign out"
-            className="btn-press rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
+            className="btn-press rounded-lg p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
           >
             <LogOut size={15} strokeWidth={1.75} />
           </button>
@@ -301,7 +301,7 @@ export function AppShell({
               {(me.tenant?.name ?? 'O')[0]?.toUpperCase()}
             </span>
             <span className="hidden sm:inline">{me.tenant?.name ?? 'Workspace'}</span>
-            <ChevronsUpDown size={13} className="text-ink-400" />
+            <ChevronsUpDown size={13} className="text-ink-500" />
           </button>
 
           {wsOpen && (
@@ -309,7 +309,7 @@ export function AppShell({
               className="surface-float absolute left-0 mt-1.5 w-56 p-1.5 z-40"
               data-testid="workspace-menu"
             >
-              <p className="px-2 py-1 font-mono text-[10px] tracking-wider text-ink-400 uppercase">
+              <p className="px-2 py-1 font-mono text-[10px] tracking-wider text-ink-500 uppercase">
                 Workspaces
               </p>
               {me.workspaces.map((ws) => (
@@ -323,7 +323,7 @@ export function AppShell({
                   }`}
                 >
                   <span className="truncate">{ws.name}</span>
-                  <span className="text-[11px] text-ink-400">{ws.role}</span>
+                  <span className="text-[11px] text-ink-500">{ws.role}</span>
                 </button>
               ))}
             </div>
@@ -333,7 +333,7 @@ export function AppShell({
         <div className="hidden items-center gap-1.5 text-ink-500 lg:flex" aria-label="Breadcrumb">
           {crumbs.map((crumb, idx) => (
             <span key={crumb} className="flex items-center gap-1.5">
-              <ChevronRight size={13} className="text-ink-300" />
+              <ChevronRight size={13} className="text-ink-500" />
               <span className={idx === crumbs.length - 1 ? 'font-medium text-ink-900' : ''}>{crumb}</span>
             </span>
           ))}
@@ -359,11 +359,14 @@ export function AppShell({
             type="button"
             onClick={() => setSearchOpen(true)}
             data-testid="command-search-button"
-            className="btn-press flex items-center gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-ink-400 hover:border-border-strong hover:text-ink-700"
+            className="btn-press flex items-center gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-ink-500 hover:border-border-strong hover:text-ink-700"
           >
-            <Search size={13} strokeWidth={1.75} />
-            <span className="hidden sm:inline">Search cases</span>
-            <kbd className="hidden rounded bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 sm:inline">
+            <Search size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">Search cases</span>
+            <kbd
+              aria-hidden="true"
+              className="hidden rounded bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 sm:inline"
+            >
               ⌘K
             </kbd>
           </button>
@@ -407,7 +410,7 @@ export function AppShell({
         >
           <div className="surface-float w-full max-w-lg overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-              <Search size={15} className="text-ink-400" />
+              <Search size={15} className="text-ink-500" />
               <input
                 autoFocus
                 type="text"
@@ -415,12 +418,12 @@ export function AppShell({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search by case reference, person, company, or registration..."
                 data-testid="command-search-input"
-                className="w-full bg-transparent text-[14px] text-ink-950 outline-none placeholder:text-ink-400"
+                className="w-full bg-transparent text-[14px] text-ink-950 outline-none placeholder:text-ink-500"
               />
             </div>
             <div className="max-h-72 overflow-y-auto p-2">
               {searchResults.length === 0 ? (
-                <p className="px-3 py-6 text-center text-[13px] text-ink-400">No matching cases.</p>
+                <p className="px-3 py-6 text-center text-[13px] text-ink-500">No matching cases.</p>
               ) : (
                 searchResults.map((item) => (
                   <button
@@ -437,7 +440,7 @@ export function AppShell({
                       <span className="font-mono text-[12px] text-brand">{item.referenceCode}</span>
                       <span className="ml-2.5 font-medium text-ink-900">{item.subject.displayName}</span>
                     </div>
-                    <span className="text-[11px] text-ink-400">{item.state.replace(/_/g, ' ')}</span>
+                    <span className="text-[11px] text-ink-500">{item.state.replace(/_/g, ' ')}</span>
                   </button>
                 ))
               )}

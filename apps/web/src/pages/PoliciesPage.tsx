@@ -195,7 +195,7 @@ export function PoliciesPage({ me }: { me: MePayload }) {
                   <StatusChip tone="brand" size="xs">
                     v{saved.version}
                   </StatusChip>
-                  <span className="font-mono text-[11.5px] text-ink-400">{saved.slug}</span>
+                  <span className="font-mono text-[11.5px] text-ink-500">{saved.slug}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {edited && (

@@ -182,7 +182,7 @@ export function ListsPage({ me }: { me: MePayload }) {
         )}
         {load.status === 'ready' && lists.length === 0 && (
           <div className="flex flex-col items-center px-6 py-10 text-center" data-testid="lists-empty">
-            <ShieldAlert size={24} className="text-ink-300" />
+            <ShieldAlert size={24} className="text-ink-500" />
             <p className="mt-3 font-medium text-ink-950">No lists yet</p>
             <p className="mt-1 max-w-md text-[13px] text-ink-500">
               Until there is one, screening cannot run, and every case&rsquo;s sanctions check waits for a

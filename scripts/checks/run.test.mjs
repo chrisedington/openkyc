@@ -74,6 +74,19 @@ test('flags values the console imports from the server entry of core', () => {
   assert.deepEqual(rules('apps/web/server/x.ts', "import { A } from '@openkyc/core';"), []);
 });
 
+test('flags console text in greys too faint to read, not disabled controls', () => {
+  const file = 'apps/web/src/components/Row.tsx';
+  assert.deepEqual(rules(file, '<span className="text-[12px] text-ink-400">'), ['faint-text']);
+  assert.deepEqual(rules(file, "const field = 'border placeholder:text-ink-300';"), ['faint-text']);
+  assert.deepEqual(rules(file, '<a className="text-ink-700 hover:text-ink-400">'), ['faint-text']);
+  assert.deepEqual(rules(file, '<span className="sm:text-ink-300">'), ['faint-text']);
+  assert.deepEqual(rules(file, '<span className="group-hover:text-ink-400">'), ['faint-text']);
+  assert.deepEqual(rules(file, '<span className="text-ink-500 disabled:text-ink-400">'), []);
+  assert.deepEqual(rules(file, '<button className="enabled:text-ink-700 group-disabled:text-ink-400">'), []);
+  assert.deepEqual(rules(file, '<div className="border-ink-300 bg-ink-400">'), []);
+  assert.deepEqual(rules('apps/www/src/pages/a.astro', '<span class="text-ink-400">'), []);
+});
+
 test('flags code files over 500 lines, not documents', () => {
   const long = 'x\n'.repeat(501);
   assert.deepEqual(rules('apps/www/src/pages/big.astro', long), ['file-length']);

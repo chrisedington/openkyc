@@ -139,7 +139,7 @@ function DocumentTypeChoice(props: { value: DocumentType; onChange: (v: Document
                 : 'border-border bg-white text-ink-800 hover:border-ink-300'
             }`}
           >
-            <o.icon size={17} className={active ? 'text-verdigris-300' : 'text-ink-400'} />
+            <o.icon size={17} className={active ? 'text-verdigris-300' : 'text-ink-500'} />
             <span>
               <span className="block text-[13px] font-semibold">{o.label}</span>
               <span className={`block text-[11.5px] ${active ? 'text-white/60' : 'text-ink-500'}`}>

@@ -136,7 +136,7 @@ export function CorporateDocumentsStep(props: { token: string; uploaded: boolean
         slot="corporate_document"
         title="Certificate of incorporation"
         description="The certificate from the company registry, as a PDF or a clear photo."
-        illustration={<FileText size={40} strokeWidth={1.25} className="text-ink-300" />}
+        illustration={<FileText size={40} strokeWidth={1.25} className="text-ink-500" />}
         acceptPdf
         alreadyUploaded={props.uploaded}
         onUploaded={props.onUploaded}
