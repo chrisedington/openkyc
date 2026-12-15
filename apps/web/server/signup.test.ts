@@ -230,11 +230,13 @@ describe('signing up in cloud mode', () => {
 describe('what sign-up asks of a new owner', () => {
   let t: TestServer;
   const terms = 'https://openkyc.example/terms';
+  const privacy = 'https://openkyc.example/privacy';
 
   beforeAll(async () => {
     t = await createTestServer({
       DEPLOYMENT_MODE: 'cloud',
       CLOUD_TERMS_URL: terms,
+      CLOUD_PRIVACY_URL: privacy,
       CLOUD_MAX_WORKSPACES_PER_USER: '2',
       // So a test can come from its own address and stay clear of the others' rate limit.
       TRUST_PROXY_HOPS: '1',
@@ -287,6 +289,8 @@ describe('what sign-up asks of a new owner', () => {
       .from(auditEvents)
       .where(and(eq(auditEvents.tenantId, tenantId), eq(auditEvents.action, 'workspace.created')));
     expect(entry?.metadata).toMatchObject({ termsAccepted: terms });
+    // This caller did not say which privacy notice it showed, so none is recorded as shown.
+    expect(entry?.metadata).not.toHaveProperty('privacyNotice');
 
     // A second one opens in this session, and both are on the switcher.
     const second = await call('POST', '/api/workspaces', {
@@ -327,7 +331,10 @@ describe('what sign-up asks of a new owner', () => {
 
     // A page opened before terms were set showed none; one that showed a privacy notice the server
     // no longer links showed something else.
-    for (const shown of [{ acceptedTerms: null }, { privacyNotice: 'https://openkyc.example/privacy' }]) {
+    for (const shown of [
+      { acceptedTerms: null },
+      { privacyNotice: 'https://openkyc.example/privacy-2025' },
+    ]) {
       const res = await call('POST', '/api/workspaces', { ...body, ...shown });
       expect((await asJson<{ error: string }>(res)).error).toBe('terms_changed');
     }
@@ -343,12 +350,18 @@ describe('what sign-up asks of a new owner', () => {
       workspaceName: 'Farouk Trade',
       name: 'Omar Farouk',
       acceptedTerms: terms,
+      privacyNotice: privacy,
       requestKey: '6f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7',
     };
 
     const first = await call('POST', '/api/workspaces', body);
     expect(first.status).toBe(201);
     const { tenantId } = await asJson<{ tenantId: string }>(first);
+    const [created] = await t.testDb.runtime.db
+      .select({ metadata: auditEvents.metadata })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.tenantId, tenantId), eq(auditEvents.action, 'workspace.created')));
+    expect(created?.metadata).toMatchObject({ termsAccepted: terms, privacyNotice: privacy });
     // The person moves on to a second workspace before the first answer's retry arrives.
     const second = await call('POST', '/api/workspaces', {
       workspaceName: 'Farouk Freight',

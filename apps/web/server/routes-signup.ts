@@ -154,10 +154,12 @@ export function registerSignUpRoutes(
         // Only an account without a name gets one here; changing a name is not this route's job.
         ...(needsName && name ? { ownerName: name } : {}),
         ...(requestKey ? { requestKey } : {}),
+        // What the caller says it showed, checked above against the current addresses. A caller
+        // that does not say which privacy notice it showed gets none recorded.
         auditMetadata: {
           plan: workspacePlan(config.deploymentMode),
-          ...(signUp.termsUrl ? { termsAccepted: signUp.termsUrl } : {}),
-          ...(signUp.privacyUrl ? { privacyNotice: signUp.privacyUrl } : {}),
+          ...(acceptedTerms ? { termsAccepted: acceptedTerms } : {}),
+          ...(privacyNotice ? { privacyNotice } : {}),
         },
       });
     } catch (error) {
