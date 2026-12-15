@@ -71,7 +71,7 @@ export async function applyCaseTransition(
   }
 
   const requestedSteps =
-    event.type === 'information_requested' || event.type === 'information_needed'
+    event.type === 'information_requested'
       ? (event.requestedSteps ?? [])
       : event.type === 'applicant_submitted'
         ? []
@@ -80,11 +80,9 @@ export async function applyCaseTransition(
   const rfiMessage =
     event.type === 'information_requested'
       ? event.reason.trim()
-      : event.type === 'information_needed'
-        ? (event.message ?? null)
-        : event.type === 'applicant_submitted'
-          ? null
-          : current.rfiMessage;
+      : event.type === 'applicant_submitted'
+        ? null
+        : current.rfiMessage;
 
   const isFinalDecision = result.state === 'approved' || result.state === 'declined';
   // A case keeps what it holds about the person for its policy's period, counted from closing.

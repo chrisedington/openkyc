@@ -13,7 +13,6 @@ export type CaseEvent =
       /** Why the flow's rules send the case to a person, whatever its checks found. Any one stops automatic approval. */
       reviewReasons: readonly string[];
     }
-  | { type: 'information_needed'; requestedSteps?: string[]; message?: string }
   | { type: 'investigation_timed_out' }
   | { type: 'claimed' }
   | { type: 'released' }
@@ -169,13 +168,6 @@ export const TRANSITION_TABLE: readonly TransitionRow[] = [
     to: 'approved',
     allowedActors: ['worker'],
     description: 'Policy permits auto-approval, all checks passed, zero matches',
-  },
-  {
-    from: 'investigating',
-    event: 'information_needed',
-    to: 'awaiting_applicant',
-    allowedActors: ['worker'],
-    description: 'Worker requests additional information when policy allows automatic RFI',
   },
   {
     from: 'investigating',

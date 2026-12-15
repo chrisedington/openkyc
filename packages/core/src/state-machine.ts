@@ -103,26 +103,6 @@ export function transition(
           },
         });
       }
-      if (event.type === 'information_needed') {
-        if (actor.kind !== 'worker') {
-          return {
-            ok: false,
-            code: 'unauthorized_actor',
-            message: 'Only the worker may emit information_needed.',
-          };
-        }
-        if (!current.policy.allowAutomaticRfi) {
-          return {
-            ok: false,
-            code: 'guard_failed',
-            message: 'Policy does not permit automatic information requests.',
-          };
-        }
-        return makeSuccess(current, 'awaiting_applicant', event, actor, now, {
-          reason: event.message ?? 'Additional information required by policy',
-          auditMetadata: { requestedSteps: event.requestedSteps ?? [] },
-        });
-      }
       if (event.type === 'investigation_timed_out') {
         if (actor.kind !== 'scheduler') {
           return {

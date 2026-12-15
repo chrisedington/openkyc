@@ -43,7 +43,6 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | `awaiting_applicant` | `applicant_timed_out` | `expired` | scheduler | |
 | `investigating` | `investigation_completed` | `ready_for_review` | worker | |
 | `investigating` | `investigation_completed` | `approved` | worker | policy allows auto-approval for this risk; no possible matches; every check passed; no questionnaire or flow rule sent it to a person |
-| `investigating` | `information_needed` | `awaiting_applicant` | worker | policy allows automatic requests |
 | `investigating` | `investigation_timed_out` | `ready_for_review` | scheduler | sets `incomplete` flag |
 | `ready_for_review` | `claimed` | `in_review` | reviewer | reviewer has the role for this queue |
 | `ready_for_review` | `api_decided` | `approved` / `declined` | API key, for a person the business names | policy allows API decisions (and approvals, for an approval); written reason; an approval has no possible or confirmed sanctions match, a finished investigation and finished screening; neither the policy nor the case's rules need a second approver |
