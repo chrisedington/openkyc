@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   crossCheckMrzAgainstProfile,
+  JUDGMENT_LINES,
   parseZaIdNumber,
   validateMrz,
   type CheckReasonCode,
@@ -90,7 +91,7 @@ async function fromMrz(
     qualityProblems,
   };
   const country = mrz.issuingState ?? undefined;
-  const tampered = judged.ok && judged.judgment.tamperRiskProbability >= 0.6;
+  const tampered = judged.ok && judged.judgment.tamperRiskProbability >= JUDGMENT_LINES.documentTamperRisk;
   const unjudgedBy = judged.ok ? [] : judged.failures;
   const unjudged = unjudgedBy.length > 0;
   // Every finding, whichever one sets the detail. Fields read from an MRZ whose check digits fail

@@ -7,6 +7,7 @@ export * from './team.ts';
 export * from './state-machine.ts';
 export * from './mrz.ts';
 export * from './check-findings.ts';
+export * from './judgments.ts';
 export * from './citations.ts';
 export * from './questionnaire.ts';
 export * from './workflow.ts';

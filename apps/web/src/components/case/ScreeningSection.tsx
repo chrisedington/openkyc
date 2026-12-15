@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
-import { isOpenScreeningStatus } from '@openkyc/core/browser';
+import { isOpenScreeningStatus, screeningAnswers } from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { LikelyNotAMatch, matchStatusOf } from '../screening/match-status.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 import { CheckHeading } from './CheckStatus.tsx';
 import { humanizeKey } from './DataView.tsx';
+import { ModelAnswers } from './ModelAnswers.tsx';
 import { Section } from './Section.tsx';
 import { isClosed, type CaseDetailPayload, type ScreeningMatchRow } from './types.ts';
 
@@ -127,6 +128,11 @@ function MatchCard({
           nationality={match.matchedNationality}
         />
       </div>
+      <ModelAnswers
+        answers={screeningAnswers(match.details['judgment'])}
+        testId={`model-answers-${match.id}`}
+        className="mt-3"
+      />
       {match.resolutionReason && (
         <p className="mt-2.5 text-[12.5px] text-ink-600">
           <span className="text-ink-400">Reason: </span>

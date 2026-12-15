@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { JudgmentFailure, MediaArticle } from '@openkyc/adapters';
-import type { CheckReasonCode, CheckResult, RecommendationClaim, ScreeningMatchRecord } from '@openkyc/core';
+import {
+  JUDGMENT_LINES,
+  type CheckReasonCode,
+  type CheckResult,
+  type RecommendationClaim,
+  type ScreeningMatchRecord,
+} from '@openkyc/core';
 import { judge, judgmentUnavailableWarning, type Judged } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import type { ScreeningTarget } from './specialist-registry.ts';
@@ -254,7 +260,7 @@ async function judgeMedia(
       continue;
     }
     const j = judged.judgment;
-    if (j.relevantFinancialCrimeProbability >= 0.55) {
+    if (j.relevantFinancialCrimeProbability >= JUDGMENT_LINES.mediaRelevant) {
       relevant.push({
         title: art.title,
         url: art.url,

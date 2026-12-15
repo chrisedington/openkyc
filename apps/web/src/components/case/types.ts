@@ -70,6 +70,8 @@ export interface ScreeningMatchRow {
   resolutionReason: string | null;
   evidenceId: string;
   sourceUrl: string | null;
+  /** The list entry's programmes and the decision model's judgment, as the investigation kept them. */
+  details: Record<string, unknown>;
 }
 
 export interface CaseDetailPayload {

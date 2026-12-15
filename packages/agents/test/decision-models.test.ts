@@ -13,7 +13,11 @@ import {
 import {
   DEFAULT_KYB_POLICY,
   DEFAULT_KYC_POLICY,
+  activityAnswers,
+  adverseArticleAnswers,
+  documentAnswers,
   ICAO_SPECIMEN_MRZ_TD3,
+  JUDGMENT_LINES,
   STARTER_KYB_WORKFLOW,
   STARTER_KYC_WORKFLOW,
   type WorkflowDefinition,
@@ -36,7 +40,10 @@ interface FakeJudge {
   media?: number | Error;
   screening?: Error;
   document?: Error;
-  activity?: Error;
+  /** The tamper risk the model sees in every document. */
+  tamperRisk?: number;
+  /** How the model reads every website against its declared activity, or the error it fails with. */
+  activity?: Error | { matches: number; prohibited: number };
   /** Sees what the document question was sent. */
   onDocument?: (input: Parameters<DecisionModelAdapter['judgeDocumentQuality']>[0]) => void;
 }
@@ -53,11 +60,22 @@ function fakeJudge(id: string, fake: FakeJudge): DecisionModelAdapter {
     judgeDocumentQuality: async (input) => {
       fake.onDocument?.(input);
       if (fake.document) throw fake.document;
-      return rules.judgeDocumentQuality(input);
+      const judgment = await rules.judgeDocumentQuality(input);
+      return fake.tamperRisk === undefined
+        ? judgment
+        : { ...judgment, tamperRiskProbability: fake.tamperRisk, modelId: id };
     },
     judgeBusinessActivity: async (input) => {
-      if (fake.activity) throw fake.activity;
-      return rules.judgeBusinessActivity(input);
+      if (fake.activity instanceof Error) throw fake.activity;
+      const judgment = await rules.judgeBusinessActivity(input);
+      return fake.activity
+        ? {
+            ...judgment,
+            matchesDeclaredActivityProbability: fake.activity.matches,
+            prohibitedRiskProbability: fake.activity.prohibited,
+            modelId: id,
+          }
+        : judgment;
     },
     judgeAdverseMedia: async (input): Promise<AdverseMediaJudgment> => {
       if (fake.media instanceof Error) throw fake.media;
@@ -151,6 +169,50 @@ const investigate = (
     adaptersWith(decisionModel, extra.onList),
   );
 
+const offline = async (): Promise<Response> => {
+  throw new Error('offline');
+};
+
+const notFound = async (): Promise<Response> => new Response('<h1>Not found</h1>', { status: 404 });
+const noText = async (): Promise<Response> => new Response('<div> </div>');
+
+/** A business case whose website is read through the adapters' fetch, unless its text is given. */
+const kestrelmoor = (websiteHtmlOverride?: string): CaseInvestigationInput => ({
+  caseId: 'case_models_kyb',
+  tenantId: 'org_models',
+  subjectType: 'business',
+  business: {
+    legalName: 'Kestrelmoor Trading Ltd',
+    registrationNumber: '99481736',
+    jurisdiction: 'GB',
+    website: 'https://kestrelmoor.example.com',
+    declaredActivity: 'Wholesale logistics and industrial equipment distribution',
+  },
+  ...(websiteHtmlOverride ? { websiteHtmlOverride } : {}),
+  documents: [],
+  policy: DEFAULT_KYB_POLICY,
+  workflow: STARTER_KYB_WORKFLOW,
+});
+
+/** The activity check when a wary model reads the website so, beside a calm one, and how the page reads the wary one. */
+const activityJudgedBy = async (wary: { matches: number; prohibited: number }) => {
+  const output = await runCaseInvestigation(
+    kestrelmoor('Kestrelmoor Trading Ltd distributes industrial equipment across Europe.'),
+    {
+      ...adaptersWith(
+        new ConsensusDecisionAdapter([
+          fakeJudge('wary', { activity: wary }),
+          fakeJudge('calm', { activity: { matches: 0.95, prohibited: 0 } }),
+        ]),
+      ),
+      registries: [new FixtureRegistryAdapter()],
+    },
+  );
+  const check = output.checks.find((c) => c.kind === 'business_activity');
+  const answers = activityAnswers(check?.data['activity']);
+  return { status: check?.status, wary: answers[0]?.finding };
+};
+
 const mediaCheck = (output: Awaited<ReturnType<typeof investigate>>) =>
   output.checks.find((c) => c.kind === 'adverse_media');
 
@@ -177,6 +239,62 @@ describe('several decision models on one case', () => {
       { modelId: 'a', probability: 0.1, severity: 'none' },
       { modelId: 'b', probability: 0.9, severity: 'moderate' },
     ]);
+    // The case page reads the model that flagged it as the one that counted.
+    const [article] = adverseArticleAnswers(check?.data);
+    expect(article?.answers.map((a) => [a.modelId, a.finding, a.cautious])).toEqual([
+      ['a', 'not_adverse', false],
+      ['b', 'adverse', true],
+    ]);
+  });
+
+  it('decides a document on the line the case page reads each model against', async () => {
+    const line = JUDGMENT_LINES.documentTamperRisk;
+    const asXxa = { documents: passport(NON_SPECIMEN_MRZ), person: { nationality: 'XXA' } };
+    const judgedBy = async (wary: number, calm: number) => {
+      const output = await investigate(
+        new ConsensusDecisionAdapter([
+          fakeJudge('wary', { tamperRisk: wary }),
+          fakeJudge('calm', { tamperRisk: calm }),
+        ]),
+        asXxa,
+      );
+      const check = output.checks.find((c) => c.kind === 'id_document');
+      const answers = documentAnswers(check?.data['judgment']);
+      return { status: check?.status, findings: answers.map((a) => [a.modelId, a.finding]) };
+    };
+
+    expect(await judgedBy(line, 0.05)).toEqual({
+      status: 'review',
+      findings: [
+        ['wary', 'altered'],
+        ['calm', 'not_altered'],
+      ],
+    });
+    expect(await judgedBy(line - 0.01, 0.05)).toEqual({
+      status: 'passed',
+      findings: [
+        ['wary', 'not_altered'],
+        ['calm', 'not_altered'],
+      ],
+    });
+  });
+
+  it('decides the business activity on the lines the case page reads each model against', async () => {
+    const { activityMatch, activityProhibited } = JUDGMENT_LINES;
+    expect(await activityJudgedBy({ matches: activityMatch, prohibited: activityProhibited - 0.01 })).toEqual(
+      {
+        status: 'passed',
+        wary: 'activity_match',
+      },
+    );
+    expect(await activityJudgedBy({ matches: activityMatch - 0.01, prohibited: 0 })).toEqual({
+      status: 'review',
+      wary: 'activity_mismatch',
+    });
+    expect(await activityJudgedBy({ matches: 0.95, prohibited: activityProhibited })).toEqual({
+      status: 'review',
+      wary: 'prohibited',
+    });
   });
 
   it('sends the check to a person when a model does not answer, and finishes the investigation', async () => {
@@ -273,25 +391,27 @@ describe('several decision models on one case', () => {
     expect(output.eligibleForAutoApprove).toBe(false);
   });
 
+  it('sends the activity check to a person, asking no model, when the website could not be read', async () => {
+    const sure = fakeJudge('sure', { activity: { matches: 0.95, prohibited: 0 } });
+    for (const fetchImpl of [offline, notFound, noText]) {
+      const output = await runCaseInvestigation(kestrelmoor(), {
+        ...adaptersWith(sure),
+        registries: [new FixtureRegistryAdapter()],
+        fetchImpl,
+      });
+      expect(output.checks.find((c) => c.kind === 'business_activity')).toMatchObject({
+        status: 'review',
+        reasonCodes: ['WEBSITE_NOT_RETRIEVED'],
+        data: {},
+      });
+    }
+  });
+
   it('sends the business activity check to a person when the model does not answer', async () => {
     const output = await runCaseInvestigation(
-      {
-        caseId: 'case_models_kyb',
-        tenantId: 'org_models',
-        subjectType: 'business',
-        business: {
-          legalName: 'Kestrelmoor Trading Ltd',
-          registrationNumber: '99481736',
-          jurisdiction: 'GB',
-          website: 'https://kestrelmoor.example.com',
-          declaredActivity: 'Wholesale logistics and industrial equipment distribution',
-        },
-        websiteHtmlOverride:
-          'Kestrelmoor Trading Ltd provides wholesale logistics and industrial equipment distribution.',
-        documents: [],
-        policy: DEFAULT_KYB_POLICY,
-        workflow: STARTER_KYB_WORKFLOW,
-      },
+      kestrelmoor(
+        'Kestrelmoor Trading Ltd provides wholesale logistics and industrial equipment distribution.',
+      ),
       {
         ...adaptersWith(fakeJudge('alone', { activity: new Error('timeout') })),
         registries: [new FixtureRegistryAdapter()],
