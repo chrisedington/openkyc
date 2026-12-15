@@ -5,6 +5,8 @@ import { join } from 'node:path';
 /** Where the local test server copies the log mailer's lines, so the suite can read sign-in codes. */
 export const E2E_MAIL_LOG = join(tmpdir(), 'openkyc-e2e-mail.log');
 export const E2E_SETUP_TOKEN = 'e2e-setup-token-0123456789abcdef';
+/** Where the stub model server listens. The server's Ollama models are asked there. */
+export const E2E_MODEL_STUB_PORT = 3107;
 export const E2E_DB_URL =
   process.env['E2E_DATABASE_URL'] ?? 'postgres://openkyc:openkyc_dev_password@127.0.0.1:5439/openkyc_e2e';
 
@@ -16,4 +18,5 @@ export const E2E_SERVER_ENV = {
   INLINE_WORKER: 'true',
   OPENKYC_SETUP_TOKEN: E2E_SETUP_TOKEN,
   ORT_DISABLE_TELEMETRY: '1',
+  OLLAMA_BASE_URL: `http://127.0.0.1:${E2E_MODEL_STUB_PORT}/v1`,
 } as const;
