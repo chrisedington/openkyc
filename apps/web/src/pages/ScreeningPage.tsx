@@ -1,7 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { AlertCircle, ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react';
-import type { ScreeningQueueItem, ScreeningQueuePage, ScreeningView } from '@openkyc/core/browser';
+import type {
+  SanctionsListsResponse,
+  ScreeningQueueItem,
+  ScreeningQueuePage,
+  ScreeningView,
+} from '@openkyc/core/browser';
 import { humanizeKey } from '../components/case/DataView.tsx';
 import { LikelyNotAMatch, matchStatusOf } from '../components/screening/match-status.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
@@ -89,6 +94,14 @@ export function ScreeningPage() {
   const view: ScreeningView = params.get('view') === 'resolved' ? 'resolved' : 'open';
   const copy = VIEWS[view];
   const [counts, setCounts] = useState<ScreeningQueuePage['counts'] | null>(null);
+  // With no list to screen against, an empty queue says nothing about anyone.
+  const [nothingToScreen, setNothingToScreen] = useState(false);
+  useEffect(() => {
+    apiFetch<SanctionsListsResponse>('/api/v1/sanctions/lists').then(
+      (r) => setNothingToScreen(r.screenedWith === 'lists' && r.lists.length === 0),
+      () => undefined,
+    );
+  }, []);
 
   const fetchPage = useCallback(
     async (cursor?: string): Promise<Page<ScreeningQueueItem>> => {
@@ -160,21 +173,42 @@ export function ScreeningPage() {
         ) : !shown ? (
           <SkeletonMatches />
         ) : shown.items.length === 0 ? (
-          <div className="flex flex-col items-center px-6 py-14 text-center" data-testid="screening-empty">
-            <ShieldCheck size={24} className="text-ink-300" />
-            <p className="mt-3 font-medium text-ink-950">{copy.emptyTitle}</p>
-            <p className="mt-1 max-w-md text-[13px] text-ink-500">{copy.emptyAbout}</p>
-            {counts && counts[other] > 0 && (
-              <button
-                type="button"
-                onClick={() => show(other)}
-                data-testid="screening-show-other"
-                className="btn-press mt-4 rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium text-ink-900 hover:bg-ink-50"
+          view === 'open' && nothingToScreen ? (
+            <div
+              className="flex flex-col items-center px-6 py-14 text-center"
+              data-testid="screening-no-lists"
+            >
+              <ShieldAlert size={24} className="text-review" />
+              <p className="mt-3 font-medium text-ink-950">Nothing to screen against yet</p>
+              <p className="mt-1 max-w-md text-[13px] text-ink-500">
+                Screening checks every case&rsquo;s names against the sanctions, PEP and watch lists you
+                import. There are none yet, so it cannot find a match.
+              </p>
+              <Link
+                to="/lists"
+                data-testid="screening-import-list"
+                className="btn-press mt-4 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
               >
-                {other === 'resolved' ? 'See resolved matches' : 'See matches that need a person'}
-              </button>
-            )}
-          </div>
+                Import a list
+              </Link>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center px-6 py-14 text-center" data-testid="screening-empty">
+              <ShieldCheck size={24} className="text-ink-300" />
+              <p className="mt-3 font-medium text-ink-950">{copy.emptyTitle}</p>
+              <p className="mt-1 max-w-md text-[13px] text-ink-500">{copy.emptyAbout}</p>
+              {counts && counts[other] > 0 && (
+                <button
+                  type="button"
+                  onClick={() => show(other)}
+                  data-testid="screening-show-other"
+                  className="btn-press mt-4 rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium text-ink-900 hover:bg-ink-50"
+                >
+                  {other === 'resolved' ? 'See resolved matches' : 'See matches that need a person'}
+                </button>
+              )}
+            </div>
+          )
         ) : (
           <>
             <div className="divide-y divide-border">

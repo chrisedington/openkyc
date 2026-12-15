@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
+import { expectListsReadOnly } from './lists.ts';
 
 /** Invites an address from the Team tab and returns the path of the link the console hands over. */
 async function inviteFromTeamTab(page: Page, email: string, role: string): Promise<string> {
@@ -63,6 +64,7 @@ export async function inviteTeammate(page: Page, browser: Browser): Promise<void
   await nina.getByTestId('invite-accept').click();
   await expect(nina).toHaveURL(/\/cases$/);
   await expect(nina.getByTestId('user-avatar-link')).toHaveText('NB');
+  await expectListsReadOnly(nina, 'EU Consolidated Sanctions (Fixture)');
 
   // The owner sees her in the team; a second invitation, withdrawn, stops working.
   await page.goto('/settings?tab=team');

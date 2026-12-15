@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { and, count, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { parseOfficialSanctionsCsv } from '@openkyc/adapters';
 import {
   ADMIN_ROLES,
   PolicyConfigSchema,
@@ -24,9 +23,7 @@ import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
 import { registerOpsRoutes } from './routes-ops.ts';
-
-/** Rows per insert when importing a list: official lists run to tens of thousands of entries. */
-const SANCTIONS_IMPORT_BATCH = 1000;
+import { registerSanctionsRoutes } from './routes-sanctions.ts';
 
 const PROVIDER_CATALOG = [
   {
@@ -65,10 +62,11 @@ const PROVIDER_CATALOG = [
   {
     family: 'screening',
     provider: 'local-sanctions',
-    name: 'Local Official Sanctions Index',
+    name: 'Your screening lists',
     costTier: 'free',
     requiresKey: false,
-    description: 'Zero-cost fuzzy screening against OFAC, UN, EU, and UK OFSI lists stored in Postgres.',
+    description:
+      'Fuzzy screening against the sanctions, PEP and watch lists your admins import, stored in Postgres. Used unless OpenSanctions is on.',
   },
   {
     family: 'screening',
@@ -404,64 +402,6 @@ export function registerConfigRoutes(
     });
   });
 
-  app.post('/api/v1/sanctions/import', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = sessionAuth(c);
-
-    const parsed = z
-      .object({
-        sourceList: z.string().min(1).max(120),
-        csv: z.string().min(1).max(5_000_000),
-      })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
-
-    const { sourceList } = parsed.data;
-    // A file that lists an ID twice keeps its last row.
-    const entries = [
-      ...new Map(parseOfficialSanctionsCsv(parsed.data.csv, sourceList).map((e) => [e.id, e])).values(),
-    ];
-    const tenantId = authCtx.tenantId;
-
-    // A file is the whole list as it stands today: entries no longer in it were delisted.
-    const replaced = await withTenant(runtime.db, tenantId, async (tx) => {
-      const removed = await tx
-        .delete(sanctionsEntries)
-        .where(and(eq(sanctionsEntries.tenantId, tenantId), eq(sanctionsEntries.sourceList, sourceList)))
-        .returning({ id: sanctionsEntries.id });
-      for (let start = 0; start < entries.length; start += SANCTIONS_IMPORT_BATCH) {
-        await tx
-          .insert(sanctionsEntries)
-          .values(
-            entries.slice(start, start + SANCTIONS_IMPORT_BATCH).map((entry) => ({
-              tenantId,
-              id: entry.id,
-              sourceList: entry.sourceList,
-              category: entry.category,
-              entityType: entry.entityType,
-              primaryName: entry.primaryName,
-              normalizedName: entry.normalizedName,
-              aliases: entry.aliases,
-              birthYear: entry.birthYear ?? null,
-              nationality: entry.nationality ?? null,
-              programs: entry.programs,
-              sourceUrl: entry.sourceUrl ?? null,
-              rawRecord: { imported: true },
-            })),
-          )
-          .onConflictDoNothing();
-      }
-      await appendAuditEvent(tx, {
-        tenantId,
-        action: 'sanctions.index_imported',
-        actorKind: 'operator',
-        actorUserId: userIdOf(authCtx),
-        metadata: { sourceList, count: entries.length, replaced: removed.length },
-      });
-      return removed.length;
-    });
-
-    return c.json({ imported: entries.length, replaced });
-  });
-
+  registerSanctionsRoutes(app, runtime, auth);
   registerOpsRoutes(app, runtime, auth, config);
 }
