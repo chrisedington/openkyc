@@ -8,6 +8,7 @@ import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
 import { declineAConfirmedMatch, declineWithAReason } from './decline-reason.ts';
 import { everyConsolePageIsAccessible } from './console-accessibility.ts';
+import { writeNotes } from './notes.ts';
 import { openBusinessCase } from './kyb-case.ts';
 import { searchPeople } from './directory.ts';
 import { importListFromConsole } from './lists.ts';
@@ -103,12 +104,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('case-banner-final')).toContainText('Approved');
     await expect(page.getByTestId('approve-case-button')).toBeHidden();
 
-    // A reviewer note, then the case's audit chain checked against its hashes.
-    await page
-      .getByTestId('case-note-input')
-      .fill('Confirmed Dutch holding company UBO Lotte de Vries at 30%.');
-    await page.getByTestId('add-note-button').click();
-    await expect(page.getByText('Confirmed Dutch holding company UBO Lotte de Vries at 30%.')).toBeVisible();
+    // Reviewer notes, then the case's audit chain checked against its hashes.
+    await writeNotes(page);
     await expect(page.getByTestId('case-section-activity')).toContainText('Decision recorded');
     await page.getByTestId('verify-case-chain-button').click();
     await expect(page.getByTestId('chain-verification-result')).toContainText('match their hashes');

@@ -18,6 +18,7 @@ export * from './matching.ts';
 export * from './device-ip.ts';
 export * from './liveness.ts';
 export * from './case-status.ts';
+export * from './notes.ts';
 export type {
   AuditVerification,
   EraseSubjectRequest,

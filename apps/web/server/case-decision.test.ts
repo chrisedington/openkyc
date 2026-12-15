@@ -11,7 +11,7 @@ import {
   webhooks,
   withTenant,
 } from '@openkyc/db';
-import type { CaseDecisionView } from '@openkyc/core';
+import { NOTE_MAX_LENGTH, type CaseDecisionView } from '@openkyc/core';
 import { createApiFixture, type ApiFixture } from './api-test-fixture.ts';
 
 let api: ApiFixture;
@@ -288,6 +288,24 @@ describe('reading a case decision and hearing about status changes', () => {
       expect(
         (await api.call(api.keyB, 'POST', `/api/v1/cases/${id}/notes`, { body: 'Elsewhere' })).status,
       ).toBe(404);
+    });
+
+    it('keeps a note as long as a letter to the customer, line breaks and all, and refuses a longer one', async () => {
+      const id = await queuedCase();
+      const line = 'We could not confirm the registered address of Kestrelmoor Trading Ltd.\n';
+      const letter = `${line.repeat(Math.ceil(NOTE_MAX_LENGTH / line.length)).slice(0, NOTE_MAX_LENGTH - 1)}.`;
+      expect(letter).toHaveLength(NOTE_MAX_LENGTH);
+
+      const added = await api.call(api.keyA, 'POST', `/api/v1/cases/${id}/notes`, { body: letter });
+      expect(added.status).toBe(201);
+      expect(((await added.json()) as { body: string }).body).toBe(letter);
+
+      const tooLong = await api.call(api.keyA, 'POST', `/api/v1/cases/${id}/notes`, { body: `${letter}x` });
+      expect(tooLong.status).toBe(400);
+      expect(await tooLong.json()).toMatchObject({
+        error: 'validation_error',
+        message: 'A note is 1 to 10,000 characters.',
+      });
     });
 
     it('needs the person who decided', async () => {

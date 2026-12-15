@@ -11,7 +11,8 @@ import type { ComposerMode } from '../components/case/DecisionComposer.tsx';
 import { DeviceIpPanel } from '../components/case/DeviceIpPanel.tsx';
 import { EvidenceSection } from '../components/case/EvidenceSection.tsx';
 import { IdentitySection, identityContent } from '../components/case/IdentitySection.tsx';
-import { ActivitySection, NotesSection, QuestionnaireSection } from '../components/case/RecordSections.tsx';
+import { NotesSection } from '../components/case/NotesSection.tsx';
+import { ActivitySection, QuestionnaireSection } from '../components/case/RecordSections.tsx';
 import { ScreeningSection } from '../components/case/ScreeningSection.tsx';
 import { Section, SectionNav, type SectionLink } from '../components/case/Section.tsx';
 import { SummarySection } from '../components/case/SummarySection.tsx';
@@ -144,7 +145,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
         compose(key === 'a' ? 'approve' : key === 'd' ? 'decline' : 'request_info');
       } else if (key === 'n') {
         e.preventDefault();
-        document.querySelector<HTMLInputElement>('[data-testid="case-note-input"]')?.focus();
+        document.querySelector<HTMLTextAreaElement>('[data-testid="case-note-input"]')?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
