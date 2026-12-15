@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { isAdminRole, PolicyConfigSchema, type PolicyConfig } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
 import { PublishButton, PublishNotice, usePublish, withPublished } from '../components/Publishing.tsx';
+import { LeaveGuard } from '../components/LeaveGuard.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { CountryCodesField } from '../components/policy/CountryCodesField.tsx';
 import { PolicyRules } from '../components/policy/PolicyRules.tsx';
@@ -112,6 +113,7 @@ export function PoliciesPage({ me }: { me: MePayload }) {
 
   return (
     <div className="p-6" data-testid="policies-page">
+      <LeaveGuard unpublished={list.filter((p) => isEdited(p.slug)).map((p) => p.name)} />
       <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">Policies</h1>
       <p className="mt-0.5 max-w-3xl text-[13px] text-ink-500">
         The rules each case is held to: when it may be approved without a person, when a second person must

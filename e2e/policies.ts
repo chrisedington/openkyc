@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
+import { leavingPoliciesAsksFirst } from './leave-guard.ts';
 
 /** An admin changes a time limit by typing, and the countries the policy marks high risk. */
 async function editLimitsAndCountries(page: Page): Promise<void> {
@@ -35,6 +36,7 @@ async function editLimitsAndCountries(page: Page): Promise<void> {
   await page.getByTestId('policy-country-CU').scrollIntoViewIfNeeded();
   await maybeShot(page, '16c-policy-unpublished-mobile.png', { fullPage: false });
   await page.setViewportSize({ width: 1440, height: 900 });
+  await leavingPoliciesAsksFirst(page, 'KYC Standard');
 }
 
 /**

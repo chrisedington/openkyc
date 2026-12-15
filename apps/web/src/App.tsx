@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router';
 import { AppShell, type MePayload } from './components/AppShell.tsx';
 import { ApiError, apiFetch } from './lib/api.ts';
 import { ApplicantFlowPage } from './pages/ApplicantFlowPage.tsx';
@@ -125,17 +125,23 @@ function ProtectedApp() {
   );
 }
 
-export function App() {
+function Root() {
   const [authKey, setAuthKey] = useState(0);
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/setup" element={<SetupPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
-        <Route path="/login" element={<LoginPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
-        <Route path="/verify/:token" element={<ApplicantFlowPage />} />
-        <Route path="/invite/:id" element={<InvitePage />} />
-        <Route path="/*" element={<ProtectedApp key={authKey} />} />
-      </Routes>
-    </BrowserRouter>
+    <Routes>
+      <Route path="/setup" element={<SetupPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
+      <Route path="/login" element={<LoginPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
+      <Route path="/verify/:token" element={<ApplicantFlowPage />} />
+      <Route path="/invite/:id" element={<InvitePage />} />
+      <Route path="/*" element={<ProtectedApp key={authKey} />} />
+    </Routes>
   );
+}
+
+// A data router, so a page with unpublished edits can ask before someone leaves it (useBlocker).
+// Its one route holds the console's routes as they are declared above.
+const router = createBrowserRouter([{ path: '*', element: <Root /> }]);
+
+export function App() {
+  return <RouterProvider router={router} />;
 }

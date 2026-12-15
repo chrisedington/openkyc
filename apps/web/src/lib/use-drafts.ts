@@ -22,6 +22,10 @@ export function useDrafts<D extends { slug: string }>(rows: ReadonlyArray<Publis
     rows.find((r) => r.slug === s)?.definition ?? (s === starter.slug ? starter : undefined);
   const without = (s: string) =>
     setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== s)));
+  const changed = (s: string): boolean => {
+    const draft = drafts[s];
+    return draft !== undefined && !sameDefinition(draft, publishedOf(s));
+  };
 
   return {
     /** The definition being edited: its draft, or else what is published. */
@@ -36,9 +40,8 @@ export function useDrafts<D extends { slug: string }>(rows: ReadonlyArray<Publis
       setChosen(s);
     },
     /** The slug has edits that differ from what is published. */
-    changed: (s: string): boolean => {
-      const draft = drafts[s];
-      return draft !== undefined && !sameDefinition(draft, publishedOf(s));
-    },
+    changed,
+    /** Every draft whose edits differ from what is published: what leaving the page would lose. */
+    unpublished: Object.entries(drafts).flatMap(([s, draft]) => (changed(s) ? [draft] : [])),
   };
 }

@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
+import { leavingFlowsAsksFirst } from './leave-guard.ts';
 
 /**
  * Edits that are not published stay with their flow or questionnaire while an admin looks at others,
@@ -54,6 +55,7 @@ async function draftsSurviveMovingAround(page: Page): Promise<void> {
   await expect(page.getByTestId('questionnaire-unpublished')).toBeHidden();
   await expect(page.getByTestId('questionnaire-changed-kyb-business-profile')).toHaveCount(0);
   await page.getByTestId('flows-tab-workflows').click();
+  await leavingFlowsAsksFirst(page);
 }
 
 /**

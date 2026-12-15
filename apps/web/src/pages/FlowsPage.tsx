@@ -20,6 +20,7 @@ import {
   withPublished,
 } from '../components/Publishing.tsx';
 import { useDrafts } from '../lib/use-drafts.ts';
+import { LeaveGuard } from '../components/LeaveGuard.tsx';
 
 interface WorkflowRecord {
   id: string;
@@ -97,6 +98,7 @@ const ALL_STEP_OPTIONS: Array<{ kind: WorkflowStepKind; label: string; interacti
 
 export function FlowsPage({ me }: { me: MePayload }) {
   const [section, setSection] = useState<'workflows' | 'questionnaires'>('workflows');
+  const [unpublishedQuestionnaires, setUnpublishedQuestionnaires] = useState<string[]>([]);
   const [list, setList] = useState<WorkflowRecord[]>([]);
   const drafts = useDrafts(list, STARTER_KYC_WORKFLOW);
   const selected = drafts.current;
@@ -173,6 +175,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
 
   return (
     <div className="p-6" data-testid="flows-page">
+      <LeaveGuard unpublished={[...drafts.unpublished.map((wf) => wf.name), ...unpublishedQuestionnaires]} />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="heading-balance text-[20px] font-semibold tracking-tight text-ink-950">
@@ -210,7 +213,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
 
       {/* Both editors stay mounted, so moving between them keeps what each has not published. */}
       <div className="mt-6" hidden={section !== 'questionnaires'}>
-        <QuestionnaireBuilder canPublish={canPublish} />
+        <QuestionnaireBuilder canPublish={canPublish} onUnpublished={setUnpublishedQuestionnaires} />
       </div>
       <div hidden={section !== 'workflows'}>
         <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
