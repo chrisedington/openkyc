@@ -34,11 +34,11 @@ const QUEUES: Record<string, { title: string; about: string; emptyTitle: string;
     emptyTitle: 'No one to wait on',
     emptyAbout: 'Cases wait here while the applicant finishes the hosted flow or redoes a step.',
   },
-  alerts: {
-    title: 'Monitoring alerts',
-    about: 'High-risk cases, and cases with new monitoring hits.',
-    emptyTitle: 'No alerts',
-    emptyAbout: 'Cases scored high risk, or with a new hit from ongoing monitoring, show here.',
+  high_risk: {
+    title: 'High risk',
+    about: 'Open cases the checks scored high risk, whatever stage they are at.',
+    emptyTitle: 'No open high-risk cases',
+    emptyAbout: 'A case shows here while it is open, if its checks scored it high risk.',
   },
 };
 

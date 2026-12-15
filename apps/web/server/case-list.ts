@@ -1,7 +1,8 @@
-import { and, count, desc, eq, gt, gte, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gte, ilike, inArray, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   CASE_STATES,
+  FINAL_CASE_STATES,
   isCheckReasonCode,
   publicCaseStatus,
   sortReasonCodes,
@@ -53,8 +54,9 @@ function queueCondition(queue: CaseQueue, userId: string | null): SQL {
         : sql`false`;
     case 'waiting':
       return eq(cases.state, 'awaiting_applicant');
-    case 'alerts':
-      return sql`(${gt(cases.monitoringAlertCount, 0)} or ${eq(cases.riskLevel, 'high')})`;
+    case 'high_risk':
+      // Open cases only: a decided one needs no one, and would keep the count up for good.
+      return sql`(${eq(cases.riskLevel, 'high')} and ${notInArray(cases.state, [...FINAL_CASE_STATES])})`;
   }
 }
 
@@ -67,7 +69,7 @@ export async function countQueues(tx: TenantTx, tenantId: string, userId: string
       needsReview: countWhere(queueCondition('needs_review', userId)),
       assignedToMe: countWhere(queueCondition('assigned', userId)),
       waitingOnApplicant: countWhere(queueCondition('waiting', userId)),
-      monitoringAlerts: countWhere(queueCondition('alerts', userId)),
+      highRisk: countWhere(queueCondition('high_risk', userId)),
       investigating: countWhere(eq(cases.state, 'investigating')),
       totalCases: count(),
     })
@@ -78,7 +80,7 @@ export async function countQueues(tx: TenantTx, tenantId: string, userId: string
       needsReview: 0,
       assignedToMe: 0,
       waitingOnApplicant: 0,
-      monitoringAlerts: 0,
+      highRisk: 0,
       investigating: 0,
       totalCases: 0,
     }
@@ -224,8 +226,6 @@ export async function listCases(
       policyVersion: caseRow.policySnapshot.version,
       claimedByUserId: caseRow.claimedByUserId,
       pendingOutcome: caseRow.pendingOutcome,
-      monitoringEnabled: caseRow.monitoringEnabled,
-      monitoringAlertCount: caseRow.monitoringAlertCount,
       tags: caseRow.tags,
       checkCount: findings.get(caseRow.id)?.checkCount ?? 0,
       reasonCodes: findings.get(caseRow.id)?.reasonCodes ?? [],

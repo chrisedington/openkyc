@@ -151,13 +151,13 @@ describe('PostgreSQL schema, tenant scoping, append-only audit log, jobs, and tr
     await runtime.db.execute(sql`DELETE FROM jobs WHERE idempotency_key LIKE 'test-job-%'`);
     const key = `test-job-${Date.now()}`;
     const id1 = await enqueueJob(runtime.db, {
-      type: 'sanctions.sync',
+      type: 'retention.purge',
       idempotencyKey: key,
       payload: { source: 'test' },
       maxAttempts: 2,
     });
     const id2 = await enqueueJob(runtime.db, {
-      type: 'sanctions.sync',
+      type: 'retention.purge',
       idempotencyKey: key,
       payload: { source: 'test' },
       maxAttempts: 2,

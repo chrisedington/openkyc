@@ -39,7 +39,7 @@ export interface QueueCounts {
   needsReview: number;
   assignedToMe: number;
   waitingOnApplicant: number;
-  monitoringAlerts: number;
+  highRisk: number;
   investigating: number;
   totalCases: number;
 }

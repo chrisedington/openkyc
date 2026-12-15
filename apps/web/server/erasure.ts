@@ -98,11 +98,6 @@ export async function eraseSubject(
       .where(and(eq(subjects.id, subjectId), eq(subjects.tenantId, tenantId)));
 
     if (caseIds.length > 0) {
-      // Nothing is left to watch.
-      await tx
-        .update(cases)
-        .set({ monitoringEnabled: false })
-        .where(and(eq(cases.tenantId, tenantId), inArray(cases.id, caseIds)));
       const ofCases = (table: { tenantId: AnyPgColumn; caseId: AnyPgColumn }) =>
         and(eq(table.tenantId, tenantId), inArray(table.caseId, caseIds));
       await tx

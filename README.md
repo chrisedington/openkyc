@@ -164,7 +164,7 @@ scripts/checks/ Repository checks run in CI
 | 1 | Case engine: tenants, auth, cases, policies, audit log, API, SDK | Done |
 | 2 | KYB agent: registries, ownership, screening, decision models, evals | Done |
 | 3 | KYC: applicant flow, MRZ, questionnaires, workflow builder, device & IP | Done |
-| 4 | Operate: Docker self-hosting, MCP, cloud mode, ongoing monitoring | In progress |
+| 4 | Operate: Docker self-hosting, MCP, cloud mode, ongoing monitoring (not built yet) | In progress |
 
 Details in [`ROADMAP.md`](ROADMAP.md).
 

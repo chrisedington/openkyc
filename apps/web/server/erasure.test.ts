@@ -5,7 +5,6 @@ import {
   agentTraces,
   applyCaseTransition,
   auditEvents,
-  cases,
   evidence,
   recommendations,
   withTenant,
@@ -190,10 +189,6 @@ describe('erasing a person', () => {
       ...(await tx.select().from(recommendations).where(eq(recommendations.caseId, created.id))),
     ]);
     expect(leftovers).toEqual([]);
-    const [monitoring] = await withTenant(t.testDb.runtime.db, ws.tenant, (tx) =>
-      tx.select({ on: cases.monitoringEnabled }).from(cases).where(eq(cases.id, created.id)),
-    );
-    expect(monitoring?.on).toBe(false);
 
     // The decision stands, with the checks' outcomes and codes.
     const decision = (await (await api(ws, `/api/v1/cases/${created.id}/decision`)).json()) as {

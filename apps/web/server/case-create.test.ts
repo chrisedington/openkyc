@@ -63,6 +63,26 @@ describe('creating a case through the API', () => {
     expect(refused.map((r) => r.status)).toEqual([400, 400, 400]);
   });
 
+  it('refuses ongoing monitoring by name, since nothing would do it', async () => {
+    const person = { fullName: 'Anna Maria Eriksson' };
+    const asked = await api.call(api.keyA, 'POST', '/api/v1/cases', {
+      subjectType: 'person',
+      person,
+      monitoringEnabled: true,
+    });
+    expect(asked.status).toBe(400);
+    const body = (await asked.json()) as { error: string; message: string };
+    expect(body.error).toBe('monitoring_unavailable');
+    expect(body.message).toMatch(/new case/);
+    // Saying no to it is not a request for anything, so it goes through.
+    const declined = await api.call(api.keyA, 'POST', '/api/v1/cases', {
+      subjectType: 'person',
+      person,
+      monitoringEnabled: false,
+    });
+    expect(declined.status).toBe(201);
+  });
+
   it('gives every case its own reference', async () => {
     const created = await Promise.all(Array.from({ length: 12 }, () => api.createKycCase(api.keyA)));
     expect(new Set(created.map((c) => c.referenceCode)).size).toBe(12);

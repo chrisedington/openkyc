@@ -39,7 +39,7 @@ export interface QueueCounts {
   needsReview: number;
   assignedToMe: number;
   waitingOnApplicant: number;
-  monitoringAlerts: number;
+  highRisk: number;
   investigating: number;
   totalCases: number;
 }
@@ -61,7 +61,7 @@ export function AppShell({
     needsReview: 0,
     assignedToMe: 0,
     waitingOnApplicant: 0,
-    monitoringAlerts: 0,
+    highRisk: 0,
     investigating: 0,
     totalCases: 0,
   });
@@ -140,10 +140,10 @@ export function AppShell({
       testId: 'queue-waiting',
     },
     {
-      label: 'Monitoring alerts',
-      count: queues.monitoringAlerts,
-      to: '/cases?queue=alerts',
-      tone: queues.monitoringAlerts > 0 ? 'text-declined' : 'text-ink-400',
+      label: 'High risk',
+      count: queues.highRisk,
+      to: '/cases?queue=high_risk',
+      tone: queues.highRisk > 0 ? 'text-declined' : 'text-ink-400',
       testId: 'queue-alerts',
     },
   ];

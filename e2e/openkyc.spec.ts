@@ -423,6 +423,11 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('cases-load-more').click();
     await expect(rows).toHaveCount(55);
     await expect(page.getByTestId('cases-load-more')).toHaveCount(0);
+
+    // The high-risk queue holds open cases only: the decided ones need no one.
+    await page.goto('/cases?queue=high_risk');
+    await expect(page.getByRole('heading', { name: 'High risk' })).toBeVisible();
+    await maybeShot(page, '17a-cases-high-risk-desktop.png');
   });
 
   test('6. The audit log of a workspace with many cases verifies as intact', async ({ page }) => {
