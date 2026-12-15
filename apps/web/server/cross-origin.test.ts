@@ -85,7 +85,7 @@ describe('trusted origins', () => {
   it('are written as a browser sends them, whatever the configured spelling', () => {
     const { trustedOrigins } = loadServerConfig({
       APP_ENV: 'production',
-      APP_URL: 'https://Verify.OpenKYC.dev:443',
+      APP_URL: 'https://Verify.OpenKYC.dev:443/console?deployment=1',
       TRUSTED_ORIGINS:
         'https://Admin.OpenKYC.dev:443/, http://intranet.example:8080/console, https://*.partner.example, https://app.example:844?, null',
       BETTER_AUTH_SECRET: 'a-very-long-unique-random-production-secret-string-0001',

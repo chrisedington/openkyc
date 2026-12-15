@@ -134,10 +134,13 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
 
   const signUp = signUpFromEnv(env, deploymentMode, registrationMode, appEnv);
 
+  // The console's own address is a URL, never a pattern: only its origin is trusted, whatever path or
+  // query it carries.
+  const appOrigin = URL.canParse(appUrl) ? new URL(appUrl).origin : appUrl;
   const trustedOrigins = [
     ...new Set(
       [
-        appUrl,
+        appOrigin,
         ...(appEnv !== 'production'
           ? [
               'http://localhost:5173',
@@ -146,9 +149,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
               'http://127.0.0.1:3000',
             ]
           : []),
-        ...extraOrigins,
+        ...extraOrigins.map(asOrigin),
       ]
-        .map(asOrigin)
         // `null` is the origin of sandboxed frames and local files: any page can send it.
         .filter((origin) => origin !== 'null'),
     ),
