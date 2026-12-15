@@ -30,7 +30,7 @@ const nothingConfigured = (): AgentAdapters => ({
 const requiringEverything = (base: PolicyConfig, kinds: readonly CheckKind[]): PolicyConfig => ({
   ...base,
   requiredChecks: [...kinds],
-  autoApprove: { enabled: true, maxRiskLevel: 'medium', trustBuiltInLiveness: true },
+  autoApprove: { enabled: true, maxRiskLevel: 'medium', trustBuiltInLiveness: true, requireConsensus: false },
 });
 
 const KYC_KINDS = CHECK_KINDS.filter(

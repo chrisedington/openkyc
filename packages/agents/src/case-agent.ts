@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  consensusReviewReason,
   deviceIpReasonCodes,
   evaluatePolicy,
   evaluateQuestionnaire,
@@ -220,9 +221,11 @@ export async function runCaseInvestigation(
   });
 
   secondApprovalReasons.push(...branchResult.forceSecondApprovalReasons);
+  const tooFewJudges = consensusReviewReason(input.policy, adapters.decisionModel.judgingModels);
   const reviewReasons = [
     ...branchResult.forceReviewReasons,
     ...(qFlags.review ? ['Questionnaire rules routed this case to human review.'] : []),
+    ...(tooFewJudges ? [tooFewJudges] : []),
   ];
   const policyEval = evaluatePolicy({
     policy: input.policy,

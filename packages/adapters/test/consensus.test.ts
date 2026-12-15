@@ -31,6 +31,7 @@ function member(id: string, answers: Answers | Error): DecisionModelAdapter & { 
   };
   const adapter = {
     asked: 0,
+    judgingModels: 1,
     descriptor: {
       id,
       family: 'decision_model' as const,
