@@ -212,8 +212,9 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     // The server read the MRZ itself: the ICAO specimen is recognised and never passes.
     expect(check('id_document')?.status).toBe('review');
     expect(check('id_document')?.detail).toMatch(/specimen/i);
-    // The face matched the passport portrait, but policy has a person confirm built-in liveness.
-    expect(check('liveness_face')?.status).toBe('review');
+    // The face matched the passport portrait, and a new workspace's policy counts the built-in
+    // head turn, so the selfie check passes without a person.
+    expect(check('liveness_face')?.status).toBe('passed');
     const match = check('liveness_face')?.data?.['match'] as { similarity: number } | undefined;
     expect(match?.similarity).toBeGreaterThan(0.5);
     expect(detail.recommendation?.claims.length).toBeGreaterThanOrEqual(1);

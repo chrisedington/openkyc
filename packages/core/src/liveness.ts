@@ -3,9 +3,10 @@
  * each side in an order the server picks. The browser streams small frames; the server measures
  * each one (faces found, head turn, face size) and this module decides what happens next.
  *
- * It proves someone followed live instructions in front of a camera. It is not tested against
- * presentation attacks: a replayed video or a slideshow of photos turning the right way passes.
- * Policy decides whether a pass counts without a person (`trustBuiltInLiveness`, off by default).
+ * It proves someone followed live instructions in front of a camera, with the same face throughout.
+ * It stops a still photo, a turn the wrong way and someone else stepping in. It is not tested against
+ * presentation attacks: a video of the person, or photos of them turned each way, passes. Policy
+ * decides whether a pass counts without a person (`trustBuiltInLiveness`; ADR 0031).
  */
 
 /**

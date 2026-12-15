@@ -72,7 +72,7 @@ export function PolicyRules(props: {
         />
         <PolicyToggle
           title="Count the built-in selfie check as a pass"
-          help="Off, a person confirms every selfie. The head-turn check is not tested against spoofing."
+          help="The server checks a head turn with the same face throughout. A video of the person can still pass it. Off, a person confirms every selfie."
           checked={p.autoApprove.trustBuiltInLiveness}
           onChange={(trustBuiltInLiveness) => auto({ trustBuiltInLiveness })}
           testId="policy-trust-liveness"
