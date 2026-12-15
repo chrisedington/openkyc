@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CheckReasonCodeSchema } from './reason-codes.ts';
+import { COUNTRY_CODE_HINT, isCountryCode } from './countries.ts';
 
 export const CASE_STATES = [
   'awaiting_applicant',
@@ -212,7 +213,7 @@ export const PolicyConfigSchema = z.object({
     extractedDataDays: z.number().int().min(30).max(3650).default(1825),
     caseRecordDays: z.number().int().min(365).max(3650).default(2555),
   }),
-  highRiskCountries: z.array(z.string()).default([]),
+  highRiskCountries: z.array(z.string().refine(isCountryCode, COUNTRY_CODE_HINT)).default([]),
 });
 export type PolicyConfig = z.infer<typeof PolicyConfigSchema>;
 
