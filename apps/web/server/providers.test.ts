@@ -171,6 +171,14 @@ describe('saving a provider', () => {
       ['judge:openrouter:vendor/e', 'text'],
     ]);
     expect(body.models.summary).toEqual({ provider: 'openrouter', modelId: 'vendor/s' });
+
+    // A member of another workspace sees none of it.
+    const other = await workspace('Judges E2');
+    const theirs = await t.request('/api/v1/providers', withAuth({ cookie: other.reviewer }));
+    expect(theirs.status).toBe(200);
+    const theirText = await theirs.text();
+    expect(theirText).not.toContain('vendor/e');
+    expect(JSON.parse(theirText)).toMatchObject({ configured: [], models: { judges: [], summary: null } });
   });
 
   it('shows an admin the whole of each provider’s settings, but never its key', async () => {
