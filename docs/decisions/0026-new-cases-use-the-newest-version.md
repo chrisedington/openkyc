@@ -15,10 +15,12 @@ Flows, policies and questionnaires are published as numbered versions of a slug:
 - The case stores what it was opened with, in `policySnapshot` and `workflowSnapshot`, with each questionnaire step pointing at the version resolved then. An open case keeps those versions when something is published later.
 - Publishing takes a lock on the workspace and slug, so versions published at the same time are numbered one after the other. A flow that names a policy or questionnaire the workspace does not have is refused (`unknown_policy`, `unknown_questionnaire`), where the database used to answer with an error.
 - `GET /api/v1/workflows`, `/policies` and `/questionnaires` list the newest version of each slug, once.
+- Publishing a flow, a questionnaire or a policy takes an admin signed in to the console, as publishing a policy already did. A flow's steps decide which checks a case requires and a questionnaire's rules decide which decisions need a second approver, so once a publish reaches every new case, an API key with `workflows:manage` could otherwise weaken them for all. Keys with that scope still read the lists.
 
 ## Consequences
 
 - Publishing is now a live control. A policy published in the console applies to every case opened afterwards; the console needs no step-up to publish one, which the maintainers may want to add.
+- An API key can no longer publish a flow or a questionnaire. Nothing in the SDK or the guides did.
 - There is no way to keep new cases on an older version except publishing it again as the newest.
 - Older versions stay in the database, and cases opened under them keep pointing at them. The lists no longer show them.
 - Choosing a default flow other than the first-published one would need a setting; nothing in the console creates a second flow for a subject type today.
