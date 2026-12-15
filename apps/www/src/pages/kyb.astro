@@ -6,6 +6,7 @@ import SectionIntro from '../components/sections/SectionIntro.astro';
 import SplitList from '../components/sections/SplitList.astro';
 import Panel from '../components/sections/Panel.astro';
 import ScaledStage from '../components/sections/ScaledStage.astro';
+import { APP_FRAME_SIDEBAR_PX } from '../components/mocks/frame';
 import Faq from '../components/sections/Faq.astro';
 import CTA from '../components/sections/CTA.astro';
 import MockNote from '../components/sections/MockNote.astro';
@@ -38,6 +39,7 @@ import { site } from '../config/site';
     <Panel tone="verdigris" rosette="96% 4%" class="px-3 pt-8 sm:px-8 md:px-14 md:pt-14">
       <ScaledStage
         width={1180}
+        focus={APP_FRAME_SIDEBAR_PX}
         label="A KYB case with checks, cited evidence and an agent recommendation waiting for review."
       >
         <CaseReviewMock />

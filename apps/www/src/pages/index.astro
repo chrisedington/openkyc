@@ -8,6 +8,7 @@ import FeatureCard from '../components/sections/FeatureCard.astro';
 import Step from '../components/sections/Step.astro';
 import Panel from '../components/sections/Panel.astro';
 import ScaledStage from '../components/sections/ScaledStage.astro';
+import { APP_FRAME_SIDEBAR_PX } from '../components/mocks/frame';
 import ProviderStrip from '../components/sections/ProviderStrip.astro';
 import RoadmapList from '../components/sections/RoadmapList.astro';
 import Faq from '../components/sections/Faq.astro';
@@ -75,6 +76,7 @@ const guardrails = [
       <Panel tone="verdigris" rosette="96% 4%" class="px-3 pt-8 pb-0 sm:px-8 md:px-14 md:pt-14">
         <ScaledStage
           width={1180}
+          focus={APP_FRAME_SIDEBAR_PX}
           label="A KYB case in OpenKYC: checks, cited evidence, an agent recommendation and a possible sanctions match waiting for a reviewer."
           class="translate-y-px"
         >

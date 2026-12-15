@@ -2,16 +2,24 @@
 // Renders a fixed-width mock and zooms it down to fit narrow screens, so the
 // mock keeps its desktop layout everywhere. Mocks are illustrations: hidden from
 // assistive tech, described by `label` instead.
+//
+// With `focus`, a screen narrow enough to shrink the mock below MIN_SCALE shows
+// it from `focus` pixels in, as large as fits and never below MIN_SCALE, fading
+// out what still does not fit: a part of the mock people can read beats all of
+// it at a size they cannot. Inside the mock, `data-crop-hide` marks what the
+// crop would cut in half.
 interface Props {
   width: number;
   label: string;
   class?: string;
+  /** Where, in the mock's own pixels, a cropped view starts: past a sidebar, say. */
+  focus?: number;
 }
-const { width, label, class: className } = Astro.props;
+const { width, label, class: className, focus } = Astro.props;
 ---
 
 <figure class:list={['m-0', className]}>
-  <div class="scaled-stage" style={`--stage-w:${width}px`} data-stage>
+  <div class="scaled-stage" style={`--stage-w:${width}px`} data-stage data-focus={focus}>
     <div class="scaled-stage-inner" aria-hidden="true">
       <slot />
     </div>
@@ -27,13 +35,29 @@ const { width, label, class: className } = Astro.props;
   .scaled-stage-inner {
     width: var(--stage-w);
     zoom: var(--s, 1);
+    margin-left: var(--x, 0px);
+  }
+  .scaled-stage[data-cropped] :global([data-crop-hide]) {
+    visibility: hidden;
+  }
+  .scaled-stage[data-faded] {
+    mask-image: linear-gradient(to right, black 78%, transparent);
   }
 </style>
 
 <script>
+  const MIN_SCALE = 0.5;
   const fit = (stage: HTMLElement) => {
     const w = parseFloat(getComputedStyle(stage).getPropertyValue('--stage-w'));
-    stage.style.setProperty('--s', String(Math.min(1, stage.clientWidth / w)));
+    const whole = Math.min(1, stage.clientWidth / w);
+    const focus = Number(stage.dataset.focus ?? 0);
+    const cropped = focus > 0 && whole < MIN_SCALE;
+    const rest = Math.min(1, stage.clientWidth / (w - focus));
+    stage.style.setProperty('--s', String(cropped ? Math.max(MIN_SCALE, rest) : whole));
+    // Zoom scales the margin too, so it is given in the mock's own pixels.
+    stage.style.setProperty('--x', cropped ? `-${focus}px` : '0px');
+    stage.toggleAttribute('data-cropped', cropped);
+    stage.toggleAttribute('data-faded', cropped && rest < MIN_SCALE);
   };
   const stages = document.querySelectorAll<HTMLElement>('[data-stage]');
   const ro = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target as HTMLElement)));
