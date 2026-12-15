@@ -1,26 +1,23 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Section from '../../components/sections/Section.astro';
-import DraftNotice from '../../components/DraftNotice.astro';
 ---
 
 <Base
   title="Terms of service for OpenKYC Cloud"
   description="The terms for using the hosted OpenKYC service at app.openkyc.dev."
-  noindex
 >
   <Section>
     <article class="max-w-2xl">
-      <DraftNotice />
       <p class="eyebrow">OpenKYC Cloud</p>
       <h1 class="h2 mt-4 text-ink-950">Terms of service</h1>
-      <p class="mt-4 text-base text-muted-foreground">Effective [date]. Draft of 15 December 2026.</p>
+      <p class="mt-4 text-base text-muted-foreground">Effective 15 December 2026.</p>
 
       <div class="mt-8 space-y-5 text-lg leading-relaxed text-ink-700">
         <p>
           These terms apply when you create or use a workspace on OpenKYC Cloud, the hosted service at
-          app.openkyc.dev. It is run by [operator's legal name], [address] ("we"). "You" means the business or
-          person who creates the workspace, and everyone you invite to it.
+          app.openkyc.dev. It is run by Chris Edington ("we"). "You" means the business or person who creates
+          the workspace, and everyone you invite to it.
         </p>
         <p>
           OpenKYC is also open-source software you can run yourself. These terms cover only the hosted
@@ -47,7 +44,10 @@ import DraftNotice from '../../components/DraftNotice.astro';
             is for. They must be allowed to do that.
           </li>
           <li>You are responsible for what happens in your workspace, including what your teammates do.</li>
-          <li>Tell us at [contact email] if you think someone else has got into your account.</li>
+          <li>
+            Tell us at <a href="mailto:hello@openkyc.dev">hello@openkyc.dev</a> if you think someone else has
+            got into your account.
+          </li>
         </ul>
 
         <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">
@@ -100,8 +100,9 @@ import DraftNotice from '../../components/DraftNotice.astro';
           Closed cases lose their personal data after the period your policy sets. You choose that period.
         </p>
         <p>
-          You can close your workspace at any time by writing to [contact email] from the owner's address. We
-          delete its data within 30 days, and from backups within a further [14] days.
+          You can close your workspace at any time by writing to{' '}
+          <a href="mailto:hello@openkyc.dev">hello@openkyc.dev</a> from the owner's address. We delete its
+          data within 30 days, and from backups within a further 14 days.
         </p>
 
         <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">
@@ -139,8 +140,9 @@ import DraftNotice from '../../components/DraftNotice.astro';
           </li>
         </ul>
         <p>
-          Data is stored in [country of the data centre]. If your workspace connects a model provider with its
-          own key, the parts of a case a step needs go to that provider under your own agreement with it.
+          Data is stored in Finland, on servers run by Hetzner Online. If your workspace connects a model
+          provider with its own key, the parts of a case a step needs go to that provider under your own
+          agreement with it.
         </p>
 
         <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">
@@ -153,8 +155,9 @@ import DraftNotice from '../../components/DraftNotice.astro';
         </p>
         <p>
           To the extent the law allows, we are not liable for indirect or consequential loss, or for loss of
-          profit, business or data, and our total liability is limited to [amount]. Nothing in these terms
-          limits liability that the law does not allow to be limited.
+          profit, business or data, and our total liability is limited to the fees you paid us in the 12
+          months before the claim, or £100 if that is more. Nothing in these terms limits liability that the
+          law does not allow to be limited.
         </p>
 
         <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">8. Changes, and ending</h2>
@@ -170,10 +173,12 @@ import DraftNotice from '../../components/DraftNotice.astro';
 
         <h2 class="pt-6 text-2xl font-semibold tracking-tight text-ink-950">9. Law and contact</h2>
         <p>
-          These terms are governed by the law of [country], and its courts decide disputes, unless the law
-          where you are gives you a right to go to your own courts.
+          These terms are governed by the law of England and Wales, and its courts decide disputes, unless the
+          law where you are gives you a right to go to your own courts.
         </p>
-        <p>Questions about these terms: [contact email].</p>
+        <p>
+          Questions about these terms: <a href="mailto:hello@openkyc.dev">hello@openkyc.dev</a>.
+        </p>
       </div>
     </article>
   </Section>
