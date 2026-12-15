@@ -117,8 +117,11 @@ export class DecisionModelUnavailableError extends Error {
  */
 export class UnavailableDecisionAdapter implements DecisionModelAdapter {
   readonly descriptor: AdapterDescriptor;
-  /** A model set to judge, though it cannot be asked: everything it judges goes to a person. */
-  readonly judgingModels = 1;
+  /**
+   * Set to judge but cannot be asked, so it counts as no model: it must not make up the number a
+   * policy asks for, or a case with nothing to judge could be approved on the strength of it.
+   */
+  readonly judgingModels = 0;
 
   constructor(
     id: string,

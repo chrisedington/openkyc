@@ -25,12 +25,12 @@ describe('a policy that approves on its own only when two or more models judge',
     },
   );
 
-  it('says which policy asked and how many models were set up', () => {
+  it('says which policy asked and how many models could judge', () => {
     expect(consensusReviewReason(policy(true, true), 0)).toBe(
-      'Policy kyc-standard v1 approves on its own only when 2 or more models judge, and no model is set up to judge.',
+      'Policy kyc-standard v1 approves on its own only when 2 or more models judge, and no model can.',
     );
     expect(consensusReviewReason(policy(true, true), 1)).toBe(
-      'Policy kyc-standard v1 approves on its own only when 2 or more models judge, and only 1 model is set up to judge.',
+      'Policy kyc-standard v1 approves on its own only when 2 or more models judge, and only 1 can.',
     );
   });
 
