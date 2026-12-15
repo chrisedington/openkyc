@@ -194,6 +194,25 @@ const kestrelmoor = (websiteHtmlOverride?: string): CaseInvestigationInput => ({
   workflow: STARTER_KYB_WORKFLOW,
 });
 
+/** The activity check when a wary model reads the website so, beside a calm one, and how the page reads the wary one. */
+const activityJudgedBy = async (wary: { matches: number; prohibited: number }) => {
+  const output = await runCaseInvestigation(
+    kestrelmoor('Kestrelmoor Trading Ltd distributes industrial equipment across Europe.'),
+    {
+      ...adaptersWith(
+        new ConsensusDecisionAdapter([
+          fakeJudge('wary', { activity: wary }),
+          fakeJudge('calm', { activity: { matches: 0.95, prohibited: 0 } }),
+        ]),
+      ),
+      registries: [new FixtureRegistryAdapter()],
+    },
+  );
+  const check = output.checks.find((c) => c.kind === 'business_activity');
+  const answers = activityAnswers(check?.data['activity']);
+  return { status: check?.status, wary: answers[0]?.finding };
+};
+
 const mediaCheck = (output: Awaited<ReturnType<typeof investigate>>) =>
   output.checks.find((c) => c.kind === 'adverse_media');
 
@@ -262,33 +281,17 @@ describe('several decision models on one case', () => {
 
   it('decides the business activity on the lines the case page reads each model against', async () => {
     const { activityMatch, activityProhibited } = JUDGMENT_LINES;
-    const judgedBy = async (wary: { matches: number; prohibited: number }) => {
-      const output = await runCaseInvestigation(
-        kestrelmoor('Kestrelmoor Trading Ltd distributes industrial equipment across Europe.'),
-        {
-          ...adaptersWith(
-            new ConsensusDecisionAdapter([
-              fakeJudge('wary', { activity: wary }),
-              fakeJudge('calm', { activity: { matches: 0.95, prohibited: 0 } }),
-            ]),
-          ),
-          registries: [new FixtureRegistryAdapter()],
-        },
-      );
-      const check = output.checks.find((c) => c.kind === 'business_activity');
-      const answers = activityAnswers(check?.data['activity']);
-      return { status: check?.status, wary: answers[0]?.finding };
-    };
-
-    expect(await judgedBy({ matches: activityMatch, prohibited: activityProhibited - 0.01 })).toEqual({
-      status: 'passed',
-      wary: 'activity_match',
-    });
-    expect(await judgedBy({ matches: activityMatch - 0.01, prohibited: 0 })).toEqual({
+    expect(await activityJudgedBy({ matches: activityMatch, prohibited: activityProhibited - 0.01 })).toEqual(
+      {
+        status: 'passed',
+        wary: 'activity_match',
+      },
+    );
+    expect(await activityJudgedBy({ matches: activityMatch - 0.01, prohibited: 0 })).toEqual({
       status: 'review',
       wary: 'activity_mismatch',
     });
-    expect(await judgedBy({ matches: 0.95, prohibited: activityProhibited })).toEqual({
+    expect(await activityJudgedBy({ matches: 0.95, prohibited: activityProhibited })).toEqual({
       status: 'review',
       wary: 'prohibited',
     });
