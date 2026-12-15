@@ -206,59 +206,111 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
   }
 }
 
+/** The columns a list file names in its first row. `id` and `name` are needed; the rest are optional. */
+export const SANCTIONS_CSV_COLUMNS = ['id', 'name', 'type', 'program', 'nationality', 'birth_year'] as const;
+
+/** A list file this server cannot read. The message says what to change, for the person importing it. */
+export class SanctionsCsvError extends Error {}
+
+export interface ParsedSanctionsList {
+  entries: Array<LocalWatchlistEntry & { normalizedName: string }>;
+  /** Row numbers, counting the header as row 1, of rows left out for having no id or no name. */
+  skippedRows: number[];
+}
+
 /**
- * Parses simplified CSV rows exported from official OFAC SDN / UK OFSI sanctions downloads
- * into normalized LocalWatchlistEntry records ready to persist in PostgreSQL.
+ * Reads a list exported to CSV, by the column names in its first row, into entries ready to store.
+ * An entry's id joins the list's name to the row's id, so two lists can both number their rows from 1.
  */
-export function parseOfficialSanctionsCsv(
-  csvText: string,
-  sourceList: string,
-): Array<LocalWatchlistEntry & { normalizedName: string }> {
-  const lines = csvText.split(/\r?\n/).filter((line) => line.trim().length > 0);
-  const out: Array<LocalWatchlistEntry & { normalizedName: string }> = [];
+export function parseOfficialSanctionsCsv(csvText: string, sourceList: string): ParsedSanctionsList {
+  // Spreadsheets often start a UTF-8 file with a byte-order mark.
+  const text = csvText.replace(/^\uFEFF/, '');
+  const [headerRow = [], ...records] = readCsv(text, delimiterOf(text.split(/\r?\n/, 1)[0] ?? ''));
+  const header = headerRow.map((h) => h.trim().toLowerCase());
+  const at = Object.fromEntries(SANCTIONS_CSV_COLUMNS.map((c) => [c, header.indexOf(c)])) as Record<
+    (typeof SANCTIONS_CSV_COLUMNS)[number],
+    number
+  >;
+  if (at.id < 0 || at.name < 0) {
+    throw new SanctionsCsvError(
+      `The first row must name the columns, with at least id and name. Found: ${header.filter(Boolean).join(', ') || 'nothing'}.`,
+    );
+  }
 
-  for (let i = 1; i < lines.length; i++) {
-    const cols = splitCsvRow(lines[i] ?? '');
-    const id = cols[0]?.trim();
-    const name = cols[1]?.trim();
-    const typeRaw = (cols[2] ?? 'individual').toLowerCase();
-    const program = cols[3]?.trim() ?? sourceList;
-    const nationality = cols[4]?.trim() || undefined;
-    const birthYearRaw = cols[5]?.trim();
-    if (!id || !name) continue;
-    const birthYear = birthYearRaw ? Number.parseInt(birthYearRaw, 10) : undefined;
-
-    out.push({
-      id: `${sourceList.toLowerCase()}_${id}`,
+  // Encoded, the list's name holds no slash, so no name and row id combine into another list's entry id.
+  const prefix = `${encodeURIComponent(sourceList)}/`;
+  const entries: ParsedSanctionsList['entries'] = [];
+  const skippedRows: number[] = [];
+  for (const [index, cols] of records.entries()) {
+    if (cols.every((c) => c.trim() === '')) continue;
+    const cell = (column: keyof typeof at) => (at[column] < 0 ? '' : (cols[at[column]]?.trim() ?? ''));
+    const id = cell('id');
+    const name = cell('name');
+    if (!id || !name) {
+      skippedRows.push(index + 2);
+      continue;
+    }
+    const type = cell('type').toLowerCase();
+    const birthYear = Number.parseInt(cell('birth_year'), 10);
+    entries.push({
+      id: prefix + id,
       sourceList,
       category: 'sanctions',
-      entityType: typeRaw.includes('entity') || typeRaw.includes('company') ? 'company' : 'person',
+      entityType: type.includes('entity') || type.includes('company') ? 'company' : 'person',
       primaryName: name,
       normalizedName: normalizeEntityName(name),
       aliases: [],
       birthYear: Number.isFinite(birthYear) ? birthYear : undefined,
-      nationality: nationality?.toUpperCase(),
-      programs: [program],
+      nationality: cell('nationality').toUpperCase() || undefined,
+      programs: [cell('program') || sourceList],
     });
   }
-  return out;
+  return { entries, skippedRows };
 }
 
-function splitCsvRow(line: string): string[] {
-  const result: string[] = [];
-  let current = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      inQuotes = !inQuotes;
-    } else if (ch === ',' && !inQuotes) {
-      result.push(current);
-      current = '';
+const DELIMITERS = [',', ';', '\t'] as const;
+
+/** Spreadsheets in many locales save CSV with semicolons, so the header row decides the delimiter. */
+function delimiterOf(headerLine: string): string {
+  const counts = DELIMITERS.map((d) => headerLine.split(d).length);
+  return DELIMITERS[counts.indexOf(Math.max(...counts))] ?? ',';
+}
+
+/** Every row's cells. A quoted cell may hold the delimiter, line breaks, and `""` for one quote. */
+function readCsv(text: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        quoted = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"' && cell === '') {
+      quoted = true;
+    } else if (ch === delimiter) {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
     } else {
-      current += ch;
+      cell += ch;
     }
   }
-  result.push(current);
-  return result;
+  if (cell !== '' || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
 }

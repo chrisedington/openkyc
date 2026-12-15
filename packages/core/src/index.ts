@@ -24,3 +24,4 @@ export * from './case-api.ts';
 export * from './case-status.ts';
 export * from './api-contract.ts';
 export * from './webhook-deliveries.ts';
+export * from './sanctions-lists.ts';

@@ -12,6 +12,7 @@ import { InvitePage, NoWorkspacePage } from './pages/InvitePage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { SubjectsDirectoryPage } from './pages/SubjectsDirectoryPage.tsx';
+import { ListsPage } from './pages/ListsPage.tsx';
 import { ScreeningPage } from './pages/ScreeningPage.tsx';
 import { AgentsPage, AuditLogPage, RetentionPage } from './pages/WorkspacePages.tsx';
 
@@ -23,6 +24,7 @@ const ROUTE_LABELS: Record<string, string> = {
   policies: 'Policies',
   flows: 'Flows',
   agents: 'Agents',
+  lists: 'Screening lists',
   providers: 'Providers',
   audit: 'Audit log',
   retention: 'Data retention',
@@ -111,6 +113,7 @@ function ProtectedApp() {
         <Route path="/flows" element={<FlowsPage />} />
         <Route path="/agents" element={<AgentsPage />} />
         <Route path="/providers" element={<ProvidersPage />} />
+        <Route path="/lists" element={<ListsPage me={me} />} />
         <Route path="/audit" element={<AuditLogPage />} />
         <Route path="/retention" element={<RetentionPage />} />
         <Route path="/settings" element={<SettingsPage me={me} onRefreshMe={refreshMe} />} />

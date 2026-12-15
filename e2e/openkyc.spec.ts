@@ -5,6 +5,7 @@ import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } fro
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
 import { searchPeople } from './directory.ts';
+import { importListFromConsole } from './lists.ts';
 import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
@@ -29,14 +30,9 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
     await expect(page.getByTestId('app-shell')).toBeVisible();
 
-    // Import fictional specimen sanctions CSV into the local Postgres watchlist via authenticated API
-    const importRes = await page.request.post('/api/v1/sanctions/import', {
-      data: {
-        sourceList: 'EU Consolidated Sanctions (Fixture)',
-        csv: 'id,name,type,program,nationality,birth_year\n1001,Daniel Reyes,individual,EU-FIXTURE-LIST,CO,1961\n',
-      },
-    });
-    expect(importRes.ok()).toBe(true);
+    await importListFromConsole(page, 'EU Consolidated Sanctions (Fixture)', [
+      '1001,Daniel Reyes,individual,EU-FIXTURE-LIST,CO,1961',
+    ]);
 
     // Create a KYB case for Kestrelmoor Trading Ltd (fixture 99481736 -> Vossmeer Holdings B.V.)
     await page.getByTestId('new-case-button').click();
@@ -167,6 +163,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     page,
     browser,
   }) => {
+    // The longest journey: reading a passport on the server, a selfie, settings and a teammate joining.
+    test.setTimeout(120_000);
     await page.goto('/login');
     await maybeShot(page, '08-login-desktop.png');
     await signIn(page);
