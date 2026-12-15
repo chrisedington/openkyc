@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LogMailAdapter } from '@openkyc/adapters';
-import { invitations, users } from '@openkyc/db';
+import { invitations, users, verifications } from '@openkyc/db';
 import { CLIENT_IP_HEADER } from './auth.ts';
 import { CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, CODES_PER_ADDRESS_PER_HOUR } from './signup-policy.ts';
 import { createTestServer, type TestServer } from './test-harness.ts';
@@ -90,6 +90,49 @@ describe('sign-in codes on an invite-only server', () => {
     const [first, second] = codesSentTo(t, email);
     expect(first).toMatch(/^\d{6}$/);
     expect(second).toBe(first);
+  });
+
+  it('replaces a code first issued over 10 minutes ago instead of renewing it', async () => {
+    const { ownerUserId } = await t.createTenant('Okafor Logistics');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const email = owner?.email ?? '';
+    await askForCode(t, email, '192.0.2.10');
+    await t.testDb.runtime.db
+      .update(verifications)
+      .set({ createdAt: new Date(Date.now() - 11 * 60 * 1000) })
+      .where(eq(verifications.identifier, `sign-in-otp-${email}`));
+    await askForCode(t, email, '192.0.2.11');
+    const [first, second] = codesSentTo(t, email);
+    expect(second).not.toBe(first);
+  });
+
+  it('leaves the stored code untouched when a request is withheld', async () => {
+    const { ownerUserId } = await t.createTenant('Okafor Holdings');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const email = owner?.email ?? '';
+    for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++) await askForCode(t, email, '192.0.2.20');
+    const stored = () =>
+      t.testDb.runtime.db
+        .select({ expiresAt: verifications.expiresAt, value: verifications.value })
+        .from(verifications)
+        .where(eq(verifications.identifier, `sign-in-otp-${email}`));
+    const before = await stored();
+    await askForCode(t, email, '192.0.2.20');
+    expect(await stored()).toEqual(before);
+  });
+
+  it('closes the routes that reset a password or change an address by emailed code', async () => {
+    for (const path of [
+      '/api/auth/email-otp/request-password-reset',
+      '/api/auth/forget-password/email-otp',
+    ]) {
+      const res = await t.request(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'stranger@example.com' }),
+      });
+      expect(res.status).toBe(404);
+    }
   });
 });
 

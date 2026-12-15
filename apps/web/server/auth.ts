@@ -1,11 +1,12 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { organization } from 'better-auth/plugins/organization';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { passkey } from '@better-auth/passkey';
 import { appUrl } from '@openkyc/core';
+import { z } from 'zod';
 import type { OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
@@ -20,6 +21,11 @@ import {
 
 /** Header the server sets from the real client address; any client-sent value is replaced. */
 export const CLIENT_IP_HEADER = 'x-openkyc-client-ip';
+
+/** The one endpoint that emails a code; the others that would are closed in app.ts. */
+const CODE_ENDPOINT = '/email-otp/send-verification-otp';
+const CODE_LIFETIME_SECONDS = 600;
+const CodeRequestSchema = z.object({ email: z.string(), type: z.string() });
 
 /** A mail failure's code (such as EAUTH or ETLS) for the log, never its message, which can name the recipient. */
 function mailErrorCode(error: unknown): string {
@@ -90,6 +96,28 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         '/two-factor/verify-totp': { window: 300, max: 10 },
       },
     },
+    hooks: {
+      // Runs before a code is issued or reused, so a withheld request changes no code at all.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== CODE_ENDPOINT) return;
+        const body = CodeRequestSchema.safeParse(ctx.body);
+        if (!body.success) return;
+        const address = body.data.email.trim().toLowerCase();
+        const client = rateLimitKey(ctx.headers?.get(CLIENT_IP_HEADER) ?? 'server');
+        const withheld = await codeWithheld(db, config.registrationMode, address, client, codeCounts);
+        if (withheld) {
+          // The same answer as a sent code, so no one learns which addresses have accounts.
+          console.info(JSON.stringify({ event: 'auth.code_withheld', reason: withheld }));
+          return ctx.json({ success: true });
+        }
+        // Reusing a code renews its expiry; a code first issued over 10 minutes ago is replaced instead.
+        const identifier = `${body.data.type}-otp-${address}`;
+        const existing = await ctx.context.internalAdapter.findVerificationValue(identifier);
+        if (existing && existing.createdAt.getTime() < Date.now() - CODE_LIFETIME_SECONDS * 1000) {
+          await ctx.context.internalAdapter.deleteVerificationByIdentifier(identifier);
+        }
+      }),
+    },
     databaseHooks: {
       user: {
         create: {
@@ -121,18 +149,11 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
     plugins: [
       emailOTP({
         otpLength: 6,
-        expiresIn: 600,
+        expiresIn: CODE_LIFETIME_SECONDS,
         // Asking again resends the code already issued, so no one else's request can void the one
-        // a person is about to type.
+        // a person is about to type. The hook below keeps a reused code from living past 20 minutes.
         resendStrategy: 'reuse',
-        async sendVerificationOTP({ email, otp, type }, ctx) {
-          const client = rateLimitKey(ctx?.headers?.get(CLIENT_IP_HEADER) ?? 'server');
-          const withheld = await codeWithheld(db, config.registrationMode, email, client, codeCounts);
-          if (withheld) {
-            // The caller is told it was sent either way, so no one learns which addresses have accounts.
-            console.info(JSON.stringify({ event: 'auth.code_withheld', reason: withheld }));
-            return;
-          }
+        async sendVerificationOTP({ email, otp, type }) {
           const subject =
             type === 'sign-in'
               ? `Your OpenKYC sign-in code: ${otp}`

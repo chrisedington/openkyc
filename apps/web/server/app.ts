@@ -72,6 +72,19 @@ export async function createServer(options?: {
   // later plugin version adds is closed too.
   app.all('/api/auth/organization/*', (c) => c.json({ error: 'not_found' }, 404));
 
+  // The email-code plugin also resets passwords and changes addresses by emailed code. The console
+  // uses neither: someone who forgot a password signs in with a code and sets a new one. Closed,
+  // the only route that emails a code is the one whose limits auth.ts enforces.
+  for (const path of [
+    '/api/auth/email-otp/request-password-reset',
+    '/api/auth/forget-password/email-otp',
+    '/api/auth/email-otp/reset-password',
+    '/api/auth/email-otp/request-email-change',
+    '/api/auth/email-otp/change-email',
+  ]) {
+    app.all(path, (c) => c.json({ error: 'not_found' }, 404));
+  }
+
   // Better Auth reads the client address from this header for its own rate limits; set it from
   // the connection (or trusted proxy) so a client cannot choose it.
   app.on(['GET', 'POST'], '/api/auth/*', (c) => {
