@@ -1,15 +1,17 @@
-import { and, desc, eq, gt, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   CASE_STATES,
+  isCheckReasonCode,
   publicCaseStatus,
+  sortReasonCodes,
   type CASE_QUEUES,
   type CaseListItem,
   type CaseListPage,
   type ListCasesQuerySchema,
   type PublicCaseStatus,
 } from '@openkyc/core';
-import { cases, subjects, type TenantTx } from '@openkyc/db';
+import { cases, checks, screeningMatches, subjects, type TenantTx } from '@openkyc/db';
 
 export type ListCasesQuery = z.infer<typeof ListCasesQuerySchema>;
 
@@ -46,6 +48,70 @@ function queueCondition(queue: (typeof CASE_QUEUES)[number], userId: string | nu
     case 'alerts':
       return or(gt(cases.monitoringAlertCount, 0), eq(cases.riskLevel, 'high'));
   }
+}
+
+type CaseFindings = Pick<
+  CaseListItem,
+  'checkCount' | 'reasonCodes' | 'openMatchCount' | 'confirmedMatchCount'
+>;
+
+const OPEN_MATCH = ['pending', 'escalated'] as const;
+
+/**
+ * What the checks on each listed case found, for a reviewer to see why it waits before opening
+ * it. Three queries over the page's cases, not three per case.
+ */
+async function findingsOf(
+  tx: TenantTx,
+  tenantId: string,
+  caseIds: string[],
+): Promise<Map<string, CaseFindings>> {
+  const found = new Map<string, CaseFindings>(
+    caseIds.map((id) => [id, { checkCount: 0, reasonCodes: [], openMatchCount: 0, confirmedMatchCount: 0 }]),
+  );
+  if (caseIds.length === 0) return found;
+  const ofPage = (table: typeof checks | typeof screeningMatches) =>
+    and(eq(table.tenantId, tenantId), inArray(table.caseId, caseIds));
+
+  const counts = await tx
+    .select({ caseId: checks.caseId, n: count() })
+    .from(checks)
+    .where(ofPage(checks))
+    .groupBy(checks.caseId);
+  const codes = await tx
+    .select({ caseId: checks.caseId, code: sql<string>`jsonb_array_elements_text(${checks.reasonCodes})` })
+    .from(checks)
+    .where(and(ofPage(checks), ne(checks.status, 'passed')));
+  const matches = await tx
+    .select({
+      caseId: screeningMatches.caseId,
+      open: sql<number>`count(*) filter (where ${inArray(screeningMatches.status, [...OPEN_MATCH])})`.mapWith(
+        Number,
+      ),
+      confirmed:
+        sql<number>`count(*) filter (where ${eq(screeningMatches.status, 'confirmed_match')})`.mapWith(
+          Number,
+        ),
+    })
+    .from(screeningMatches)
+    .where(
+      and(ofPage(screeningMatches), inArray(screeningMatches.status, [...OPEN_MATCH, 'confirmed_match'])),
+    )
+    .groupBy(screeningMatches.caseId);
+
+  for (const [caseId, entry] of found) {
+    entry.checkCount = counts.find((c) => c.caseId === caseId)?.n ?? 0;
+    const match = matches.find((m) => m.caseId === caseId);
+    entry.openMatchCount = match?.open ?? 0;
+    entry.confirmedMatchCount = match?.confirmed ?? 0;
+    entry.reasonCodes = sortReasonCodes(
+      codes
+        .filter((c) => c.caseId === caseId)
+        .map((c) => c.code)
+        .filter(isCheckReasonCode),
+    );
+  }
+  return found;
 }
 
 /**
@@ -102,6 +168,11 @@ export async function listCases(
 
   const page = rows.slice(0, query.limit);
   const last = page.at(-1);
+  const findings = await findingsOf(
+    tx,
+    tenantId,
+    page.map((r) => r.caseRow.id),
+  );
   return {
     ok: true,
     cases: page.map(({ caseRow, subject }): CaseListItem => ({
@@ -121,6 +192,10 @@ export async function listCases(
       monitoringEnabled: caseRow.monitoringEnabled,
       monitoringAlertCount: caseRow.monitoringAlertCount,
       tags: caseRow.tags,
+      checkCount: findings.get(caseRow.id)?.checkCount ?? 0,
+      reasonCodes: findings.get(caseRow.id)?.reasonCodes ?? [],
+      openMatchCount: findings.get(caseRow.id)?.openMatchCount ?? 0,
+      confirmedMatchCount: findings.get(caseRow.id)?.confirmedMatchCount ?? 0,
       createdAt: caseRow.createdAt.toISOString(),
       updatedAt: caseRow.updatedAt.toISOString(),
       subject: {

@@ -122,7 +122,23 @@ export function SubjectBadge({ type }: { type: string }) {
   );
 }
 
-export function RiskBadge({ level, score }: { level: string; score?: number }) {
+/** The case's risk, or "Not assessed" until its checks have run and there is something to score. */
+export function RiskBadge({
+  level,
+  score,
+  assessed = true,
+}: {
+  level: string;
+  score?: number;
+  assessed?: boolean;
+}) {
+  if (!assessed) {
+    return (
+      <StatusChip tone="neutral" size="xs" testId="risk-not-assessed">
+        <span className="text-ink-500">Not assessed</span>
+      </StatusChip>
+    );
+  }
   const tone: ChipTone = level === 'high' ? 'declined' : level === 'medium' ? 'review' : 'approved';
   const label = level === 'high' ? 'High' : level === 'medium' ? 'Medium' : 'Low';
   return (
