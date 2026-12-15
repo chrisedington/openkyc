@@ -29,4 +29,41 @@ export async function judge<T>(
   }
 }
 
-export const JUDGMENT_UNAVAILABLE_WARNING = 'A decision model did not answer; make this judgment yourself.';
+/**
+ * The model for one investigation. After its first failure it is not asked again: each later
+ * question fails at once with the same failures, so a model that hangs costs one timeout per
+ * investigation rather than one per question.
+ */
+export function askUntilFirstFailure(model: DecisionModelAdapter): DecisionModelAdapter {
+  let failed: DecisionModelUnavailableError | null = null;
+  const guard =
+    <A, T>(ask: (input: A) => Promise<T>) =>
+    async (input: A): Promise<T> => {
+      if (failed) throw failed;
+      try {
+        return await ask(input);
+      } catch (error) {
+        failed =
+          error instanceof DecisionModelUnavailableError
+            ? error
+            : new DecisionModelUnavailableError([describeFailure(model.descriptor.id, error)]);
+        throw failed;
+      }
+    };
+  return {
+    descriptor: model.descriptor,
+    judgeScreeningMatch: guard((input) => model.judgeScreeningMatch(input)),
+    judgeDocumentQuality: guard((input) => model.judgeDocumentQuality(input)),
+    judgeBusinessActivity: guard((input) => model.judgeBusinessActivity(input)),
+    judgeAdverseMedia: guard((input) => model.judgeAdverseMedia(input)),
+  };
+}
+
+/** Tells the reviewer which models could not judge and why, so a missing key is seen on the case. */
+export function judgmentUnavailableWarning(failures: readonly JudgmentFailure[]): string {
+  const byModel = new Map(failures.map((f) => [f.modelId, f]));
+  const parts = [...byModel.values()].map((f) =>
+    f.notSetUp ? `${f.modelId} is not set up (${f.notSetUp})` : `${f.modelId} did not answer`,
+  );
+  return `Decision model ${parts.join('; ')}. Make this judgment yourself.`;
+}

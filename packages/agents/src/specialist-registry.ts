@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { safeFetch, type RegistryAdapter } from '@openkyc/adapters';
 import type { CheckReasonCode, CheckResult, OwnershipNode, RecommendationClaim } from '@openkyc/core';
-import { judge, JUDGMENT_UNAVAILABLE_WARNING } from './judge.ts';
+import { judge, judgmentUnavailableWarning } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import type { AgentAdapters, CaseInvestigationInput } from './types.ts';
 
@@ -367,7 +367,7 @@ export async function runRegistryAndOwnershipSpecialist(
           'The decision model did not answer, so a person must compare the website with the declared activity.',
         evidenceIds: [ev.id],
         riskPoints: 0,
-        warnings: [JUDGMENT_UNAVAILABLE_WARNING],
+        warnings: [judgmentUnavailableWarning(judged.failures)],
         reasonCodes: ['DECISION_MODEL_UNAVAILABLE'],
         data: { judgmentUnavailable: judged },
       });

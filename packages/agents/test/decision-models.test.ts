@@ -106,16 +106,38 @@ const mediaOnly: WorkflowDefinition = {
   branches: [],
 };
 
+// The ICAO specimen with XXA (an ICAO code for no country) in place of Utopia, so it is read as a real
+// document rather than a specimen. Nationality is outside every check digit, which stay valid.
+const NON_SPECIMEN_MRZ = ICAO_SPECIMEN_MRZ_TD3.map((line) => line.replace('UTO', 'XXA'));
+
+const passport = (mrzLines: readonly string[]): CaseInvestigationInput['documents'] => [
+  {
+    id: 'doc_passport',
+    kind: 'id_document',
+    filename: 'passport.jpg',
+    reading: { mrzLines: [...mrzLines], qualityProblems: [] },
+  },
+];
+
 const investigate = (
   decisionModel: DecisionModelAdapter,
-  extra: { onList?: string; documents?: CaseInvestigationInput['documents'] } = {},
+  extra: {
+    onList?: string;
+    documents?: CaseInvestigationInput['documents'];
+    person?: Partial<NonNullable<CaseInvestigationInput['person']>>;
+  } = {},
 ) =>
   runCaseInvestigation(
     {
       caseId: 'case_models',
       tenantId: 'org_models',
       subjectType: 'person',
-      person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
+      person: {
+        fullName: 'Anna Maria Eriksson',
+        dateOfBirth: '1974-08-12',
+        nationality: 'UTO',
+        ...extra.person,
+      },
       documents: extra.documents ?? [],
       policy: {
         ...DEFAULT_KYC_POLICY,
@@ -181,30 +203,68 @@ describe('several decision models on one case', () => {
     expect(match?.details).toMatchObject({ judgmentUnavailable: { ok: false } });
   });
 
-  it('tells the document question whether a number was read, never the number, and copes with no answer', async () => {
+  it('passes a sound document when the model answers, and sends it to a person naming the model when not', async () => {
+    const asXxa = { documents: passport(NON_SPECIMEN_MRZ), person: { nationality: 'XXA' } };
+    const answered = await investigate(fakeJudge('judge:local', {}), asXxa);
+    expect(answered.checks.find((c) => c.kind === 'id_document')).toMatchObject({
+      status: 'passed',
+      reasonCodes: [],
+    });
+
+    const failed = await investigate(fakeJudge('judge:local', { document: new Error('timeout') }), asXxa);
+    const check = failed.checks.find((c) => c.kind === 'id_document');
+    expect(check?.status).toBe('review');
+    expect(check?.reasonCodes).toEqual(['DECISION_MODEL_UNAVAILABLE']);
+    expect(check?.warnings).toEqual([
+      'Decision model judge:local did not answer. Make this judgment yourself.',
+    ]);
+    expect(failed.eligibleForAutoApprove).toBe(false);
+  });
+
+  it('tells the document question which fields differ, never their values or the document number', async () => {
     const sent: string[] = [];
-    const output = await investigate(
-      fakeJudge('alone', {
-        document: new Error('timeout'),
-        onDocument: (input) => sent.push(JSON.stringify(input)),
-      }),
+    await investigate(fakeJudge('alone', { onDocument: (input) => sent.push(JSON.stringify(input)) }), {
+      documents: passport(NON_SPECIMEN_MRZ),
+      person: { nationality: 'XXA', dateOfBirth: '1980-01-02' },
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('dateOfBirth differs from the application');
+    expect(sent[0]).toContain('document number read');
+    for (const value of ['1980-01-02', '1974-08-12', '740812', 'L898902C3'])
+      expect(sent[0]).not.toContain(value);
+  });
+
+  it('asks a model that failed once no more questions in the same investigation', async () => {
+    let asked = 0;
+    const flaky = fakeJudge('judge:flaky', { media: new Error('timeout') });
+    const counting: DecisionModelAdapter = {
+      ...flaky,
+      judgeAdverseMedia: (input) => {
+        asked += 1;
+        return flaky.judgeAdverseMedia(input);
+      },
+    };
+    const output = await runCaseInvestigation(
       {
-        documents: [
-          {
-            id: 'doc_specimen',
-            kind: 'id_document',
-            filename: 'passport.jpg',
-            reading: { mrzLines: [...ICAO_SPECIMEN_MRZ_TD3], qualityProblems: [] },
-          },
-        ],
+        caseId: 'case_models_twice',
+        tenantId: 'org_models',
+        subjectType: 'person',
+        person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
+        documents: [],
+        policy: { ...DEFAULT_KYC_POLICY, requiredChecks: ['sanctions_pep', 'adverse_media'] },
+        workflow: mediaOnly,
+      },
+      {
+        ...adaptersWith(counting),
+        media: new FixtureMediaAdapter({
+          'anna maria eriksson': [ARTICLE, { ...ARTICLE, url: 'https://news.example.com/2' }],
+        }),
       },
     );
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain('document number read');
-    expect(sent[0]).not.toContain('L898902C3');
-    const check = output.checks.find((c) => c.kind === 'id_document');
-    expect(check?.status).toBe('review');
-    expect(check?.reasonCodes).toContain('DECISION_MODEL_UNAVAILABLE');
+    expect(asked).toBe(1);
+    expect(mediaCheck(output)?.data).toMatchObject({
+      unjudged: [{ url: ARTICLE.url }, { url: 'https://news.example.com/2' }],
+    });
   });
 
   it('does the same for a single model that fails', async () => {

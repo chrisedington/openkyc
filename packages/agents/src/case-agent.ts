@@ -11,6 +11,7 @@ import {
   type DeviceIpSnapshot,
   type RecommendationClaim,
 } from '@openkyc/core';
+import { askUntilFirstFailure } from './judge.ts';
 import {
   EvidenceLedger,
   runDocumentSpecialist,
@@ -30,8 +31,12 @@ const PROMPT_VERSION = 'openkyc-agent-1.0';
  */
 export async function runCaseInvestigation(
   input: CaseInvestigationInput,
-  adapters: AgentAdapters,
+  configured: AgentAdapters,
 ): Promise<CaseInvestigationOutput> {
+  const adapters: AgentAdapters = {
+    ...configured,
+    decisionModel: askUntilFirstFailure(configured.decisionModel),
+  };
   const startedAt = Date.now();
   const now = input.now ?? new Date();
   const ledger = new EvidenceLedger(now);

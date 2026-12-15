@@ -202,7 +202,7 @@ describe('decision model consensus', () => {
       .judgeAdverseMedia({ subjectName: 'Anna Eriksson', articleTitle: 't', articleSnippet: 's' })
       .catch((e: unknown) => e);
     expect((error as DecisionModelUnavailableError).failures).toEqual([
-      { modelId: 'judge:openrouter:vendor/a', kind: 'not set up: its provider has no API key' },
+      { modelId: 'judge:openrouter:vendor/a', kind: 'NotSetUp', notSetUp: 'its provider has no API key' },
     ]);
     expect(describeFailure('judge:x', new TypeError('boom'))).toEqual({
       modelId: 'judge:x',
