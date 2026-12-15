@@ -197,9 +197,13 @@ export function checkTrackedFile(path, bytes) {
   return [];
 }
 
+/** Tests and their fixtures, by name or folder. */
+export const isTestFile = (/** @type {string} */ path) =>
+  /\.(test|spec)\.[cm]?[jt]sx?$/.test(path) || /(^|\/)(test|tests|e2e)\//.test(path);
+
 /**
  * Environment variables must do something. Each key compose passes to the app containers (its
- * `x-app-env` block) is read by the code under apps/ or packages/, and each variable .env.example
+ * `x-app-env` block) is read by the code under apps/ or packages/, tests aside, and each variable .env.example
  * lists is read by that code or by compose. A variable nothing reads looks like a setting and is not.
  * @param {{ compose: string, envExample: string, code: string }} files
  * @returns {Finding[]}
@@ -270,8 +274,9 @@ function main() {
       console.error(`${file}:${f.line}  [${f.rule}] "${f.match}"\n  fix: ${f.fix}`);
     }
   }
+  // A test that sets a variable is not the app reading it.
   const code = files
-    .filter((f) => /^(apps|packages)\//.test(f) && CODE_EXT.has(extname(f)))
+    .filter((f) => /^(apps|packages)\//.test(f) && CODE_EXT.has(extname(f)) && !isTestFile(f))
     .map((f) => readFileSync(join(ROOT, f), 'utf8'))
     .join('\n');
   for (const f of checkEnvVars({
