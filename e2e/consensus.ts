@@ -1,14 +1,63 @@
 import { expect, type Browser, type Page } from '@playwright/test';
+import { expectAccessible } from './accessibility.ts';
 import { maybeShot } from './helpers.ts';
 import { openBusinessCase } from './kyb-case.ts';
 import { AGREED_PERSON, STUB_JUDGES } from './model-stub.ts';
 
-const judges = (enabled: boolean) => ({
+const judges = (enabled: boolean, judgeModelIds = [STUB_JUDGES.wary, STUB_JUDGES.calm]) => ({
   family: 'model',
   provider: 'ollama',
   enabled,
-  settings: { judgeModelIds: [STUB_JUDGES.wary, STUB_JUDGES.calm] },
+  settings: { judgeModelIds },
 });
+
+type PolicyConfig = { autoApprove: Record<string, unknown> } & Record<string, unknown>;
+
+const publishPolicy = async (page: Page, config: PolicyConfig) =>
+  expect((await page.request.post('/api/v1/policies', { data: config })).ok()).toBe(true);
+
+/**
+ * With the person policy asking for two judging models, dropping to one makes Providers say that
+ * every case under it would wait for a person, and with two again the warning goes. Puts the policy
+ * back as it was.
+ */
+async function providersWarnWhenAPolicyIsShortOfJudges(page: Page): Promise<void> {
+  const listed = (await (await page.request.get('/api/v1/policies')).json()) as {
+    policies: Array<{ slug: string; name: string; config: PolicyConfig }>;
+  };
+  const kyc = listed.policies.find((p) => p.slug === 'kyc-standard');
+  if (!kyc) throw new Error('The workspace has no kyc-standard policy.');
+  await publishPolicy(page, {
+    ...kyc.config,
+    autoApprove: { ...kyc.config.autoApprove, requireConsensus: true },
+  });
+
+  expect((await page.request.put('/api/v1/providers', { data: judges(true, [STUB_JUDGES.wary]) })).ok()).toBe(
+    true,
+  );
+  await page.goto('/providers');
+  const warning = page.getByTestId('model-plan-consensus-kyc-standard');
+  await expect(warning).toContainText(
+    `${kyc.name} approves on its own only when 2 or more models judge, and only 1 can. Until more can, every case under it waits for a person.`,
+  );
+  await expect(page.getByTestId('model-plan-consensus-link-kyc-standard')).toHaveAttribute(
+    'href',
+    '/policies',
+  );
+  await expectAccessible(page, 'providers with a policy short of judges', '[data-testid="model-plan"]');
+  await warning.scrollIntoViewIfNeeded();
+  await maybeShot(page, '27-providers-consensus-short-desktop.png', { fullPage: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await warning.scrollIntoViewIfNeeded();
+  await maybeShot(page, '27b-providers-consensus-short-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  expect((await page.request.put('/api/v1/providers', { data: judges(true) })).ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByTestId('model-plan-judges')).toContainText('2 models judge together');
+  await expect(warning).toHaveCount(0);
+  await publishPolicy(page, kyc.config);
+}
 
 const LIST = 'Invented watch list';
 
@@ -71,6 +120,7 @@ export async function expectEachModelsAnswer(page: Page, browser: Browser): Prom
   await expect(page.getByTestId('policy-judging-models-link')).toHaveCount(0);
   await judging.scrollIntoViewIfNeeded();
   await maybeShot(page, '08e-policy-consensus-two-models-desktop.png', { fullPage: false });
+  await providersWarnWhenAPolicyIsShortOfJudges(page);
 
   expect((await page.request.put('/api/v1/providers', { data: judges(false) })).ok()).toBe(true);
   const removed = await page.request.delete(`/api/v1/sanctions/lists/${encodeURIComponent(LIST)}`);
