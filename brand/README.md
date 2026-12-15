@@ -40,7 +40,7 @@ The wordmark is "OpenKYC" in Inter Display SemiBold, outlined, at −0.012 em tr
 | Verdigris | `#0E7A6D` | The check, links, focus |
 | Verdigris bright | `#4FD8C1` | The check on dark backgrounds |
 | Sand / Mist / Lilac | `#F3ECE0` / `#E4EEF0` / `#E9E5F6` | Paper tones for textured panels |
-| Approved / Review / Declined | `#15803D` / `#B45309` / `#B91C1C` | Case outcomes, always with an icon and a word |
+| Approved / Review / Declined | `#15803D` / `#A84D08` / `#B91C1C` | Case outcomes, always with an icon and a word |
 | Agent | `#5B47D6` | Anything an agent did |
 
 The full scale is in [`apps/www/src/styles/tokens.css`](../apps/www/src/styles/tokens.css). Keep `scripts/tokens.mjs` in step with it.

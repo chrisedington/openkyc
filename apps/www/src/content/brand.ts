@@ -29,7 +29,7 @@ export const paperColors: Swatch[] = [
 
 export const statusColors: Swatch[] = [
   { name: 'Approved', hex: '#15803D', token: '--approved', use: 'Passed checks, approved cases', dark: true },
-  { name: 'Review', hex: '#B45309', token: '--review', use: 'Needs a person, possible matches', dark: true },
+  { name: 'Review', hex: '#A84D08', token: '--review', use: 'Needs a person, possible matches', dark: true },
   { name: 'Declined', hex: '#B91C1C', token: '--declined', use: 'Failed checks, declined cases', dark: true },
   {
     name: 'Agent',
