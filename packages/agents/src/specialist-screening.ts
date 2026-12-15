@@ -53,7 +53,7 @@ export async function runScreeningAndMediaSpecialist(
       detail: `Screening did not run: ${notRun}`,
       evidenceIds: [screenEv.id],
       riskPoints: 0,
-      warnings: ['Sanctions screening did not run. Import a list under Settings → Providers.'],
+      warnings: ['Sanctions screening did not run. Import a list on the Screening lists page.'],
       reasonCodes: [coverage.ready ? 'NO_NAME_TO_SCREEN' : 'PROVIDER_NOT_CONFIGURED'],
       data: { notRun: coverage.ready ? 'no_names' : 'list_not_loaded', screenedCount: 0, matchCount: 0 },
     });
@@ -202,7 +202,7 @@ function mediaNotRun(reason: 'provider_not_configured' | 'search_failed'): Check
     riskPoints: 0,
     warnings: [
       reason === 'provider_not_configured'
-        ? 'Adverse media was not searched. Configure a media source under Settings → Providers.'
+        ? 'Adverse media was not searched. Turn on a media source on the Providers page.'
         : 'Adverse media was not searched. Run the investigation again before deciding.',
     ],
     reasonCodes: [reason === 'provider_not_configured' ? 'PROVIDER_NOT_CONFIGURED' : 'PROVIDER_UNREACHABLE'],

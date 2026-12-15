@@ -182,7 +182,8 @@ export function ScreeningPage() {
               <p className="mt-3 font-medium text-ink-950">Nothing to screen against yet</p>
               <p className="mt-1 max-w-md text-[13px] text-ink-500">
                 Screening checks every case&rsquo;s names against the sanctions, PEP and watch lists you
-                import. There are none yet, so it cannot find a match.
+                import. There are none yet, so screening cannot run, and each case&rsquo;s sanctions check
+                waits for a person instead of passing.
               </p>
               <Link
                 to="/lists"
