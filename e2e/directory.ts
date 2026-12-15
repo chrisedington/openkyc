@@ -23,6 +23,26 @@ export async function searchPeople(page: Page, found: { subjectId: string }, oth
   // By now the suite has opened more than one page of people: the next page adds to the list.
   const rows = page.locator('[data-testid^="subject-row-"]');
   await expect(rows).toHaveCount(50);
+
+  // A next page that lands after a new search is dropped, not added to the search's results.
+  const nextPage = /\/api\/v1\/subjects\?.*cursor=/;
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route(nextPage, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByTestId('directory-load-more').click();
+  await search.fill('waiting applicant');
+  await expect(rows).toHaveCount(1);
+  const landed = page.waitForResponse(nextPage);
+  release();
+  await landed;
+  await page.waitForTimeout(300);
+  await expect(rows).toHaveCount(1);
+  await page.unroute(nextPage);
+  await search.fill('');
+  await expect(rows).toHaveCount(50);
+
   await page.getByTestId('directory-load-more').click();
   await expect(rows.nth(50)).toBeVisible();
   await expect(page.getByTestId('directory-load-more')).toHaveCount(0);

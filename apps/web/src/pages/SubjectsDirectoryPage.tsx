@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { Building2, CheckCircle2, RotateCw, SearchX, UserRound } from 'lucide-react';
 import {
@@ -14,8 +14,7 @@ import { SearchField } from '../components/SearchField.tsx';
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
 import { useDebouncedValue } from '../lib/use-debounced-value.ts';
-
-type Outcome = { ok: true; rows: SubjectListItem[]; nextCursor: string | null } | { ok: false };
+import { usePagedList, type Page } from '../lib/use-paged-list.ts';
 
 const COPY = {
   person: {
@@ -23,7 +22,7 @@ const COPY = {
     noun: 'people',
     one: 'person',
     Icon: UserRound,
-    search: 'Name, country or your reference',
+    search: 'Name, country code or your reference',
   },
   business: {
     title: 'Businesses',
@@ -40,10 +39,6 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
   const copy = COPY[kind];
   const [query, setQuery] = useState('');
   const search = useDebouncedValue(query.trim(), 250);
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ key: string; outcome: Outcome } | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreFailed, setMoreFailed] = useState(false);
   const [erasingId, setErasingId] = useState<string | null>(null);
   const [lastErased, setLastErased] = useState<(EraseSubjectResponse & { name: string }) | null>(null);
   const [identityConfirmed, setIdentityConfirmed] = useState(me.security.stepUpActive);
@@ -55,72 +50,23 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
       const qs = new URLSearchParams({ kind });
       if (search) qs.set('q', search);
       if (cursor) qs.set('cursor', cursor);
-      return apiFetch<SubjectListPage>(`/api/v1/subjects?${qs.toString()}`);
+      return apiFetch<SubjectListPage>(`/api/v1/subjects?${qs.toString()}`).then(
+        (page): Page<SubjectListItem> => ({ items: page.subjects, nextCursor: page.nextCursor }),
+      );
     },
     [kind, search],
   );
-
-  // The page is keyed by kind, so switching between people and businesses starts it afresh.
-  const key = `${search}|${attempt}`;
-  useEffect(() => {
-    let active = true;
-    fetchPage().then(
-      (page) => {
-        if (active)
-          setResult({ key, outcome: { ok: true, rows: page.subjects, nextCursor: page.nextCursor } });
-      },
-      () => {
-        if (active) setResult({ key, outcome: { ok: false } });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [fetchPage, key]);
-
-  const loadMore = async (cursor: string) => {
-    setLoadingMore(true);
-    setMoreFailed(false);
-    try {
-      const page = await fetchPage(cursor);
-      setResult((prev) =>
-        prev?.outcome.ok
-          ? {
-              key: prev.key,
-              outcome: {
-                ok: true,
-                rows: [...prev.outcome.rows, ...page.subjects],
-                nextCursor: page.nextCursor,
-              },
-            }
-          : prev,
-      );
-    } catch {
-      setMoreFailed(true);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  // The route keys the page by kind, so People and Businesses never share a list.
+  const list = usePagedList(search, fetchPage);
+  const { current, shown, refreshing } = list;
+  const failed = current?.ok === false;
 
   /** Marks a row erased where it stands, so whoever is paging keeps their place. */
   const markErased = (id: string) =>
-    setResult((prev) =>
-      prev?.outcome.ok
-        ? {
-            key: prev.key,
-            outcome: {
-              ...prev.outcome,
-              rows: prev.outcome.rows.map((r) =>
-                r.id === id ? { ...r, erasedAt: new Date().toISOString(), openCaseCount: 0 } : r,
-              ),
-            },
-          }
-        : prev,
+    list.update((rows) =>
+      rows.map((r) => (r.id === id ? { ...r, erasedAt: new Date().toISOString(), openCaseCount: 0 } : r)),
     );
 
-  // While a new search runs, the last results stay on screen, dimmed.
-  const outcome = result?.outcome ?? null;
-  const refreshing = result !== null && result.key !== key;
   const columns = canErase ? 5 : 4;
 
   return (
@@ -159,7 +105,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
         className={`surface-card mt-3 overflow-x-auto transition-opacity ${refreshing ? 'opacity-60' : ''}`}
         aria-busy={refreshing}
       >
-        {outcome === null && (
+        {!failed && !shown && (
           <div className="divide-y divide-border" aria-busy="true" data-testid="directory-loading">
             {[0, 1, 2].map((i) => (
               <div key={i} className="flex items-center gap-4 px-4 py-3.5">
@@ -171,15 +117,12 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
           </div>
         )}
 
-        {outcome?.ok === false && (
+        {failed && (
           <div className="flex flex-col items-center gap-3 p-10 text-center" data-testid="directory-error">
             <p className="text-ink-600">The {copy.noun} could not be loaded.</p>
             <button
               type="button"
-              onClick={() => {
-                setResult(null);
-                setAttempt((n) => n + 1);
-              }}
+              onClick={list.reload}
               data-testid="directory-retry"
               className="btn-press inline-flex items-center gap-1.5 rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white"
             >
@@ -188,7 +131,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
           </div>
         )}
 
-        {outcome?.ok && outcome.rows.length === 0 && search !== '' && (
+        {!failed && shown?.items.length === 0 && search !== '' && (
           <div
             className="flex flex-col items-center gap-2 px-6 py-12 text-center"
             data-testid="directory-no-match"
@@ -198,7 +141,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
               No {copy.noun} match “{search}”
             </p>
             <p className="max-w-sm text-[13px] text-ink-500">
-              The search looks at names, {kind === 'business' ? 'company numbers, LEIs' : 'countries'} and
+              The search looks at names, {kind === 'business' ? 'company numbers, LEIs' : 'country codes'} and
               your own references.
             </p>
             <button
@@ -212,7 +155,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
           </div>
         )}
 
-        {outcome?.ok && outcome.rows.length === 0 && search === '' && (
+        {!failed && shown?.items.length === 0 && search === '' && (
           <div
             className="flex flex-col items-center gap-2 px-6 py-12 text-center"
             data-testid="directory-empty"
@@ -232,7 +175,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
           </div>
         )}
 
-        {outcome?.ok && outcome.rows.length > 0 && (
+        {!failed && shown && shown.items.length > 0 && (
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-border bg-ink-50/60 font-mono text-[10.5px] text-ink-400 uppercase">
@@ -250,7 +193,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {outcome.rows.map((s) => (
+              {shown.items.map((s) => (
                 <Fragment key={s.id}>
                   <tr className="hover:bg-ink-50/60" data-testid={`subject-row-${s.id}`}>
                     <td className="px-4 py-3">
@@ -319,25 +262,25 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
             </tbody>
           </table>
         )}
-        {outcome?.ok && outcome.rows.length > 0 && (
+        {!failed && shown && shown.items.length > 0 && (
           <div className="flex items-center justify-center border-t border-border px-4 py-2.5">
-            {outcome.nextCursor ? (
+            {shown.nextCursor ? (
               <button
                 type="button"
-                onClick={() => outcome.nextCursor && void loadMore(outcome.nextCursor)}
-                disabled={loadingMore}
+                onClick={() => void list.loadMore()}
+                disabled={list.more === 'loading' || refreshing}
                 data-testid="directory-load-more"
                 className="btn-press rounded-xl px-4 py-1.5 text-[13px] font-medium text-ink-700 transition-colors hover:bg-ink-50 disabled:opacity-60"
               >
-                {loadingMore
+                {list.more === 'loading'
                   ? 'Loading…'
-                  : moreFailed
+                  : list.more === 'failed'
                     ? `Couldn’t load more ${copy.noun}. Try again`
                     : `Show more ${copy.noun}`}
               </button>
             ) : (
               <p className="text-[11.5px] text-ink-500" data-testid="directory-count">
-                {plural(outcome.rows.length, copy.one, copy.noun)}
+                {plural(shown.items.length, copy.one, copy.noun)}
                 {search && ` matching “${search}”`}
               </p>
             )}
