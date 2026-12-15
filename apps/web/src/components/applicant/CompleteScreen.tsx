@@ -109,7 +109,7 @@ export function CompleteScreen(props: {
       className="fade-in flex flex-1 flex-col items-center justify-center py-10 text-center"
       data-testid="applicant-complete-screen"
       data-state={props.state}
-      onFocus={keepFocus.onFocus}
+      {...keepFocus}
     >
       <span className={`capture-pop flex size-16 items-center justify-center rounded-full ${badge}`}>
         <Icon size={copy.tone === 'approved' ? 30 : 28} />
