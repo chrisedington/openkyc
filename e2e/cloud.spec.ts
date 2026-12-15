@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
 import { E2E_CLOUD_PORT } from './settings.ts';
+import { staleTabIsStopped, switchWorkspace } from './stale-tab.ts';
 
 // Cloud mode: a person signs up with an emailed code, names a workspace and lands in it. Each
 // workspace is theirs alone; another person who signs up sees only their own.
@@ -67,14 +68,7 @@ test.describe.serial('Cloud sign-up', () => {
     const name = page.getByTestId('workflow-name-input');
     await page.getByTestId('select-workflow-kyc-standard').click();
     await name.fill('Duarte Labs KYC');
-    const switchTo = async (workspace: string) => {
-      await page.getByTestId('workspace-switcher').click();
-      await page
-        .getByTestId('workspace-menu')
-        .getByRole('button', { name: new RegExp(workspace) })
-        .click();
-    };
-    await switchTo('Duarte Payments');
+    await switchWorkspace(page, 'Duarte Payments');
     await page.getByTestId('leave-guard-stay').click();
     await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Labs');
     await expect(name).toHaveValue('Duarte Labs KYC');
@@ -86,7 +80,7 @@ test.describe.serial('Cloud sign-up', () => {
       await route.continue();
     });
     await page.clock.install();
-    await switchTo('Duarte Payments');
+    await switchWorkspace(page, 'Duarte Payments');
     await page.getByTestId('leave-guard-leave').click();
     await expect(page.getByTestId('switch-workspace')).toBeVisible();
     await page.evaluate(() => history.back());
@@ -101,6 +95,8 @@ test.describe.serial('Cloud sign-up', () => {
     await page.getByTestId('nav-flows').click();
     await page.getByTestId('select-workflow-kyc-standard').click();
     await expect(name).not.toHaveValue('Duarte Labs KYC');
+
+    await staleTabIsStopped(page, 'Duarte Payments', 'Duarte Labs');
   });
 
   test('someone who signs in with no workspace is offered one, and sees only their own', async ({

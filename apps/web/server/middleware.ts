@@ -1,7 +1,13 @@
 import { isIP } from 'node:net';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
-import { hashSecret, type ApiScope, type TenantRole } from '@openkyc/core';
+import {
+  WORKSPACE_CHANGED,
+  WORKSPACE_HEADER,
+  hashSecret,
+  type ApiScope,
+  type TenantRole,
+} from '@openkyc/core';
 import { apiKeys, members, sessions, stepUpConfirmations, type DbRuntime } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
@@ -44,6 +50,8 @@ export interface AccessRule {
   roles?: readonly TenantRole[];
   sessionOnly?: boolean;
   stepUp?: boolean;
+  /** The route chooses the session's workspace itself, so the one a page shows is not checked. */
+  choosesWorkspace?: boolean;
 }
 
 /** A strict policy for a single-page app that loads nothing from other origins. */
@@ -363,6 +371,19 @@ export function createGuard(runtime: DbRuntime, auth: OpenKycAuth) {
         return c.json(
           { error: 'no_workspace', message: 'Your account is not a member of any workspace yet.' },
           403,
+        );
+      }
+      // A page names the workspace it shows. When the session has moved to another since, by
+      // another tab or by a session replaced underneath it, acting would change one workspace while
+      // the person looks at another, so the request is refused. The name is only compared.
+      const shown = c.req.header(WORKSPACE_HEADER);
+      if (shown !== undefined && shown !== session.tenantId && !rule.choosesWorkspace) {
+        return c.json(
+          {
+            error: WORKSPACE_CHANGED,
+            message: 'This browser moved to another workspace in another tab. Nothing was changed.',
+          },
+          409,
         );
       }
       if (rule.roles && !rule.roles.includes(session.role)) {

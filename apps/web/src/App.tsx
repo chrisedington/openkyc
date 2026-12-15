@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router';
 import { AppShell, type MePayload } from './components/AppShell.tsx';
-import { ApiError, apiFetch } from './lib/api.ts';
+import { WorkspaceChangedNotice } from './components/WorkspaceChangedNotice.tsx';
+import { ApiError, apiFetch, onWorkspaceChanged, showWorkspace } from './lib/api.ts';
 import { ApplicantFlowPage } from './pages/ApplicantFlowPage.tsx';
 import { SetupPage } from './pages/AuthPages.tsx';
 import { CaseDetailPage } from './pages/CaseDetailPage.tsx';
@@ -56,6 +57,8 @@ function ProtectedApp() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [noWorkspace, setNoWorkspace] = useState(false);
   const [caseCrumbs, setCaseCrumbs] = useState<string[] | null>(null);
+  const [workspaceChanged, setWorkspaceChanged] = useState(false);
+  useEffect(() => onWorkspaceChanged(() => setWorkspaceChanged(true)), []);
 
   const refreshMe = useCallback(async () => {
     try {
@@ -73,7 +76,10 @@ function ProtectedApp() {
     let active = true;
     apiFetch<MePayload>('/api/security/me')
       .then((data) => {
-        if (active) setMe(data);
+        if (!active) return;
+        // Every later request names this workspace, for as long as the console shows it.
+        showWorkspace(data.tenant?.id ?? null);
+        setMe(data);
       })
       .catch(async (e: unknown) => {
         if (!active) return;
@@ -90,6 +96,7 @@ function ProtectedApp() {
       });
     return () => {
       active = false;
+      showWorkspace(null);
     };
   }, []);
 
@@ -132,6 +139,15 @@ function ProtectedApp() {
         <Route path="/settings" element={<SettingsPage me={me} onRefreshMe={refreshMe} />} />
         <Route path="*" element={<Navigate to="/cases" replace />} />
       </Routes>
+      {workspaceChanged && me.tenant && (
+        <WorkspaceChangedNotice
+          workspace={me.tenant}
+          onContinued={() => {
+            setWorkspaceChanged(false);
+            void refreshMe();
+          }}
+        />
+      )}
     </AppShell>
   );
 }

@@ -1,6 +1,7 @@
 import { createAuthClient } from 'better-auth/react';
 import { emailOTPClient, organizationClient, twoFactorClient } from 'better-auth/client/plugins';
 import { passkeyClient } from '@better-auth/passkey/client';
+import { WORKSPACE_CHANGED, WORKSPACE_HEADER } from '@openkyc/core/browser';
 
 export const authClient = createAuthClient({
   basePath: '/api/auth',
@@ -18,8 +19,29 @@ export class ApiError extends Error {
   }
 }
 
+let shownWorkspace: string | null = null;
+const workspaceChangedListeners = new Set<() => void>();
+
+/**
+ * Names, on every request from now on, the workspace the console shows, or none outside it. The
+ * server refuses a request whose session has moved to another workspace since, such as by another
+ * tab, so a page never changes one workspace while showing another.
+ */
+export function showWorkspace(id: string | null): void {
+  shownWorkspace = id;
+}
+
+/** Calls `listener` whenever the server refuses a request because the workspace changed. */
+export function onWorkspaceChanged(listener: () => void): () => void {
+  workspaceChangedListeners.add(listener);
+  return () => {
+    workspaceChangedListeners.delete(listener);
+  };
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
+  if (shownWorkspace) headers.set(WORKSPACE_HEADER, shownWorkspace);
   // FormData sets its own multipart boundary; only JSON strings need the header.
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -38,6 +60,9 @@ function parseResponse<T>(status: number, text: string): T {
     data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
   } catch {
     data = {};
+  }
+  if (status === 409 && data['error'] === WORKSPACE_CHANGED) {
+    for (const listener of workspaceChangedListeners) listener();
   }
   if (status < 200 || status >= 300) {
     throw new ApiError(
@@ -62,6 +87,7 @@ export function uploadForm<T>(
     const xhr = new XMLHttpRequest();
     xhr.open('POST', path);
     xhr.withCredentials = true;
+    if (shownWorkspace) xhr.setRequestHeader(WORKSPACE_HEADER, shownWorkspace);
     xhr.upload.addEventListener('progress', (e) => {
       if (e.lengthComputable) onProgress?.(e.loaded / e.total);
     });
