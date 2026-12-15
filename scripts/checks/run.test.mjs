@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkFile } from './run.mjs';
+import { checkFile, checkTrackedFile } from './run.mjs';
 
 const rules = (path, text) => checkFile(path, text).map((f) => f.rule);
 
@@ -49,4 +49,12 @@ test('flags code files over 500 lines, not documents', () => {
   const long = 'x\n'.repeat(501);
   assert.deepEqual(rules('apps/www/src/pages/big.astro', long), ['file-length']);
   assert.deepEqual(rules('docs/long.md', long), []);
+});
+
+test('refuses model weights and large binaries in git', () => {
+  const tracked = (path, bytes) => checkTrackedFile(path, bytes).map((f) => f.rule);
+  assert.deepEqual(tracked('packages/vision/models/sface.onnx', 40_000), ['model-files']);
+  assert.deepEqual(tracked('data/eng.traineddata', 10), ['model-files']);
+  assert.deepEqual(tracked('apps/www/public/hero.png', 2_500_000), ['large-files']);
+  assert.deepEqual(tracked('packages/vision/test/fixtures/person-a-portrait.jpg', 31_000), []);
 });
