@@ -12,27 +12,27 @@ export type SavedListLoad = 'loading' | 'failed' | 'ready';
 export function useSavedList<R, T>(path: string, pick: (response: R) => T[]) {
   const [list, setList] = useState<T[]>([]);
   const [load, setLoad] = useState<SavedListLoad>('loading');
-  const mounted = useRef(true);
+  // Each request takes the next number; only the latest may set state. Cleanup moves the number on
+  // too, so a request started before it (as StrictMode's double setup does) can never land.
+  const latest = useRef(0);
 
-  const fetchList = useCallback(
-    () =>
-      apiFetch<R>(path)
-        .then((response) => {
-          if (!mounted.current) return;
-          setList(pick(response));
-          setLoad('ready');
-        })
-        .catch(() => {
-          if (mounted.current) setLoad('failed');
-        }),
-    [path, pick],
-  );
+  const fetchList = useCallback(() => {
+    const request = ++latest.current;
+    return apiFetch<R>(path)
+      .then((response) => {
+        if (request !== latest.current) return;
+        setList(pick(response));
+        setLoad('ready');
+      })
+      .catch(() => {
+        if (request === latest.current) setLoad('failed');
+      });
+  }, [path, pick]);
 
   useEffect(() => {
-    mounted.current = true;
     void fetchList();
     return () => {
-      mounted.current = false;
+      latest.current += 1;
     };
   }, [fetchList]);
 

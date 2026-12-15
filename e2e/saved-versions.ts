@@ -10,10 +10,7 @@ export async function editorsWaitForSavedVersions(page: Page): Promise<void> {
   // Every read of each list is held back or failed, however often the page asks, until released.
   const workflows = '**/api/v1/workflows';
   const questionnaires = '**/api/v1/questionnaires';
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
   await page.route(workflows, async (route) => {
     if (route.request().method() === 'GET') await held;
     await route.continue();
