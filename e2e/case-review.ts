@@ -1,0 +1,59 @@
+import { expect, type Page } from '@playwright/test';
+import { maybeShot } from './helpers.ts';
+
+/**
+ * A reviewer works the specimen passport case the applicant test just finished: reads the photos
+ * against the application, checks the audit chain, then at phone width asks the applicant for more
+ * and finally withdraws the case.
+ */
+export async function reviewPersonCase(page: Page): Promise<void> {
+  // The reviewer sees the applicant's photos beside what was read from them.
+  await page.getByTestId('open-created-case').click();
+  await page.getByTestId('case-section-link-identity').click();
+  await expect(page.getByTestId('document-comparison')).toContainText('ERIKSSON', { timeout: 30_000 });
+  const documentPhoto = page.locator('[data-testid="identity-document"] img').first();
+  await expect
+    .poll(() => documentPhoto.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
+    .toBe(true);
+  await expect(page.getByTestId('identity-face')).toBeVisible();
+  await expect(page.locator('[data-testid="identity-face"] img')).toHaveCount(3);
+  await maybeShot(page, '10g-person-case-identity-desktop.png', { fullPage: false });
+  // Everything read from the passport shows, not only the fields the application gave.
+  await expect(page.getByTestId('document-facts')).toContainText('1974-08-12');
+  await expect(page.getByTestId('application-details')).toContainText('anna.eriksson@example.com');
+
+  // Each photo load is its own audit entry; the chain still verifies and the list folds them.
+  await page.getByTestId('verify-case-chain-button').click();
+  await expect(page.getByTestId('chain-verification-result')).toContainText('match their hashes');
+  await page.reload();
+  await expect(page.getByTestId('activity-list')).toContainText(/Viewed \d+ files/);
+
+  // At phone width the actions follow the reader in a bar at the bottom.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await maybeShot(page, '10h-person-case-top-mobile.png', { fullPage: false });
+  await page.getByTestId('case-section-identity').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('approve-case-button-dock')).toBeVisible();
+  await maybeShot(page, '10i-person-identity-mobile.png', { fullPage: false });
+
+  // Asking for more: the reviewer picks the steps to redo and writes to the applicant.
+  await page.getByTestId('request-info-button-dock').click();
+  await expect(page.getByTestId('decision-composer')).toHaveAttribute('data-mode', 'request_info');
+  await page.locator('label', { has: page.getByTestId('rfi-step-proof_of_address') }).click();
+  await expect(page.getByTestId('rfi-step-proof_of_address')).toBeChecked();
+  await page
+    .getByTestId('decision-reason-input')
+    .fill('Please send a clearer photo of your passport and a recent utility bill.');
+  await maybeShot(page, '10j-request-info-mobile.png', { fullPage: false });
+  await page.getByTestId('confirm-decision-button').click();
+  await expect(page.getByTestId('case-banner-waiting')).toContainText('identity document, proof of address');
+  await expect(page.getByTestId('case-notice')).toContainText('Request sent');
+
+  // Withdrawing closes the case with a reason; nothing is erased.
+  await page.getByTestId('withdraw-case-button').click();
+  await page.getByTestId('decision-reason-input').fill('Applicant asked us to stop.');
+  await page.getByTestId('confirm-decision-button').click();
+  await expect(page.getByTestId('case-banner-final')).toContainText('Withdrawn');
+  await expect(page.getByTestId('withdraw-case-button')).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+}

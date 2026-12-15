@@ -1,0 +1,344 @@
+import { Building2, Check, CheckCircle2, Clock, Download, Loader2, UserRound, XCircle } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { CaseStateChip, RiskBadge, SubjectBadge } from '../StatusChip.tsx';
+import { DecisionComposer, type ComposerMode } from './DecisionComposer.tsx';
+import { isClosed, type CaseDetailPayload } from './types.ts';
+
+/** What the signed-in reviewer may do with the case as it stands. */
+export interface CaseAbilities {
+  decide: boolean;
+  secondApprove: boolean;
+  withdraw: boolean;
+  /** The reviewer proposed the outcome a second reviewer must confirm. */
+  ownProposal: boolean;
+}
+
+export function caseAbilities(data: CaseDetailPayload, userId: string | undefined, canAct: boolean) {
+  const { state, firstReviewerUserId } = data.case;
+  const ownProposal = state === 'awaiting_second_approval' && !!userId && firstReviewerUserId === userId;
+  return {
+    decide: canAct && (state === 'ready_for_review' || state === 'in_review'),
+    secondApprove: canAct && state === 'awaiting_second_approval' && !ownProposal,
+    withdraw: canAct && !isClosed(state),
+    ownProposal,
+  } satisfies CaseAbilities;
+}
+
+const STEP_LABELS: Record<string, string> = {
+  id_document: 'identity document',
+  liveness_selfie: 'selfie',
+  proof_of_address: 'proof of address',
+  corporate_documents: 'company documents',
+  questionnaire: 'questionnaire',
+};
+
+function Banner({
+  tone,
+  icon,
+  children,
+  testId,
+}: {
+  tone: 'neutral' | 'agent' | 'review' | 'approved' | 'declined';
+  icon: ReactNode;
+  children: ReactNode;
+  testId: string;
+}) {
+  const tones = {
+    neutral: 'bg-ink-50 text-ink-700',
+    agent: 'bg-agent-soft/70 text-ink-800',
+    review: 'bg-review-soft/70 text-ink-800',
+    approved: 'bg-approved-soft/70 text-ink-800',
+    declined: 'bg-declined-soft/70 text-ink-800',
+  };
+  return (
+    <div className={`mt-4 flex gap-3 rounded-xl px-4 py-3 ${tones[tone]}`} data-testid={testId}>
+      <span className="mt-0.5 shrink-0">{icon}</span>
+      <div className="min-w-0 flex-1 text-[13px]">{children}</div>
+    </div>
+  );
+}
+
+function StateBanner({ data, abilities }: { data: CaseDetailPayload; abilities: CaseAbilities }) {
+  const c = data.case;
+  const lastDecision = data.decisions.at(-1);
+  switch (c.state) {
+    case 'awaiting_applicant':
+      return (
+        <Banner
+          tone="neutral"
+          icon={<Clock size={16} className="text-ink-500" />}
+          testId="case-banner-waiting"
+        >
+          <p className="font-medium">Waiting for the applicant</p>
+          {c.requestedSteps.length > 0 ? (
+            <p className="mt-0.5 text-ink-600">
+              You asked them to redo: {c.requestedSteps.map((s) => STEP_LABELS[s] ?? s).join(', ')}.
+              {c.rfiMessage ? ` Your message: “${c.rfiMessage}”` : ''}
+            </p>
+          ) : (
+            <p className="mt-0.5 text-ink-600">
+              The checks run as soon as they finish. This page updates by itself.
+            </p>
+          )}
+        </Banner>
+      );
+    case 'investigating':
+      return (
+        <Banner
+          tone="agent"
+          icon={<Loader2 size={16} className="animate-spin text-agent" />}
+          testId="case-banner-investigating"
+        >
+          <p className="font-medium">Checking the case</p>
+          <p className="mt-0.5 text-ink-600">
+            Reading documents, screening and checking registries. This page updates by itself.
+          </p>
+        </Banner>
+      );
+    case 'awaiting_second_approval':
+      return (
+        <Banner
+          tone="review"
+          icon={<Clock size={16} className="text-review" />}
+          testId="case-banner-second-approval"
+        >
+          <p className="font-medium">
+            Proposed: {c.pendingOutcome === 'declined' ? 'decline' : 'approve'}. A second reviewer must
+            confirm.
+          </p>
+          <p className="mt-0.5 text-ink-600">
+            {abilities.ownProposal
+              ? 'You proposed this, so someone else has to confirm it.'
+              : lastDecision
+                ? `“${lastDecision.reason}”`
+                : 'The policy needs two reviewers for this outcome.'}
+          </p>
+        </Banner>
+      );
+    case 'approved':
+    case 'declined':
+    case 'withdrawn':
+    case 'expired': {
+      const ok = c.state === 'approved';
+      return (
+        <Banner
+          tone={ok ? 'approved' : c.state === 'declined' ? 'declined' : 'neutral'}
+          icon={
+            ok ? (
+              <CheckCircle2 size={16} className="text-approved" />
+            ) : (
+              <XCircle size={16} className={c.state === 'declined' ? 'text-declined' : 'text-ink-500'} />
+            )
+          }
+          testId="case-banner-final"
+        >
+          <p className="font-medium">
+            {ok
+              ? 'Approved'
+              : c.state === 'declined'
+                ? 'Declined'
+                : c.state === 'withdrawn'
+                  ? 'Withdrawn'
+                  : 'Expired'}
+            {lastDecision ? ` · ${new Date(lastDecision.createdAt).toLocaleString()}` : ''}
+          </p>
+          {lastDecision && <p className="mt-0.5 text-ink-600">“{lastDecision.reason}”</p>}
+          <Link
+            to="/cases"
+            className="mt-1 inline-block font-medium text-brand hover:underline"
+            data-testid="back-to-queue"
+          >
+            Back to the queue
+          </Link>
+        </Banner>
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+export function ActionButtons({
+  abilities,
+  placement = 'header',
+  onCompose,
+}: {
+  abilities: CaseAbilities;
+  /** The header's buttons; the sticky bar's smaller copy; or the phone's bottom bar. */
+  placement?: 'header' | 'sticky' | 'dock';
+  onCompose: (mode: ComposerMode) => void;
+}) {
+  const size = placement === 'sticky' ? 'px-2.5 py-1 text-[12.5px]' : 'px-3 py-1.5 text-[13px]';
+  const suffix = placement === 'header' ? '' : `-${placement}`;
+  if (abilities.secondApprove) {
+    return (
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onCompose('second_disagree')}
+          data-testid={`second-approval-disagree${suffix}`}
+          className={`btn-press rounded-lg border border-border bg-white font-medium text-ink-700 hover:bg-ink-50 ${size}`}
+        >
+          Return
+        </button>
+        <button
+          type="button"
+          onClick={() => onCompose('second_confirm')}
+          data-testid={`second-approval-confirm${suffix}`}
+          className={`btn-press rounded-lg bg-ink-950 font-medium text-white hover:bg-ink-800 ${size}`}
+        >
+          Confirm
+        </button>
+      </div>
+    );
+  }
+  if (!abilities.decide) return null;
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        title="Ask the applicant for more (R)"
+        onClick={() => onCompose('request_info')}
+        data-testid={`request-info-button${suffix}`}
+        className={`btn-press rounded-lg border border-border bg-white font-medium text-ink-700 hover:bg-ink-50 ${size}`}
+      >
+        Request info
+      </button>
+      <button
+        type="button"
+        title="Decline (D)"
+        onClick={() => onCompose('decline')}
+        data-testid={`decline-case-button${suffix}`}
+        className={`btn-press rounded-lg border border-border bg-white font-medium text-declined hover:bg-declined-soft/60 ${size}`}
+      >
+        Decline
+      </button>
+      <button
+        type="button"
+        title="Approve (A)"
+        onClick={() => onCompose('approve')}
+        data-testid={`approve-case-button${suffix}`}
+        className={`btn-press flex items-center gap-1.5 rounded-lg bg-ink-950 font-medium text-white hover:bg-ink-800 ${size}`}
+      >
+        <Check size={14} strokeWidth={2.25} /> Approve
+      </button>
+    </div>
+  );
+}
+
+export function CaseHeader({
+  data,
+  abilities,
+  composing,
+  exporting,
+  onCompose,
+  onComposed,
+  onStale,
+  onExport,
+}: {
+  data: CaseDetailPayload;
+  abilities: CaseAbilities;
+  composing: ComposerMode | null;
+  exporting: boolean;
+  onCompose: (mode: ComposerMode | null) => void;
+  onComposed: (mode: ComposerMode) => void;
+  onStale: () => void;
+  onExport: () => void;
+}) {
+  const { case: c, subject } = data;
+  // Erasure removes the recommendation but keeps the checks, so the checks say it was assessed.
+  const assessed = data.checks.length > 0;
+
+  return (
+    <div className="border-b border-border bg-white px-4 pt-5 pb-4 sm:px-6">
+      <div className="mx-auto max-w-6xl">
+        {subject?.erasedAt && (
+          <div
+            className="mb-3 rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-600"
+            data-testid="case-subject-erased"
+          >
+            This {c.subjectType === 'business' ? 'business' : 'person'}’s data was erased on{' '}
+            {new Date(subject.erasedAt).toLocaleDateString()}. The outcome, the checks’ results, decisions,
+            notes and the audit log remain.
+          </div>
+        )}
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink-100 text-ink-700">
+            {c.subjectType === 'business' ? <Building2 size={20} /> : <UserRound size={20} />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1
+                className="text-[19px] font-semibold tracking-tight text-ink-950"
+                data-testid="case-subject-name"
+              >
+                {subject?.displayName ?? c.referenceCode}
+              </h1>
+              <SubjectBadge type={c.subjectType} />
+              <CaseStateChip state={c.state} />
+            </div>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-500">
+              {assessed ? (
+                <RiskBadge level={c.riskLevel} score={c.riskScore} />
+              ) : (
+                <span
+                  className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] text-ink-500"
+                  data-testid="risk-not-assessed"
+                >
+                  Risk not assessed yet
+                </span>
+              )}
+              {subject?.registrationNumber && (
+                <span>
+                  Company no. <span className="font-mono tabular">{subject.registrationNumber}</span>
+                </span>
+              )}
+              {subject?.jurisdiction && <span>{subject.jurisdiction}</span>}
+              <span className="font-mono">{c.referenceCode}</span>
+              <span className="font-mono text-[12px]">
+                {c.policySnapshot.slug} v{c.policySnapshot.version}
+              </span>
+            </p>
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <button
+              type="button"
+              onClick={onExport}
+              disabled={exporting}
+              data-testid="export-case-button"
+              className="btn-press flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-ink-600 hover:bg-ink-100 disabled:opacity-50"
+            >
+              {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Export
+            </button>
+            {abilities.withdraw && (
+              <button
+                type="button"
+                onClick={() => onCompose('withdraw')}
+                data-testid="withdraw-case-button"
+                className="btn-press rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-ink-600 hover:bg-ink-100"
+              >
+                Withdraw
+              </button>
+            )}
+            <ActionButtons abilities={abilities} onCompose={onCompose} />
+          </div>
+        </div>
+
+        <StateBanner data={data} abilities={abilities} />
+
+        {composing && (
+          <DecisionComposer
+            key={composing}
+            caseId={c.id}
+            mode={composing}
+            subjectType={c.subjectType}
+            onDone={onComposed}
+            onCancel={() => onCompose(null)}
+            onStale={onStale}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
