@@ -143,4 +143,53 @@ describe('saving a provider', () => {
     expect(await configuredFor(c.admin)).toEqual(['openrouter']);
     expect(await configuredFor(d.admin)).toEqual([]);
   });
+
+  it('shows every member who judges, and no member any key', async () => {
+    const e = await workspace('Judges E');
+    await save(
+      e.admin,
+      openRouter({ judgeModelIds: ['vendor/e'], modelId: 'vendor/s' }, { apiKey: 'sk-secret-e' }),
+    );
+    await save(e.admin, {
+      family: 'model',
+      provider: 'ollama',
+      enabled: true,
+      settings: { judgeModelIds: ['llama3.2'], baseUrl: 'http://models.internal:11434/v1' },
+    });
+
+    const res = await t.request('/api/v1/providers', withAuth({ cookie: e.reviewer }));
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain('sk-secret-e');
+    // The address of a self-hosted server is for admins.
+    expect(text).not.toContain('models.internal');
+    const body = JSON.parse(text) as {
+      models: { judges: Array<{ id: string; kind: string }>; summary: unknown };
+    };
+    expect(body.models.judges.map((j) => [j.id, j.kind])).toEqual([
+      ['judge:ollama:llama3.2', 'text'],
+      ['judge:openrouter:vendor/e', 'text'],
+    ]);
+    expect(body.models.summary).toEqual({ provider: 'openrouter', modelId: 'vendor/s' });
+
+    // A member of another workspace sees none of it.
+    const other = await workspace('Judges E2');
+    const theirs = await t.request('/api/v1/providers', withAuth({ cookie: other.reviewer }));
+    expect(theirs.status).toBe(200);
+    const theirText = await theirs.text();
+    expect(theirText).not.toContain('vendor/e');
+    expect(JSON.parse(theirText)).toMatchObject({ configured: [], models: { judges: [], summary: null } });
+  });
+
+  it('shows an admin the whole of each provider’s settings, but never its key', async () => {
+    const f = await workspace('Judges F');
+    await save(f.admin, {
+      family: 'model',
+      provider: 'ollama',
+      enabled: true,
+      settings: { baseUrl: 'http://models.internal:11434/v1' },
+    });
+    const text = await (await t.request('/api/v1/providers', withAuth({ cookie: f.admin }))).text();
+    expect(text).toContain('models.internal');
+  });
 });

@@ -1,9 +1,6 @@
 import { AlertCircle, CheckCircle2, Lock, Save } from 'lucide-react';
 import { useState } from 'react';
-import { ADMIN_ROLES } from '@openkyc/core/browser';
 import { ApiError } from '../lib/api.ts';
-
-export const isAdminRole = (role: string) => (ADMIN_ROLES as readonly string[]).includes(role);
 
 type Notice = { ok: boolean; text: string };
 

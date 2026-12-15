@@ -2,6 +2,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
 import { returnAsSecondReviewer } from './case-review.ts';
 import { expectListsReadOnly } from './lists.ts';
+import { expectProvidersReadOnly } from './providers.ts';
 import { expectPublishingForAdmins } from './publishing.ts';
 
 /** Invites an address from the Team tab and returns the path of the link the console hands over. */
@@ -68,6 +69,7 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   await expect(nina).toHaveURL(/\/cases$/);
   await expect(nina.getByTestId('user-avatar-link')).toHaveText('NB');
   await expectListsReadOnly(nina, 'EU Consolidated Sanctions (Fixture)');
+  await expectProvidersReadOnly(nina);
   await expectPublishingForAdmins(nina);
   await returnAsSecondReviewer(nina, waitingCase);
 

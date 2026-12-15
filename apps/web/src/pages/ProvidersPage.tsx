@@ -1,196 +1,187 @@
-import { CheckCircle2, Plug } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { AlertCircle, Info } from 'lucide-react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { isAdminRole } from '@openkyc/core/browser';
+import type { MePayload } from '../components/AppShell.tsx';
+import { ModelPlanNote } from '../components/providers/ModelPlanNote.tsx';
+import { ProviderRow } from '../components/providers/ProviderRow.tsx';
+import type { CatalogEntry, ProviderSave, ProvidersResponse } from '../components/providers/types.ts';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
 
-export function ProvidersPage() {
-  const [catalog, setCatalog] = useState<
-    Array<{
-      family: string;
-      provider: string;
-      name: string;
-      costTier: string;
-      requiresKey: boolean;
-      description: string;
-    }>
-  >([]);
-  const [configured, setConfigured] = useState<
-    Array<{
-      family: string;
-      provider: string;
-      enabled: boolean;
-      hasCredentials: boolean;
-      settings: Record<string, unknown>;
-    }>
-  >([]);
-  const [sanctionsCount, setSanctionsCount] = useState(0);
-  const [apiKeysByProvider, setApiKeysByProvider] = useState<Record<string, string>>({});
-  const [modelsByProvider, setModelsByProvider] = useState<Record<string, string>>({});
-  const [savedProvider, setSavedProvider] = useState('');
-  const openSanctionsOn = configured.some((c) => c.provider === 'opensanctions' && c.enabled);
+type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProvidersResponse };
 
-  const load = async () => {
-    const res = await apiFetch<{
-      catalog: typeof catalog;
-      configured: typeof configured;
-      sanctionsIndexCount: number;
-    }>('/api/v1/providers');
-    setCatalog(res.catalog);
-    setConfigured(res.configured);
-    setSanctionsCount(res.sanctionsIndexCount);
-  };
+const SECTIONS: Array<{ title: string; intro: string; families: string[] }> = [
+  {
+    title: 'Company registers',
+    intro: 'Business cases look the company up in each register that is on.',
+    families: ['registry'],
+  },
+  {
+    title: 'Screening',
+    intro: 'Every name in a case is checked against one of these.',
+    families: ['screening'],
+  },
+  {
+    title: 'News',
+    intro: 'Reports about each person and business, judged for whether they are about them.',
+    families: ['media'],
+  },
+  { title: 'Models', intro: '', families: ['decision_model', 'model'] },
+];
 
+function Section(props: { title: string; intro?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <div>
+        <h2 className="font-mono text-[10.5px] text-ink-400 uppercase">{props.title}</h2>
+        {props.intro && <p className="mt-0.5 text-[12.5px] text-ink-500">{props.intro}</p>}
+      </div>
+      <div className="surface-card divide-y divide-border overflow-hidden">{props.children}</div>
+    </section>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div aria-hidden className="surface-card divide-y divide-border overflow-hidden">
+      {['a', 'b', 'c'].map((k) => (
+        <div key={k} className="flex items-start justify-between gap-4 px-5 py-4">
+          <div className="space-y-1.5">
+            <div className="h-3 w-40 animate-pulse rounded bg-ink-100" />
+            <div className="h-2.5 w-72 animate-pulse rounded bg-ink-100/70" />
+          </div>
+          <div className="h-6 w-10 animate-pulse rounded-full bg-ink-100" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ProvidersPage({ me }: { me: MePayload }) {
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const canManage = isAdminRole(me.user.role);
+
+  const refresh = useCallback(
+    () =>
+      apiFetch<ProvidersResponse>('/api/v1/providers').then(
+        (data) => setLoad({ status: 'ready', data }),
+        () => setLoad({ status: 'error' }),
+      ),
+    [],
+  );
   useEffect(() => {
-    let active = true;
-    apiFetch<{
-      catalog: typeof catalog;
-      configured: typeof configured;
-      sanctionsIndexCount: number;
-    }>('/api/v1/providers')
-      .then((res) => {
-        if (!active) return;
-        setCatalog(res.catalog);
-        setConfigured(res.configured);
-        setSanctionsCount(res.sanctionsIndexCount);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+    void refresh();
+  }, [refresh]);
 
-  const saveProvider = async (item: (typeof catalog)[number], enabled: boolean) => {
-    const apiKey = apiKeysByProvider[item.provider]?.trim();
-    const cfg = configured.find((c) => c.family === item.family && c.provider === item.provider);
-    // The saved settings are replaced whole, so the ones this form does not show are sent back as
-    // they were. The model field shows the saved model until it is edited; an emptied field clears it.
-    const { modelId: savedModelId, ...unshown } = cfg?.settings ?? {};
-    const modelId = (modelsByProvider[item.provider] ?? String(savedModelId ?? '')).trim();
-    await apiFetch('/api/v1/providers', {
-      method: 'PUT',
-      body: JSON.stringify({
-        family: item.family,
-        provider: item.provider,
-        enabled,
-        settings: { ...unshown, ...(modelId ? { modelId } : {}) },
-        credentials: apiKey ? { apiKey } : undefined,
-      }),
-    });
-    setApiKeysByProvider((prev) => ({ ...prev, [item.provider]: '' }));
-    setSavedProvider(item.name);
-    await load();
+  const save = async (body: ProviderSave) => {
+    await apiFetch('/api/v1/providers', { method: 'PUT', body: JSON.stringify(body) });
+    await refresh();
   };
 
   return (
-    <div className="p-6 space-y-5" data-testid="providers-page">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">Providers & adapters</h1>
-          <p className="mt-0.5 text-[13px] text-ink-500">
-            Free official government registries, sanctions screening, Jev decision models, and
-            provider-neutral LLM gateways. Credentials are envelope-encrypted at rest.
-          </p>
-        </div>
+    <div className="max-w-4xl space-y-6 p-4 sm:p-6" data-testid="providers-page">
+      <div>
+        <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">Providers</h1>
+        <p className="mt-0.5 text-[13px] text-ink-500">
+          Where checks get their data, and which models judge cases and write reviewer summaries. Keys are
+          encrypted before they are stored.
+        </p>
       </div>
 
-      {savedProvider && (
-        <div className="rounded-xl bg-approved-soft px-4 py-2.5 text-[13px] text-approved">
-          Saved encrypted configuration for {savedProvider}.
-        </div>
+      {!canManage && (
+        <p
+          className="flex items-start gap-2 rounded-xl bg-brand/5 px-4 py-2.5 text-[12.5px] text-ink-700"
+          data-testid="providers-read-only"
+        >
+          <Info size={14} className="mt-0.5 shrink-0 text-brand" aria-hidden />
+          Only an admin of this workspace can change providers.
+        </p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {catalog.map((item) => {
-          const cfg = configured.find((c) => c.family === item.family && c.provider === item.provider);
-          // The workspace's own lists screen whenever OpenSanctions is off; there is nothing to enable.
-          const isOwnLists = item.provider === 'local-sanctions';
-          const isEnabled = isOwnLists ? !openSanctionsOn : Boolean(cfg?.enabled);
-          return (
-            <div
-              key={`${item.family}:${item.provider}`}
-              data-testid={`provider-${item.provider}`}
-              className="surface-card p-5 flex flex-col justify-between gap-4"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Plug size={15} className="text-brand" />
-                    <h3 className="font-semibold text-ink-950">{item.name}</h3>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <StatusChip tone={item.costTier === 'free' ? 'approved' : 'brand'} size="xs">
-                      {item.costTier === 'free' ? 'Free' : 'Low cost'}
-                    </StatusChip>
-                    {isEnabled && (
-                      <StatusChip tone="approved" size="xs" icon={<CheckCircle2 size={11} />}>
-                        {isOwnLists ? 'In use' : 'Active'}
-                      </StatusChip>
-                    )}
-                  </div>
-                </div>
-                <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-500">{item.description}</p>
-
-                <div className="mt-3 space-y-2">
-                  {item.requiresKey && (
-                    <input
-                      type="password"
-                      value={apiKeysByProvider[item.provider] ?? ''}
-                      onChange={(e) =>
-                        setApiKeysByProvider((prev) => ({ ...prev, [item.provider]: e.target.value }))
-                      }
-                      placeholder={
-                        cfg?.hasCredentials
-                          ? '•••••••• (saved; enter new key to rotate)'
-                          : 'API key (encrypted with tenant DEK)'
-                      }
-                      data-testid={`provider-key-${item.provider}`}
-                      className="w-full rounded-lg border border-border px-3 py-1.5 font-mono text-[12px]"
-                    />
-                  )}
-                  {item.family === 'model' && (
-                    <input
-                      type="text"
-                      value={modelsByProvider[item.provider] ?? String(cfg?.settings?.['modelId'] ?? '')}
-                      onChange={(e) =>
-                        setModelsByProvider((prev) => ({ ...prev, [item.provider]: e.target.value }))
-                      }
-                      placeholder="Model ID (e.g. openai/gpt-4o-mini or llama3.2)"
-                      data-testid={`provider-model-${item.provider}`}
-                      className="w-full rounded-lg border border-border px-3 py-1.5 font-mono text-[12px]"
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between border-t border-border pt-3">
-                <span className="font-mono text-[11px] text-ink-400 uppercase">{item.family}</span>
-                {isOwnLists ? (
-                  <Link
-                    to="/lists"
-                    data-testid="providers-lists-link"
-                    className="btn-press rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-ink-800 hover:bg-ink-50"
-                  >
-                    Manage lists · {sanctionsCount.toLocaleString()}{' '}
-                    {sanctionsCount === 1 ? 'entry' : 'entries'}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid={`provider-save-${item.provider}`}
-                    onClick={() =>
-                      saveProvider(item, !isEnabled || Boolean(apiKeysByProvider[item.provider]))
-                    }
-                    className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-ink-800"
-                  >
-                    {isEnabled ? (apiKeysByProvider[item.provider] ? 'Update key' : 'Disable') : 'Enable'}
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {load.status === 'loading' && <Skeleton />}
+      {load.status === 'error' && (
+        <div className="surface-card p-10 text-center" data-testid="providers-load-error">
+          <AlertCircle size={20} className="mx-auto text-declined" aria-hidden />
+          <p className="mt-2 font-medium text-ink-900">The providers did not load</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoad({ status: 'loading' });
+              void refresh();
+            }}
+            data-testid="providers-retry"
+            className="btn-press mt-3 rounded-xl border border-border px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {load.status === 'ready' && <Sections data={load.data} canManage={canManage} onSave={save} />}
     </div>
+  );
+}
+
+function Sections(props: {
+  data: ProvidersResponse;
+  canManage: boolean;
+  onSave: (body: ProviderSave) => Promise<void>;
+}) {
+  const { catalog, configured, models, sanctionsIndexCount } = props.data;
+  const savedOf = (item: CatalogEntry) =>
+    configured.find((c) => c.family === item.family && c.provider === item.provider);
+  const nameOf = (provider: string) => catalog.find((c) => c.provider === provider)?.name ?? provider;
+  const openSanctionsOn = configured.some((c) => c.provider === 'opensanctions' && c.enabled);
+
+  return (
+    <>
+      {SECTIONS.map((section) => {
+        const items = catalog.filter((c) => section.families.includes(c.family));
+        if (items.length === 0) return null;
+        return (
+          <Section key={section.title} title={section.title} intro={section.intro}>
+            {section.title === 'Models' && <ModelPlanNote plan={models} nameOf={nameOf} />}
+            {items.map((item) =>
+              item.provider === 'local-sanctions' ? (
+                // The workspace's own lists screen whenever OpenSanctions is off; there is nothing to turn on.
+                <ProviderRow
+                  key={item.provider}
+                  item={item}
+                  canManage={props.canManage}
+                  onSave={props.onSave}
+                  status={
+                    openSanctionsOn ? (
+                      <StatusChip size="xs">Not in use</StatusChip>
+                    ) : (
+                      <StatusChip tone="approved" size="xs">
+                        In use
+                      </StatusChip>
+                    )
+                  }
+                  control={
+                    <Link
+                      to="/lists"
+                      data-testid="providers-lists-link"
+                      className="btn-press shrink-0 self-start rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-ink-800 transition-colors hover:bg-ink-50"
+                    >
+                      {props.canManage ? 'Manage lists' : 'See lists'} ·{' '}
+                      {sanctionsIndexCount.toLocaleString()} {sanctionsIndexCount === 1 ? 'entry' : 'entries'}
+                    </Link>
+                  }
+                />
+              ) : (
+                <ProviderRow
+                  key={item.provider}
+                  item={item}
+                  saved={savedOf(item)}
+                  canManage={props.canManage}
+                  onSave={props.onSave}
+                />
+              ),
+            )}
+          </Section>
+        );
+      })}
+    </>
   );
 }

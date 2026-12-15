@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { AlertCircle, CheckCircle2, Info, ShieldAlert } from 'lucide-react';
-import type { SanctionsListsResponse, SanctionsListView } from '@openkyc/core/browser';
+import { isAdminRole, type SanctionsListsResponse, type SanctionsListView } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
-import { isAdminRole } from '../components/Publishing.tsx';
 import { ImportListForm } from '../components/lists/ImportListForm.tsx';
 import { ApiError, apiFetch } from '../lib/api.ts';
 import { timeAgo } from '../lib/time.ts';

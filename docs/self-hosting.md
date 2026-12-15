@@ -132,6 +132,24 @@ curl -X POST https://verify.example.com/api/v1/sanctions/import \
 
 Importing a list again replaces every entry under that name, so people who were delisted stop matching. A name that differs from an existing list's only in capitals is refused, so one list is not loaded twice. Rows with no id or no name are left out, and the answer gives their row numbers, counting the header as row 1. Rows of type `entity` or `company` screen businesses, and all others screen people. Every row is recorded as a sanctions entry. A file can be up to 5 MB; split a longer list and import each part under its own name. Removing a list stops screening against it; matches already found on cases stay. Imports and removals are recorded in the audit log. Upgrading to the version that made the lists per workspace empties them: import the lists again afterwards.
 
+## Models
+
+Nothing needs a model. Without one, built-in rules make four judgments in each investigation, and a built-in summary describes each case for reviewers:
+
+- whether a screening hit is the same person;
+- whether a document reading suggests the document was altered;
+- whether a business's website shows what it declared;
+- whether a news article is about the subject and reports financial crime.
+
+The **Models** section of **Providers** says who makes them now. An admin can change it:
+
+- **TypeSafe Jev** answers the judgments with calibrated probabilities. It needs an API key and cannot be turned on without one.
+- **OpenRouter**, **Vercel AI Gateway** and **Ollama** reach text models. Under each, a summary model writes the reviewer summary, and up to three judging models answer the judgments. OpenRouter and Vercel AI Gateway need a key before their models can be chosen. Ollama needs no key. Set `OLLAMA_BASE_URL` to your Ollama server's OpenAI-compatible address as the `web` and `worker` containers reach it, such as `http://ollama:11434/v1` for an `ollama` service on the same Docker network. Inside a container, `127.0.0.1` is the container itself.
+
+With two or more judges, each is asked every question and the most cautious answer counts, so any one of them can send a check to a person ([ADR 0028](decisions/0028-decision-models-answer-together.md)). If a judge does not answer, or is set up but cannot be asked, the checks that needed it go to a person with the reason code `DECISION_MODEL_UNAVAILABLE`, and the page names the judge and why. Every member can see who judges; only admins change it, and every change is recorded in the audit log.
+
+Each judge receives what its judgment needs: names, birth years and nationalities, the name read from a document, company names, website text and news snippets. [Data handling](data-handling.md) lists it in full. Use Ollama to keep it on your own servers.
+
 ## Upgrades
 
 Database migrations are versioned and run when `web` or `worker` starts, one process at a time under a Postgres advisory lock. To upgrade:

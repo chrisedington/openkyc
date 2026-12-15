@@ -1,15 +1,9 @@
 import { AlertCircle, ArrowRight, Braces, RotateCcw, RotateCw, ScrollText } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { PolicyConfigSchema, type PolicyConfig } from '@openkyc/core/browser';
+import { isAdminRole, PolicyConfigSchema, type PolicyConfig } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
-import {
-  isAdminRole,
-  PublishButton,
-  PublishNotice,
-  usePublish,
-  withPublished,
-} from '../components/Publishing.tsx';
+import { PublishButton, PublishNotice, usePublish, withPublished } from '../components/Publishing.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { CountryCodesField } from '../components/policy/CountryCodesField.tsx';
 import { PolicyRules } from '../components/policy/PolicyRules.tsx';
