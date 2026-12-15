@@ -8,7 +8,7 @@ import type {
   QuestionnaireTemplate,
   WorkflowStep,
 } from '@openkyc/core/browser';
-import { ApplicantShell, type Brand } from '../components/applicant/ApplicantShell.tsx';
+import { ApplicantShell, ScreenHeading, type Brand } from '../components/applicant/ApplicantShell.tsx';
 import { CompleteScreen } from '../components/applicant/CompleteScreen.tsx';
 import { ConsentScreen } from '../components/applicant/ConsentScreen.tsx';
 import {
@@ -134,7 +134,9 @@ export function ApplicantFlowPage() {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-ink-50 p-4">
         <div className="surface-card max-w-sm p-7 text-center" data-testid="applicant-link-unavailable">
-          <p className="text-[15px] font-semibold text-ink-950">This link isn’t working</p>
+          <ScreenHeading className="text-[15px] font-semibold text-ink-950">
+            This link isn’t working
+          </ScreenHeading>
           <p className="body-pretty mt-1.5 text-[13px] leading-relaxed text-ink-500">
             {error || 'It may have expired or been withdrawn.'} Ask the business that sent it for a new one.
           </p>
@@ -293,12 +295,12 @@ export function ApplicantFlowPage() {
               {flow.rfiMessage}
             </div>
           )}
-          <h1 className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
+          <ScreenHeading className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
             {copy?.title ?? currentStep.label}
-          </h1>
+          </ScreenHeading>
           <p className="body-pretty mt-1 mb-5 text-[13.5px] leading-relaxed text-ink-500">
             {copy?.lead ?? ''}
-            {!currentStep.required && <span className="text-ink-400"> Optional.</span>}
+            {!currentStep.required && <span className="text-ink-600"> Optional.</span>}
           </p>
           {isComputer && !handedOff && CAMERA_STEPS.has(currentStep.kind) && (
             <button

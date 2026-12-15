@@ -25,12 +25,14 @@ export function CompanyDetailsStep(props: {
   onLookup: () => void;
 }) {
   return (
-    <div className="space-y-3" data-testid="step-company-details">
-      <div className="flex gap-2">
+    <div className="space-y-3.5" data-testid="step-company-details">
+      <FieldLabel htmlFor="kyb-reg">Company number</FieldLabel>
+      <div className="-mt-2.5 flex gap-2">
         <input
+          id="kyb-reg"
           value={props.companyReg}
           onChange={(e) => props.onChange({ companyReg: e.target.value })}
-          placeholder="Company number (e.g. 99481736)"
+          placeholder="e.g. 99481736"
           data-testid="kyb-reg-input"
           className="flex-1 rounded-xl border border-border px-3 py-2 font-mono text-[13px]"
         />
@@ -43,33 +45,51 @@ export function CompanyDetailsStep(props: {
           <Search size={13} /> Lookup
         </button>
       </div>
+      <FieldLabel htmlFor="kyb-name">Legal name</FieldLabel>
       <input
+        id="kyb-name"
         value={props.companyName}
         onChange={(e) => props.onChange({ companyName: e.target.value })}
-        placeholder="Legal company name"
+        placeholder="As it appears on the register"
         data-testid="kyb-name-input"
-        className="w-full rounded-xl border border-border px-3 py-2 text-[13px]"
+        className="-mt-2.5 w-full rounded-xl border border-border px-3 py-2 text-[13px]"
       />
       <div className="grid grid-cols-2 gap-2">
-        <input
-          value={props.companyJurisdiction}
-          onChange={(e) => props.onChange({ companyJurisdiction: e.target.value })}
-          placeholder="Country (GB)"
-          className="rounded-xl border border-border px-3 py-2 font-mono text-[13px] uppercase"
-        />
-        <input
-          value={props.companyWebsite}
-          onChange={(e) => props.onChange({ companyWebsite: e.target.value })}
-          placeholder="https://example.com"
-          className="rounded-xl border border-border px-3 py-2 text-[13px]"
-        />
+        <div>
+          <FieldLabel htmlFor="kyb-country">Country</FieldLabel>
+          <input
+            id="kyb-country"
+            value={props.companyJurisdiction}
+            onChange={(e) => props.onChange({ companyJurisdiction: e.target.value })}
+            placeholder="GB"
+            autoComplete="country"
+            data-testid="kyb-country-input"
+            className="mt-1 w-full rounded-xl border border-border px-3 py-2 font-mono text-[13px] uppercase"
+          />
+        </div>
+        <div>
+          <FieldLabel htmlFor="kyb-website">Website</FieldLabel>
+          <input
+            id="kyb-website"
+            type="url"
+            value={props.companyWebsite}
+            onChange={(e) => props.onChange({ companyWebsite: e.target.value })}
+            placeholder="https://example.com"
+            autoComplete="url"
+            data-testid="kyb-website-input"
+            className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-[13px]"
+          />
+        </div>
       </div>
+      <FieldLabel htmlFor="kyb-activity">What the company does</FieldLabel>
       <textarea
+        id="kyb-activity"
+        data-testid="kyb-activity-input"
         rows={2}
         value={props.companyActivity}
         onChange={(e) => props.onChange({ companyActivity: e.target.value })}
-        placeholder="Describe your primary business activity"
-        className="w-full rounded-xl border border-border p-2.5 text-[13px]"
+        placeholder="Its main business, in a sentence"
+        className="-mt-2.5 w-full rounded-xl border border-border p-2.5 text-[13px]"
       />
     </div>
   );
@@ -122,5 +142,13 @@ export function CorporateDocumentsStep(props: { token: string; uploaded: boolean
         onUploaded={props.onUploaded}
       />
     </div>
+  );
+}
+
+function FieldLabel(props: { htmlFor: string; children: string }) {
+  return (
+    <label htmlFor={props.htmlFor} className="block text-[12.5px] font-medium text-ink-800">
+      {props.children}
+    </label>
   );
 }

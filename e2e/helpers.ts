@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { E2E_MAIL_LOG } from './settings.ts';
+import { expectAccessible, expectScreenAnnounced } from './accessibility.ts';
 
 const SCREENSHOT_DIR = process.env['E2E_SCREENSHOT_DIR'] ?? '';
 export const fixture = (name: string) =>
@@ -41,10 +42,12 @@ export async function signIn(page: Page): Promise<void> {
 export async function agreeToNotice(page: Page, shot?: string): Promise<void> {
   await expect(page.getByTestId('consent-screen')).toBeVisible();
   await expect(page.getByTestId('consent-agree')).toBeDisabled();
+  await expectAccessible(page, 'consent');
   if (shot) await maybeShot(page, shot, { fullPage: false });
   await page.getByTestId('consent-checkbox').check();
   await page.getByTestId('consent-agree').click();
   await expect(page.getByTestId('consent-screen')).toBeHidden();
+  await expectScreenAnnounced(page);
 }
 
 /** The mail log the server under test writes: a file locally, the container's output for the image. */

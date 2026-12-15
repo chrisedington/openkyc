@@ -396,7 +396,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
           {attemptsLeft === 1 ? 'Last try' : `${attemptsLeft} tries left`}
         </p>
       )}
-      <p className="text-center text-[11.5px] text-ink-400">
+      <p className="text-center text-[11.5px] text-ink-500">
         Your camera is used only for this step. We keep three still frames, not a video.
       </p>
     </div>

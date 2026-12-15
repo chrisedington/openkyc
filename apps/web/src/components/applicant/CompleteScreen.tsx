@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, Clock3, Monitor, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { publicCaseStatus, type CaseState } from '@openkyc/core/browser';
+import { ScreenHeading } from './ApplicantShell.tsx';
 
 const RETURN_DELAY_SECONDS = 5;
 
@@ -95,9 +96,9 @@ export function CompleteScreen(props: {
       <span className={`capture-pop flex size-16 items-center justify-center rounded-full ${badge}`}>
         <Icon size={copy.tone === 'approved' ? 30 : 28} />
       </span>
-      <h1 className="heading-balance mt-5 text-[21px] font-semibold tracking-tight text-ink-950">
+      <ScreenHeading className="heading-balance mt-5 text-[21px] font-semibold tracking-tight text-ink-950">
         {copy.title}
-      </h1>
+      </ScreenHeading>
       <p className="body-pretty mt-2 max-w-[34ch] text-[13.5px] leading-relaxed text-ink-500">
         {copy.body(props.brandName)}
         {!href && copy.tone !== 'closed' && (props.handedOff ? '' : ' You can close this page.')}

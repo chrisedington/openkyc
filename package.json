@@ -36,6 +36,7 @@
     "models:fetch": "pnpm --filter @openkyc/vision models:fetch"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
