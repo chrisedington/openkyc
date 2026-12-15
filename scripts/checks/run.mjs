@@ -198,6 +198,46 @@ export function checkTrackedFile(path, bytes) {
 }
 
 /**
+ * Environment variables must do something. Each key compose passes to the app containers (its
+ * `x-app-env` block) is read by the code under apps/ or packages/, and each variable .env.example
+ * lists is read by that code or by compose. A variable nothing reads looks like a setting and is not.
+ * @param {{ compose: string, envExample: string, code: string }} files
+ * @returns {Finding[]}
+ */
+export function checkEnvVars({ compose, envExample, code }) {
+  // Code reads a variable as env['NAME'] or env.NAME; compose as ${NAME}. A mention in prose is not a read.
+  const reads = (/** @type {string} */ text, /** @type {string} */ name) =>
+    new RegExp(`['"{.]${name}\\b`).test(text);
+  /** @type {Finding[]} */
+  const findings = [];
+  const lines = compose.split('\n');
+  const start = lines.findIndex((l) => l.startsWith('x-app-env:'));
+  for (let i = start + 1; start >= 0 && i < lines.length && /^\s/.test(lines[i] ?? ''); i++) {
+    const name = lines[i]?.match(/^\s+([A-Z][A-Z0-9_]*):/)?.[1];
+    if (name && !reads(code, name)) {
+      findings.push({
+        rule: 'env-vars',
+        line: i + 1,
+        match: `docker-compose.yml passes ${name}`,
+        fix: `Nothing under apps/ or packages/ reads ${name}: remove it from x-app-env and .env.example, or read it.`,
+      });
+    }
+  }
+  envExample.split('\n').forEach((line, i) => {
+    const name = line.match(/^#?\s*([A-Z][A-Z0-9_]*)=/)?.[1];
+    if (name && !reads(code, name) && !reads(compose, name)) {
+      findings.push({
+        rule: 'env-vars',
+        line: i + 1,
+        match: `.env.example lists ${name}`,
+        fix: `Neither the code nor docker-compose.yml reads ${name}: remove it, or read it.`,
+      });
+    }
+  });
+  return findings;
+}
+
+/**
  * List the repository's text files, relative to root.
  * @param {string} root
  * @returns {string[]}
@@ -229,6 +269,18 @@ function main() {
       count++;
       console.error(`${file}:${f.line}  [${f.rule}] "${f.match}"\n  fix: ${f.fix}`);
     }
+  }
+  const code = files
+    .filter((f) => /^(apps|packages)\//.test(f) && CODE_EXT.has(extname(f)))
+    .map((f) => readFileSync(join(ROOT, f), 'utf8'))
+    .join('\n');
+  for (const f of checkEnvVars({
+    compose: readFileSync(join(ROOT, 'docker-compose.yml'), 'utf8'),
+    envExample: readFileSync(join(ROOT, '.env.example'), 'utf8'),
+    code,
+  })) {
+    count++;
+    console.error(`${f.match}  [${f.rule}]\n  fix: ${f.fix}`);
   }
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
     .split('\0')
