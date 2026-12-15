@@ -21,6 +21,7 @@ import {
   evidence,
   getOrCreateTenantDek,
   screeningMatches,
+  subjects,
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
@@ -424,6 +425,17 @@ export function registerCaseActionRoutes(
         .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
         .limit(1);
       if (!caseRow) return null;
+      const [subject] = await tx
+        .select({
+          id: subjects.id,
+          kind: subjects.kind,
+          displayName: subjects.displayName,
+          externalRef: subjects.externalRef,
+          erasedAt: subjects.erasedAt,
+        })
+        .from(subjects)
+        .where(and(eq(subjects.id, caseRow.subjectId), eq(subjects.tenantId, authCtx.tenantId)))
+        .limit(1);
 
       const audRows = await tx
         .select()
@@ -459,6 +471,7 @@ export function registerCaseActionRoutes(
         exportedAt: new Date().toISOString(),
         auditChainVerification: chain,
         case: { ...caseRow, applicantTokenHash: undefined },
+        subject: subject ?? null,
         checks: openChecks(chkRows, (sealed) =>
           runtime.crypto.decryptJson<Record<string, unknown>>(dek, authCtx.tenantId, sealed),
         ),

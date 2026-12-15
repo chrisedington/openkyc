@@ -41,3 +41,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0013](0013-decisions-from-the-business-system.md) | A person in the business's own system may decide a queued case through the API, when the policy allows it | Accepted |
 | [0014](0014-audit-chains.md) | Each case has its own audit chain, written under a lock and ordered by a sequence | Accepted |
 | [0015](0015-findings-sealed-at-rest.md) | What checks read from documents and registries is sealed with the tenant's key | Accepted |
+| [0016](0016-erasure-keeps-the-decision.md) | Erasing a person removes what describes them and keeps what was decided | Accepted |

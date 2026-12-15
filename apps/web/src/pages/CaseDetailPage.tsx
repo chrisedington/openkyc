@@ -200,6 +200,16 @@ export function CaseDetailPage({ onCrumbs }: { onCrumbs?: (crumbs: string[]) => 
             {error}
           </div>
         )}
+        {subject?.erasedAt && (
+          <div
+            className="mb-3 rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-600"
+            data-testid="case-subject-erased"
+          >
+            This {cRow.subjectType === 'business' ? 'business' : 'person'}’s data was erased on{' '}
+            {new Date(subject.erasedAt).toLocaleDateString()}. The outcome, the checks’ results, decisions,
+            notes and the audit log remain.
+          </div>
+        )}
 
         <div className="flex flex-wrap items-start gap-4">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink-100 text-ink-700">

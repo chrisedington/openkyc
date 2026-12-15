@@ -80,3 +80,14 @@ export function uploadForm<T>(
     xhr.send(form);
   });
 }
+
+/**
+ * Confirms the signed-in person's identity for five minutes, which admin actions such as erasing a
+ * person's data need. Without a password, a sign-in in the last five minutes is the proof.
+ */
+export function confirmIdentity(password: string | null): Promise<{ expiresAt: string }> {
+  return apiFetch('/api/security/confirm', {
+    method: 'POST',
+    body: JSON.stringify(password === null ? { method: 'recent_sign_in' } : { method: 'password', password }),
+  });
+}

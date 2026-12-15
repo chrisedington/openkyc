@@ -210,7 +210,7 @@ When the policy needs a second approver, the answer has `"pendingSecondApproval"
 
 A photo is sent as it arrived, after its SHA-256 is checked against the one taken on arrival. If they differ, the answer is `409` with `file_changed`. Every download is recorded in the case's audit log. The full case lists each evidence item with `hasFile`.
 
-Withdrawing answers `{ "status": "withdrawn", "state": "withdrawn" }`, or `409` with `final_state` when the case is already final. It stops the case and disables the customer's link. It does not erase anything: the case, its evidence and its audit log are kept for the retention periods in the policy. An admin erases a person's data from the console.
+Withdrawing answers `{ "status": "withdrawn", "state": "withdrawn" }`, or `409` with `final_state` when the case is already final. It stops the case and disables the customer's link. It does not erase anything: the case, its evidence and its audit log are kept for the retention periods in the policy. An admin erases a person's data from **People** in the console once their cases are final; see [ADR 0016](decisions/0016-erasure-keeps-the-decision.md) for what that removes and what it keeps.
 
 ### Listing cases
 
