@@ -162,6 +162,13 @@
       "when": 1797317873710,
       "tag": "0022_case_data_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797327702937,
+      "tag": "0023_model_settings_without_address",
+      "breakpoints": true
     }
   ]
 }

@@ -18,13 +18,13 @@ import {
   TypeSafeJevAdapter,
   UkCompaniesHouseAdapter,
   type DecisionModelAdapter,
-  type LlmGatewayProvider,
+  type AiSdkModelConfig,
   type MediaSearchAdapter,
   type RegistryAdapter,
   type ScreeningAdapter,
 } from '@openkyc/adapters';
 import type { AgentAdapters } from '@openkyc/agents';
-import { planModels } from '@openkyc/core';
+import { planModels, type TextModelProvider } from '@openkyc/core';
 import {
   getOrCreateTenantDek,
   providerConfigs,
@@ -131,8 +131,11 @@ export async function buildTenantAdapters(
     rows.map((r) => [`${r.family}:${r.provider}`, credentialsOf(r.encryptedCredentials)['apiKey']]),
   );
   const keyOf = (family: string, provider: string) => keys.get(`${family}:${provider}`);
-  const settingsOf = (family: string, provider: string) =>
-    rows.find((r) => r.family === family && r.provider === provider)?.settings ?? {};
+  // The plan only names a hosted provider that has a key, so the empty fallback is never sent.
+  const textModel = (provider: TextModelProvider, modelId: string): AiSdkModelConfig =>
+    provider === 'ollama'
+      ? { provider, modelId }
+      : { provider, modelId, apiKey: keyOf('model', provider) ?? '' };
   const plan = planModels(
     rows.map((r) => ({
       family: r.family,
@@ -150,20 +153,10 @@ export async function buildTenantAdapters(
         model: judge.model,
       });
     }
-    return new AiSdkDecisionAdapter({
-      provider: judge.provider as LlmGatewayProvider,
-      modelId: judge.modelId,
-      apiKey: keyOf('model', judge.provider),
-      baseUrl: stringSetting(settingsOf('model', judge.provider), 'baseUrl'),
-    });
+    return new AiSdkDecisionAdapter(textModel(judge.provider, judge.modelId));
   });
   const summaryModel = plan.summary
-    ? new AiSdkModelAdapter({
-        provider: plan.summary.provider as LlmGatewayProvider,
-        modelId: plan.summary.modelId,
-        apiKey: keyOf('model', plan.summary.provider),
-        baseUrl: stringSetting(settingsOf('model', plan.summary.provider), 'baseUrl'),
-      })
+    ? new AiSdkModelAdapter(textModel(plan.summary.provider, plan.summary.modelId))
     : null;
   const llm = summaryModel ?? new DeterministicModelAdapter();
   const [onlyJudge] = judges;

@@ -107,9 +107,10 @@ export class TypeSafeJevAdapter implements DecisionModelAdapter {
   private readonly client: TypeSafeClient;
   private readonly model: string;
 
-  constructor(options: { apiKey?: string; baseURL?: string; model?: string; fetch?: typeof fetch } = {}) {
+  /** `apiKey` is the workspace's own. Passing it always keeps the client from reading TYPESAFE_API_KEY. */
+  constructor(options: { apiKey: string; baseURL?: string; model?: string; fetch?: typeof fetch }) {
     this.client = new TypeSafeClient({
-      apiKey: options.apiKey ?? process.env['TYPESAFE_API_KEY'],
+      apiKey: options.apiKey,
       baseURL: options.baseURL,
       fetch: options.fetch,
     });

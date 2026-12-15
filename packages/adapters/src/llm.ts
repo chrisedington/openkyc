@@ -2,6 +2,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { createGateway, generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
+import type { TextModelProvider } from '@openkyc/core';
 import type { AdapterDescriptor, ModelAdapter } from './contracts.ts';
 
 const CaseSummarySchema = z.object({
@@ -9,36 +10,33 @@ const CaseSummarySchema = z.object({
   notes: z.array(z.string().max(240)).max(5),
 });
 
-export type LlmGatewayProvider = 'openrouter' | 'vercel_ai_gateway' | 'ollama' | 'openai_compatible';
+/**
+ * A text model to ask. A hosted provider takes the workspace's own key and never the instance's:
+ * each SDK reads a key from the environment only when given none, so one is always passed. Ollama
+ * takes no key, and its address is the instance's `OLLAMA_BASE_URL`.
+ */
+export type AiSdkModelConfig =
+  | { provider: Exclude<TextModelProvider, 'ollama'>; modelId: string; apiKey: string }
+  | { provider: 'ollama'; modelId: string };
 
-export interface AiSdkModelConfig {
-  provider: LlmGatewayProvider;
-  modelId: string;
-  apiKey?: string;
-  baseUrl?: string;
+/** The instance's Ollama server. A blank value counts as unset, as compose passes one. */
+export function ollamaBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  return env['OLLAMA_BASE_URL']?.trim() || 'http://127.0.0.1:11434/v1';
 }
 
 export function buildLanguageModel(config: AiSdkModelConfig): LanguageModel {
   switch (config.provider) {
     case 'openrouter': {
-      const or = createOpenRouter({
-        apiKey: config.apiKey ?? process.env['OPENROUTER_API_KEY'],
-        headers: { 'X-Title': 'OpenKYC' },
-      });
+      const or = createOpenRouter({ apiKey: config.apiKey, headers: { 'X-Title': 'OpenKYC' } });
       return or.chat(config.modelId) as unknown as LanguageModel;
     }
     case 'vercel_ai_gateway': {
-      const gw = createGateway({
-        apiKey: config.apiKey ?? process.env['AI_GATEWAY_API_KEY'],
-      });
+      const gw = createGateway({ apiKey: config.apiKey });
       return gw(config.modelId) as unknown as LanguageModel;
     }
-    case 'ollama':
-    case 'openai_compatible': {
-      const client = createOpenAI({
-        apiKey: config.apiKey ?? process.env['OPENAI_API_KEY'] ?? 'ollama',
-        baseURL: config.baseUrl ?? process.env['OLLAMA_BASE_URL'] ?? 'http://127.0.0.1:11434/v1',
-      });
+    case 'ollama': {
+      // Ollama ignores the key, but the client needs one, and without it would read OPENAI_API_KEY.
+      const client = createOpenAI({ apiKey: 'ollama', baseURL: ollamaBaseUrl() });
       return client.chat(config.modelId) as unknown as LanguageModel;
     }
   }

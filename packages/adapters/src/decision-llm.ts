@@ -80,10 +80,10 @@ export function untrustedData(data: Record<string, unknown>): string {
   return `<untrusted_data>\n${JSON.stringify(data).replaceAll('<', '\\u003c')}\n</untrusted_data>`;
 }
 
-export interface AiSdkDecisionConfig extends AiSdkModelConfig {
+export type AiSdkDecisionConfig = AiSdkModelConfig & {
   /** How long one judgment may take before it counts as failed. */
   timeoutMs?: number;
-}
+};
 
 /**
  * A text model answering the decision-model questions, with structured output. Its probabilities
