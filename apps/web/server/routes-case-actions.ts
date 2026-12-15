@@ -211,7 +211,11 @@ export function registerCaseActionRoutes(
       );
       if (!trans.ok) return c.json(trans, 400);
       if (config.inlineWorkerEnabled) {
-        await investigateCase(runtime, config.pipeline, authCtx.tenantId, caseId);
+        await investigateCase(
+          { runtime, pipeline: config.pipeline, storage: config.storage },
+          authCtx.tenantId,
+          caseId,
+        );
       }
       return c.json({ ok: true, caseId });
     },

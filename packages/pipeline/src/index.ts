@@ -1,5 +1,14 @@
 export { buildTenantAdapters, pipelineOptionsFromEnv, type PipelineOptions } from './adapters.ts';
-export { investigateCase, type InvestigationOutcome } from './investigate.ts';
+export { FACE_REVIEW_BELOW, verifyFaces, type FaceInputs } from './face-verification.ts';
+export { investigateCase, type InvestigationOutcome, type PipelineDeps } from './investigate.ts';
 export { loadInvestigationInput, type LoadedCase } from './load-input.ts';
 export { persistInvestigation } from './persist.ts';
+export {
+  isUploadSlot,
+  parseReading,
+  readIdentityDocument,
+  readingFeedback,
+  UPLOAD_SLOTS,
+  type UploadSlot,
+} from './read-document.ts';
 export { purgeExpiredEvidence } from './retention.ts';

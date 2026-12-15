@@ -258,6 +258,8 @@ describe('ICAO 9303 MRZ validation', () => {
     expect(res.birthDate).toBe('1974-08-12');
     expect(res.expirationDate).toBe('2030-04-15');
     expect(res.isExpired).toBe(false);
+    // The personal number field, where some issuers print the holder's national ID number.
+    expect(res.optionalData).toEqual(['ZE184226B']);
 
     const cross = crossCheckMrzAgainstProfile(res, {
       fullName: 'Anna Maria Eriksson',

@@ -1,4 +1,5 @@
-import { Building2, CheckCircle2, FileUp, Search } from 'lucide-react';
+import { Building2, CheckCircle2, FileText, Search } from 'lucide-react';
+import { DocumentCapture } from './DocumentCapture.tsx';
 
 export interface RegistrySuggestion {
   legalName: string;
@@ -107,27 +108,19 @@ export function RegistryOwnershipStep({ registryMatch }: { registryMatch: Regist
   );
 }
 
-export function CorporateDocumentsStep({
-  busy,
-  uploaded,
-  onUpload,
-}: {
-  busy: boolean;
-  uploaded: boolean;
-  onUpload: () => void;
-}) {
+export function CorporateDocumentsStep(props: { token: string; uploaded: boolean; onUploaded: () => void }) {
   return (
-    <div className="space-y-3" data-testid="step-corp-docs">
-      <button
-        type="button"
-        disabled={busy}
-        data-testid="upload-corp-doc-button"
-        onClick={onUpload}
-        className="btn-press flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border-strong bg-ink-50 py-4 text-[13px] font-medium text-ink-800"
-      >
-        {uploaded ? <CheckCircle2 size={16} className="text-approved" /> : <FileUp size={16} />}
-        {uploaded ? 'Certificate uploaded' : 'Upload certificate of incorporation'}
-      </button>
+    <div data-testid="step-corp-docs">
+      <DocumentCapture
+        token={props.token}
+        slot="corporate_document"
+        title="Certificate of incorporation"
+        description="The certificate from the company registry, as a PDF or a clear photo."
+        illustration={<FileText size={40} strokeWidth={1.25} className="text-ink-300" />}
+        acceptPdf
+        alreadyUploaded={props.uploaded}
+        onUploaded={props.onUploaded}
+      />
     </div>
   );
 }

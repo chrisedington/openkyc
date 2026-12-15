@@ -1,28 +1,107 @@
-import { and, eq } from 'drizzle-orm';
-import type { CaseInvestigationInput, SubmittedDocumentInput } from '@openkyc/agents';
-import type { BusinessProfile, PersonProfile } from '@openkyc/core';
+import { and, asc, desc, eq } from 'drizzle-orm';
+import { identityImages, type CaseInvestigationInput, type SubmittedDocumentInput } from '@openkyc/agents';
+import { livenessStateAt, type BusinessProfile, type LivenessState, type PersonProfile } from '@openkyc/core';
 import {
   cases,
   deviceIpReports,
   evidence,
   getOrCreateTenantDek,
+  livenessSessions,
   questionnaireResponses,
   subjects,
   type DbRuntime,
   type TenantTx,
 } from '@openkyc/db';
-
-const DOCUMENT_KINDS: Record<string, SubmittedDocumentInput['kind']> = {
-  document: 'id_document',
-  selfie: 'selfie',
-  proof_of_address: 'proof_of_address',
-  corporate_document: 'corporate_document',
-};
+import type { FaceInputs } from './face-verification.ts';
+import { isUploadSlot, parseReading, type UploadSlot } from './read-document.ts';
 
 export interface LoadedCase {
   input: CaseInvestigationInput;
   evidenceCount: number;
   tags: string[];
+  /** Present when the applicant took the liveness challenge; compared outside the transaction. */
+  faceInputs?: FaceInputs;
+  dek: Buffer;
+}
+
+type EvidenceRow = typeof evidence.$inferSelect;
+
+const SLOT_KINDS: Record<UploadSlot, SubmittedDocumentInput['kind']> = {
+  id_front: 'id_document',
+  id_back: 'id_document',
+  proof_of_address: 'proof_of_address',
+  corporate_document: 'corporate_document',
+};
+
+/**
+ * The files the agents see: applicant uploads only, recognised by the slot the upload route
+ * records (agents write evidence of the same kinds, which must never stand in for an upload).
+ * The newest upload for each slot counts, so a retake replaces the photo it retakes; company
+ * documents are all kept.
+ */
+function latestDocuments(rows: EvidenceRow[]): SubmittedDocumentInput[] {
+  const bySlot = new Map<UploadSlot, SubmittedDocumentInput>();
+  const corporate: SubmittedDocumentInput[] = [];
+  for (const row of rows) {
+    const slot = row.metadata['slot'];
+    if (!isUploadSlot(slot) || !row.storageKey) continue;
+    const document: SubmittedDocumentInput = {
+      id: row.id,
+      kind: SLOT_KINDS[slot],
+      filename: row.title,
+      reading: parseReading(row.metadata['reading']),
+    };
+    if (slot === 'corporate_document') corporate.push(document);
+    else bySlot.set(slot, document);
+  }
+  return [...bySlot.values(), ...corporate];
+}
+
+async function loadFaceInputs(
+  tx: TenantTx,
+  tenantId: string,
+  caseId: string,
+  rows: EvidenceRow[],
+  documents: SubmittedDocumentInput[],
+): Promise<FaceInputs | undefined> {
+  const sessions = await tx
+    .select()
+    .from(livenessSessions)
+    .where(and(eq(livenessSessions.caseId, caseId), eq(livenessSessions.tenantId, tenantId)))
+    .orderBy(desc(livenessSessions.createdAt));
+  const latest = sessions[0];
+  if (!latest) return undefined;
+  // The passed attempt if there is one; otherwise the newest, which is what the applicant ended on.
+  const session = sessions.find((row) => row.state === 'passed') ?? latest;
+  const state = livenessStateAt({ state: session.state, expiresAt: session.progress.expiresAt }, Date.now());
+
+  const stored = (id: string | undefined) => {
+    const row = rows.find((r) => r.id === id);
+    return row?.storageKey ? { evidenceId: row.id, storageKey: row.storageKey } : null;
+  };
+  // A straight-on frame for the reviewer even when no attempt finished: the newest one kept.
+  const center = [session, ...sessions].flatMap((row) => row.keptFrames).find((f) => f.pose === 'center');
+  const images = identityImages(documents);
+  const detail: Record<LivenessState, string> = {
+    passed: 'Looked at the camera and turned to both sides as asked, in one unbroken run.',
+    failed: session.progress.failureReason ?? 'The challenge failed.',
+    unavailable: session.progress.failureReason ?? 'Face checks could not run on this server.',
+    expired: `The applicant did not finish the challenge (${sessions.length} attempt(s)).`,
+    active: 'The applicant did not finish the challenge.',
+  };
+  return {
+    portrait: stored(images.portrait?.id),
+    portraitOnMrzImage: images.portraitOnMrzImage,
+    selfie: stored(center?.evidenceId),
+    liveness: {
+      status: state === 'passed' ? 'passed' : state === 'failed' ? 'failed' : 'not_run',
+      method: 'builtin_head_turn',
+      detail: detail[state],
+    },
+    frameEvidenceIds: [
+      ...new Set([...session.keptFrames.map((f) => f.evidenceId), ...(center ? [center.evidenceId] : [])]),
+    ],
+  };
 }
 
 /**
@@ -59,25 +138,14 @@ export async function loadInvestigationInput(
   const caseEvidence = await tx
     .select()
     .from(evidence)
-    .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)));
+    .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)))
+    .orderBy(asc(evidence.createdAt), asc(evidence.citationNumber));
 
-  const documents: SubmittedDocumentInput[] = caseEvidence.flatMap((e) => {
-    const kind = DOCUMENT_KINDS[e.kind];
-    if (!kind) return [];
-    const meta = e.metadata ?? {};
-    return [
-      {
-        id: e.id,
-        kind,
-        filename: e.title,
-        mrzLines: Array.isArray(meta['mrzLines']) ? (meta['mrzLines'] as string[]) : undefined,
-        extractedText: typeof meta['extractedText'] === 'string' ? meta['extractedText'] : undefined,
-        issueDate: typeof meta['issueDate'] === 'string' ? meta['issueDate'] : undefined,
-        livenessPassed: typeof meta['livenessPassed'] === 'boolean' ? meta['livenessPassed'] : undefined,
-        faceMatchScore: typeof meta['faceMatchScore'] === 'number' ? meta['faceMatchScore'] : undefined,
-      },
-    ];
-  });
+  const uploads = latestDocuments(caseEvidence);
+  const faceInputs = await loadFaceInputs(tx, tenantId, caseId, caseEvidence, uploads);
+  const documents: SubmittedDocumentInput[] = faceInputs?.selfie
+    ? [...uploads, { id: faceInputs.selfie.evidenceId, kind: 'selfie', filename: 'Liveness selfie' }]
+    : uploads;
 
   const [questionnaire] = await tx
     .select()
@@ -93,6 +161,8 @@ export async function loadInvestigationInput(
 
   const isPerson = caseRow.subjectType === 'person';
   return {
+    dek,
+    faceInputs,
     evidenceCount: caseEvidence.length,
     tags: caseRow.tags,
     input: {

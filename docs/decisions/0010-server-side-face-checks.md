@@ -1,4 +1,4 @@
-# 0010. Face checks on the server with pinned open models
+# 0010. Face checks and document reading on the server with pinned open models
 
 Status: accepted
 Date: 2026-12-14
@@ -14,6 +14,9 @@ without a hosted vendor (ADR 0004).
 
 - Face detection and face comparison run on the server with onnxruntime-node (CPU only) and two
   open models: YuNet (MIT) and SFace (Apache-2.0), from OpenCV Zoo.
+- Machine-readable zones are read with Tesseract (tesseract.js) and an OCR-B model
+  (Apache-2.0), and ID card barcodes with zxing-wasm (Apache-2.0). Both run locally; neither may
+  fetch data from a CDN.
 - Model files are not committed. They are downloaded from pinned revisions and checked against
   SHA-256 hashes in `packages/vision/models.json` by `pnpm models:fetch`, in CI and the Docker
   build. The server hashes each file again before loading it.
@@ -36,8 +39,8 @@ that an accredited lab has tested against presentation attacks. A model trained 
 
 ## Consequences
 
-- A new runtime dependency (onnxruntime-node, about 60 MB installed) and about 39 MB of model
-  files in the image.
+- New runtime dependencies (onnxruntime-node, about 60 MB installed; tesseract.js; zxing-wasm)
+  and about 41 MB of model files in the image.
 - Verification no longer trusts the browser. Liveness has not been tested against ISO/IEC
   30107-3 by any lab, and the docs say so wherever liveness is described.
 - HEIC uploads are refused, because the prebuilt image library cannot decode HEVC. Browsers

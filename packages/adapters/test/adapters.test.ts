@@ -199,6 +199,12 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     });
     expect(osHits).toHaveLength(1);
     expect(osHits[0]?.category).toBe('sanctions');
+
+    // An outage must not look like a clear result.
+    const down = mockFetch({ 'https://api.opensanctions.org/match': { status: 503, body: 'unavailable' } });
+    await expect(
+      new OpenSanctionsAdapter({ fetchImpl: down }).screen({ name: 'Daniel Reyes', entityType: 'person' }),
+    ).rejects.toThrow(/503/);
   });
 
   it('runs GDELT media, deterministic decision model, model extractor, device IP, local storage, and log mail', async () => {

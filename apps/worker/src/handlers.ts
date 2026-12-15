@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { safeFetch, type StorageAdapter } from '@openkyc/adapters';
+import { safeFetch } from '@openkyc/adapters';
 import { signWebhookPayload } from '@openkyc/core';
 import {
   appendAuditEvent,
@@ -12,20 +12,16 @@ import {
   type ClaimedJob,
   type DbRuntime,
 } from '@openkyc/db';
-import { investigateCase, purgeExpiredEvidence, type PipelineOptions } from '@openkyc/pipeline';
+import { investigateCase, purgeExpiredEvidence, type PipelineDeps } from '@openkyc/pipeline';
 
-export interface WorkerDeps {
-  runtime: DbRuntime;
-  pipeline: PipelineOptions;
-  storage: StorageAdapter;
-}
+export type WorkerDeps = PipelineDeps;
 
 export async function handleJob(deps: WorkerDeps, job: ClaimedJob): Promise<void> {
   const { runtime } = deps;
   switch (job.type) {
     case 'case.investigate': {
       if (!job.tenantId || !job.caseId) return;
-      const outcome = await investigateCase(runtime, deps.pipeline, job.tenantId, job.caseId);
+      const outcome = await investigateCase(deps, job.tenantId, job.caseId);
       console.info(
         JSON.stringify({
           event: 'worker.investigation',

@@ -39,6 +39,7 @@ export async function runRegistryAndOwnershipSpecialist(
     },
   ];
 
+  const unreachable = new Set<string>();
   const lookup = async (
     jurisdiction: string,
     registrationNumber?: string,
@@ -60,7 +61,8 @@ export async function runRegistryAndOwnershipSpecialist(
         });
         if (rec) return rec;
       } catch {
-        // Try next configured adapter
+        // An unreachable registry is not a "not found": remember it so the reviewer is told.
+        unreachable.add(adapter.descriptor.name);
       }
     }
     return null;
@@ -80,21 +82,30 @@ export async function runRegistryAndOwnershipSpecialist(
       kind: 'registry_record',
       title: `Registry lookup · ${business.legalName}`,
       source: 'Configured registry adapters',
-      metadata: { found: false, jurisdiction: business.jurisdiction },
+      metadata: { found: false, jurisdiction: business.jurisdiction, unreachable: [...unreachable] },
     });
+    const outage = unreachable.size > 0 ? ` ${[...unreachable].join(', ')} could not be reached.` : '';
     checks.push({
       id: `chk_reg_${randomUUID().slice(0, 8)}`,
       kind: 'company_registry',
       label: 'Registry match',
       status: 'review',
-      detail: 'Company not found in configured registries; manual verification required',
+      detail:
+        unreachable.size > 0
+          ? `The registry lookup did not complete.${outage} Verify the company manually.`
+          : 'Company not found in configured registries; manual verification required',
       evidenceIds: [ev.id],
       riskPoints: 18,
-      warnings: ['No matching active registry record found.'],
-      data: { found: false },
+      warnings: [
+        unreachable.size > 0 ? `Registry unavailable.${outage}` : 'No matching active registry record found.',
+      ],
+      data: { found: false, unreachable: [...unreachable] },
     });
     claims.push({
-      text: `No official registry record found for ${business.legalName} (${business.jurisdiction}); verify certificate manually.`,
+      text:
+        unreachable.size > 0
+          ? `The registry lookup for ${business.legalName} (${business.jurisdiction}) did not complete;${outage} verify the certificate manually.`
+          : `No official registry record found for ${business.legalName} (${business.jurisdiction}); verify certificate manually.`,
       evidenceIds: [ev.id],
       tone: 'warning',
     });

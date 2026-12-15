@@ -1,0 +1,82 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { generateApiKey } from '@openkyc/core';
+import { apiKeys, users, withTenant, type DbRuntime } from '@openkyc/db';
+import { createTestDatabase } from '@openkyc/db/testing';
+import { createServer, type OpenKycServer } from './app.ts';
+import { loadServerConfig } from './config.ts';
+import { createTenantWithDefaults } from './tenant-provision.ts';
+
+/** A fixture photo of an invented person or the ICAO specimen, from the vision package. */
+export const fixturePhoto = (name: string): Buffer =>
+  readFileSync(new URL(`../../../packages/vision/test/fixtures/${name}.jpg`, import.meta.url));
+
+export interface ApiFixture {
+  runtime: DbRuntime;
+  server: OpenKycServer;
+  /** API keys with every scope for two separate tenants. */
+  keyA: string;
+  keyB: string;
+  /** Creates a KYC case for an invented person and returns its id and applicant token. */
+  createKycCase(key: string): Promise<{ id: string; applicantToken: string; applicantUrl: string }>;
+  drop(): Promise<void>;
+}
+
+async function tenantWithKey(runtime: DbRuntime, name: string): Promise<string> {
+  const userId = `usr_${randomUUID().slice(0, 10)}`;
+  await runtime.db
+    .insert(users)
+    .values({ id: userId, name: `${name} Operator`, email: `${userId}@example.com`, emailVerified: true });
+  const tenantId = await createTenantWithDefaults(runtime, {
+    name,
+    slug: `${name.toLowerCase().replace(/\W+/g, '-')}-${randomUUID().slice(0, 6)}`,
+    ownerUserId: userId,
+  });
+  const key = generateApiKey('test');
+  await withTenant(runtime.db, tenantId, (tx) =>
+    tx.insert(apiKeys).values({
+      id: `key_${randomUUID().slice(0, 10)}`,
+      tenantId,
+      name: `${name} key`,
+      keyPrefix: key.prefix,
+      keyHash: key.hash,
+      scopes: ['*'],
+    }),
+  );
+  return key.plaintext;
+}
+
+/** A server on a fresh database with two tenants, investigating inline. Call `drop` in `afterAll`. */
+export async function createApiFixture(): Promise<ApiFixture> {
+  const testDb = await createTestDatabase();
+  const runtime = testDb.runtime;
+  const config = loadServerConfig({
+    APP_ENV: 'test',
+    APP_URL: 'https://verify.openkyc.dev',
+    DATABASE_URL: testDb.url,
+    INLINE_WORKER: 'true',
+  });
+  const server = await createServer({ config, runtime, skipMigrations: true });
+  const keyA = await tenantWithKey(runtime, 'Alpha FinTech');
+  const keyB = await tenantWithKey(runtime, 'Beta Commerce');
+
+  return {
+    runtime,
+    server,
+    keyA,
+    keyB,
+    async createKycCase(key) {
+      const res = await server.app.request('/api/v1/cases', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subjectType: 'person',
+          person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
+        }),
+      });
+      if (res.status !== 201) throw new Error(`Creating a case failed with HTTP ${res.status}`);
+      return (await res.json()) as { id: string; applicantToken: string; applicantUrl: string };
+    },
+    drop: () => testDb.drop(),
+  };
+}

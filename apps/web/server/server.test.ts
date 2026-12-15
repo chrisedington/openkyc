@@ -1,13 +1,11 @@
-import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { generateApiKey, ICAO_SPECIMEN_MRZ_TD3 } from '@openkyc/core';
-import { apiKeys, users, withTenant, type DbRuntime } from '@openkyc/db';
-import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
-import { createServer, type OpenKycServer } from './app.ts';
+import { createApiFixture, fixturePhoto as fixture, type ApiFixture } from './api-test-fixture.ts';
+import type { OpenKycServer } from './app.ts';
 import { loadServerConfig } from './config.ts';
-import { createTenantWithDefaults } from './tenant-provision.ts';
 
 const TEST_DB_URL = 'postgres://openkyc:unused@127.0.0.1:5439/unused';
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('Server boot guard', () => {
   it('refuses to start in production when APP_URL or secrets are missing', () => {
@@ -38,72 +36,63 @@ describe('Server boot guard', () => {
 });
 
 describe('API integration, applicant flow, SSRF defense, and cross-tenant isolation', () => {
-  let runtime: DbRuntime;
+  let api: ApiFixture;
   let server: OpenKycServer;
   let keyA: string;
   let keyB: string;
-  let testDb: TestDatabase;
 
   beforeAll(async () => {
-    testDb = await createTestDatabase();
-    runtime = testDb.runtime;
-
-    const config = loadServerConfig({
-      APP_ENV: 'test',
-      APP_URL: 'https://verify.openkyc.dev',
-      DATABASE_URL: testDb.url,
-      INLINE_WORKER: 'true',
-    });
-    server = await createServer({ config, runtime, skipMigrations: true });
-
-    const uidA = `usr_api_a_${randomUUID().slice(0, 8)}`;
-    const uidB = `usr_api_b_${randomUUID().slice(0, 8)}`;
-    await runtime.db.insert(users).values([
-      { id: uidA, name: 'Operator Alpha', email: `${uidA}@example.com`, emailVerified: true },
-      { id: uidB, name: 'Operator Beta', email: `${uidB}@example.com`, emailVerified: true },
-    ]);
-
-    const tenantA = await createTenantWithDefaults(runtime, {
-      name: 'Alpha FinTech',
-      slug: `alpha-${randomUUID().slice(0, 6)}`,
-      ownerUserId: uidA,
-    });
-    const tenantB = await createTenantWithDefaults(runtime, {
-      name: 'Beta Commerce',
-      slug: `beta-${randomUUID().slice(0, 6)}`,
-      ownerUserId: uidB,
-    });
-
-    const genA = generateApiKey('test');
-    const genB = generateApiKey('test');
-    keyA = genA.plaintext;
-    keyB = genB.plaintext;
-
-    await withTenant(runtime.db, tenantA, (tx) =>
-      tx.insert(apiKeys).values({
-        id: `key_${randomUUID().slice(0, 10)}`,
-        tenantId: tenantA,
-        name: 'Alpha Key',
-        keyPrefix: genA.prefix,
-        keyHash: genA.hash,
-        scopes: ['*'],
-      }),
-    );
-    await withTenant(runtime.db, tenantB, (tx) =>
-      tx.insert(apiKeys).values({
-        id: `key_${randomUUID().slice(0, 10)}`,
-        tenantId: tenantB,
-        name: 'Beta Key',
-        keyPrefix: genB.prefix,
-        keyHash: genB.hash,
-        scopes: ['*'],
-      }),
-    );
+    api = await createApiFixture();
+    ({ server, keyA, keyB } = api);
   });
 
   afterAll(async () => {
-    await testDb?.drop();
+    await api?.drop();
   });
+
+  async function uploadDocument(
+    token: string,
+    slot: string,
+    bytes: Buffer,
+    extra: Record<string, string> = {},
+  ) {
+    const form = new FormData();
+    form.set('slot', slot);
+    form.set('file', new File([new Uint8Array(bytes)], 'upload.jpg', { type: 'image/jpeg' }));
+    for (const [k, v] of Object.entries(extra)) form.set(k, v);
+    return server.app.request(`/api/applicant/${token}/documents`, { method: 'POST', body: form });
+  }
+
+  /** Runs the liveness challenge with photos of one person: straight, then each side as asked. */
+  async function passLiveness(token: string) {
+    const started = await server.app.request(`/api/applicant/${token}/liveness`, { method: 'POST' });
+    expect(started.status).toBe(201);
+    const challenge = (await started.json()) as { id: string; steps: string[] };
+    // The person's left is the image's right on an unmirrored camera frame.
+    const turned = { left: 'person-a-facing-image-right', right: 'person-a-facing-image-left' } as const;
+    const send = async (name: string) => {
+      const form = new FormData();
+      form.set('frame', new File([new Uint8Array(fixture(name))], 'frame.jpg', { type: 'image/jpeg' }));
+      const res = await server.app.request(`/api/applicant/${token}/liveness/${challenge.id}/frames`, {
+        method: 'POST',
+        body: form,
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { state: string; hint: string; acceptedPose?: string };
+    };
+    let last = { state: 'active', hint: '' };
+    for (const step of challenge.steps) {
+      const frames =
+        step === 'center'
+          ? ['person-a-selfie-front', 'person-a-selfie-front']
+          : ['person-a-selfie-front', 'person-a-selfie-front', turned[step as 'left' | 'right']];
+      for (const name of frames) {
+        last = await send(name);
+        await pause(200);
+      }
+    }
+    expect(last).toMatchObject({ state: 'passed', hint: 'done' });
+  }
 
   it('runs full KYC applicant submission -> agent investigation -> cross-tenant block -> export chain verify', async () => {
     // 1. Tenant A creates a KYC case (even with spoofed Host header, applicantUrl uses configured APP_URL)
@@ -149,36 +138,40 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     });
     expect(bExport.status).toBe(404);
 
-    // 3. Applicant loads hosted flow, uploads ICAO specimen passport + selfie, fills questionnaire, and submits
+    // 3. Applicant loads the hosted flow. Submitting before the steps are done is refused.
     const flowRes = await server.app.request(`/api/applicant/${created.applicantToken}`);
     expect(flowRes.status).toBe(200);
-
-    const uploadId = await server.app.request(`/api/applicant/${created.applicantToken}/upload`, {
+    const early = await server.app.request(`/api/applicant/${created.applicantToken}/submit`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: 'document',
-        filename: 'specimen-passport-uto.jpg',
-        mimeType: 'image/jpeg',
-        contentBase64: Buffer.from('fictional-specimen-image').toString('base64'),
-        mrzLines: [...ICAO_SPECIMEN_MRZ_TD3],
-      }),
+      body: '{}',
     });
-    expect(uploadId.status).toBe(201);
+    expect(early.status).toBe(400);
+    expect(((await early.json()) as { missingSteps: string[] }).missingSteps).toContain('id_document');
 
-    const uploadSelfie = await server.app.request(`/api/applicant/${created.applicantToken}/upload`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: 'selfie',
-        filename: 'selfie.jpg',
-        mimeType: 'image/jpeg',
-        livenessPassed: true,
-        faceMatchScore: 0.96,
-      }),
-    });
-    expect(uploadSelfie.status).toBe(201);
+    // A file that is not an image is refused; extra fields claiming results are ignored.
+    const notImage = await uploadDocument(
+      created.applicantToken,
+      'id_front',
+      Buffer.from('%PDF-1.7 not a photo'),
+    );
+    expect(notImage.status).toBe(422);
+    const passport = await uploadDocument(
+      created.applicantToken,
+      'id_front',
+      fixture('specimen-passport-photo'),
+      {
+        mrzLines: 'P<UTOCLAIMED',
+        livenessPassed: 'true',
+      },
+    );
+    expect(passport.status).toBe(201);
+    const { feedback } = (await passport.json()) as {
+      feedback: { readable: boolean; found: { mrz: boolean; portrait: boolean } | null };
+    };
+    expect(feedback.readable).toBe(true);
+    expect(feedback.found).toMatchObject({ mrz: true, portrait: true });
 
+    await passLiveness(created.applicantToken);
     const qRes = await server.app.request(`/api/applicant/${created.applicantToken}/questionnaire`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -214,12 +207,20 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     });
     expect(detailRes.status).toBe(200);
     const detail = (await detailRes.json()) as {
-      checks: Array<{ kind: string }>;
+      checks: Array<{ kind: string; status: string; detail: string; data?: Record<string, unknown> }>;
       evidence: Array<{ id: string }>;
       recommendation: { claims: Array<{ evidenceIds: string[] }> } | null;
       agentTraces: unknown[];
     };
     expect(detail.checks.length).toBeGreaterThanOrEqual(4);
+    const check = (kind: string) => detail.checks.find((c) => c.kind === kind);
+    // The server read the MRZ itself: the ICAO specimen is recognised and never passes.
+    expect(check('id_document')?.status).toBe('review');
+    expect(check('id_document')?.detail).toMatch(/specimen/i);
+    // The face matched the passport portrait, but policy has a person confirm built-in liveness.
+    expect(check('liveness_face')?.status).toBe('review');
+    const match = check('liveness_face')?.data?.['match'] as { similarity: number } | undefined;
+    expect(match?.similarity).toBeGreaterThan(0.5);
     expect(detail.recommendation?.claims.length).toBeGreaterThanOrEqual(1);
     expect(detail.agentTraces.length).toBeGreaterThanOrEqual(3);
 

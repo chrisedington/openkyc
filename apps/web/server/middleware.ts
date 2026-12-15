@@ -164,7 +164,13 @@ export function rateLimitKey(raw: string): string {
 export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) {
   const MAX_BUCKETS = 50_000;
 
-  return (options: { name: string; max: number; windowMs: number }): MiddlewareHandler => {
+  return (options: {
+    name: string;
+    max: number;
+    windowMs: number;
+    /** What the limit is per; the client's address unless given. */
+    keyOf?: (c: Context) => string;
+  }): MiddlewareHandler => {
     const buckets = new Map<string, { count: number; resetAt: number }>();
     let lastPrune = 0;
 
@@ -188,7 +194,7 @@ export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) 
 
     return async (c, next) => {
       const now = Date.now();
-      const bucket = bucketFor(rateLimitKey(clientIp(c, config)), now);
+      const bucket = bucketFor(options.keyOf?.(c) ?? rateLimitKey(clientIp(c, config)), now);
       bucket.count += 1;
       if (bucket.count > options.max) {
         c.header('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
