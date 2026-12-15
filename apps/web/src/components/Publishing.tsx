@@ -47,6 +47,8 @@ export function usePublish() {
 export function PublishButton(props: {
   canPublish: boolean;
   busy: boolean;
+  /** Nothing to publish yet, or something to fix first. */
+  disabled?: boolean;
   label: string;
   testId: string;
   onPublish: () => void;
@@ -64,10 +66,10 @@ export function PublishButton(props: {
   return (
     <button
       type="button"
-      disabled={props.busy}
+      disabled={props.busy || props.disabled}
       onClick={props.onPublish}
       data-testid={props.testId}
-      className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-3.5 py-2 text-[13px] font-medium text-white hover:bg-ink-800 disabled:opacity-60"
+      className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-3.5 py-2 text-[13px] font-medium text-white enabled:hover:bg-ink-800 disabled:cursor-default disabled:bg-ink-200 disabled:text-ink-500"
     >
       <Save size={14} /> {props.busy ? 'Publishing…' : props.label}
     </button>

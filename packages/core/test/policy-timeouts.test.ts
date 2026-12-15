@@ -33,7 +33,12 @@ describe('policy timeouts', () => {
     const over = PolicyConfigSchema.safeParse(withTimeouts({ [field]: max + 1 }));
     expect(over.success).toBe(false);
     expect(over.error?.issues[0]?.message).toContain(`At most ${max}`);
-    expect(PolicyConfigSchema.safeParse(withTimeouts({ [field]: 0 })).success).toBe(false);
+    expect(
+      PolicyConfigSchema.safeParse(withTimeouts({ [field]: Number.NaN })).error?.issues[0]?.message,
+    ).toBe('Enter a number.');
+    expect(PolicyConfigSchema.safeParse(withTimeouts({ [field]: 0 })).error?.issues[0]?.message).toMatch(
+      /^At least 1 (hour|minute)\.$/,
+    );
     expect(PolicyConfigSchema.safeParse(withTimeouts({ [field]: 1e12 })).success).toBe(false);
   });
 
