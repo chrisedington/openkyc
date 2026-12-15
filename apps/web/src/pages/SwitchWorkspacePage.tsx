@@ -3,6 +3,8 @@ import { Link, Navigate, useBlocker, useLocation, useNavigate, type NavigateFunc
 import { ApiError, apiFetch } from '../lib/api.ts';
 
 const PATH = '/switch-workspace';
+/** How long a switch may take before the page offers a way on without it. */
+export const SLOW_SWITCH_MS = 8_000;
 
 /**
  * Opens another workspace by leaving the console for a moment: a page with unpublished edits asks
@@ -39,6 +41,19 @@ export function SwitchWorkspacePage() {
   useEffect(() => {
     if (blocker.state === 'blocked') blocker.reset();
   }, [blocker]);
+
+  // A switch that does not settle must not keep the person here. The way on opens the console,
+  // which reads the workspace the session is in, so nothing assumes the switch failed or landed.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!target) return;
+    const timer = window.setTimeout(() => setSlow(true), SLOW_SWITCH_MS);
+    return () => window.clearTimeout(timer);
+  }, [target]);
+  const openConsole = () => {
+    switching.current = false;
+    void navigate('/cases', { replace: true });
+  };
 
   useEffect(() => {
     if (!target) return;
@@ -85,14 +100,31 @@ export function SwitchWorkspacePage() {
           </Link>
         </>
       ) : (
-        <p role="status">
-          Opening workspace…
-          {heldBack && (
-            <span className="mt-1 block text-ink-600" data-testid="switch-workspace-held">
-              It opens first, so the page you go to shows the workspace you are in.
-            </span>
+        <>
+          <p role="status">
+            Opening workspace…
+            {heldBack && !slow && (
+              <span className="mt-1 block text-ink-600" data-testid="switch-workspace-held">
+                It opens first, so the page you go to shows the workspace you are in.
+              </span>
+            )}
+            {slow && (
+              <span className="mt-1 block text-ink-600" data-testid="switch-workspace-slow">
+                This is taking longer than usual. The console shows whichever workspace you are in.
+              </span>
+            )}
+          </p>
+          {slow && (
+            <button
+              type="button"
+              onClick={openConsole}
+              data-testid="switch-workspace-open-console"
+              className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-ink-800"
+            >
+              Open the console
+            </button>
           )}
-        </p>
+        </>
       )}
     </div>
   );

@@ -85,11 +85,15 @@ test.describe.serial('Cloud sign-up', () => {
       await held;
       await route.continue();
     });
+    await page.clock.install();
     await switchTo('Duarte Payments');
     await page.getByTestId('leave-guard-leave').click();
     await expect(page.getByTestId('switch-workspace')).toBeVisible();
     await page.evaluate(() => history.back());
     await expect(page.getByTestId('switch-workspace-held')).toBeVisible();
+    // A switch that does not settle offers a way on rather than holding the person there.
+    await page.clock.fastForward(8_000);
+    await expect(page.getByTestId('switch-workspace-open-console')).toBeVisible();
     release();
     await expect(page).toHaveURL(/\/cases$/);
     await page.unroute('**/api/security/switch-workspace');
