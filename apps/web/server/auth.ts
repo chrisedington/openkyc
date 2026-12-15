@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, formCsrfMiddleware } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { organization } from 'better-auth/plugins/organization';
 import { twoFactor } from 'better-auth/plugins/two-factor';
@@ -100,6 +100,10 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       // Runs before a code is issued or reused, so a withheld request changes no code at all.
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== CODE_ENDPOINT) return;
+        // The endpoint's own check on where the request came from, run here first: an answer below
+        // that skips the endpoint must not reach a request the endpoint would refuse, or the
+        // refusal would mark the addresses that have accounts.
+        await formCsrfMiddleware(ctx);
         const body = CodeRequestSchema.safeParse(ctx.body);
         if (!body.success) return;
         // Only sign-in codes are used. Any other type is refused before the account lookup, so the
@@ -163,6 +167,9 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       },
     },
     advanced: {
+      // Better Auth skips its origin checks when it detects a test run; this keeps them on, so tests
+      // run the checks production does.
+      disableOriginCheck: false,
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       useSecureCookies: config.appUrl.startsWith('https://'),
       cookiePrefix: 'openkyc',

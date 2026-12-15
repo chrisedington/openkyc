@@ -30,6 +30,15 @@ async function askForCode(t: TestServer, email: string, client = '203.0.113.10')
 }
 
 /** The answer to a code request, as status and message, whether it succeeded or was refused. */
+/** Asks for a code over HTTP, as a page or a client would. */
+function requestCode(t: TestServer, email: string, client: string, headers: Record<string, string>) {
+  return t.server.app.request('/api/auth/email-otp/send-verification-otp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', [CLIENT_IP_HEADER]: client, ...headers },
+    body: JSON.stringify({ email, type: 'sign-in' }),
+  });
+}
+
 async function answerTo(t: TestServer, email: string, client = '203.0.113.10'): Promise<string> {
   try {
     const answer = await t.server.auth.api.sendVerificationOTP({
@@ -105,15 +114,7 @@ describe('sign-in codes on an invite-only server', () => {
 
   it('answers a request over the limit with 429 and a code the page can read', async () => {
     const ask = () =>
-      t.server.app.request('/api/auth/email-otp/send-verification-otp', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          origin: t.server.config.appUrl,
-          [CLIENT_IP_HEADER]: '192.0.2.90',
-        },
-        body: JSON.stringify({ email: 'over.the.limit@example.com', type: 'sign-in' }),
-      });
+      requestCode(t, 'over.the.limit@example.com', '192.0.2.90', { origin: t.server.config.appUrl });
     for (let i = 0; i < CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR; i++) expect((await ask()).status).toBe(200);
     const over = await ask();
     expect(over.status).toBe(429);
@@ -121,6 +122,27 @@ describe('sign-in codes on an invite-only server', () => {
       code: 'TOO_MANY_CODES',
       message: expect.stringMatching(TOO_MANY_BODY),
     });
+  });
+
+  it('refuses a request from no trusted page alike, whether or not the address has an account', async () => {
+    const { ownerUserId } = await t.createTenant('Halvorsen Trading');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const answer = async (email: string, headers: Record<string, string>) => {
+      const res = await requestCode(t, email, '192.0.2.91', headers);
+      return `${res.status} ${await res.text()}`;
+    };
+    // Fetch metadata with no origin, and a foreign origin: Better Auth refuses both for an account
+    // holder, so a stranger's address must get the same refusal, not the quiet success.
+    const refused: Array<Record<string, string>> = [
+      { 'sec-fetch-mode': 'cors' },
+      { origin: 'https://elsewhere.example' },
+    ];
+    for (const headers of refused) {
+      const holder = await answer(owner?.email ?? '', headers);
+      expect(holder).toMatch(/^403 /);
+      expect(await answer('nobody.here@example.com', headers)).toBe(holder);
+    }
+    expect(codesTo(t, owner?.email ?? '')).toBe(0);
   });
 
   it('tells a stranger to wait exactly as it tells an account holder', async () => {
