@@ -14,6 +14,8 @@ export interface SavedProvider {
   provider: string;
   enabled: boolean;
   hasCredentials: boolean;
+  /** A key is saved but cannot be read, so it counts as none. Sent to admins only. */
+  keyUnreadable?: boolean;
   settings: Record<string, unknown>;
 }
 

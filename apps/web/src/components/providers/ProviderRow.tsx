@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { JudgeModelIdsSchema } from '@openkyc/core/browser';
 import { ApiError } from '../../lib/api.ts';
@@ -164,10 +164,24 @@ export function ProviderRow(props: {
                 )))}
           </div>
           <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-500">{item.description}</p>
-          {canManage && !enabled && keyMissing && !props.control && (
-            <p className="mt-1 text-[12px] text-ink-500" data-testid={`provider-needs-key-${provider}`}>
-              Save an API key to turn this on.
+          {canManage && saved?.keyUnreadable ? (
+            <p
+              className="mt-1.5 flex items-start gap-1.5 text-[12px] text-review"
+              data-testid={`provider-key-unreadable-${provider}`}
+            >
+              <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden />
+              The saved key cannot be read, so checks that need it go to a person. Paste the key again and
+              save.
             </p>
+          ) : (
+            canManage &&
+            !enabled &&
+            keyMissing &&
+            !props.control && (
+              <p className="mt-1 text-[12px] text-ink-500" data-testid={`provider-needs-key-${provider}`}>
+                Save an API key to turn this on.
+              </p>
+            )
           )}
         </div>
         {props.control ?? (

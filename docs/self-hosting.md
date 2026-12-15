@@ -173,6 +173,8 @@ Each migration runs once. A failed migration stops the container from starting; 
 
   Existing tenant keys stay readable, and new ones are wrapped with the new key.
 
+- If a provider key saved in a workspace cannot be read, the investigation treats it as missing, and the checks that need it go to a person. This happens when the stored value was damaged, or was encrypted under a workspace key that has since been replaced, as after restoring `provider_configs` without `tenant_keys`. The server logs `provider.credentials_unreadable` with the workspace and provider. The Providers page says so on that provider; an admin pastes the key again and saves.
+
 ## Building and testing the image yourself
 
 ```sh
