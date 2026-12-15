@@ -5,6 +5,7 @@ import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } fro
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
+import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
 import { openBusinessCase } from './kyb-case.ts';
 import { searchPeople } from './directory.ts';
 import { importListFromConsole } from './lists.ts';
@@ -450,5 +451,13 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
   }) => {
     await signIn(page);
     await expectEachModelsAnswer(page, browser);
+  });
+
+  test('9. An applicant on a phone meets a broken link, an unreadable photo and a refused camera', async ({
+    page,
+    browser,
+  }) => {
+    await signIn(page);
+    await applicantProblemsSayWhatToDo(page, browser);
   });
 });
