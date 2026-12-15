@@ -77,6 +77,22 @@ describe('saving a provider', () => {
     });
     expect(onJev.status).toBe(400);
 
+    // Jev switched on without a key would send every judged check to a person.
+    const jev = (enabled: boolean, credentials?: { apiKey: string }) =>
+      save(a.admin, {
+        family: 'decision_model',
+        provider: 'typesafe-jev',
+        enabled,
+        settings: {},
+        credentials,
+      });
+    const jevNoKey = await jev(true);
+    expect(jevNoKey.status).toBe(400);
+    expect(await messageOf(jevNoKey)).toBe("Add this provider's API key before turning it on.");
+    expect((await jev(false)).status).toBe(200);
+    expect((await jev(true, { apiKey: 'k' })).status).toBe(200);
+    expect((await jev(true)).status).toBe(200);
+
     const ok = await save(
       a.admin,
       openRouter({ judgeModelIds: [' vendor/a ', 'vendor/b'] }, { apiKey: 'k' }),
