@@ -30,8 +30,9 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
       .catch(() => {});
   }, [navigate]);
 
-  const handleSendOtp = async (e: FormEvent) => {
-    e.preventDefault();
+  // The answer is the same whether or not the address can sign in, so it confirms the request,
+  // not that a code was sent.
+  const requestCode = async () => {
     setError('');
     setInfo('');
     setBusy(true);
@@ -43,16 +44,23 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
       if (otpErr) {
         setError(otpErr.message ?? 'Could not send sign-in code.');
       } else {
-        setOtpSent(true);
         setInfo(
           status?.mailTransport === 'log-mail'
             ? '6-digit code generated. Check your server console output (MAIL_TRANSPORT=log).'
-            : 'We sent a 6-digit code to your email address.',
+            : otpSent
+              ? 'Asked again. If this address can sign in here, its code is on the way.'
+              : 'If this address can sign in here, a 6-digit code is on its way. It can take a minute, so check spam too.',
         );
+        setOtpSent(true);
       }
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleSendOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    await requestCode();
   };
 
   const handleVerifyOtp = async (e: FormEvent) => {
@@ -267,6 +275,17 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
                 >
                   {otpSent ? 'Verify & sign in' : 'Email me a 6-digit code'}
                 </button>
+                {otpSent && (
+                  <button
+                    type="button"
+                    onClick={() => void requestCode()}
+                    disabled={busy}
+                    data-testid="login-otp-resend"
+                    className="w-full rounded-lg py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:text-ink-950 disabled:opacity-50"
+                  >
+                    No code? Send it again
+                  </button>
+                )}
               </form>
             ) : (
               <form onSubmit={handlePasswordSignIn} className="mt-5 space-y-4">

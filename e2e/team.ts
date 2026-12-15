@@ -58,6 +58,7 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   await nina.getByTestId('login-email-input').fill('nina.berg@example.com');
   const seen = mailCount();
   await nina.getByTestId('login-otp-submit').click();
+  await expect(nina.getByTestId('login-otp-resend')).toBeVisible();
   await nina.getByTestId('login-otp-input').fill(await nextSignInCode(seen));
   await nina.getByTestId('login-otp-submit').click();
   await expect(nina).toHaveURL(new RegExp(`${ninaLink}$`));

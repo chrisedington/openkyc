@@ -121,6 +121,25 @@ describe('sign-in codes on an invite-only server', () => {
     expect(await stored()).toEqual(before);
   });
 
+  it('refuses every other kind of code alike, whether or not the address has an account', async () => {
+    const { ownerUserId } = await t.createTenant('Mensah Remit');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const answers = new Set<string>();
+    for (const email of [owner?.email ?? '', 'nobody.here@example.com']) {
+      for (const type of ['email-verification', 'forget-password', 'change-email']) {
+        const res = await t.request('/api/auth/email-otp/send-verification-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://verify.openkyc.dev' },
+          body: JSON.stringify({ email, type }),
+        });
+        answers.add(`${res.status} ${await res.text()}`);
+      }
+      expect(codesTo(t, email)).toBe(0);
+    }
+    expect([...answers]).toHaveLength(1);
+    expect([...answers][0]).toMatch(/^400 /);
+  });
+
   it('closes the routes that reset a password or change an address by emailed code', async () => {
     for (const path of [
       '/api/auth/email-otp/request-password-reset',

@@ -102,6 +102,14 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         if (ctx.path !== CODE_ENDPOINT) return;
         const body = CodeRequestSchema.safeParse(ctx.body);
         if (!body.success) return;
+        // Only sign-in codes are used. Any other type is refused before the account lookup, so the
+        // answer is the same for every address.
+        if (body.data.type !== 'sign-in') {
+          throw new APIError('BAD_REQUEST', {
+            message: 'Only sign-in codes are sent.',
+            code: 'UNSUPPORTED_CODE',
+          });
+        }
         const address = body.data.email.trim().toLowerCase();
         const client = rateLimitKey(ctx.headers?.get(CLIENT_IP_HEADER) ?? 'server');
         const withheld = await codeWithheld(db, config.registrationMode, address, client, codeCounts);
