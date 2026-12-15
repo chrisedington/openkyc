@@ -361,9 +361,12 @@ export function AppShell({
             data-testid="command-search-button"
             className="btn-press flex items-center gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-ink-500 hover:border-border-strong hover:text-ink-700"
           >
-            <Search size={13} strokeWidth={1.75} />
-            <span className="hidden sm:inline">Search cases</span>
-            <kbd className="hidden rounded bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 sm:inline">
+            <Search size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">Search cases</span>
+            <kbd
+              aria-hidden="true"
+              className="hidden rounded bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 sm:inline"
+            >
               ⌘K
             </kbd>
           </button>

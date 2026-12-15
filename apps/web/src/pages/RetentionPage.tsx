@@ -194,7 +194,7 @@ export function RetentionPage({ me }: { me: MePayload }) {
           stay after its personal data goes. To remove someone sooner, erase them from{' '}
           <Link
             to="/people"
-            className="text-brand underline-offset-2 hover:underline"
+            className="text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
             data-testid="retention-people-link"
           >
             People
@@ -202,7 +202,7 @@ export function RetentionPage({ me }: { me: MePayload }) {
           or{' '}
           <Link
             to="/businesses"
-            className="text-brand underline-offset-2 hover:underline"
+            className="text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
             data-testid="retention-businesses-link"
           >
             Businesses
@@ -210,7 +210,7 @@ export function RetentionPage({ me }: { me: MePayload }) {
           . Change the periods in{' '}
           <Link
             to="/policies"
-            className="text-brand underline-offset-2 hover:underline"
+            className="text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
             data-testid="retention-policies-link"
           >
             Policies
