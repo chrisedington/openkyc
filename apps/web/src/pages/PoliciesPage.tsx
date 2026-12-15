@@ -50,17 +50,26 @@ export function PoliciesPage({ me }: { me: MePayload }) {
     void fetchList();
   }, [fetchList]);
 
-  // How many models judge, for the rule that asks for two or more. Left out if it cannot be read.
+  // How many models can judge, for the rule that asks for two or more, as the investigation counts
+  // them: a model set up that cannot be asked counts as none. Read again when the page comes back into
+  // view, since Providers opens in another tab. Left out if it cannot be read.
   const [judgingModels, setJudgingModels] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
-    apiFetch<Pick<ProvidersResponse, 'models'>>('/api/v1/providers')
-      .then((res) => {
-        if (active) setJudgingModels(res.models.judges.length);
-      })
-      .catch(() => {});
+    const read = () =>
+      apiFetch<Pick<ProvidersResponse, 'models'>>('/api/v1/providers')
+        .then((res) => {
+          if (active) setJudgingModels(res.models.judges.filter((j) => j.kind !== 'unavailable').length);
+        })
+        .catch(() => {});
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void read();
+    };
+    void read();
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
 
