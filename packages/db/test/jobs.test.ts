@@ -3,8 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   claimNextJob,
   completeJob,
+  deleteFinishedJobs,
   enqueueJob,
   failJob,
+  FINISHED_JOB_STATUSES,
   JOB_LEASE_MS,
   JOB_STATUSES,
   jobMove,
@@ -43,7 +45,49 @@ describe('the job lifecycle', () => {
     const exits = new Set(
       (['claim', 'succeed', 'error', 'stall', 'cancel'] as const).flatMap((m) => jobMove(m).from),
     );
-    expect(JOB_STATUSES.filter((s) => !exits.has(s))).toEqual(['completed', 'failed', 'cancelled']);
+    expect(JOB_STATUSES.filter((s) => !exits.has(s))).toEqual([...FINISHED_JOB_STATUSES]);
+  });
+});
+
+describe('finished jobs', () => {
+  let testDb: TestDatabase;
+  let runtime: DbRuntime;
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    runtime = testDb.runtime;
+  });
+  afterAll(async () => {
+    await testDb?.drop();
+  });
+
+  it('go once they finished before the cutoff, in batches, and a job still to run stays', async () => {
+    const day = 86_400_000;
+    const cutoff = new Date(Date.now() - 30 * day);
+    const make = async (status: (typeof JOB_STATUSES)[number], finishedDaysAgo: number | null) => {
+      const id = await enqueueJob(runtime.db, { type: 'webhook.deliver', tenantId: 'ten_a' });
+      await runtime.db
+        .update(schema.jobs)
+        .set({
+          status,
+          completedAt: finishedDaysAgo === null ? null : new Date(Date.now() - finishedDaysAgo * day),
+        })
+        .where(eq(schema.jobs.id, id));
+      return id;
+    };
+    const old = [await make('completed', 31), await make('failed', 40), await make('cancelled', 90)];
+    const kept = [
+      await make('completed', 29),
+      await make('failed', 1),
+      await make('queued', null),
+      // A job a worker holds is never finished, whatever its row says about an earlier run.
+      await make('running', 60),
+    ];
+
+    expect(await deleteFinishedJobs(runtime.db, cutoff, 2)).toBe(old.length);
+    const left = await runtime.db.select({ id: schema.jobs.id }).from(schema.jobs);
+    expect(left.map((r) => r.id).toSorted()).toEqual(kept.toSorted());
+    expect(await deleteFinishedJobs(runtime.db, cutoff, 2)).toBe(0);
   });
 });
 

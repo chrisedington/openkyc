@@ -10,7 +10,12 @@ import {
   renewJobLease,
   runMigrations,
 } from '@openkyc/db';
-import { enqueueDueRetentionPurges, pipelineOptionsFromEnv, pruneWebhookDeliveries } from '@openkyc/pipeline';
+import {
+  enqueueDueRetentionPurges,
+  pipelineOptionsFromEnv,
+  pruneFinishedJobs,
+  pruneWebhookDeliveries,
+} from '@openkyc/pipeline';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 import { beat } from './heartbeat.ts';
 
@@ -58,6 +63,9 @@ export async function startWorker(): Promise<void> {
         if (workspaces > 0) console.info(JSON.stringify({ event: 'retention.purges_queued', workspaces }));
         const deliveries = await pruneWebhookDeliveries(runtime);
         if (deliveries > 0) console.info(JSON.stringify({ event: 'webhook.deliveries_pruned', deliveries }));
+        // After the deliveries: a job goes once the log has no attempt of it left.
+        const finished = await pruneFinishedJobs(runtime);
+        if (finished > 0) console.info(JSON.stringify({ event: 'jobs.pruned', jobs: finished }));
       }
       if (Date.now() >= state.nextReleaseAt) {
         state.nextReleaseAt = Date.now() + RELEASE_EVERY_MS;

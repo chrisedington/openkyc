@@ -13,6 +13,12 @@
  */
 export const JOB_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+/** The statuses no move leaves: nothing runs the job again. */
+export const FINISHED_JOB_STATUSES = [
+  'completed',
+  'failed',
+  'cancelled',
+] as const satisfies readonly JobStatus[];
 export type JobMove = 'claim' | 'succeed' | 'error' | 'stall' | 'cancel';
 
 const retryOrFail = (attemptsLeft: boolean): JobStatus => (attemptsLeft ? 'queued' : 'failed');
