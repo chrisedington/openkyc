@@ -185,6 +185,7 @@ export async function loadInvestigationInput(
             ipAddress: device.ipAddress,
             userAgent: device.report.userAgent,
             fingerprintHash: device.fingerprintHash ?? undefined,
+            duplicateFingerprintCaseIds: device.report.duplicateFingerprintCaseIds,
             timezone: device.report.timezone,
             language: device.report.language,
           }
