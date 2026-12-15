@@ -111,7 +111,9 @@ function ProtectedApp() {
 
   return (
     <AppShell me={me} crumbs={crumbs} onWorkspaceSwitched={refreshMe}>
-      <Routes>
+      {/* A switch changes the workspace in place; keyed by it, every page starts afresh, so nothing
+          read or edited in the last workspace stays on screen, or gets published, in the next. */}
+      <Routes key={me.tenant?.id}>
         <Route path="/" element={<Navigate to="/cases" replace />} />
         <Route path="/cases" element={<CasesPage />} />
         <Route path="/cases/:id" element={<CaseDetailPage me={me} onCrumbs={setCaseCrumbs} />} />

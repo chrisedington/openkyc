@@ -60,8 +60,20 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page.getByRole('heading', { name: 'Create another workspace' })).toBeVisible();
     await expect(page.getByTestId('new-workspace-your-name')).toHaveCount(0);
     await nameWorkspace(page, 'Duarte Labs');
+
+    // Switching opens the page afresh in the other workspace, so nothing read in this one stays.
+    await page.goto('/flows');
+    await expect(page.getByTestId('workflow-editor')).toBeVisible();
+    const reread = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/api/v1/workflows'));
     await page.getByTestId('workspace-switcher').click();
     await expect(page.getByTestId('workspace-menu')).toContainText('Duarte Payments');
+    await page
+      .getByTestId('workspace-menu')
+      .getByRole('button', { name: /Duarte Payments/ })
+      .click();
+    await reread;
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Payments');
+    await expect(page.getByTestId('workflow-editor')).toBeVisible();
   });
 
   test('someone who signs in with no workspace is offered one, and sees only their own', async ({
