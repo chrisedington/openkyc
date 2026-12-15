@@ -1,6 +1,9 @@
 import { eq } from 'drizzle-orm';
 import {
+  AiSdkDecisionAdapter,
   AiSdkModelAdapter,
+  ConsensusDecisionAdapter,
+  UnavailableDecisionAdapter,
   BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
   DeterministicModelAdapter,
@@ -22,6 +25,7 @@ import {
   type ScreeningAdapter,
 } from '@openkyc/adapters';
 import type { AgentAdapters } from '@openkyc/agents';
+import { JudgeModelIdsSchema } from '@openkyc/core';
 import {
   getOrCreateTenantDek,
   providerConfigs,
@@ -63,6 +67,14 @@ function localSanctions(db: OpenKycDb, tenantId: string): ScreeningAdapter {
       sourceUrl: e.sourceUrl ?? undefined,
     }));
   });
+}
+
+/** Checked when saved; a stored list that no longer parses becomes a member that cannot answer. */
+function judgeModelIdsOf(settings: Record<string, unknown>): string[] | 'invalid' {
+  const value = settings['judgeModelIds'];
+  if (value === undefined) return [];
+  const parsed = JudgeModelIdsSchema.safeParse(value);
+  return parsed.success ? parsed.data : 'invalid';
 }
 
 function stringSetting(settings: Record<string, unknown>, key: string): string | undefined {
@@ -123,31 +135,57 @@ export async function buildTenantAdapters(
       ? new FixtureMediaAdapter()
       : null;
 
-  let decisionModel: DecisionModelAdapter = new DeterministicDecisionAdapter();
+  // Every configured decision model judges: Jev, and the judging models any text-model provider
+  // lists. Two or more answer together and the most cautious answer counts; with none, the built-in
+  // rules judge.
+  const judges: DecisionModelAdapter[] = [];
   const jev = enabled.find((c) => c.family === 'decision_model' && c.provider === 'typesafe-jev');
   const jevKey = jev ? credentialsOf(jev.encryptedCredentials)['apiKey'] : undefined;
-  if (jev && jevKey) {
-    decisionModel = new TypeSafeJevAdapter({
-      apiKey: jevKey,
-      model: stringSetting(jev.settings, 'model') ?? 'jev',
-    });
+  // A model set to judge that cannot be asked stays in the panel and fails every question, so the
+  // checks that need it go to a person rather than it being left out unnoticed.
+  if (jev) {
+    judges.push(
+      jevKey
+        ? new TypeSafeJevAdapter({ apiKey: jevKey, model: stringSetting(jev.settings, 'model') ?? 'jev' })
+        : new UnavailableDecisionAdapter('typesafe-jev', 'it has no usable API key'),
+    );
   }
 
-  let llm: ModelAdapter = new DeterministicModelAdapter();
-  const llmCfg = enabled.find((c) => c.family === 'model');
-  if (llmCfg) {
-    const provider = llmCfg.provider as LlmGatewayProvider;
-    const apiKey = credentialsOf(llmCfg.encryptedCredentials)['apiKey'];
-    const modelId = stringSetting(llmCfg.settings, 'modelId');
-    if (modelId && (provider === 'ollama' || apiKey)) {
-      llm = new AiSdkModelAdapter({
-        provider,
-        modelId,
-        apiKey,
-        baseUrl: stringSetting(llmCfg.settings, 'baseUrl'),
-      });
+  // The first usable provider, in a fixed order, writes the reviewer summary.
+  let summaryModel: ModelAdapter | null = null;
+  const textProviders = enabled
+    .filter((c) => c.family === 'model')
+    .toSorted((a, b) => a.provider.localeCompare(b.provider));
+  for (const cfg of textProviders) {
+    const provider = cfg.provider as LlmGatewayProvider;
+    const apiKey = credentialsOf(cfg.encryptedCredentials)['apiKey'];
+    const baseUrl = stringSetting(cfg.settings, 'baseUrl');
+    const usable = provider === 'ollama' || Boolean(apiKey);
+    const modelId = stringSetting(cfg.settings, 'modelId');
+    if (!summaryModel && modelId && usable) {
+      summaryModel = new AiSdkModelAdapter({ provider, modelId, apiKey, baseUrl });
+    }
+    const judgeIds = judgeModelIdsOf(cfg.settings);
+    if (judgeIds === 'invalid') {
+      judges.push(
+        new UnavailableDecisionAdapter(`judge:${provider}`, 'its saved judging models are not valid'),
+      );
+      continue;
+    }
+    for (const id of judgeIds) {
+      judges.push(
+        usable
+          ? new AiSdkDecisionAdapter({ provider, modelId: id, apiKey, baseUrl })
+          : new UnavailableDecisionAdapter(`judge:${provider}:${id}`, 'its provider has no usable API key'),
+      );
     }
   }
+  const llm = summaryModel ?? new DeterministicModelAdapter();
+  const [onlyJudge] = judges;
+  const decisionModel: DecisionModelAdapter =
+    judges.length > 1
+      ? new ConsensusDecisionAdapter(judges)
+      : (onlyJudge ?? new DeterministicDecisionAdapter());
 
   const deviceCfg = enabled.find((c) => c.family === 'device_ip');
   return {

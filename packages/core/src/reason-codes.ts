@@ -83,6 +83,8 @@ export const CHECK_REASON_CODES = {
   PROVIDER_NOT_CONFIGURED: 'No data source is set up for this check, so it did not run.',
   PROVIDER_UNREACHABLE:
     'A data source this check depends on could not be reached, so the check did not complete.',
+  DECISION_MODEL_UNAVAILABLE:
+    'A decision model this check asks did not answer or is not set up, so a person makes the judgment it would have made.',
 } as const;
 
 export type CheckReasonCode = keyof typeof CHECK_REASON_CODES;

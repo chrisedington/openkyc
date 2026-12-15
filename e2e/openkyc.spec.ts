@@ -6,6 +6,7 @@ import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
 import { searchPeople } from './directory.ts';
 import { importListFromConsole } from './lists.ts';
+import { expectProviderSaveKeepsSettings } from './providers.ts';
 import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { allowApiDeclines } from './policies.ts';
@@ -36,6 +37,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await importListFromConsole(page, 'EU Consolidated Sanctions (Fixture)', [
       '1001,Daniel Reyes,individual,EU-FIXTURE-LIST,CO,1961',
     ]);
+    // Before any case is open, so turning a model on for a moment changes no investigation.
+    await expectProviderSaveKeepsSettings(page);
 
     // Create a KYB case for Kestrelmoor Trading Ltd (fixture 99481736 -> Vossmeer Holdings B.V.)
     await page.getByTestId('new-case-button').click();

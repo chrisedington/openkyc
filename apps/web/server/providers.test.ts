@@ -1,0 +1,146 @@
+import { and, asc, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { auditEvents, withTenant } from '@openkyc/db';
+import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
+
+// Saving a provider: what the judging-model list accepts, that every save is recorded, and who may.
+
+let t: TestServer;
+
+async function workspace(name: string) {
+  const { tenantId } = await t.createTenant(name);
+  return {
+    tenantId,
+    admin: (await t.signInMember(tenantId, 'admin')).cookie,
+    reviewer: (await t.signInMember(tenantId, 'reviewer')).cookie,
+  };
+}
+
+const save = (cookie: string, body: Record<string, unknown>) =>
+  t.request('/api/v1/providers', withAuth({ cookie }, { method: 'PUT', body }));
+
+const openRouter = (settings: Record<string, unknown>, credentials?: Record<string, string>) => ({
+  family: 'model',
+  provider: 'openrouter',
+  enabled: true,
+  settings,
+  ...(credentials ? { credentials } : {}),
+});
+
+async function messageOf(res: Response): Promise<string> {
+  return ((await res.json()) as { message?: string }).message ?? '';
+}
+
+const savesRecorded = (tenantId: string) =>
+  withTenant(t.server.runtime.db, tenantId, (tx) =>
+    tx
+      .select({ metadata: auditEvents.metadata })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.tenantId, tenantId), eq(auditEvents.action, 'provider.configured')))
+      .orderBy(asc(auditEvents.createdAt)),
+  );
+
+const configuredFor = async (cookie: string) =>
+  (
+    (await (await t.request('/api/v1/providers', withAuth({ cookie }))).json()) as {
+      configured: Array<{ provider: string }>;
+    }
+  ).configured.map((p) => p.provider);
+
+beforeAll(async () => {
+  t = await createTestServer();
+}, 60_000);
+
+afterAll(async () => {
+  await t?.close();
+});
+
+describe('saving a provider', () => {
+  it('takes up to three judging models, each once, on a text-model provider with a key', async () => {
+    const a = await workspace('Judges A');
+    const tooMany = await save(a.admin, openRouter({ judgeModelIds: ['a', 'b', 'c', 'd'] }, { apiKey: 'k' }));
+    expect(tooMany.status).toBe(400);
+    expect(await messageOf(tooMany)).toBe('Judging models: At most 3 models.');
+
+    const twice = await save(a.admin, openRouter({ judgeModelIds: ['a', 'a'] }, { apiKey: 'k' }));
+    expect(await messageOf(twice)).toBe('Judging models: List each model once.');
+
+    const noKey = await save(a.admin, openRouter({ judgeModelIds: ['vendor/a'] }));
+    expect(noKey.status).toBe(400);
+    expect(await messageOf(noKey)).toMatch(/API key first/);
+
+    const onJev = await save(a.admin, {
+      family: 'decision_model',
+      provider: 'typesafe-jev',
+      enabled: true,
+      settings: { judgeModelIds: ['x'] },
+    });
+    expect(onJev.status).toBe(400);
+
+    // Jev switched on without a key would send every judged check to a person.
+    const jev = (enabled: boolean, credentials?: { apiKey: string }) =>
+      save(a.admin, {
+        family: 'decision_model',
+        provider: 'typesafe-jev',
+        enabled,
+        settings: {},
+        credentials,
+      });
+    const jevNoKey = await jev(true);
+    expect(jevNoKey.status).toBe(400);
+    expect(await messageOf(jevNoKey)).toBe("Add this provider's API key before turning it on.");
+    expect((await jev(false)).status).toBe(200);
+    expect((await jev(true, { apiKey: 'k' })).status).toBe(200);
+    expect((await jev(true)).status).toBe(200);
+
+    const ok = await save(
+      a.admin,
+      openRouter({ judgeModelIds: [' vendor/a ', 'vendor/b'] }, { apiKey: 'k' }),
+    );
+    expect(ok.status).toBe(200);
+    const { provider } = (await ok.json()) as { provider: { settings: Record<string, unknown> } };
+    expect(provider.settings['judgeModelIds']).toEqual(['vendor/a', 'vendor/b']);
+
+    // The key saved before still counts.
+    const again = await save(a.admin, openRouter({ judgeModelIds: ['vendor/a'] }));
+    expect(again.status).toBe(200);
+  });
+
+  it('records every save, not only the first, with the judging models and whether the key changed', async () => {
+    const b = await workspace('Judges B');
+    expect((await save(b.admin, openRouter({ judgeModelIds: ['vendor/a'] }, { apiKey: 'k' }))).status).toBe(
+      200,
+    );
+    expect((await save(b.admin, openRouter({ judgeModelIds: ['vendor/a', 'vendor/b'] }))).status).toBe(200);
+
+    const entries = await savesRecorded(b.tenantId);
+    expect(entries.map((e) => e.metadata)).toEqual([
+      {
+        family: 'model',
+        provider: 'openrouter',
+        enabled: true,
+        keyChanged: true,
+        judgeModelIds: ['vendor/a'],
+      },
+      {
+        family: 'model',
+        provider: 'openrouter',
+        enabled: true,
+        keyChanged: false,
+        judgeModelIds: ['vendor/a', 'vendor/b'],
+      },
+    ]);
+  });
+
+  it('lets only an admin save, and shows one workspace nothing of another', async () => {
+    const c = await workspace('Judges C');
+    const d = await workspace('Judges D');
+    expect((await save(c.reviewer, openRouter({}))).status).toBe(403);
+    expect((await save(c.admin, openRouter({ judgeModelIds: ['vendor/c'] }, { apiKey: 'k' }))).status).toBe(
+      200,
+    );
+
+    expect(await configuredFor(c.admin)).toEqual(['openrouter']);
+    expect(await configuredFor(d.admin)).toEqual([]);
+  });
+});

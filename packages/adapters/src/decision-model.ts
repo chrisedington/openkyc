@@ -8,6 +8,17 @@ import type {
   ScreeningJudgment,
 } from './contracts.ts';
 
+/** The broad industries a business's website is sorted into, with what each covers. */
+export const INDUSTRY_CATEGORIES = {
+  software_saas: 'Software, developer tools, or cloud services',
+  ecommerce_retail: 'Online or physical retail and consumer goods',
+  logistics_trade: 'Wholesale, manufacturing, shipping, or B2B trade',
+  professional_services: 'Consulting, legal, accounting, or agency services',
+  financial_services: 'Payments, lending, brokerage, or money services',
+  digital_assets: 'Cryptocurrency, tokens, or Web3 services',
+  other_unclear: 'Unrelated, parked page, or insufficient information',
+} as const;
+
 /**
  * All TypeSafe Jev question wording and criteria live here so compliance teams
  * can inspect, audit, and version every System One judgment in one module.
@@ -61,15 +72,10 @@ export const JEV_QUESTIONS = {
         false: 'The text describes ordinary commercial or regulated activity',
       },
     ),
-    industryCategory: choice('Which broad industry category best describes `websiteExcerpt`?', {
-      software_saas: 'Software, developer tools, or cloud services',
-      ecommerce_retail: 'Online or physical retail and consumer goods',
-      logistics_trade: 'Wholesale, manufacturing, shipping, or B2B trade',
-      professional_services: 'Consulting, legal, accounting, or agency services',
-      financial_services: 'Payments, lending, brokerage, or money services',
-      digital_assets: 'Cryptocurrency, tokens, or Web3 services',
-      other_unclear: 'Unrelated, parked page, or insufficient information',
-    }),
+    industryCategory: choice(
+      'Which broad industry category best describes `websiteExcerpt`?',
+      INDUSTRY_CATEGORIES,
+    ),
   },
   media: {
     relevantCrime: noul(
@@ -162,7 +168,6 @@ export class TypeSafeJevAdapter implements DecisionModelAdapter {
     mrzWarnings: string[];
     extractedTextSummary: string;
     declaredName?: string;
-    declaredBirthDate?: string;
   }): Promise<DocumentJudgment> {
     const { answers } = await this.client.systemOne({
       model: this.model,
@@ -173,7 +178,6 @@ export class TypeSafeJevAdapter implements DecisionModelAdapter {
           mrzWarnings: input.mrzWarnings,
           extractedTextSummary: input.extractedTextSummary.slice(0, 2000),
           declaredName: input.declaredName ?? null,
-          declaredBirthDate: input.declaredBirthDate ?? null,
         },
       },
       questions: JEV_QUESTIONS.document,

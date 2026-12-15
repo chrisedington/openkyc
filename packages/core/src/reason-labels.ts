@@ -52,6 +52,7 @@ export const CHECK_REASON_LABELS: Readonly<Record<CheckReasonCode, string>> = {
   DEVICE_IP_SIGNAL_FLAGGED: 'Device flagged',
   PROVIDER_NOT_CONFIGURED: 'Source not set up',
   PROVIDER_UNREACHABLE: 'Source unreachable',
+  DECISION_MODEL_UNAVAILABLE: 'Model did not answer',
 };
 
 /**
