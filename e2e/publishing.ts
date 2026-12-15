@@ -28,6 +28,10 @@ export async function expectPublishingForAdmins(page: Page): Promise<void> {
   await page.goto('/policies');
   await expect(page.getByTestId('publish-policy-button-admins-only')).toBeVisible();
   await expect(page.getByTestId('publish-policy-button')).toHaveCount(0);
+  // The rules can be read, not changed.
+  await expect(page.getByTestId('policy-auto-approve')).toBeDisabled();
+  await expect(page.getByTestId('policy-timeout-applicant')).toBeDisabled();
+  await expect(page.getByTestId('policy-country-input')).toHaveCount(0);
   await maybeShot(page, '14g-policies-not-admin-mobile.png');
   await page.goto('/flows');
   await expect(page.getByTestId('publish-workflow-button-admins-only')).toBeVisible();
