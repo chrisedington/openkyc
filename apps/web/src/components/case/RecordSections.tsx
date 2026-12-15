@@ -26,6 +26,7 @@ const ACTION_LABELS: Record<string, string> = {
   'case.note_added': 'Note added',
   'evidence.viewed': 'Source opened',
   'evidence.file_viewed': 'File viewed',
+  'applicant.consented': 'Applicant agreed to the notice',
   'applicant.document_uploaded': 'Applicant sent a document',
   'applicant.liveness_started': 'Applicant started the selfie',
   'applicant.liveness_finished': 'Applicant finished the selfie',

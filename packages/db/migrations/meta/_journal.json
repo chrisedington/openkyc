@@ -99,6 +99,13 @@
       "when": 1797299355895,
       "tag": "0013_evidence_expiry_index",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797299494044,
+      "tag": "0014_applicant_consent",
+      "breakpoints": true
     }
   ]
 }

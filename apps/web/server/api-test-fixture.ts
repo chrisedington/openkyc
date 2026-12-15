@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { generateApiKey } from '@openkyc/core';
 import { apiKeys, users, withTenant, type DbRuntime } from '@openkyc/db';
 import { createTestDatabase } from '@openkyc/db/testing';
+import { agreeToNotice } from './applicant-test-helpers.ts';
 import { createServer, type OpenKycServer } from './app.ts';
 import { loadServerConfig } from './config.ts';
 import { createTenantWithDefaults } from './tenant-provision.ts';
@@ -21,11 +22,18 @@ export interface ApiFixture {
   tenantB: string;
   /** Sends a JSON request with an API key. */
   call(key: string, method: string, path: string, body?: unknown): Promise<Response>;
-  /** Creates a KYC case for an invented person and returns its id and applicant token. */
+  /**
+   * Creates a KYC case for an invented person and returns its id and applicant token. The applicant
+   * has agreed to the notice, as the hosted flow requires before it takes anything, unless
+   * `consent` is false.
+   */
   createKycCase(
     key: string,
     extra?: Record<string, unknown>,
+    options?: { consent?: boolean },
   ): Promise<{ id: string; referenceCode: string; applicantToken: string; applicantUrl: string }>;
+  /** Agrees to the notice the applicant link shows, as the person would. */
+  consent(token: string): Promise<Response>;
   /** Uploads a photo through the applicant's hosted flow, as their browser would. */
   uploadDocument(
     token: string,
@@ -82,6 +90,8 @@ export async function createApiFixture(): Promise<ApiFixture> {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
+  const consent = (token: string) => agreeToNotice((path, init) => server.app.request(path, init), token);
+
   return {
     runtime,
     server,
@@ -90,20 +100,27 @@ export async function createApiFixture(): Promise<ApiFixture> {
     tenantA: alpha.tenantId,
     tenantB: beta.tenantId,
     call,
-    async createKycCase(key, extra = {}) {
+    async createKycCase(key, extra = {}, { consent: agree = true } = {}) {
       const res = await call(key, 'POST', '/api/v1/cases', {
         subjectType: 'person',
         person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
         ...extra,
       });
       if (res.status !== 201) throw new Error(`Creating a case failed with HTTP ${res.status}`);
-      return (await res.json()) as {
+      const created = (await res.json()) as {
         id: string;
         referenceCode: string;
         applicantToken: string;
         applicantUrl: string;
       };
+      if (agree) {
+        const agreed = await consent(created.applicantToken);
+        if (agreed.status !== 200)
+          throw new Error(`Agreeing to the notice failed with HTTP ${agreed.status}`);
+      }
+      return created;
     },
+    consent,
     uploadDocument(token, slot, bytes, extra = {}) {
       const form = new FormData();
       form.set('slot', slot);

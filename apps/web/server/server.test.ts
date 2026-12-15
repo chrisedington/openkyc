@@ -1,6 +1,7 @@
 import { DocumentFindingsSchema, FaceFindingsSchema } from '@openkyc/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiFixture, fixturePhoto as fixture, type ApiFixture } from './api-test-fixture.ts';
+import { agreeToNotice } from './applicant-test-helpers.ts';
 import type { OpenKycServer } from './app.ts';
 import { loadServerConfig } from './config.ts';
 
@@ -126,9 +127,15 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     });
     expect(bExport.status).toBe(404);
 
-    // 3. Applicant loads the hosted flow. Submitting before the steps are done is refused.
+    // 3. Applicant loads the hosted flow and agrees to its notice. Submitting before the steps are
+    // done is refused.
     const flowRes = await server.app.request(`/api/applicant/${created.applicantToken}`);
     expect(flowRes.status).toBe(200);
+    const agreed = await agreeToNotice(
+      (path, init) => server.app.request(path, init),
+      created.applicantToken,
+    );
+    expect(agreed.status).toBe(200);
     const early = await server.app.request(`/api/applicant/${created.applicantToken}/submit`, {
       method: 'POST',
       body: '{}',

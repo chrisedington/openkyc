@@ -151,6 +151,11 @@ export const cases = pgTable(
     parentCaseId: text('parent_case_id'),
     /** Where the applicant goes after finishing, set by the business when it created the case. */
     returnUrl: text('return_url'),
+    /**
+     * When the applicant agreed to the notice the hosted flow showed them. Nothing is collected
+     * through the flow before it; the notice's hash is on the case's audit chain.
+     */
+    applicantConsentedAt: timestamp('applicant_consented_at', { withTimezone: true }),
     /** The business's own identifiers, echoed in reads and webhooks. Never personal data. */
     metadata: jsonb('metadata')
       .$type<Record<string, string | number | boolean | null>>()
