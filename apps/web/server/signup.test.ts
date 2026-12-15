@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auditEvents } from '@openkyc/db';
+import { auditEvents, users } from '@openkyc/db';
 import { loadServerConfig } from './config.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
+import { createOwnedWorkspace, WorkspaceLimitReached } from './tenant-provision.ts';
 
 // Cloud mode lets anyone who proves their address create a workspace and own it. Each workspace
 // is its own tenant: nothing in one is visible from another.
@@ -101,6 +102,28 @@ describe('signing up in cloud mode', () => {
       await client(t, other.cookie)('GET', '/api/v1/cases'),
     );
     expect(theirs.cases.map((c) => c.id)).not.toContain(id);
+  });
+
+  it('lets only one of several requests at once take the last place', async () => {
+    const userId = 'usr_race_0001';
+    await t.testDb.runtime.db
+      .insert(users)
+      .values({ id: userId, name: 'Lea Martin', email: 'lea.martin@example.com', emailVerified: true });
+    // Open the connections first, so the six calls run side by side rather than one per new connection.
+    await Promise.all(Array.from({ length: 8 }, () => t.testDb.runtime.pool.query('select pg_sleep(0.05)')));
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 6 }, (_, i) =>
+        createOwnedWorkspace(t.testDb.runtime, {
+          name: `Martin ${i}`,
+          ownerUserId: userId,
+          plan: 'cloud_starter',
+          maxOwned: 1,
+        }),
+      ),
+    );
+    expect(attempts.filter((a) => a.status === 'fulfilled')).toHaveLength(1);
+    const refused = attempts.flatMap((a) => (a.status === 'rejected' ? [a.reason] : []));
+    expect(refused.every((reason) => reason instanceof WorkspaceLimitReached)).toBe(true);
   });
 });
 

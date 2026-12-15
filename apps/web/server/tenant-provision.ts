@@ -8,7 +8,7 @@ import {
   STARTER_KYC_WORKFLOW,
   type DeploymentMode,
 } from '@openkyc/core';
-import { eq } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import {
   getOrCreateTenantDek,
   members,
@@ -134,18 +134,17 @@ export async function provisionTenantDefaults(
   });
 }
 
+/** A new workspace's own row, before its starter setup. */
+function organizationRow(id: string, input: { name: string; slug: string; plan?: string }) {
+  return { id, name: input.name, slug: input.slug, brandColor: '#0E7A6D', plan: input.plan ?? 'self_hosted' };
+}
+
 export async function createTenantWithDefaults(
   runtime: DbRuntime,
   input: { name: string; slug: string; ownerUserId: string; plan?: string },
 ): Promise<string> {
   const id = `org_${randomUUID().slice(0, 12)}`;
-  await runtime.db.insert(organizations).values({
-    id,
-    name: input.name,
-    slug: input.slug,
-    brandColor: '#0E7A6D',
-    plan: input.plan ?? 'self_hosted',
-  });
+  await runtime.db.insert(organizations).values(organizationRow(id, input));
   await provisionTenantDefaults(runtime, id, input.ownerUserId);
   return id;
 }
@@ -166,29 +165,49 @@ export function workspaceSlug(name: string): string {
   return `${base || 'workspace'}-${randomUUID().slice(0, 8)}`;
 }
 
+/** Refused because the person already owns as many workspaces as they may. */
+export class WorkspaceLimitReached extends Error {
+  constructor(readonly limit: number) {
+    super(`Already owns ${limit} workspaces.`);
+  }
+}
+
 /**
  * Creates a workspace with its starter setup, makes `ownerUserId` its owner, and opens it: in the
- * one session given, or in all of theirs when none is (a brand-new account has only one).
+ * one session given, or in all of theirs when none is (a brand-new account has only one). With
+ * `maxOwned`, the count and the new ownership are one transaction behind a lock on the person, so
+ * two requests at once cannot both pass the limit.
  */
 export async function createOwnedWorkspace(
   runtime: DbRuntime,
-  input: { name: string; ownerUserId: string; plan: string; sessionId?: string },
+  input: { name: string; ownerUserId: string; plan: string; sessionId?: string; maxOwned?: number },
 ): Promise<string> {
-  const tenantId = await createTenantWithDefaults(runtime, {
-    name: input.name,
-    slug: workspaceSlug(input.name),
-    ownerUserId: input.ownerUserId,
-    plan: input.plan,
+  const id = `org_${randomUUID().slice(0, 12)}`;
+  await runtime.db.transaction(async (tx) => {
+    if (input.maxOwned !== undefined) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`workspace-owner:${input.ownerUserId}`}, 0))`,
+      );
+      const [owned] = await tx
+        .select({ n: count() })
+        .from(members)
+        .where(and(eq(members.userId, input.ownerUserId), eq(members.role, 'owner')));
+      if ((owned?.n ?? 0) >= input.maxOwned) throw new WorkspaceLimitReached(input.maxOwned);
+    }
+    await tx
+      .insert(organizations)
+      .values(organizationRow(id, { name: input.name, slug: workspaceSlug(input.name), plan: input.plan }));
+    await tx.insert(members).values({
+      id: `mem_${randomUUID().slice(0, 12)}`,
+      organizationId: id,
+      userId: input.ownerUserId,
+      role: 'owner',
+    });
   });
-  await runtime.db.insert(members).values({
-    id: `mem_${randomUUID().slice(0, 12)}`,
-    organizationId: tenantId,
-    userId: input.ownerUserId,
-    role: 'owner',
-  });
+  await provisionTenantDefaults(runtime, id, input.ownerUserId);
   await runtime.db
     .update(sessions)
-    .set({ activeOrganizationId: tenantId })
+    .set({ activeOrganizationId: id })
     .where(input.sessionId ? eq(sessions.id, input.sessionId) : eq(sessions.userId, input.ownerUserId));
-  return tenantId;
+  return id;
 }

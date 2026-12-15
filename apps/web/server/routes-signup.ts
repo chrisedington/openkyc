@@ -11,7 +11,7 @@ import {
   type AppVariables,
   type SignedInUser,
 } from './middleware.ts';
-import { createOwnedWorkspace, workspacePlan } from './tenant-provision.ts';
+import { createOwnedWorkspace, WorkspaceLimitReached, workspacePlan } from './tenant-provision.ts';
 
 const CreateBody = z.object({
   workspaceName: z.string().trim().min(1).max(120),
@@ -116,22 +116,25 @@ export function registerSignUpRoutes(
     if (signUp.termsUrl && acceptTerms !== true) {
       return refuse(c, { status: 400, error: 'terms_required', message: 'Agree to the terms to continue.' });
     }
-    if ((await ownedCount(user.userId)) >= signUp.maxWorkspacesPerUser) {
+    let tenantId: string;
+    try {
+      tenantId = await createOwnedWorkspace(runtime, {
+        name: workspaceName,
+        ownerUserId: user.userId,
+        plan: workspacePlan(config.deploymentMode),
+        sessionId: user.sessionId,
+        maxOwned: signUp.maxWorkspacesPerUser,
+      });
+    } catch (error) {
+      if (!(error instanceof WorkspaceLimitReached)) throw error;
       return refuse(c, {
         status: 409,
         error: 'workspace_limit',
-        message: `You already own ${signUp.maxWorkspacesPerUser} workspaces, the most one person can have here.`,
+        message: `You already own ${error.limit} workspaces, the most one person can have here.`,
       });
     }
-
     // Only an account without a name gets one here; changing a name is not this route's job.
     if (needsName && name) await runtime.db.update(users).set({ name }).where(eq(users.id, user.userId));
-    const tenantId = await createOwnedWorkspace(runtime, {
-      name: workspaceName,
-      ownerUserId: user.userId,
-      plan: workspacePlan(config.deploymentMode),
-      sessionId: user.sessionId,
-    });
     await withTenant(runtime.db, tenantId, (tx) =>
       appendAuditEvent(tx, {
         tenantId,
