@@ -300,7 +300,8 @@ export const screeningMatches = pgTable(
   },
   (t) => [
     index('screening_tenant_case_idx').on(t.tenantId, t.caseId),
-    index('screening_tenant_status_idx').on(t.tenantId, t.status),
+    // The screening queue: one view's statuses, newest first, paged by (created_at, id).
+    index('screening_queue_idx').on(t.tenantId, t.status, t.createdAt, t.id),
   ],
 );
 

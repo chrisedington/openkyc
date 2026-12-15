@@ -3,11 +3,12 @@ import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  isOpenScreeningStatus,
+  type NoteResponse,
   publicCaseStatus,
+  type RecordDecisionResponse,
   REVIEWER_ROLES,
   WithdrawCaseSchema,
-  type NoteResponse,
-  type RecordDecisionResponse,
 } from '@openkyc/core';
 import {
   appendAuditEvent,
@@ -290,9 +291,7 @@ export function registerCaseActionRoutes(
           .select()
           .from(screeningMatches)
           .where(and(eq(screeningMatches.caseId, caseId), eq(screeningMatches.tenantId, authCtx.tenantId)));
-        const pendingCount = remaining.filter(
-          (m) => m.status === 'pending' || m.status === 'escalated',
-        ).length;
+        const pendingCount = remaining.filter((m) => isOpenScreeningStatus(m.status)).length;
         const confirmedCount = remaining.filter((m) => m.status === 'confirmed_match').length;
 
         await tx

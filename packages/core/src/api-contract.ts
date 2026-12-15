@@ -10,6 +10,7 @@ import {
   type CaseState,
   type CheckStatus,
   type RiskLevel,
+  type ScreeningMatchStatus,
   type SubjectType,
 } from './types.ts';
 
@@ -215,6 +216,43 @@ export type ListSubjectsFilters = z.input<typeof ListSubjectsQuerySchema>;
 export interface SubjectListPage {
   subjects: SubjectListItem[];
   nextCursor: string | null;
+}
+
+export const SCREENING_VIEWS = ['open', 'resolved'] as const;
+export type ScreeningView = (typeof SCREENING_VIEWS)[number];
+
+export const ListScreeningQuerySchema = z.object({
+  /** `open`: matches that still need a person. `resolved`: those someone decided. */
+  view: z.enum(SCREENING_VIEWS).default('open'),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(200).optional(),
+});
+
+/** A possible sanctions, PEP or watchlist match, as the screening queue lists it. Personal data. */
+export interface ScreeningQueueItem {
+  id: string;
+  caseId: string;
+  caseReference: string;
+  /** The name screened: the case's subject, or a person tied to it, such as an owner. */
+  subjectName: string;
+  subjectRole: string | null;
+  matchedName: string;
+  listName: string;
+  listCategory: string;
+  /** How alike the two names are, from 0 to 1. */
+  matchScore: number;
+  /** The decision model's estimate, from 0 to 1, that these are different people. Null when it did not run. */
+  likelyNotAMatch: number | null;
+  status: ScreeningMatchStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+/** One page of a screening view, newest first, and how many matches each view holds. */
+export interface ScreeningQueuePage {
+  matches: ScreeningQueueItem[];
+  nextCursor: string | null;
+  counts: Record<ScreeningView, number>;
 }
 
 export const EraseSubjectSchema = z.object({ reason: z.string().trim().min(3).max(500) });

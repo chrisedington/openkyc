@@ -1,12 +1,13 @@
 import { and, eq } from 'drizzle-orm';
 import type { Hono } from 'hono';
 import {
+  type CaseDecisionView,
   isCheckReasonCode,
+  isOpenScreeningStatus,
   publicCaseStatus,
+  type RecordDecisionResponse,
   RecordDecisionSchema,
   screeningFinished,
-  type CaseDecisionView,
-  type RecordDecisionResponse,
 } from '@openkyc/core';
 import {
   applyCaseTransition,
@@ -120,8 +121,7 @@ export function registerCaseDecisionRoutes(
           decidedBy,
           apiKeyId: authCtx.apiKeyId,
           riskLevel: row.riskLevel,
-          possibleMatchCount: matches.filter((m) => m.status === 'pending' || m.status === 'escalated')
-            .length,
+          possibleMatchCount: matches.filter((m) => isOpenScreeningStatus(m.status)).length,
           hasConfirmedSanctions: matches.some(
             (m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions',
           ),

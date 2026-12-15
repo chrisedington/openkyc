@@ -1,7 +1,7 @@
 import { AlertCircle, ArrowLeft, ChevronDown } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { REVIEWER_ROLES } from '@openkyc/core/browser';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router';
+import { isOpenScreeningStatus, REVIEWER_ROLES } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
 import { AgentTracePanel } from '../components/case/AgentTracePanel.tsx';
 import { ActionButtons, CaseHeader, caseAbilities } from '../components/case/CaseHeader.tsx';
@@ -89,6 +89,15 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
 
   const data = load.state === 'ready' ? load.data : null;
   const caseState = data?.case.state;
+
+  // A link to one part of the case, such as #section-screening, lands there once the case has loaded.
+  const { hash } = useLocation();
+  const landedOn = useRef('');
+  useEffect(() => {
+    if (!data || !hash.startsWith('#section-') || landedOn.current === hash) return;
+    landedOn.current = hash;
+    requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }));
+  }, [data, hash]);
 
   useEffect(() => {
     if (data) onCrumbs?.(['Cases', data.case.referenceCode]);
@@ -207,9 +216,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const showIdentity = !business || !identityContent(d).empty;
   const closed = isClosed(d.case.state);
   const hasStep = (kind: string) => d.case.workflowSnapshot.steps.some((s) => s.kind === kind);
-  const openMatches = d.screeningMatches.filter(
-    (m) => m.status === 'pending' || m.status === 'escalated',
-  ).length;
+  const openMatches = d.screeningMatches.filter((m) => isOpenScreeningStatus(m.status)).length;
   const investigating = d.case.state === 'investigating';
   const ab = abilities ?? caseAbilities(d, me.user.id, canAct);
 

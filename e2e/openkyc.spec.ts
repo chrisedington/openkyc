@@ -5,6 +5,7 @@ import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } fro
 import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
 import { inviteTeammate } from './team.ts';
 import { searchPeople } from './directory.ts';
+import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
@@ -118,8 +119,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('agent-trace-panel')).toBeVisible();
     await maybeShot(page, '06-agent-trace-desktop.png', { fullPage: false });
 
-    // The possible match on Daniel Reyes needs a written reason before it is set aside.
-    await page.getByTestId('case-section-link-screening').click();
+    // The possible match on Daniel Reyes waits in the screening queue, and needs a written reason.
+    await openMatchFromQueue(page);
     const dismissBtn = page.locator('[data-testid^="dismiss-match-"]').first();
     await expect(dismissBtn).toBeVisible();
     await dismissBtn.click();
@@ -130,6 +131,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.locator('[data-testid^="match-resolve-submit-"]').first().click();
     await expect(dismissBtn).toBeHidden({ timeout: 10_000 });
     await expect(page.getByTestId('case-section-screening')).toContainText('Not a match');
+    await expectResolvedInQueue(page);
 
     // Deciding happens under the case header, with the case still in view.
     await page.keyboard.press('a');

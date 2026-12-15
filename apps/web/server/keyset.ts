@@ -31,3 +31,6 @@ export const after = (at: AnyColumn, id: AnyColumn, cursor: [string, string]): S
 
 /** `%` and `_` in a search are letters, not wildcards. */
 export const containing = (term: string) => `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+
+/** The answer to a cursor this server did not write. */
+export const INVALID_CURSOR = { error: 'invalid_cursor', message: 'Start again without a cursor.' } as const;
