@@ -190,6 +190,7 @@ Every decline names one reason, picked by the reviewer, or by your system when i
 | `DETAILS_MISMATCH` | Both | The details you gave do not match your documents. |
 | `SELFIE_MISMATCH` | People | Your selfie does not match the photo on your identity document. |
 | `SELFIE_NOT_LIVE` | People | We could not confirm that your selfie was taken live. |
+| `ADDRESS_NOT_VERIFIED` | People | We could not verify your address. |
 | `BUSINESS_NOT_VERIFIED` | Businesses | We could not verify your business’s registration. |
 | `OWNERSHIP_UNCLEAR` | Businesses | We could not confirm who owns or controls your business. |
 | `ACTIVITY_NOT_ACCEPTED` | Businesses | We cannot accept your business’s activity. |

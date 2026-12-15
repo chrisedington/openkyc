@@ -14,6 +14,7 @@ export const DECLINE_REASONS = [
   'DETAILS_MISMATCH',
   'SELFIE_MISMATCH',
   'SELFIE_NOT_LIVE',
+  'ADDRESS_NOT_VERIFIED',
   'BUSINESS_NOT_VERIFIED',
   'OWNERSHIP_UNCLEAR',
   'ACTIVITY_NOT_ACCEPTED',
@@ -74,6 +75,11 @@ export const DECLINE_REASON_COPY: Readonly<Record<DeclineReason, DeclineReasonCo
   SELFIE_NOT_LIVE: {
     label: 'Selfie not taken live',
     forApplicant: 'We could not confirm that your selfie was taken live.',
+    subjects: PERSON,
+  },
+  ADDRESS_NOT_VERIFIED: {
+    label: 'Address could not be verified',
+    forApplicant: 'We could not verify your address.',
     subjects: PERSON,
   },
   BUSINESS_NOT_VERIFIED: {
