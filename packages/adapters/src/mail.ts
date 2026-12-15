@@ -54,15 +54,20 @@ export class LogMailAdapter implements MailAdapter {
   };
 
   readonly sent: MailMessage[] = [];
+  /** Whether the log shows what each message says, sign-in codes included. Never in production. */
+  readonly showsMessages: boolean;
+
+  constructor(options: { showMessages?: boolean } = {}) {
+    this.showsMessages = options.showMessages ?? false;
+  }
 
   async send(message: MailMessage): Promise<{ delivered: boolean; transport: string }> {
     this.sent.push(message);
-    const showBody = process.env['APP_ENV'] !== 'production' && process.env['NODE_ENV'] !== 'production';
     console.info(
       JSON.stringify({
         event: 'mail.log_transport',
         subject: message.subject,
-        ...(showBody ? { preview: message.text.slice(0, 240) } : {}),
+        ...(this.showsMessages ? { preview: message.text.slice(0, 240) } : {}),
       }),
     );
     return { delivered: false, transport: 'log' };

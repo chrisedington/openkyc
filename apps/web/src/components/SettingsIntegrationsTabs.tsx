@@ -1,4 +1,4 @@
-import { KeyRound, Plus, Trash2, Users, Webhook } from 'lucide-react';
+import { KeyRound, Plus, Trash2, Webhook } from 'lucide-react';
 import { apiFetch } from '../lib/api.ts';
 import { StatusChip } from './StatusChip.tsx';
 
@@ -128,38 +128,6 @@ export function WebhooksTab(props: {
             >
               <Trash2 size={14} />
             </button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function TeamTab({
-  team,
-}: {
-  team: Array<{ id: string; name: string; email: string; role: string; twoFactorEnabled: boolean }>;
-}) {
-  return (
-    <div className="surface-card p-5">
-      <div className="flex items-center gap-2 font-semibold text-ink-950">
-        <Users size={16} className="text-brand" /> Workspace members ({team.length})
-      </div>
-      <div className="mt-3 divide-y divide-border">
-        {team.map((m) => (
-          <div key={m.id} className="flex items-center justify-between py-2.5 text-[13px]">
-            <div>
-              <p className="font-medium text-ink-950">{m.name}</p>
-              <p className="text-[12px] text-ink-400">{m.email}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <StatusChip tone={m.twoFactorEnabled ? 'approved' : 'neutral'} size="xs">
-                {m.twoFactorEnabled ? '2FA on' : 'No 2FA'}
-              </StatusChip>
-              <StatusChip tone="brand" size="xs">
-                {m.role}
-              </StatusChip>
-            </div>
           </div>
         ))}
       </div>

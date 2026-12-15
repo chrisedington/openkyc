@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { AppShell, type MePayload } from './components/AppShell.tsx';
-import { apiFetch } from './lib/api.ts';
+import { ApiError, apiFetch } from './lib/api.ts';
 import { ApplicantFlowPage } from './pages/ApplicantFlowPage.tsx';
-import { LoginPage, SetupPage } from './pages/AuthPages.tsx';
+import { SetupPage } from './pages/AuthPages.tsx';
 import { CaseDetailPage } from './pages/CaseDetailPage.tsx';
 import { CasesPage } from './pages/CasesPage.tsx';
 import { PoliciesPage, ProvidersPage } from './pages/ConfigurePages.tsx';
 import { FlowsPage } from './pages/FlowsPage.tsx';
+import { InvitePage, NoWorkspacePage } from './pages/InvitePage.tsx';
+import { LoginPage } from './pages/LoginPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { SubjectsDirectoryPage } from './pages/SubjectsDirectoryPage.tsx';
 import { AgentsPage, AuditLogPage, RetentionPage, ScreeningQueuePage } from './pages/WorkspacePages.tsx';
@@ -31,6 +33,7 @@ function ProtectedApp() {
   const [me, setMe] = useState<MePayload | null>(null);
   const [checked, setChecked] = useState(false);
   const [claimed, setClaimed] = useState(true);
+  const [noWorkspace, setNoWorkspace] = useState(false);
   const [caseCrumbs, setCaseCrumbs] = useState<string[] | null>(null);
 
   const refreshMe = useCallback(async () => {
@@ -54,9 +57,13 @@ function ProtectedApp() {
       .then((data) => {
         if (active) setMe(data);
       })
-      .catch(async () => {
+      .catch(async (e: unknown) => {
         if (!active) return;
         setMe(null);
+        if (e instanceof ApiError && e.code === 'no_workspace') {
+          setNoWorkspace(true);
+          return;
+        }
         const status = await apiFetch<{ claimed: boolean }>('/api/setup/status').catch(() => ({
           claimed: true,
         }));
@@ -82,6 +89,7 @@ function ProtectedApp() {
     );
   }
 
+  if (!me && noWorkspace) return <NoWorkspacePage />;
   if (!me) {
     return <Navigate to={claimed ? '/login' : '/setup'} replace />;
   }
@@ -119,6 +127,7 @@ export function App() {
         <Route path="/setup" element={<SetupPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
         <Route path="/login" element={<LoginPage onAuthenticated={() => setAuthKey((k) => k + 1)} />} />
         <Route path="/verify/:token" element={<ApplicantFlowPage />} />
+        <Route path="/invite/:id" element={<InvitePage />} />
         <Route path="/*" element={<ProtectedApp key={authKey} />} />
       </Routes>
     </BrowserRouter>

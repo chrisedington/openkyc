@@ -221,13 +221,27 @@ async function resolveApiKey(runtime: DbRuntime, token: string): Promise<ApiKeyA
   return { authType: 'api_key', tenantId: keyRow.tenantId, apiKeyId: keyRow.id, scopes: keyRow.scopes };
 }
 
-async function resolveSession(
+/** Someone signed in, whether or not they belong to a workspace yet. */
+export interface SignedInUser {
+  userId: string;
+  sessionId: string;
+  email: string;
+  emailVerified: boolean;
+  name: string;
+  activeOrganizationId: string | null;
+}
+
+/**
+ * The person behind a request's session cookie, or null. Only routes that work before someone
+ * has a workspace, such as accepting an invitation, use this directly; the rest go through `guard`.
+ */
+export async function resolveSignedInUser(
   runtime: DbRuntime,
   auth: OpenKycAuth,
   headers: Headers,
-): Promise<SessionAuth | 'no_session' | 'no_workspace'> {
+): Promise<SignedInUser | null> {
   const sessionRes = await auth.api.getSession({ headers });
-  if (!sessionRes?.session || !sessionRes.user) return 'no_session';
+  if (!sessionRes?.session || !sessionRes.user) return null;
 
   // Re-check the session row on every request so revocation takes effect at once.
   const [dbSession] = await runtime.db
@@ -235,20 +249,37 @@ async function resolveSession(
     .from(sessions)
     .where(and(eq(sessions.id, sessionRes.session.id), gt(sessions.expiresAt, new Date())))
     .limit(1);
-  if (!dbSession) return 'no_session';
+  if (!dbSession) return null;
+  return {
+    userId: sessionRes.user.id,
+    sessionId: dbSession.id,
+    email: sessionRes.user.email,
+    emailVerified: Boolean(sessionRes.user.emailVerified),
+    name: sessionRes.user.name,
+    activeOrganizationId: dbSession.activeOrganizationId ?? null,
+  };
+}
 
-  const memberships = await runtime.db.select().from(members).where(eq(members.userId, sessionRes.user.id));
+async function resolveSession(
+  runtime: DbRuntime,
+  auth: OpenKycAuth,
+  headers: Headers,
+): Promise<SessionAuth | 'no_session' | 'no_workspace'> {
+  const user = await resolveSignedInUser(runtime, auth, headers);
+  if (!user) return 'no_session';
+
+  const memberships = await runtime.db.select().from(members).where(eq(members.userId, user.userId));
   const membership =
-    memberships.find((m) => m.organizationId === dbSession.activeOrganizationId) ?? memberships[0];
+    memberships.find((m) => m.organizationId === user.activeOrganizationId) ?? memberships[0];
   if (!membership) return 'no_workspace';
 
   return {
     authType: 'session',
     tenantId: membership.organizationId,
-    userId: sessionRes.user.id,
-    sessionId: dbSession.id,
-    userEmail: sessionRes.user.email,
-    userName: sessionRes.user.name,
+    userId: user.userId,
+    sessionId: user.sessionId,
+    userEmail: user.email,
+    userName: user.name,
     role: membership.role as TenantRole,
   };
 }

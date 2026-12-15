@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
@@ -263,9 +263,27 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
       await rm(dir, { recursive: true, force: true });
     }
 
-    const mail = new LogMailAdapter();
-    const res = await mail.send({ to: 'reviewer@example.com', subject: 'Code', text: 'Your code is 123456' });
-    expect(res.transport).toBe('log');
-    expect(mail.sent).toHaveLength(1);
+    // Unless told otherwise, the log says a message went out but never what it says.
+    const logged: string[] = [];
+    const info = vi.spyOn(console, 'info').mockImplementation((line: string) => void logged.push(line));
+    try {
+      const mail = new LogMailAdapter();
+      const res = await mail.send({
+        to: 'reviewer@example.com',
+        subject: 'Code',
+        text: 'Your code is 123456',
+      });
+      expect(res.transport).toBe('log');
+      expect(mail.sent).toHaveLength(1);
+      await new LogMailAdapter({ showMessages: true }).send({
+        to: 'reviewer@example.com',
+        subject: 'Code',
+        text: 'Your code is 654321',
+      });
+      expect(logged.join('\n')).not.toContain('123456');
+      expect(logged.join('\n')).toContain('654321');
+    } finally {
+      info.mockRestore();
+    }
   });
 });

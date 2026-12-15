@@ -73,6 +73,19 @@ docker compose ps
 
 The worker's health check passes while its job loop has reached the database in the last five minutes.
 
+## Add your team
+
+The first owner invites everyone else from **Settings → Team**. Each invitation has a role and works for 48 hours. Only someone who proves they own the invited address can use it, by an emailed sign-in code or a verified Google account. Someone joining with a new account adds their name as they accept.
+
+Invitations need one of those two ways in:
+
+- **Email** (`SMTP_HOST` and the other `SMTP_*` settings): the invitation and the sign-in codes are emailed.
+- **Google** (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`): without email, the console shows each invitation link to pass on yourself, and the person signs in with the Google account for the invited address.
+
+With neither, a production server writes no sign-in codes anywhere, so the Team tab explains this instead of offering invitations. Outside production, the codes appear in the server log.
+
+Second approvals need someone other than the first reviewer, with the senior reviewer, admin or owner role. Invite at least one before turning on a policy that asks for them.
+
 ## What leaves the server
 
 OpenKYC sends nothing to its authors and runs no analytics. Outbound connections go only where you configure them:

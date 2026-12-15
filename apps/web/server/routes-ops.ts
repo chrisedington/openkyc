@@ -19,10 +19,7 @@ import {
   enqueueJob,
   evidence,
   getOrCreateTenantDek,
-  invitations,
-  members,
   policies,
-  users,
   verifyAuditLog,
   webhookDeliveries,
   webhooks,
@@ -226,30 +223,6 @@ export function registerOpsRoutes(
       });
     },
   );
-
-  app.get('/api/v1/team', guard({ sessionOnly: true }), async (c) => {
-    const authCtx = sessionAuth(c);
-    const teamMembers = await runtime.db
-      .select({
-        id: members.id,
-        userId: members.userId,
-        role: members.role,
-        name: users.name,
-        email: users.email,
-        twoFactorEnabled: users.twoFactorEnabled,
-        createdAt: users.createdAt,
-      })
-      .from(members)
-      .innerJoin(users, eq(members.userId, users.id))
-      .where(eq(members.organizationId, authCtx.tenantId));
-
-    const pendingInvites = await runtime.db
-      .select()
-      .from(invitations)
-      .where(eq(invitations.organizationId, authCtx.tenantId));
-
-    return c.json({ members: teamMembers, invitations: pendingInvites });
-  });
 
   app.get('/api/health', async (c) => {
     try {

@@ -10,6 +10,7 @@ import { registerApplicantConsentRoutes } from './routes-applicant-consent.ts';
 import { registerApplicantDocumentRoutes } from './routes-applicant-documents.ts';
 import { registerApplicantLivenessRoutes } from './routes-applicant-liveness.ts';
 import { registerApplicantRoutes } from './routes-applicant.ts';
+import { registerTeamRoutes } from './routes-team.ts';
 import { registerCaseRoutes } from './routes-cases.ts';
 import { registerConfigRoutes } from './routes-config.ts';
 import { ensureInitialSetupLink, registerSetupAndSecurityRoutes } from './routes-setup.ts';
@@ -80,6 +81,7 @@ export async function createServer(options?: {
   registerSetupAndSecurityRoutes(app, runtime, auth, config);
   registerCaseRoutes(app, runtime, auth, config);
   registerConfigRoutes(app, runtime, auth, config);
+  registerTeamRoutes(app, runtime, auth, config);
   registerApplicantRoutes(app, runtime, config);
   registerApplicantConsentRoutes(app, runtime, config);
   registerApplicantDocumentRoutes(app, runtime, config);
