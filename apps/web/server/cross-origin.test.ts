@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadServerConfig } from './config.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // Session cookies are SameSite=Lax, so a page on a sibling subdomain can still send them with a
@@ -52,5 +53,23 @@ describe('writes from another site', () => {
       withAuth({ apiKey }, { method: 'POST', body: {} }),
     );
     expect(await errorOf(fromIntegration)).not.toBe('cross_origin');
+  });
+});
+
+describe('trusted origins', () => {
+  it('are written as a browser sends them, whatever the configured spelling', () => {
+    const { trustedOrigins } = loadServerConfig({
+      APP_ENV: 'production',
+      APP_URL: 'https://Verify.OpenKYC.dev:443',
+      TRUSTED_ORIGINS: 'https://Admin.OpenKYC.dev:443/, http://intranet.example:8080/console',
+      BETTER_AUTH_SECRET: 'a-very-long-unique-random-production-secret-string-0001',
+      OPENKYC_MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),
+      DATABASE_URL: 'postgres://openkyc:unused@127.0.0.1:5439/unused',
+    });
+    expect(trustedOrigins).toEqual([
+      'https://verify.openkyc.dev',
+      'https://admin.openkyc.dev',
+      'http://intranet.example:8080',
+    ]);
   });
 });
