@@ -95,6 +95,7 @@ export interface CaseDetailPayload {
     jurisdiction: string | null;
     registrationNumber: string | null;
     lei: string | null;
+    erasedAt: string | null;
     profile: Record<string, unknown>;
   } | null;
   evidence: EvidenceRow[];

@@ -8,6 +8,8 @@ import { withSetupClaimGrant } from './signup-policy.ts';
 import { createTenantWithDefaults } from './tenant-provision.ts';
 
 export const TEST_SETUP_TOKEN = 'test-setup-token-0123456789abcdef';
+/** The password every member made by `signInMember` has, for confirming step-up in a test. */
+export const TEST_MEMBER_PASSWORD = 'MemberPassphrase2026!';
 
 export interface TestServer {
   server: OpenKycServer;
@@ -70,7 +72,7 @@ export async function createTestServer(env: Record<string, string> = {}): Promis
       const email = `member-${randomUUID().slice(0, 8)}@example.com`;
       const res = await withSetupClaimGrant(() =>
         server.auth.api.signUpEmail({
-          body: { name: 'Test Member', email, password: 'MemberPassphrase2026!' },
+          body: { name: 'Test Member', email, password: TEST_MEMBER_PASSWORD },
           asResponse: true,
         }),
       );

@@ -9,13 +9,8 @@ import { CasesPage } from './pages/CasesPage.tsx';
 import { PoliciesPage, ProvidersPage } from './pages/ConfigurePages.tsx';
 import { FlowsPage } from './pages/FlowsPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
-import {
-  AgentsPage,
-  AuditLogPage,
-  RetentionPage,
-  ScreeningQueuePage,
-  SubjectsDirectoryPage,
-} from './pages/WorkspacePages.tsx';
+import { SubjectsDirectoryPage } from './pages/SubjectsDirectoryPage.tsx';
+import { AgentsPage, AuditLogPage, RetentionPage, ScreeningQueuePage } from './pages/WorkspacePages.tsx';
 
 const ROUTE_LABELS: Record<string, string> = {
   cases: 'Cases',
@@ -97,8 +92,11 @@ function ProtectedApp() {
         <Route path="/" element={<Navigate to="/cases" replace />} />
         <Route path="/cases" element={<CasesPage />} />
         <Route path="/cases/:id" element={<CaseDetailPage onCrumbs={setCaseCrumbs} />} />
-        <Route path="/people" element={<SubjectsDirectoryPage kind="person" />} />
-        <Route path="/businesses" element={<SubjectsDirectoryPage kind="business" />} />
+        <Route path="/people" element={<SubjectsDirectoryPage key="person" kind="person" me={me} />} />
+        <Route
+          path="/businesses"
+          element={<SubjectsDirectoryPage key="business" kind="business" me={me} />}
+        />
         <Route path="/screening" element={<ScreeningQueuePage />} />
         <Route path="/policies" element={<PoliciesPage />} />
         <Route path="/flows" element={<FlowsPage />} />

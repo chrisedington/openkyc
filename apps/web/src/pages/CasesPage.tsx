@@ -30,7 +30,7 @@ export function CasesPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(params.get('q') ?? '');
   const [typeFilter, setTypeFilter] = useState<'' | 'person' | 'business'>('');
   const [modalOpen, setModalOpen] = useState(false);
 

@@ -31,7 +31,7 @@ Collect what the tenant's policy requires and nothing more. Each field and docum
 
 - Each policy sets retention for images, extracted data and the case record. Defaults are conservative and must be set before a policy goes live.
 - Deletion runs on schedule as a durable job and writes an audit entry, keeping the decision and its reasons where the policy and law require.
-- Subject access and erasure requests are operator actions with an export and a logged deletion.
+- Subject access requests are answered with the case export. An admin erases a person from **People** in the console once their cases are closed: files, profile, findings and reports go, and the outcome, reason codes, decisions and audit log stay ([ADR 0016](decisions/0016-erasure-keeps-the-decision.md)).
 
 ### Logging
 

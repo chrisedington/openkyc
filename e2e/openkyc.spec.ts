@@ -8,12 +8,16 @@ const SCREENSHOT_DIR = process.env['E2E_SCREENSHOT_DIR'] ?? '';
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../packages/vision/test/fixtures/${name}.jpg`, import.meta.url));
 
-async function maybeShot(page: import('@playwright/test').Page, name: string): Promise<void> {
+async function maybeShot(
+  page: import('@playwright/test').Page,
+  name: string,
+  { fullPage = true }: { fullPage?: boolean } = {},
+): Promise<void> {
   if (!SCREENSHOT_DIR) return;
   mkdirSync(SCREENSHOT_DIR, { recursive: true });
   // Let entrance animations finish so the picture shows the settled screen.
   await page.waitForTimeout(450);
-  await page.screenshot({ path: join(SCREENSHOT_DIR, name), fullPage: true });
+  await page.screenshot({ path: join(SCREENSHOT_DIR, name), fullPage });
 }
 
 async function signIn(page: import('@playwright/test').Page): Promise<void> {
@@ -407,5 +411,57 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(result).toContainText('match their hashes');
     await expect(result).toContainText(/in \d+ chains/);
     await maybeShot(page, '18-audit-verified-desktop.png');
+  });
+
+  test('7. An admin erases a person whose cases are closed, and is told why one with an open case cannot be', async ({
+    page,
+  }) => {
+    await signIn(page);
+    const open = async (fullName: string) => {
+      const res = await page.request.post('/api/v1/cases', {
+        data: { subjectType: 'person', person: { fullName, nationality: 'UTO', dateOfBirth: '1974-08-12' } },
+      });
+      expect(res.status()).toBe(201);
+      return (await res.json()) as { id: string; subjectId: string };
+    };
+    const stillOpen = await open('Invented Waiting Applicant');
+    const closed = await open('Anna Maria Eriksson');
+    const withdrawn = await page.request.post(`/api/v1/cases/${closed.id}/withdraw`, {
+      data: { reason: 'The applicant asked to stop.' },
+    });
+    expect(withdrawn.ok()).toBe(true);
+
+    await page.goto('/people');
+    await page.getByTestId(`erase-subject-${stillOpen.subjectId}`).click();
+    await expect(page.getByTestId('erase-blocked')).toContainText('1 open case');
+    await page.getByTestId('erase-cancel').click();
+
+    const row = page.getByTestId(`subject-row-${closed.subjectId}`);
+    await expect(row).toContainText('Anna Maria Eriksson');
+    await page.getByTestId(`erase-subject-${closed.subjectId}`).click();
+    await expect(page.getByTestId('erase-confirm-button')).toBeDisabled();
+    await page.getByTestId('erase-reason-input').fill('The person asked us to delete their data.');
+    await page.getByTestId('erase-password-input').fill('OpenKycPassphrase2026!');
+    await maybeShot(page, '19-erase-form-desktop.png', { fullPage: false });
+    await page.getByTestId('erase-confirm-button').click();
+
+    await expect(page.getByTestId('erase-success')).toContainText('Anna Maria Eriksson');
+    await expect(row.getByTestId('subject-erased')).toBeVisible();
+    await expect(page.getByTestId(`erase-subject-${closed.subjectId}`)).toHaveCount(0);
+    await maybeShot(page, '20-erased-desktop.png', { fullPage: false });
+
+    const detail = (await (await page.request.get(`/api/v1/cases/${closed.id}`)).json()) as {
+      subject: { displayName: string };
+      case: { state: string };
+    };
+    expect(detail.subject.displayName).not.toContain('Eriksson');
+    expect(detail.case.state).toBe('withdrawn');
+    await page.goto(`/cases/${closed.id}`);
+    await expect(page.getByTestId('case-subject-erased')).toBeVisible();
+    await page.goto('/people');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId(`erase-subject-${stillOpen.subjectId}`).click();
+    await maybeShot(page, '21-erase-blocked-mobile.png', { fullPage: false });
   });
 });

@@ -1,10 +1,12 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import {
   CreateCaseSchema,
   ListCasesQuerySchema,
   publicCaseStatus,
   REVIEWER_ROLES,
+  SUBJECT_TYPES,
   type CreateCaseResponse,
 } from '@openkyc/core';
 import {
@@ -33,6 +35,7 @@ import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { listedEvidence, openChecks } from './case-records.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
+import { listSubjects } from './subject-list.ts';
 import { registerCaseDecisionRoutes } from './routes-case-decision.ts';
 import { registerEvidenceFileRoutes } from './routes-evidence-files.ts';
 import { createCase } from './case-create.ts';
@@ -232,23 +235,11 @@ export function registerCaseRoutes(
 
   app.get('/api/v1/subjects', guard({ scope: 'cases:read' }), async (c) => {
     const authCtx = c.get('auth');
-    const kind = c.req.query('kind');
-    const rows = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const list = await tx
-        .select({
-          id: subjects.id,
-          kind: subjects.kind,
-          displayName: subjects.displayName,
-          jurisdiction: subjects.jurisdiction,
-          registrationNumber: subjects.registrationNumber,
-          lei: subjects.lei,
-          createdAt: subjects.createdAt,
-        })
-        .from(subjects)
-        .where(eq(subjects.tenantId, authCtx.tenantId))
-        .orderBy(desc(subjects.createdAt));
-      return kind ? list.filter((s) => s.kind === kind) : list;
-    });
+    const kind = z.enum(SUBJECT_TYPES).optional().safeParse(c.req.query('kind'));
+    if (!kind.success) return c.json({ error: 'validation_error', issues: kind.error.issues }, 400);
+    const rows = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
+      listSubjects(tx, authCtx.tenantId, kind.data),
+    );
     return c.json({ subjects: rows });
   });
 
