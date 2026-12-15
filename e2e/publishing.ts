@@ -36,4 +36,16 @@ export async function expectPublishingForAdmins(page: Page): Promise<void> {
   await page.goto('/flows');
   await expect(page.getByTestId('publish-workflow-button-admins-only')).toBeVisible();
   await expect(page.getByTestId('publish-workflow-button')).toHaveCount(0);
+  await expect(page.getByTestId('workflow-name-input')).toBeDisabled();
+  await expect(page.getByTestId('workflow-step-id_document')).toBeDisabled();
+  await maybeShot(page, '14h-flows-not-admin-mobile.png');
+
+  // A questionnaire can be read and tried in the preview, not changed.
+  await page.getByTestId('flows-tab-questionnaires').click();
+  await expect(page.getByTestId('questionnaire-name-input')).toBeDisabled();
+  await expect(page.locator('[data-testid^="question-label-"]').first()).toBeDisabled();
+  await expect(page.locator('[data-testid^="add-field-"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="remove-question-"]')).toHaveCount(0);
+  await page.getByTestId('toggle-questionnaire-preview').click();
+  await expect(page.getByTestId('questionnaire-live-preview')).toBeVisible();
 }
