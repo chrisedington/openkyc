@@ -6,6 +6,7 @@ export * from './media.ts';
 export * from './decision-model.ts';
 export * from './llm.ts';
 export * from './decision-llm.ts';
+export * from './consensus.ts';
 export * from './storage.ts';
 export * from './mail.ts';
 export * from './device-ip.ts';
