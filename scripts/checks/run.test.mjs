@@ -45,6 +45,16 @@ test('flags request-derived URLs in code only', () => {
   assert.deepEqual(rules('docs/architecture.md', 'never use nextUrl.origin'), []);
 });
 
+test('flags concurrent queries on one transaction', () => {
+  assert.deepEqual(rules('apps/web/server/x.ts', 'await Promise.all([\n    tx.select().from(a),\n  ]);'), [
+    'tx-concurrency',
+  ]);
+  assert.deepEqual(
+    rules('apps/web/server/x.ts', 'await Promise.all([faceEmbedding(a), faceEmbedding(b)]);'),
+    [],
+  );
+});
+
 test('flags code files over 500 lines, not documents', () => {
   const long = 'x\n'.repeat(501);
   assert.deepEqual(rules('apps/www/src/pages/big.astro', long), ['file-length']);

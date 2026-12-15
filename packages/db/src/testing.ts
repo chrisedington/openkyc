@@ -22,6 +22,22 @@ function withDatabase(url: string, name: string): string {
 }
 
 /**
+ * `pool.end()` resolves once it has asked its connections to close, not once they have. Dropping
+ * the database before they go makes Postgres end them with an error the closed pool no longer
+ * handles, so wait for them first (briefly: `WITH (FORCE)` still clears any that remain).
+ */
+async function waitForDisconnects(admin: Pool, name: string): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const { rows } = await admin.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+      [name],
+    );
+    if ((rows[0]?.n ?? 0) === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/**
  * Creates a fresh, fully migrated database for one test file. Throws when Postgres is
  * unreachable: a database test that cannot reach its database fails rather than passing empty.
  */
@@ -49,6 +65,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     runtime,
     drop: async () => {
       await runtime.close();
+      await waitForDisconnects(admin, name);
       await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       await admin.end();
     },
