@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { MePayload } from '../components/AppShell.tsx';
 import { ApiKeysTab, TeamTab, WebhooksTab } from '../components/SettingsIntegrationsTabs.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
-import { apiFetch, ApiError, authClient } from '../lib/api.ts';
+import { ApiError, apiFetch, authClient, confirmIdentity } from '../lib/api.ts';
 
 export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: () => void }) {
   const [tab, setTab] = useState<'security' | 'api_keys' | 'webhooks' | 'team'>('security');
@@ -81,10 +81,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
     setErr('');
     setMsg('');
     try {
-      await apiFetch('/api/security/confirm', {
-        method: 'POST',
-        body: JSON.stringify({ method: 'password', password: stepUpPassword }),
-      });
+      await confirmIdentity(stepUpPassword);
       setStepUpOk(true);
       setStepUpPassword('');
       setMsg('Identity confirmed for the next 5 minutes.');

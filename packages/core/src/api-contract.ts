@@ -181,6 +181,30 @@ export interface AuditVerification {
 }
 
 /** The body of every refusal. Branch on `error`; `message` is for people. */
+/** A person or business in the workspace's directory. */
+export interface SubjectListItem {
+  id: string;
+  kind: SubjectType;
+  displayName: string;
+  jurisdiction: string | null;
+  registrationNumber: string | null;
+  lei: string | null;
+  caseCount: number;
+  /** Cases not yet decided, withdrawn or expired. A subject with open cases cannot be erased. */
+  openCaseCount: number;
+  erasedAt: string | null;
+  createdAt: string;
+}
+
+export const EraseSubjectSchema = z.object({ reason: z.string().trim().min(3).max(500) });
+export type EraseSubjectRequest = z.input<typeof EraseSubjectSchema>;
+
+export interface EraseSubjectResponse {
+  erased: true;
+  caseCount: number;
+  fileCount: number;
+}
+
 export interface ApiErrorBody {
   error: string;
   message?: string;

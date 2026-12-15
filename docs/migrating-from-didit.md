@@ -10,7 +10,7 @@ A map from Didit's session API to OpenKYC, for a business that uses Didit's host
 | `GET /v3/session/{id}/decision/` | `GET /api/v1/cases/{id}/decision` |
 | `PATCH /v3/session/{id}/update-status/` | `POST /api/v1/cases/{id}/decision`, once the policy allows it |
 | `POST /v3/sessions/{id}/reviews/` | `POST /api/v1/cases/{id}/notes` |
-| `DELETE /v3/session/{id}/delete/` | `POST /api/v1/cases/{id}/withdraw` (cancels; does not erase) |
+| `DELETE /v3/session/{id}/delete/` | `POST /api/v1/cases/{id}/withdraw` cancels the case. To delete the person's data, an admin erases them from **People** in the console once their cases are closed ([ADR 0016](decisions/0016-erasure-keeps-the-decision.md)). |
 | `GET /v3/sessions/?vendor_data=…` | `GET /api/v1/cases?externalRef=…` |
 | `x-api-key: …` | `Authorization: Bearer …` |
 

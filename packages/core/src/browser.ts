@@ -10,4 +10,9 @@ export * from './matching.ts';
 export * from './device-ip.ts';
 export * from './liveness.ts';
 export * from './case-status.ts';
-export type { AuditVerification } from './api-contract.ts';
+export type {
+  AuditVerification,
+  EraseSubjectRequest,
+  EraseSubjectResponse,
+  SubjectListItem,
+} from './api-contract.ts';

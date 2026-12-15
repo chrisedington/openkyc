@@ -1,83 +1,9 @@
-import { Building2, CheckCircle2, Play, Sparkles, Timer, Trash2, UserRound } from 'lucide-react';
+import { CheckCircle2, Play, Sparkles, Timer, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { AuditCheckButton, AuditCheckResult, useAuditCheck } from '../components/AuditVerify.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
-
-export function SubjectsDirectoryPage({ kind }: { kind: 'person' | 'business' }) {
-  const [rows, setRows] = useState<
-    Array<{
-      id: string;
-      displayName: string;
-      jurisdiction: string | null;
-      registrationNumber: string | null;
-      lei: string | null;
-      createdAt: string;
-    }>
-  >([]);
-
-  useEffect(() => {
-    apiFetch<{ subjects: typeof rows }>(`/api/v1/subjects?kind=${kind}`)
-      .then((r) => setRows(r.subjects))
-      .catch(() => {});
-  }, [kind]);
-
-  return (
-    <div className="p-6" data-testid={`directory-${kind}`}>
-      <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">
-        {kind === 'business' ? 'Businesses' : 'People'}
-      </h1>
-      <p className="mt-0.5 text-[13px] text-ink-500">
-        {kind === 'business'
-          ? 'Verified and in-progress legal entities scoped to your workspace.'
-          : 'Verified and in-progress individuals scoped to your workspace.'}
-      </p>
-
-      <div className="surface-card mt-5 overflow-hidden">
-        {rows.length === 0 ? (
-          <p className="p-10 text-center text-ink-400">
-            No {kind === 'business' ? 'businesses' : 'people'} recorded yet.
-          </p>
-        ) : (
-          <table className="w-full text-left text-[13px]">
-            <thead>
-              <tr className="border-b border-border bg-ink-50/60 font-mono text-[10.5px] text-ink-400 uppercase">
-                <th className="px-4 py-2.5">Name</th>
-                <th className="px-4 py-2.5">Jurisdiction</th>
-                {kind === 'business' && <th className="px-4 py-2.5">Registration / LEI</th>}
-                <th className="px-4 py-2.5 text-right">Created</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map((s) => (
-                <tr key={s.id} className="hover:bg-ink-50/60">
-                  <td className="flex items-center gap-2.5 px-4 py-3 font-medium text-ink-950">
-                    {kind === 'business' ? (
-                      <Building2 size={15} className="text-ink-400" />
-                    ) : (
-                      <UserRound size={15} className="text-ink-400" />
-                    )}
-                    {s.displayName}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-[12px] text-ink-600">{s.jurisdiction ?? '—'}</td>
-                  {kind === 'business' && (
-                    <td className="px-4 py-3 font-mono text-[12px] text-ink-600">
-                      {s.registrationNumber ?? s.lei ?? '—'}
-                    </td>
-                  )}
-                  <td className="px-4 py-3 text-right font-mono text-[11.5px] text-ink-400 tabular">
-                    {new Date(s.createdAt).toLocaleDateString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export function ScreeningQueuePage() {
   const [matches, setMatches] = useState<

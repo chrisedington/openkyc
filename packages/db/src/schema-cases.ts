@@ -107,6 +107,8 @@ export const subjects = pgTable(
     lei: text('lei'),
     encryptedProfile: text('encrypted_profile').notNull(),
     externalRef: text('external_ref'),
+    /** When an admin erased this subject's data. The record of what was decided stays. */
+    erasedAt: timestamp('erased_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

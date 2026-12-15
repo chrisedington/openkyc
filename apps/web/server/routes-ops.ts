@@ -7,8 +7,10 @@ import {
   ADMIN_ROLES,
   assertSafeOutboundUrl,
   CASE_WEBHOOK_EVENT,
+  EraseSubjectSchema,
   generateOpaqueToken,
   WEBHOOK_EVENTS,
+  type EraseSubjectResponse,
 } from '@openkyc/core';
 import {
   agentRuns,
@@ -20,7 +22,6 @@ import {
   invitations,
   members,
   policies,
-  subjects,
   users,
   verifyAuditLog,
   webhookDeliveries,
@@ -28,8 +29,10 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
+import { refusalResponse } from './action-response.ts';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
+import { eraseSubject } from './erasure.ts';
 import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middleware.ts';
 
 export function registerOpsRoutes(
@@ -204,34 +207,25 @@ export function registerOpsRoutes(
     return c.json({ ok: true, jobId });
   });
 
-  app.post('/api/v1/subjects/:id/erase', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
-    const authCtx = sessionAuth(c);
-    const subjectId = c.req.param('id');
-
-    await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
-      const dek = await getOrCreateTenantDek(tx, runtime.crypto, authCtx.tenantId);
-      await tx
-        .update(subjects)
-        .set({
-          displayName: '[Erased Subject]',
-          encryptedProfile: runtime.crypto.encryptJson(dek, authCtx.tenantId, {
-            erased: true,
-            erasedAt: new Date().toISOString(),
-          }),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(subjects.id, subjectId), eq(subjects.tenantId, authCtx.tenantId)));
-      await appendAuditEvent(tx, {
-        tenantId: authCtx.tenantId,
-        action: 'subject.erased',
-        actorKind: 'operator',
-        actorUserId: userIdOf(authCtx),
-        reason: 'Subject erasure request executed; decision records preserved.',
-        metadata: { subjectId },
+  app.post(
+    '/api/v1/subjects/:id/erase',
+    guard({ sessionOnly: true, roles: ADMIN_ROLES, stepUp: true }),
+    async (c) => {
+      const authCtx = sessionAuth(c);
+      const parsed = EraseSubjectSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
+      const outcome = await eraseSubject(runtime, config.storage, authCtx.tenantId, c.req.param('id'), {
+        userId: authCtx.userId,
+        reason: parsed.data.reason,
       });
-    });
-    return c.json({ ok: true });
-  });
+      if (!outcome.ok) return refusalResponse(c, outcome);
+      return c.json<EraseSubjectResponse>({
+        erased: true,
+        caseCount: outcome.caseCount,
+        fileCount: outcome.fileCount,
+      });
+    },
+  );
 
   app.get('/api/v1/team', guard({ sessionOnly: true }), async (c) => {
     const authCtx = sessionAuth(c);
