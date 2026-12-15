@@ -29,6 +29,7 @@ Erasing a subject (`POST /api/v1/subjects/{id}/erase`) runs only when all of the
 - a confirmed screening match's list entry, the record of the screening decision;
 - decisions and their reasons, and reviewers' notes;
 - the audit log, with a `subject.erased` entry that records who erased the subject, why, and how many cases and files.
+- webhook events already sent or still being sent, in the delivery log and the job queue, until their 30 days are up. An event carries only fields this list keeps: the case's IDs, reference code, `externalRef` and metadata, its states and the decline reason's code.
 
 The business can still show that it checked someone, what the outcome was and why. What is left can still point to the person in three ways, each kept on purpose:
 
