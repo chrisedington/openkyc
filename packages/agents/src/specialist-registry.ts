@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { safeFetch, type RegistryAdapter } from '@openkyc/adapters';
-import type { CheckReasonCode, CheckResult, OwnershipNode, RecommendationClaim } from '@openkyc/core';
+import {
+  JUDGMENT_LINES,
+  type CheckReasonCode,
+  type CheckResult,
+  type OwnershipNode,
+  type RecommendationClaim,
+} from '@openkyc/core';
 import { judge, judgmentUnavailableWarning } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import type { AgentAdapters, CaseInvestigationInput } from './types.ts';
@@ -392,8 +398,8 @@ export async function runRegistryAndOwnershipSpecialist(
     }
     const activity = judged.judgment;
 
-    const matchesDeclared = activity.matchesDeclaredActivityProbability >= 0.55;
-    const prohibited = activity.prohibitedRiskProbability >= 0.5;
+    const matchesDeclared = activity.matchesDeclaredActivityProbability >= JUDGMENT_LINES.activityMatch;
+    const prohibited = activity.prohibitedRiskProbability >= JUDGMENT_LINES.activityProhibited;
     const aligned = matchesDeclared && !prohibited;
     const reasonCodes: CheckReasonCode[] = [];
     if (!matchesDeclared) {

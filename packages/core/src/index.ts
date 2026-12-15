@@ -9,6 +9,7 @@ export * from './state-machine.ts';
 export { screeningFinished } from './api-decision.ts';
 export * from './mrz.ts';
 export * from './check-findings.ts';
+export * from './judgments.ts';
 export * from './mrz-ocr.ts';
 export * from './za-id.ts';
 export * from './liveness.ts';
