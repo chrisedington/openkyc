@@ -85,6 +85,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
 
     await page.getByTestId('case-section-link-device').click();
     await expect(page.getByTestId('device-ip-panel')).toBeVisible();
+    // The test browser connects from this machine, an address with no public place.
+    await expect(page.getByTestId('device-ip-location')).toHaveText('Private network');
 
     await page.getByTestId('trace-toggle').click();
     await expect(page.getByTestId('agent-trace-panel')).toBeVisible();

@@ -1,3 +1,4 @@
+import { DeviceIpSnapshotSchema, type DeviceIpSnapshot } from '@openkyc/core';
 import type { checks, evidence } from '@openkyc/db';
 
 type CheckRow = typeof checks.$inferSelect;
@@ -6,6 +7,20 @@ type EvidenceRow = typeof evidence.$inferSelect;
 /** Checks as a reviewer reads them: what each found, opened with the tenant's key. */
 export const openChecks = (rows: CheckRow[], open: (sealed: string) => Record<string, unknown>) =>
   rows.map(({ encryptedData, ...check }) => ({ ...check, data: encryptedData ? open(encryptedData) : {} }));
+
+/**
+ * The device report a reviewer reads: the investigation's, which measured the distances to the
+ * document and the address, or the one taken when the applicant submitted, before any run.
+ */
+export function shownDeviceReport(
+  opened: ReadonlyArray<{ kind: string; data: Record<string, unknown> }>,
+  submitted: DeviceIpSnapshot | undefined,
+): DeviceIpSnapshot | null {
+  const investigated = DeviceIpSnapshotSchema.safeParse(
+    opened.find((check) => check.kind === 'device_ip')?.data['report'],
+  );
+  return investigated.success ? investigated.data : (submitted ?? null);
+}
 
 /**
  * Evidence as a client sees it in a list. Sealed details are read one item at a time, where each read
