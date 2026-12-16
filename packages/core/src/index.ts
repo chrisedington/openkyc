@@ -21,6 +21,7 @@ export * from './workflow.ts';
 export * from './countries.ts';
 export * from './policy.ts';
 export * from './matching.ts';
+export * from './address-proof.ts';
 export * from './device-ip.ts';
 export * from './outbound-address.ts';
 export * from './security.ts';
