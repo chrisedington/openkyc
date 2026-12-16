@@ -176,6 +176,14 @@ Database migrations are versioned and run when `web` or `worker` starts, one pro
 
 Each migration runs once. A failed migration stops the container from starting; it does not run half-applied.
 
+Migration 0026 allows one saved row per provider in a workspace. It can stop with `could not create unique index "provider_configs_tenant_provider_key"`. That means a provider was saved twice, and both copies are turned on or hold a key. The migration cannot read keys, so it cannot tell which copy works. The error names the workspace, family and provider. List the copies:
+
+```sh
+docker compose exec postgres psql -U openkyc openkyc -c "SELECT id, enabled, encrypted_credentials IS NOT NULL AS has_key, updated_at FROM provider_configs WHERE tenant_id = '<workspace>' AND family = '<family>' AND provider = '<provider>'"
+```
+
+Delete the copy you do not want with `DELETE FROM provider_configs WHERE id = '<id>'`, then start again with `docker compose up -d`. If you cannot tell which key works, keep either one and enter the key again on the Providers page.
+
 ## Backups and key rotation
 
 - Back up Postgres (`docker compose exec postgres pg_dump -U openkyc openkyc`) and the evidence store together. The store is the `evidence_storage` volume, or your S3 bucket. A database without its files, or files without the database, cannot be restored on their own.
