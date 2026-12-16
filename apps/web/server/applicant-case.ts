@@ -19,6 +19,24 @@ export class ApplicantDocumentLimitError extends Error {
   }
 }
 
+export async function applicantUploadLimitReached(
+  tx: TenantTx,
+  found: ApplicantCase,
+  slot: string,
+): Promise<boolean> {
+  const [count] = await tx
+    .select({ n: sql<number>`count(*)` })
+    .from(evidence)
+    .where(
+      and(
+        eq(evidence.caseId, found.id),
+        eq(evidence.tenantId, found.tenantId),
+        sql`${evidence.metadata}->>'slot' = ${slot}`,
+      ),
+    );
+  return Number(count?.n ?? 0) >= MAX_UPLOADS_PER_SLOT;
+}
+
 /** The case a hosted-flow link belongs to, found by the hash of its token. */
 export async function resolveApplicantCase(
   runtime: DbRuntime,
@@ -51,19 +69,8 @@ export async function storeApplicantEvidence(
 ): Promise<string> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${found.id}))`);
   const slot = details.metadata['slot'];
-  if (typeof slot === 'string') {
-    const [count] = await tx
-      .select({ n: sql<number>`count(*)` })
-      .from(evidence)
-      .where(
-        and(
-          eq(evidence.caseId, found.id),
-          eq(evidence.tenantId, found.tenantId),
-          sql`${evidence.metadata}->>'slot' = ${slot}`,
-        ),
-      );
-    if (Number(count?.n ?? 0) >= MAX_UPLOADS_PER_SLOT) throw new ApplicantDocumentLimitError();
-  }
+  if (typeof slot === 'string' && (await applicantUploadLimitReached(tx, found, slot)))
+    throw new ApplicantDocumentLimitError();
 
   const dek = await getOrCreateTenantDek(tx, runtime.crypto, found.tenantId);
   const id = `ev_${randomUUID().slice(0, 12)}`;
