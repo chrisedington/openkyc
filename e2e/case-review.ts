@@ -93,13 +93,15 @@ async function browseThePhotos(page: Page): Promise<void> {
   const documentPhoto = page
     .getByTestId('identity-document')
     .locator('[data-testid^="open-evidence-photo-"]');
-  await documentPhoto.first().click();
+  // The applicant sent one passport photo, then the camera took three selfies.
+  await expect(documentPhoto).toHaveCount(1);
+  await documentPhoto.click();
   await expect(page.getByRole('dialog', { name: 'Identity document · front' })).toBeVisible();
   await expect(page.getByTestId('evidence-lightbox-close')).toBeFocused();
   await expect(position).toHaveText(/^1 of \d+$/);
   const total = Number((await position.textContent())?.split(' of ')[1]);
   expect(total, 'the document photo and the three selfies').toBeGreaterThanOrEqual(4);
-  await expect(previous).toBeDisabled();
+  await expect(previous).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByTestId('evidence-lightbox-open-original')).toHaveAttribute(
     'href',
     /\/api\/v1\/cases\/[^/]+\/evidence\/[^/]+\/file$/,
@@ -121,7 +123,7 @@ async function browseThePhotos(page: Page): Promise<void> {
     await expect(position).toHaveText(`${n} of ${total}`);
   }
   // The last photo is the end: next says so, and the arrow key stays put.
-  await expect(next).toBeDisabled();
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('ArrowRight');
   await expect(position).toHaveText(`${total} of ${total}`);
   // The case's shortcuts wait while the viewer has the keyboard.
@@ -129,7 +131,7 @@ async function browseThePhotos(page: Page): Promise<void> {
   await expect(page.getByTestId('decision-composer')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(viewer).toBeHidden();
-  await expect(documentPhoto.first()).toBeFocused();
+  await expect(documentPhoto).toBeFocused();
 
   // On a phone the viewer fills the screen.
   await page.setViewportSize({ width: 390, height: 844 });
