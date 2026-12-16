@@ -123,4 +123,26 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(menu).not.toContainText('Duarte');
     await context.close();
   });
+
+  test('a sign-in code for someone with an authenticator app goes on to ask for it', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    // Answered as the server answers someone who has turned the app on.
+    await page.route('**/api/auth/email-otp/send-verification-otp', (route) =>
+      route.fulfill({ json: { success: true } }),
+    );
+    await page.route('**/api/auth/sign-in/email-otp', (route) =>
+      route.fulfill({ json: { twoFactorRedirect: true, twoFactorMethods: ['totp'] } }),
+    );
+    await page.goto('/login');
+    await page.getByTestId('login-email-input').fill('ines.duarte@example.com');
+    await page.getByTestId('login-otp-submit').click();
+    await page.getByTestId('login-otp-input').fill('123456');
+    await page.getByTestId('login-otp-submit').click();
+    await expect(page.getByTestId('totp-code-input')).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByTestId('login-info')).toHaveCount(0);
+    await maybeShot(page, 'login-code-then-authenticator.png', { fullPage: false });
+    await context.close();
+  });
 });

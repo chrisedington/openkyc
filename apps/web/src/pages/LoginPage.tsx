@@ -58,20 +58,31 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     }
   };
 
+  // A first factor, a code or a password, signs in, or asks for the authenticator app when it is on.
+  const signedIn = (data: unknown) => {
+    if (typeof data === 'object' && data !== null && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
+      // The note about where the emailed code went belongs to the step just finished.
+      setInfo('');
+      setMode('2fa');
+      return;
+    }
+    onAuthenticated();
+    navigate(next);
+  };
+
   const handleVerifyOtp = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      const { error: verErr } = await authClient.signIn.emailOtp({
+      const { data, error: verErr } = await authClient.signIn.emailOtp({
         email: email.trim().toLowerCase(),
         otp: otpCode.trim(),
       });
       if (verErr) {
         setError(verErr.message ?? 'Invalid or expired code.');
       } else {
-        onAuthenticated();
-        navigate(next);
+        signedIn(data);
       }
     } finally {
       setBusy(false);
@@ -89,11 +100,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
       });
       if (signErr) {
         setError(signErr.message ?? 'Invalid email or password.');
-      } else if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
-        setMode('2fa');
       } else {
-        onAuthenticated();
-        navigate(next);
+        signedIn(data);
       }
     } finally {
       setBusy(false);
