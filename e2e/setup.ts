@@ -4,6 +4,7 @@ import { assessReadiness } from '../packages/core/src/readiness.ts';
 import type { ModelPlan } from '../packages/core/src/providers.ts';
 import { expectAccessible } from './accessibility.ts';
 import { maybeShot } from './helpers.ts';
+import { importListFromConsole } from './lists.ts';
 
 const CARD = '[data-testid="setup-card"]';
 
@@ -35,7 +36,7 @@ async function expectCardAccessible(page: Page, who: string): Promise<void> {
  * opened, lists what each check uses and how to change it, and the New verification dialog warns
  * without stopping anyone. Providers says the lists are empty and links to where keys are made.
  */
-export async function expectSetupBeforeScreening(page: Page): Promise<void> {
+async function expectSetupBeforeScreening(page: Page): Promise<void> {
   await casesWithReadiness(page);
   const card = page.getByTestId('setup-card');
   await expect(card).toBeVisible();
@@ -178,7 +179,7 @@ async function asInProduction(page: Page): Promise<void> {
 }
 
 /** Once a list is imported, screening has a source: the card and the warning go. */
-export async function expectSetupDoneOnceScreening(page: Page): Promise<void> {
+async function expectSetupDoneOnceScreening(page: Page): Promise<void> {
   await casesWithReadiness(page);
   await expect(page.getByTestId('setup-card')).toHaveCount(0);
   await page.getByTestId('new-case-button').click();
@@ -256,4 +257,13 @@ export async function cloudWorkspaceSetsUpScreening(page: Page): Promise<void> {
   await page.setViewportSize({ width: 390, height: 844 });
   await maybeShot(page, 'cloud-case-not-set-up-mobile.png', { fullPage: false });
   if (size) await page.setViewportSize(size);
+}
+
+/** The checklist before any screening source, the fixture sanctions list imported, then the checklist done. */
+export async function screeningListCompletesSetup(page: Page): Promise<void> {
+  await expectSetupBeforeScreening(page);
+  await importListFromConsole(page, 'EU Consolidated Sanctions (Fixture)', [
+    '1001,Daniel Reyes,individual,EU-FIXTURE-LIST,CO,1961',
+  ]);
+  await expectSetupDoneOnceScreening(page);
 }
