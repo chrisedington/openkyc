@@ -328,9 +328,9 @@ export function assessReadiness(input: ReadinessInput): CheckReadiness[] {
       businessOnly: false,
       operator: false,
       state: 'person',
-      source: 'A person',
+      source: 'A person, with what the server reads first',
       reason:
-        'A person reviews each one on the case. On an ID card with a barcode and no machine-readable zone, the barcode is read and its ID number compared with the application, and a person still checks the front and the portrait.',
+        "A proof of address sent as a PDF is read on the server, and the case says whether it states the applicant's name, the address the business sent and a recent date. A person confirms it, unless the policy counts that reading as a pass. A photo or scan is checked by a person. On an ID card with a barcode and no machine-readable zone, the barcode is read and its ID number compared with the application, and a person still checks the front and the portrait.",
       action: null,
     },
   ];
