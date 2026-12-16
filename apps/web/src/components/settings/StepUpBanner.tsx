@@ -1,7 +1,7 @@
 import { Lock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router';
 import { ApiError, confirmIdentity } from '../../lib/api.ts';
+import { SignInAgainButton } from '../SignInAgainButton.tsx';
 
 /**
  * Brings the banner into view and focuses its first control: the password box, or for someone
@@ -32,8 +32,6 @@ export function StepUpBanner({
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; signInAgain: boolean } | null>(null);
-  const location = useLocation();
-  const navigate = useNavigate();
 
   const confirm = async (withPassword: string | null) => {
     setPending(true);
@@ -120,18 +118,10 @@ export function StepUpBanner({
         >
           <span>{error.message}</span>
           {error.signInAgain && (
-            <button
-              type="button"
-              data-testid="step-up-sign-in-again"
-              // The session in use stays until a new sign-in replaces it, so someone whose code does
-              // not arrive can still use the console.
-              onClick={() =>
-                navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`)
-              }
+            <SignInAgainButton
+              testId="step-up-sign-in-again"
               className="btn-press rounded-lg bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-800"
-            >
-              Sign in again
-            </button>
+            />
           )}
         </div>
       )}
