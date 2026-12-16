@@ -2,11 +2,16 @@ import { correctMrzOcr, type MrzCorrection } from '@openkyc/core';
 import sharp from 'sharp';
 import { createWorker, PSM, type Line, type Worker } from 'tesseract.js';
 import type { NormalisedImage } from './image.ts';
+import { straightenedCrop } from './mrz-crop.ts';
+import { mrzZoneLines } from './mrz-lines.ts';
 import { MODEL_REGISTRY, modelsDir, verifiedModel } from './models-registry.ts';
 
 const WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
 /** Tilts tried in turn: a phone photo of a page is rarely level. */
 const ANGLES = [0, -5, 5, -10, 10];
+/** Then the page turned a quarter each way, as a passport lying sideways in an upright photo is,
+ * and upside down. */
+const TURNS = [90, 270, 180];
 
 let workerPromise: Promise<Worker> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
@@ -33,56 +38,62 @@ function serialised<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-const looksLikeMrz = (text: string) => {
-  const compact = text.replace(/\s/g, '');
-  return compact.length >= 25 && (compact.match(/</g) ?? []).length >= 2;
-};
-
 export interface MrzRead extends MrzCorrection {
   /** The lines as OCR returned them, before correction. */
   rawLines: string[];
 }
 
 /**
- * Reads the machine-readable zone from a photo of a passport or ID card. A first pass finds lines
- * that look like an MRZ; the second crops them with a margin, straightens them by their baseline,
- * enlarges them and reads them as one block. Returns null when no MRZ could be read.
+ * Reads the machine-readable zone from a photo of a passport or ID card. A first pass finds the
+ * zone's lines; the second crops them with a margin, straightens them by their baseline, enlarges
+ * them and reads them as one block. Returns null when no MRZ could be read.
  */
 export function readMrz(image: NormalisedImage): Promise<MrzRead | null> {
   return serialised(async () => {
     const ocr = await worker();
     const base = sharp(image).rotate().greyscale().normalise();
-    for (const angle of ANGLES) {
-      const page = await base
-        .clone()
-        .rotate(angle, { background: '#888' })
-        .toBuffer({ resolveWithObject: true });
+    // Sharp applies one rotation per pipeline, so a turn is made before the rest.
+    const pages = [
+      ...ANGLES.map(
+        (angle) => () =>
+          base.clone().rotate(angle, { background: '#888' }).toBuffer({ resolveWithObject: true }),
+      ),
+      ...TURNS.map(
+        (turn) => async () =>
+          sharp(await sharp(image).rotate(turn).toBuffer())
+            .greyscale()
+            .normalise()
+            .toBuffer({ resolveWithObject: true }),
+      ),
+    ];
+    for (const render of pages) {
+      const page = await render();
       await ocr.setParameters({ tessedit_char_whitelist: WHITELIST, tessedit_pageseg_mode: PSM.AUTO });
       const first = await ocr.recognize(page.data, {}, { blocks: true });
       const lines: Line[] = (first.data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines));
-      const mrz = lines.filter((l) => looksLikeMrz(l.text));
+      const mrz = mrzZoneLines(lines);
       if (mrz.length < 2) continue;
 
       const x0 = Math.min(...mrz.map((l) => l.bbox.x0));
       const y0 = Math.min(...mrz.map((l) => l.bbox.y0));
       const x1 = Math.max(...mrz.map((l) => l.bbox.x1));
       const y1 = Math.max(...mrz.map((l) => l.bbox.y1));
-      const left = Math.max(0, Math.round(x0 - (x1 - x0) * 0.04));
-      const top = Math.max(0, Math.round(y0 - (y1 - y0) * 0.35));
-      const width = Math.min(page.info.width - left, Math.round((x1 - x0) * 1.08));
-      const height = Math.min(page.info.height - top, Math.round((y1 - y0) * 1.7));
       const slope =
         mrz.reduce(
           (s, l) => s + (l.baseline.y1 - l.baseline.y0) / Math.max(1, l.baseline.x1 - l.baseline.x0),
           0,
         ) / mrz.length;
-      const crop = await sharp(page.data)
-        .extract({ left, top, width, height })
-        .rotate((-Math.atan(slope) * 180) / Math.PI, { background: '#fff' })
-        .resize({ width: 1800 })
-        .normalise()
-        .sharpen()
-        .toBuffer();
+      const crop = await straightenedCrop(
+        { data: page.data, width: page.info.width, height: page.info.height },
+        {
+          left: x0 - (x1 - x0) * 0.04,
+          top: y0 - (y1 - y0) * 0.35,
+          width: (x1 - x0) * 1.08,
+          height: (y1 - y0) * 1.7,
+        },
+        (-Math.atan(slope) * 180) / Math.PI,
+      );
+      if (!crop) continue;
 
       await ocr.setParameters({
         tessedit_char_whitelist: WHITELIST,
