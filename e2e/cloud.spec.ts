@@ -147,6 +147,28 @@ test.describe.serial('Cloud sign-up', () => {
     await page.getByTestId('two-factor-use-recovery').click();
     await expect(page.getByLabel('Recovery code')).toBeVisible();
     await maybeShot(page, 'login-code-then-recovery.png', { fullPage: false });
+
+    // A code that cannot reach the server says so, and the step can be tried again.
+    let checks = 0;
+    await page.route('**/api/auth/two-factor/verify-backup-code', (route) => {
+      checks += 1;
+      return route.abort('internetdisconnected');
+    });
+    await page.getByTestId('totp-code-input').fill('abcde-fghij');
+    await page.getByTestId('totp-submit-button').click();
+    await expect(page.getByTestId('login-error')).toContainText('could not be checked');
+    await expect(page.getByTestId('totp-submit-button')).toBeEnabled();
+    expect(checks).toBe(1);
+
+    // Once another tab has signed the browser in, the code is not sent: it would be checked
+    // against that session instead, and a recovery code spent on it.
+    await page.route('**/api/auth/get-session', (route) =>
+      route.fulfill({ json: { session: { id: 'ses_other' }, user: { id: 'usr_other' } } }),
+    );
+    await page.getByTestId('totp-submit-button').click();
+    await expect(page.getByTestId('login-error')).toContainText('Another tab signed this browser in');
+    expect(checks).toBe(1);
+    await maybeShot(page, 'login-second-step-already-signed-in.png', { fullPage: false });
     await context.close();
   });
 });
