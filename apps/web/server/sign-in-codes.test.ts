@@ -5,6 +5,7 @@ import { APIError } from 'better-auth/api';
 import { LogMailAdapter } from '@openkyc/adapters';
 import { invitations, users, verifications } from '@openkyc/db';
 import { CLIENT_IP_HEADER } from './auth.ts';
+import { codeDelivery, loadServerConfig } from './config.ts';
 import { CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, CODES_PER_ADDRESS_PER_HOUR } from './signup-policy.ts';
 import { createTestServer, type TestServer } from './test-harness.ts';
 
@@ -318,4 +319,30 @@ describe('sign-in codes where anyone may sign up', () => {
     await askForCode(t, 'ana.silva@example.com');
     expect(codesTo(t, 'ana.silva@example.com')).toBe(1);
   });
+});
+
+describe('how a server delivers sign-in codes', () => {
+  const production = {
+    APP_ENV: 'production',
+    APP_URL: 'https://verify.example.com',
+    BETTER_AUTH_SECRET: 'a-very-long-unique-random-production-secret-string-0002',
+    OPENKYC_MASTER_KEY: Buffer.alloc(32, 9).toString('base64'),
+    DATABASE_URL: 'postgres://openkyc:unused@127.0.0.1:5439/unused',
+  };
+
+  it('by email with a mail server, in the log only outside production, and not at all otherwise', () => {
+    expect(codeDelivery(loadServerConfig({ ...production, SMTP_HOST: 'smtp.example.com' }))).toBe('email');
+    expect(codeDelivery(loadServerConfig({ ...production, APP_ENV: 'development' }))).toBe('log');
+    expect(codeDelivery(loadServerConfig(production))).toBe('none');
+  });
+
+  it('is what the sign-in page is told', async () => {
+    const t = await createTestServer();
+    try {
+      const status = (await (await t.request('/api/setup/status')).json()) as { codeDelivery?: string };
+      expect(status.codeDelivery).toBe('log');
+    } finally {
+      await t.close();
+    }
+  }, 60_000);
 });

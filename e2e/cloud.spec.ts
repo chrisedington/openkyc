@@ -148,4 +148,23 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(menu).not.toContainText('Duarte');
     await context.close();
   });
+
+  test('a server that cannot deliver sign-in codes says so, and opens on the password', async ({ page }) => {
+    // As a production server with no mail server answers: its log never shows a code either.
+    await page.route('**/api/setup/status', async (route) => {
+      const response = await route.fetch();
+      const status = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({
+        response,
+        json: { ...status, claimed: true, codeDelivery: 'none', passwordLoginEnabled: true },
+      });
+    });
+    await page.goto('/login');
+    await expect(page.getByTestId('login-password-input')).toBeVisible();
+    await page.getByTestId('tab-email-code').click();
+    await expect(page.getByTestId('login-no-codes')).toContainText('no mail server is set up');
+    await expect(page.getByTestId('login-no-codes')).toContainText('Sign in with your password');
+    await expect(page.getByTestId('login-email-input')).toHaveCount(0);
+    await maybeShot(page, 'login-no-codes.png', { fullPage: false });
+  });
 });

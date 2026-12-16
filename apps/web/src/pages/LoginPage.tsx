@@ -23,10 +23,14 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // A production server with no mail server cannot deliver a code, and its log never shows one.
+  const noCodes = status?.codeDelivery === 'none';
+
   useEffect(() => {
     apiFetch<SetupStatus>('/api/setup/status')
       .then((s) => {
         setStatus(s);
+        if (s.codeDelivery === 'none' && s.passwordLoginEnabled) setMode('password');
         // The operator claims a cloud server from the setup link; visitors sign up meanwhile.
         if (!s.claimed && !s.signUpOpen) navigate('/setup');
       })
@@ -50,8 +54,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
         if (otpErr.status === 429) setOtpSent(true);
       } else {
         setInfo(
-          status?.mailTransport === 'log-mail'
-            ? '6-digit code generated. Check your server console output (MAIL_TRANSPORT=log).'
+          status?.codeDelivery === 'log'
+            ? 'A 6-digit code was made. No mail server is set up, so it is in the server log.'
             : otpSent
               ? 'Asked again. If this address can sign in here, its code is on the way.'
               : 'If this address can sign in here, a 6-digit code is on its way. It can take a minute, so check spam too.',
@@ -245,7 +249,16 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
               </div>
             )}
 
-            {mode === 'otp' || creating ? (
+            {(mode === 'otp' || creating) && noCodes ? (
+              <p
+                data-testid="login-no-codes"
+                className="mt-5 rounded-lg bg-ink-50 px-3 py-2.5 text-[13px] leading-relaxed text-ink-600"
+              >
+                This server cannot send sign-in codes, because no mail server is set up.{' '}
+                {status?.passwordLoginEnabled && !creating ? 'Sign in with your password, or ask' : 'Ask'}{' '}
+                whoever runs it to set up email.
+              </p>
+            ) : mode === 'otp' || creating ? (
               <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} className="mt-5 space-y-4">
                 <div>
                   <label className="block text-[12px] font-medium text-ink-700" htmlFor="otp-email">
