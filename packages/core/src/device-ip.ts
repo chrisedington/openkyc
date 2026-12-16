@@ -19,19 +19,49 @@ export const DeviceIpSnapshotSchema = z.object({
   isp: z.string().optional(),
   isPrivateIp: z.boolean().default(false),
   isVpnOrTor: z.boolean().default(false),
+  /** Whether any source of VPN, proxy and Tor addresses was asked. When false, isVpnOrTor says nothing. */
+  vpnChecked: z.boolean().optional(),
   isDataCenter: z.boolean().default(false),
   isEmulatorOrHeadless: z.boolean().default(false),
   distanceToDocumentKm: z.number().nullable().default(null),
   distanceToAddressKm: z.number().nullable().default(null),
   duplicateFingerprintCaseIds: z.array(z.string()).default([]),
   duplicateIpCaseIds: z.array(z.string()).default([]),
-  /** A configured IP lookup service did not answer, so VPN and location checks did not run. */
-  ipLookupFailed: z.boolean().optional(),
+  /** Whether the address was placed: absent on reports taken before addresses were looked up. */
+  locationStatus: z.enum(['found', 'not_found', 'private', 'unavailable']).optional(),
+  /** The database that placed it, which a page showing the place must credit. */
+  locationSource: z.string().optional(),
   riskPoints: z.number().min(0).max(100).default(0),
   warnings: z.array(z.string()).default([]),
   capturedAt: z.string(),
 });
 export type DeviceIpSnapshot = z.infer<typeof DeviceIpSnapshotSchema>;
+
+/** Where an address was placed, kept from the first lookup so a later run agrees with it. */
+export type DeviceIpPlace = Pick<
+  DeviceIpSnapshot,
+  | 'countryCode'
+  | 'region'
+  | 'city'
+  | 'latitude'
+  | 'longitude'
+  | 'asn'
+  | 'isp'
+  | 'locationStatus'
+  | 'locationSource'
+>;
+
+export function placeOf(report: DeviceIpSnapshot): DeviceIpPlace {
+  const { countryCode, region, city, latitude, longitude, asn, isp, locationStatus, locationSource } = report;
+  return { countryCode, region, city, latitude, longitude, asn, isp, locationStatus, locationSource };
+}
+
+/** Networks run by hosting companies, where a person applying from home or a phone rarely is. */
+const DATA_CENTRE_NETWORK =
+  /\b(amazon|google cloud|google llc|digitalocean|hetzner|ovh|linode|akamai connected cloud|vultr|choopa|contabo|scaleway|oracle cloud)\b/i;
+
+export const isDataCentreNetwork = (network: string | undefined): boolean =>
+  network !== undefined && DATA_CENTRE_NETWORK.test(network);
 
 export function parseUserAgent(ua: string): {
   browser: string;
@@ -113,9 +143,13 @@ export function haversineDistanceKm(
   return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))));
 }
 
-const COUNTRY_CENTROIDS: Record<string, { lat: number; lon: number }> = {
+type Point = { lat: number; lon: number };
+
+// A document's zone names its country in alpha-3, which is deliberately not matched here: a
+// document from another country than the connection would raise a finding on every case of a
+// person living abroad, and whether it should is not yet decided.
+const COUNTRIES: Record<string, Point> = {
   GB: { lat: 54.0, lon: -2.0 },
-  UK: { lat: 54.0, lon: -2.0 },
   US: { lat: 39.8, lon: -98.5 },
   NL: { lat: 52.1, lon: 5.3 },
   DE: { lat: 51.2, lon: 10.4 },
@@ -130,9 +164,35 @@ const COUNTRY_CENTROIDS: Record<string, { lat: number; lon: number }> = {
   CH: { lat: 46.8, lon: 8.2 },
 };
 
-export function countryCentroid(code: string | undefined): { lat: number; lon: number } | null {
+/** The alpha-2 code for a listed country, written as alpha-2 or the common UK. */
+function listedCountry(code: string | undefined): string | null {
   if (!code) return null;
-  return COUNTRY_CENTROIDS[code.toUpperCase()] ?? null;
+  const upper = code.toUpperCase() === 'UK' ? 'GB' : code.toUpperCase();
+  return upper in COUNTRIES ? upper : null;
+}
+
+/**
+ * How far the IP address is from a country: none when it is in that country, else from the
+ * address's point (or its country's middle) to the middle of the other. Null when either is unknown.
+ * The other side is only ever known as a country, so a person in Perth with an Australian address
+ * is 0 km away, not the 1,900 km from Perth to the middle of Australia.
+ */
+export function distanceToCountryKm(
+  ip: { countryCode?: string; latitude?: number; longitude?: number },
+  country: string | undefined,
+): number | null {
+  const other = listedCountry(country);
+  const target = other ? COUNTRIES[other] : undefined;
+  if (!other || !target) return null;
+  const ipCountry = listedCountry(ip.countryCode) ?? ip.countryCode?.toUpperCase();
+  if (ipCountry === other) return 0;
+  const from: Point | undefined =
+    ip.latitude !== undefined && ip.longitude !== undefined
+      ? { lat: ip.latitude, lon: ip.longitude }
+      : ipCountry
+        ? COUNTRIES[ipCountry]
+        : undefined;
+  return from ? haversineDistanceKm(from, target) : null;
 }
 
 type DeviceIpSignals = Omit<DeviceIpSnapshot, 'riskPoints' | 'warnings'>;
@@ -187,13 +247,23 @@ const DEVICE_IP_RULES: ReadonlyArray<{
     applies: (s) => !s.isPrivateIp && s.duplicateIpCaseIds.length >= 3,
     warning: (s) => `Public IP seen across ${s.duplicateIpCaseIds.length} other cases.`,
   },
-  {
-    code: 'PROVIDER_UNREACHABLE',
-    riskPoints: 0,
-    applies: (s) => s.ipLookupFailed === true,
-    warning: () => 'The IP lookup service did not answer, so VPN and location checks did not run.',
-  },
 ];
+
+/** Where a session came from, in the few words a check's one-line summary has room for. */
+export function sessionOrigin(report: DeviceIpSnapshot): string {
+  switch (report.locationStatus) {
+    case 'found': {
+      const where = [report.city, report.countryCode].filter(Boolean).join(', ');
+      return where ? `IP in ${where}` : 'IP located';
+    }
+    case 'private':
+      return 'private network';
+    case 'not_found':
+      return 'IP not in the location database';
+    default:
+      return 'IP not located';
+  }
+}
 
 export function evaluateDeviceIpRisk(snapshot: DeviceIpSignals): DeviceIpSnapshot {
   const found = DEVICE_IP_RULES.filter((rule) => rule.applies(snapshot));

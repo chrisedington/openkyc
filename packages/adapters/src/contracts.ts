@@ -1,4 +1,4 @@
-import type { DeviceIpSnapshot } from '@openkyc/core';
+import type { DeviceIpPlace, DeviceIpSnapshot } from '@openkyc/core';
 
 export type AdapterFamily =
   | 'registry'
@@ -205,19 +205,23 @@ export interface ModelAdapter {
   }): Promise<{ headline: string; notes: string[] }>;
 }
 
+export interface DeviceIpInput {
+  ipAddress: string;
+  userAgent: string;
+  fingerprintHash?: string;
+  timezone?: string;
+  language?: string;
+  documentCountry?: string;
+  addressCountry?: string;
+  duplicateFingerprintCaseIds?: string[];
+  duplicateIpCaseIds?: string[];
+  /** The place found when the applicant submitted, reused rather than looked up again. */
+  placed?: DeviceIpPlace;
+}
+
 export interface DeviceIpAdapter {
   readonly descriptor: AdapterDescriptor;
-  analyze(input: {
-    ipAddress: string;
-    userAgent: string;
-    fingerprintHash?: string;
-    timezone?: string;
-    language?: string;
-    documentCountry?: string;
-    addressCountry?: string;
-    duplicateFingerprintCaseIds?: string[];
-    duplicateIpCaseIds?: string[];
-  }): Promise<DeviceIpSnapshot>;
+  analyze(input: DeviceIpInput): Promise<DeviceIpSnapshot>;
 }
 
 export interface StorageAdapter {

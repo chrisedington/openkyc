@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import {
   BuiltinDeviceIpAdapter,
+  sharedIpLocator,
   FixtureRegistryAdapter,
   FranceEntreprisesAdapter,
   GleifAdapter,
@@ -384,7 +385,7 @@ export function registerApplicantRoutes(
           ).map((r) => r.caseId)
         : [];
 
-      const report = await new BuiltinDeviceIpAdapter().analyze({
+      const report = await new BuiltinDeviceIpAdapter({ locator: sharedIpLocator() }).analyze({
         ipAddress,
         userAgent,
         fingerprintHash: fp,

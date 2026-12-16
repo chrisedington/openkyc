@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, Globe, Laptop, MapPin, Shield, Wifi } from 'lucide-react';
 import type { DeviceIpSnapshot } from '@openkyc/core/browser';
 import { StatusChip } from '../StatusChip.tsx';
+import { distanceText, networkText, placeText } from './device-place.ts';
 
 export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
   if (!report) {
@@ -11,16 +12,25 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
     );
   }
 
-  const signals = [
+  const place = placeText(report);
+  const signals: {
+    label: string;
+    flagged: boolean;
+    checked?: boolean;
+    safeText: string;
+    riskText: string;
+  }[] = [
     {
       label: 'VPN / Proxy / Tor',
       flagged: report.isVpnOrTor,
+      checked: report.isVpnOrTor || report.vpnChecked === true,
       safeText: 'Not detected',
       riskText: 'Detected',
     },
     {
       label: 'Data center / Hosting ASN',
       flagged: report.isDataCenter,
+      checked: report.isDataCenter || report.isp !== undefined,
       safeText: 'Residential / ISP',
       riskText: 'Cloud / Hosting',
     },
@@ -48,7 +58,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
           </div>
           <p className="mt-2 font-mono text-[16px] font-semibold text-ink-950 tabular">{report.ipAddress}</p>
           <p className="mt-1 text-[12px] text-ink-500">
-            {report.isp ?? (report.isPrivateIp ? 'Private / local network' : 'Public ISP')}
+            {networkText(report)}
             {report.asn ? ` · ${report.asn}` : ''}
           </p>
         </div>
@@ -58,14 +68,46 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
             <Globe size={14} strokeWidth={1.75} />
             <span className="font-mono text-[10.5px] uppercase tracking-wider">Geolocation</span>
           </div>
-          <p className="mt-2 text-[16px] font-semibold text-ink-950">
-            {[report.city, report.region, report.countryCode].filter(Boolean).join(', ') ||
-              'Location unmapped'}
+          <p
+            className={`mt-2 text-[16px] font-semibold ${place.known ? 'text-ink-950' : 'text-ink-600'}`}
+            data-testid="device-ip-location"
+          >
+            {place.headline}
           </p>
+          {place.note ? (
+            <p
+              className="mt-1 text-[12px] leading-relaxed text-ink-500"
+              data-testid="device-ip-location-note"
+            >
+              {place.note}
+              {place.command ? (
+                <>
+                  {' '}
+                  <code className="rounded bg-ink-100 px-1 py-0.5 font-mono text-[11px] text-ink-700">
+                    {place.command}
+                  </code>
+                  .
+                </>
+              ) : null}
+            </p>
+          ) : null}
           <p className="mt-1 text-[12px] text-ink-500">
             Timezone: <span className="font-mono">{report.timezone ?? '—'}</span> · Lang:{' '}
             <span className="font-mono">{report.language ?? '—'}</span>
           </p>
+          {place.creditDbIp ? (
+            <p className="mt-2 text-[11px] text-ink-500">
+              <a
+                href="https://db-ip.com"
+                target="_blank"
+                rel="noreferrer"
+                className="underline decoration-ink-300 underline-offset-2 transition-colors hover:text-ink-700"
+                data-testid="device-ip-location-credit"
+              >
+                IP geolocation by DB-IP
+              </a>
+            </p>
+          ) : null}
         </div>
 
         <div className="surface-card p-4">
@@ -97,13 +139,19 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
             {signals.map((sig) => (
               <div key={sig.label} className="flex items-center justify-between px-4 py-3">
                 <span className="text-ink-700">{sig.label}</span>
-                <StatusChip
-                  tone={sig.flagged ? 'review' : 'approved'}
-                  size="xs"
-                  icon={sig.flagged ? <AlertTriangle size={11} /> : <CheckCircle2 size={11} />}
-                >
-                  {sig.flagged ? sig.riskText : sig.safeText}
-                </StatusChip>
+                {sig.checked === false ? (
+                  <StatusChip tone="neutral" size="xs">
+                    Not checked
+                  </StatusChip>
+                ) : (
+                  <StatusChip
+                    tone={sig.flagged ? 'review' : 'approved'}
+                    size="xs"
+                    icon={sig.flagged ? <AlertTriangle size={11} /> : <CheckCircle2 size={11} />}
+                  >
+                    {sig.flagged ? sig.riskText : sig.safeText}
+                  </StatusChip>
+                )}
               </div>
             ))}
           </div>
@@ -117,17 +165,13 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
             <div className="rounded-xl bg-ink-50 p-3.5">
               <p className="text-[11.5px] text-ink-500">IP ↔ Document country</p>
               <p className="mt-1 font-mono text-[18px] font-semibold text-ink-950 tabular">
-                {report.distanceToDocumentKm !== null
-                  ? `${report.distanceToDocumentKm.toLocaleString()} km`
-                  : '—'}
+                {distanceText(report.distanceToDocumentKm)}
               </p>
             </div>
             <div className="rounded-xl bg-ink-50 p-3.5">
               <p className="text-[11.5px] text-ink-500">IP ↔ Declared address</p>
               <p className="mt-1 font-mono text-[18px] font-semibold text-ink-950 tabular">
-                {report.distanceToAddressKm !== null
-                  ? `${report.distanceToAddressKm.toLocaleString()} km`
-                  : '—'}
+                {distanceText(report.distanceToAddressKm)}
               </p>
             </div>
           </div>

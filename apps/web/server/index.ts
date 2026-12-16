@@ -1,8 +1,11 @@
 import { serve } from '@hono/node-server';
+import { sharedIpLocator } from '@openkyc/adapters';
 import { createServer } from './app.ts';
 
 async function main(): Promise<void> {
   const { app, config, setupLink } = await createServer();
+  // Read now, so the first applicant does not wait for the databases to load.
+  const ipLocation = sharedIpLocator().open();
 
   const bunRuntime = (
     globalThis as { Bun?: { serve: (opts: { port: number; fetch: typeof app.fetch }) => void } }
@@ -20,8 +23,15 @@ async function main(): Promise<void> {
       deploymentMode: config.deploymentMode,
       appEnv: config.appEnv,
       runtime: bunRuntime ? 'bun' : 'node',
+      ipLocation: ipLocation ?? 'not installed',
     }),
   );
+
+  if (!ipLocation) {
+    console.warn(
+      '\nNo IP location database is installed, so case pages cannot say where applicants connected from.\nRun `pnpm ip-data:fetch` and restart. The Docker image includes it.\n',
+    );
+  }
 
   if (config.appEnv === 'production' && !config.appUrl.startsWith('https://')) {
     console.warn(

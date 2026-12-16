@@ -34,7 +34,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "brand": "node brand/scripts/build.mjs",
-    "models:fetch": "pnpm --filter @openkyc/vision models:fetch"
+    "models:fetch": "pnpm --filter @openkyc/vision models:fetch",
+    "ip-data:fetch": "pnpm --filter @openkyc/adapters ip-data:fetch"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

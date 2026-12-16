@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
   FixtureMediaAdapter,
   LocalSanctionsAdapter,
@@ -404,27 +403,6 @@ describe('questionnaire and device reason codes', () => {
     expectEveryNonPassCoded(output.checks);
     expect(codesOf(output.checks, 'questionnaire')).toContain('QUESTIONNAIRE_INCOMPLETE');
     expect(codesOf(output.checks, 'device_ip')).toEqual(['AUTOMATED_BROWSER']);
-  });
-
-  it('codes an IP lookup service that did not answer', async () => {
-    const output = await runCaseInvestigation(
-      personCase({
-        deviceIpInput: {
-          ipAddress: '198.51.100.20',
-          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0.0.0 Safari/537.36',
-        },
-      }),
-      adapters({
-        deviceIp: new BuiltinDeviceIpAdapter({
-          geoLookupUrl: 'https://geo.example.com/{ip}',
-          fetchImpl: offline,
-        }),
-      }),
-    );
-    const device = output.checks.find((c) => c.kind === 'device_ip');
-    expect(device?.status).toBe('review');
-    expect(device?.reasonCodes).toEqual(['PROVIDER_UNREACHABLE']);
-    expect(device?.warnings.join(' ')).toMatch(/did not answer/);
   });
 
   it('codes questionnaire answers that trigger a rule', async () => {
