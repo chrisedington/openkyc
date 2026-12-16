@@ -159,6 +159,14 @@ describe('the setup checklist', () => {
     if (key !== undefined) expect(Boolean(found.keyPage)).toBe(key);
   });
 
+  it('counts a judging model that cannot be asked as one, never as the built-in rules', () => {
+    const keyless = input({
+      providers: [setup({ family: 'model', provider: 'openrouter', settings: { judgeModelIds: ['a/b'] } })],
+    });
+    expect(check(keyless, 'models').source).toBe('1 judging model and the built-in summary');
+    expect(check(input(), 'models').source).toBe('Built-in rules');
+  });
+
   it('lists every check once, in order', () => {
     expect(assessReadiness(input()).map((c) => c.id)).toEqual([
       'screening',

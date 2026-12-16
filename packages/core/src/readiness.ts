@@ -226,8 +226,10 @@ function models(plan: ModelPlan): CheckReadiness {
   );
   const judging = plan.judges.filter((j) => j.kind !== 'unavailable').map(judgeLabel);
   const summary = plan.summary ? `${plan.summary.modelId} via ${providerName(plan.summary.provider)}` : null;
+  // Every model set to judge counts, one that cannot be asked too: the built-in rules judge only when none is set.
+  const configured = plan.judges.length;
   const source = capitalised(
-    `${judging.length === 0 ? 'built-in rules' : plural(judging.length, 'judging model', 'judging models')} and ${
+    `${configured === 0 ? 'built-in rules' : plural(configured, 'judging model', 'judging models')} and ${
       summary ? 'a summary model' : 'the built-in summary'
     }`,
   );
@@ -327,7 +329,8 @@ export function assessReadiness(input: ReadinessInput): CheckReadiness[] {
       operator: false,
       state: 'person',
       source: 'A person',
-      reason: 'Nothing reads these automatically yet. A person reviews each one on the case.',
+      reason:
+        'A person reviews each one on the case. On an ID card with a barcode and no machine-readable zone, the barcode is read and its ID number compared with the application, and a person still checks the front and the portrait.',
       action: null,
     },
   ];
