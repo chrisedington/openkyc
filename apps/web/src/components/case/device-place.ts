@@ -53,7 +53,7 @@ export function placeText(report: DeviceIpSnapshot): PlaceText {
     case 'unavailable':
       return {
         headline: 'Not looked up',
-        note: 'This server has no IP location database. Whoever runs it can install one with',
+        note: 'The server had no IP location database when the applicant submitted. Submissions after one is installed are placed. Whoever runs the server installs it with',
         command: 'pnpm ip-data:fetch',
         creditDbIp: false,
         known: false,

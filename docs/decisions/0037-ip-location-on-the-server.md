@@ -18,7 +18,7 @@ A hosted lookup service would send each applicant's IP address to a third party,
 - **Addresses are placed on the server with DB-IP's free IP to City Lite and IP to ASN Lite databases.**
   - They are read with `mmdb-lib`, a MaxMind DB reader with no dependencies of its own (MIT).
   - The databases give the city, region, country, coordinates, and the network's number and owner.
-  - The address never leaves the server.
+  - The address is never sent to a third-party lookup service. Staff still see it on the case page.
 - **The place is found once, when the applicant submits, and stored with the report.**
   - The investigation reuses it rather than looking again, so a re-run agrees with the first and only the web process holds the databases (about 150 MB of memory).
   - The case page shows the investigation's report, which adds the distances, or the submission's before any run.
@@ -33,7 +33,10 @@ A hosted lookup service would send each applicant's IP address to a third party,
 ## Consequences
 
 - Each install places addresses with no account and no key, and applicants' addresses stay on the server.
-- The free editions are less accurate and less complete than paid ones. A city can be wrong, especially for mobile networks, so the risk rules use distances between countries, and a place is evidence for a person to weigh, not a finding.
+- The free editions are less accurate and less complete than paid ones. A city can be wrong, especially for mobile networks, and a place is evidence for a person to weigh.
+  - The declared address and the document are only known as countries. A distance is none when the IP address is in that country; otherwise it runs from the IP address's point to that country's middle.
+  - So a wrong city can still raise a finding: a point near Tijuana with a declared US address is about 1,850 km from the middle of the US.
 - VPN, proxy and Tor addresses are not detected. A source for them would be a separate decision.
 - The image grows by about 135 MB. Docker reuses its cached download until it is built with a new `IP_DATA_EDITION`, so keeping the place current means rebuilding monthly with it.
+  - Early in a month the current edition may not be published yet, and the fetch takes the previous one. Docker then keeps that under the new month's `IP_DATA_EDITION`. Build again with `--no-cache-filter ipdata` once DB-IP publishes, and check the edition the server logs at start.
 - Reports taken before this change have no lookup status. The page says they were taken before addresses were looked up.
