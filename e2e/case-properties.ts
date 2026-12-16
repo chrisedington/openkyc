@@ -10,6 +10,8 @@ export const integrationMetadata = (baseURL: string | undefined) => ({
   signedUpOn: '2026-11-02',
   seats: 12,
   trial: false,
+  notes:
+    'Invented note from the support team: the applicant asked to verify on a phone, prefers email over calls, and opened the account after a referral from another invented customer.',
 });
 
 /** The reviewer sees what the business's system sent as properties: linked, typed and copyable. */
@@ -28,6 +30,12 @@ export async function seeTheProperties(page: Page, caseId: string): Promise<void
   await expect(page.getByTestId('case-property-signedUpOn')).toHaveAttribute('data-kind', 'date');
   await expect(page.getByTestId('case-property-value-trial')).toHaveText('No');
   await expect(page.getByTestId('copy-property-trial')).toHaveCount(0);
+  // A long value folds to three lines until the reviewer asks for all of it.
+  const more = page.getByTestId('case-property-value-notes-more');
+  await expect(more).toHaveText('Show all');
+  await more.click();
+  await expect(more).toHaveText('Show less');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
 
   await page.getByTestId('case-property-accountId').hover();
   await page.getByTestId('copy-property-accountId').click();
@@ -39,6 +47,17 @@ export async function seeTheProperties(page: Page, caseId: string): Promise<void
     // A browser that refuses the clipboard says so, rather than doing nothing.
     await expect(status).toHaveText(/^(Copied|Could not copy) Account ID$/);
   }
+  // A copy the browser refuses says so, rather than doing nothing.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: () => Promise.reject(new Error('Refused for the test.')),
+    });
+  });
+  await page.getByTestId('case-property-plan').hover();
+  await page.getByTestId('copy-property-plan').click();
+  await expect(status).toHaveText('Could not copy Plan');
+  await expect(page.getByTestId('copy-property-plan')).toHaveAttribute('data-state', 'failed');
   await expectAccessible(page, 'case properties', '[data-testid="case-section-properties"]');
   await maybeShot(page, '20-case-properties-desktop.png', { fullPage: false });
   const { width, height } = page.viewportSize() ?? { width: 1440, height: 900 };
