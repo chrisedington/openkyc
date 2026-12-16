@@ -9,6 +9,7 @@ import { decodeRgb, ImageRejected, measureQuality, normaliseUpload, qualityProbl
 import {
   ApplicantDocumentLimitError,
   MAX_UPLOADS_PER_SLOT,
+  applicantUploadLimitReached,
   openForApplicant,
   storeApplicantEvidence,
 } from './applicant-case.ts';
@@ -82,6 +83,22 @@ export function registerApplicantDocumentRoutes(
         return c.json({ error: 'too_large', message: 'That file is empty or over 12 MB.' }, 413);
       }
 
+      const limitResponse = () =>
+        c.json(
+          {
+            error: 'upload_limit_reached',
+            message: `You have sent this document ${MAX_UPLOADS_PER_SLOT} times, the most a case allows. The copies you sent are kept for review, so you can carry on.`,
+          },
+          409,
+        );
+      if (
+        await withTenant(runtime.db, found.tenantId, (tx) =>
+          applicantUploadLimitReached(tx, found, slot.data),
+        )
+      ) {
+        return limitResponse();
+      }
+
       let prepared: Awaited<ReturnType<typeof prepareUpload>>;
       try {
         prepared = await prepareUpload(slot.data, Buffer.from(await file.arrayBuffer()));
@@ -122,13 +139,7 @@ export function registerApplicantDocumentRoutes(
         });
       } catch (error) {
         if (error instanceof ApplicantDocumentLimitError) {
-          return c.json(
-            {
-              error: 'upload_limit_reached',
-              message: `You have sent this document ${MAX_UPLOADS_PER_SLOT} times, the most a case allows. The copies you sent are kept for review, so you can carry on.`,
-            },
-            409,
-          );
+          return limitResponse();
         }
         throw error;
       }

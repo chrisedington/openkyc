@@ -32,6 +32,16 @@ describe('how often an applicant may send a document', () => {
       error: 'upload_limit_reached',
       message: expect.stringContaining('kept for review'),
     });
+
+    const unreadable = new FormData();
+    unreadable.set('slot', 'proof_of_address');
+    unreadable.set('file', new File(['not an image'], 'bad.jpg', { type: 'image/jpeg' }));
+    const refusedBeforeReading = await api.server.app.request(`/api/applicant/${applicantToken}/documents`, {
+      method: 'POST',
+      body: unreadable,
+    });
+    expect(refusedBeforeReading.status).toBe(409);
+    expect(await refusedBeforeReading.json()).toMatchObject({ error: 'upload_limit_reached' });
     expect((await upload(applicantToken, 'corporate_document')).status).toBe(201);
   });
 });
