@@ -380,6 +380,14 @@ describe('ICAO 9303 MRZ validation', () => {
     ]);
   });
 
+  it('does not accept a different surname when both given names match', () => {
+    const res = validateMrz([...ICAO_SPECIMEN_MRZ_TD3], new Date('2026-12-14T00:00:00Z'));
+    expect(crossCheckMrzAgainstProfile(res, { fullName: 'Anna Maria Smith' }).mismatchedFields).toEqual([
+      'fullName',
+    ]);
+    expect(crossCheckMrzAgainstProfile(res, { fullName: 'Eriksson Anna Maria' }).matched).toBe(true);
+  });
+
   it('compares the issuing country the application expects with the MRZ', () => {
     const res = validateMrz([...ICAO_SPECIMEN_MRZ_TD3], new Date('2026-12-14T00:00:00Z'));
     const declared = { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12' };
