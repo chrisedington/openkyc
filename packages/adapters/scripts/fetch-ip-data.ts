@@ -3,12 +3,13 @@
 // new edition each month and removes old ones, so there is no hash to pin: the current month is
 // fetched, or the previous one early in a month, over HTTPS, and each file must be a MaxMind DB.
 // The databases are licensed under CC BY 4.0: pages that show a result link to DB-IP.com.
-// Usage: pnpm ip-data:fetch   (OPENKYC_IP_DATA_DIR overrides the destination)
+// Usage: pnpm ip-data:fetch   (OPENKYC_IP_DATA_DIR overrides the destination; a relative one is
+// read from the repository root, as the server reads it)
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { ipDataDir } from '../src/ip-data-dir.ts';
 
 const DATABASES = [
   { name: 'city', file: 'dbip-city-lite.mmdb', remote: 'dbip-city-lite' },
@@ -19,7 +20,7 @@ const METADATA_MARKER = Buffer.from([0xab, 0xcd, 0xef, ...Buffer.from('MaxMind.c
 /** Kept beside each database: the month of the edition fetched. */
 const EDITION_FILE = '.edition';
 
-const dir = process.env['OPENKYC_IP_DATA_DIR'] || fileURLToPath(new URL('../ip-data', import.meta.url));
+const dir = ipDataDir();
 mkdirSync(dir, { recursive: true });
 
 const month = (offset: number) => {

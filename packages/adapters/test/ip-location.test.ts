@@ -2,7 +2,15 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { BuiltinDeviceIpAdapter } from '../src/device-ip.ts';
-import { localIpLocator, locationFromRecords, type IpLocator, type IpLookup } from '../src/ip-location.ts';
+import { isAbsolute, resolve } from 'node:path';
+import {
+  ipDataDir,
+  localIpLocator,
+  locationFromRecords,
+  sourceLabel,
+  type IpLocator,
+  type IpLookup,
+} from '../src/ip-location.ts';
 
 // The records DB-IP Lite (CC BY 4.0, December 2026) holds for 1.1.1.1, a public DNS resolver,
 // cut to the fields that are read plus one that is not.
@@ -66,6 +74,21 @@ describe('reading where an address is', () => {
       asn: 'AS13335',
       network: 'Cloudflare, Inc.',
     });
+  });
+
+  it('finds the databases in one place for the server and the fetch script', () => {
+    const fallback = ipDataDir({});
+    expect(fallback.endsWith('/packages/adapters/ip-data')).toBe(true);
+    const root = resolve(fallback, '../../..');
+    expect(ipDataDir({ OPENKYC_IP_DATA_DIR: 'ip-data' })).toBe(resolve(root, 'ip-data'));
+    expect(ipDataDir({ OPENKYC_IP_DATA_DIR: '/srv/ip-data' })).toBe('/srv/ip-data');
+    expect(isAbsolute(ipDataDir({ OPENKYC_IP_DATA_DIR: './data' }))).toBe(true);
+  });
+
+  it('names each edition when the two databases are from different months', () => {
+    expect(sourceLabel('2026-12', '2026-12')).toBe('DB-IP Lite 2026-12');
+    expect(sourceLabel('2026-12', '2026-11')).toBe('DB-IP Lite 2026-12 (City), 2026-11 (ASN)');
+    expect(sourceLabel('', '')).toBe('DB-IP Lite');
   });
 
   it('says every lookup is unavailable when the databases are not installed', () => {

@@ -23,6 +23,7 @@ FROM ${BUN_IMAGE} AS ipdata
 ARG IP_DATA_EDITION=
 WORKDIR /src
 COPY packages/adapters/scripts/fetch-ip-data.ts packages/adapters/scripts/
+COPY packages/adapters/src/ip-data-dir.ts packages/adapters/src/
 RUN echo "IP data edition: ${IP_DATA_EDITION:-latest cached}" \
   && (bun packages/adapters/scripts/fetch-ip-data.ts \
     || (echo "IP location databases could not be downloaded; the image will not place addresses." >&2 \

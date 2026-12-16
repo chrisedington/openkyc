@@ -1,16 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Reader } from 'mmdb-lib';
 import { z } from 'zod';
+import { ipDataDir } from './ip-data-dir.ts';
 
 /** The files `pnpm ip-data:fetch` writes: DB-IP's free City and ASN databases. */
 export const IP_DATABASES = { city: 'dbip-city-lite.mmdb', asn: 'dbip-asn-lite.mmdb' } as const;
 
 /** Where the IP databases live: OPENKYC_IP_DATA_DIR, or packages/adapters/ip-data. */
-export function ipDataDir(env: NodeJS.ProcessEnv = process.env): string {
-  return env['OPENKYC_IP_DATA_DIR'] || fileURLToPath(new URL('../ip-data', import.meta.url));
-}
+export { ipDataDir };
 
 export interface IpLocation {
   countryCode?: string;
@@ -69,6 +67,19 @@ export function locationFromRecords(city: unknown, asn: unknown): IpLocation | n
   return Object.values(location).some((v) => v !== undefined) ? location : null;
 }
 
+const editionOf = (file: string): string =>
+  existsSync(`${file}.edition`) ? readFileSync(`${file}.edition`, 'utf8').trim() : '';
+
+/** Which editions placed an address. The two are fetched apart, so one can be a month behind. */
+export function sourceLabel(cityEdition: string, asnEdition: string): string {
+  const editions =
+    cityEdition === asnEdition
+      ? cityEdition
+      : [cityEdition && `${cityEdition} (City)`, asnEdition && `${asnEdition} (ASN)`]
+          .filter(Boolean)
+          .join(', ');
+  return `DB-IP Lite${editions ? ` ${editions}` : ''}`;
+}
 /**
  * Places an IP address with the databases on this server, so the address is never sent anywhere.
  * They are read once, on the first lookup; with no databases installed every lookup says so.
@@ -80,11 +91,10 @@ export function localIpLocator(dir: string = ipDataDir()): LocalIpLocator {
     const city = join(dir, IP_DATABASES.city);
     const asn = join(dir, IP_DATABASES.asn);
     try {
-      const edition = existsSync(`${city}.edition`) ? readFileSync(`${city}.edition`, 'utf8').trim() : '';
       opened = {
         city: new Reader(readFileSync(city)),
         asn: new Reader(readFileSync(asn)),
-        source: `DB-IP Lite${edition ? ` ${edition}` : ''}`,
+        source: sourceLabel(editionOf(city), editionOf(asn)),
       };
     } catch {
       opened = null;
