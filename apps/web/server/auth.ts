@@ -6,6 +6,7 @@ import { organization } from 'better-auth/plugins/organization';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { passkey } from '@better-auth/passkey';
 import { appUrl } from '@openkyc/core';
+import { and, eq, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import type { OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
@@ -135,11 +136,17 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
           });
         }
         // Reusing a code renews its expiry; a code first issued over 10 minutes ago is replaced instead.
-        const identifier = `${body.data.type}-otp-${address}`;
-        const existing = await ctx.context.internalAdapter.findVerificationValue(identifier);
-        if (existing && existing.createdAt.getTime() < Date.now() - CODE_LIFETIME_SECONDS * 1000) {
-          await ctx.context.internalAdapter.deleteVerificationByIdentifier(identifier);
-        }
+        // One delete that checks the age itself, so a request running alongside can never remove
+        // the replacement another has just issued and emailed.
+        const issuedBefore = new Date(Date.now() - CODE_LIFETIME_SECONDS * 1000);
+        await db
+          .delete(schema.verifications)
+          .where(
+            and(
+              eq(schema.verifications.identifier, `${body.data.type}-otp-${address}`),
+              lt(schema.verifications.createdAt, issuedBefore),
+            ),
+          );
       }),
     },
     databaseHooks: {
