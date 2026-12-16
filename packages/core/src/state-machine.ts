@@ -1,4 +1,10 @@
-import { FINAL_CASE_STATES, SECOND_APPROVER_ROLES, type CaseState, type TenantRole } from './types.ts';
+import {
+  FINAL_CASE_STATES,
+  isAdminRole,
+  SECOND_APPROVER_ROLES,
+  type CaseState,
+  type TenantRole,
+} from './types.ts';
 import {
   canAutoApprove,
   hasText,
@@ -82,14 +88,18 @@ export function transition(
             message: 'Only the worker may complete an investigation.',
           };
         }
-        const autoApprove = canAutoApprove(
-          current.policy,
-          event.riskLevel,
-          event.allChecksPassed,
-          event.possibleMatchCount,
-          event.confirmedSanctionsCount,
-          event.reviewReasons,
-        );
+        // A run of the checks again goes back to a person: what reviewers judged on the case, such
+        // as dismissed matches, must not turn into an approval nobody recorded.
+        const autoApprove =
+          !event.rerun &&
+          canAutoApprove(
+            current.policy,
+            event.riskLevel,
+            event.allChecksPassed,
+            event.possibleMatchCount,
+            event.confirmedSanctionsCount,
+            event.reviewReasons,
+          );
         const nextState: CaseState = autoApprove ? 'approved' : 'ready_for_review';
         return makeSuccess(current, nextState, event, actor, now, {
           reason: autoApprove
@@ -100,6 +110,7 @@ export function transition(
             allChecksPassed: event.allChecksPassed,
             possibleMatchCount: event.possibleMatchCount,
             autoApproved: autoApprove,
+            ...(event.rerun ? { rerun: true } : {}),
             ...(event.reviewReasons.length > 0 ? { reviewReasons: [...event.reviewReasons] } : {}),
           },
         });
@@ -125,6 +136,28 @@ export function transition(
 
     case 'ready_for_review': {
       if (event.type === 'api_decided') return decideThroughApi(current, event, actor, now);
+      if (event.type === 'rerun_requested') {
+        if (actor.kind !== 'reviewer' || !actor.userId || !actor.role || !isAdminRole(actor.role)) {
+          return {
+            ok: false,
+            code: 'unauthorized_actor',
+            message: 'Only an owner or admin may run the checks again.',
+          };
+        }
+        // Without the files, a run would replace what was read with "nothing was submitted".
+        if (!event.uploadsAvailable) {
+          return {
+            ok: false,
+            code: 'guard_failed',
+            message: "The applicant's files have been removed, so the checks cannot run again.",
+          };
+        }
+        return makeSuccess(current, 'investigating', event, actor, now, {
+          incomplete: false,
+          rerun: true,
+          reason: event.reason?.trim() || undefined,
+        });
+      }
       if (event.type === 'claimed') {
         if (actor.kind !== 'reviewer' || !actor.userId || !actor.role || !REVIEWER_ROLES.has(actor.role)) {
           return {

@@ -12,6 +12,8 @@ const ACTION_LABELS: Record<string, string> = {
   'case.applicant_submitted': 'Applicant finished',
   'case.applicant_timed_out': 'Applicant’s link expired',
   'case.investigation_completed': 'Checks finished',
+  'case.rerun_requested': 'Checks run again',
+  'case.documents_reread': 'Identity photos read again',
   'case.claimed': 'Reviewer picked it up',
   'case.released': 'Reviewer put it back',
   'case.claim_expired': 'Review timed out',

@@ -13,8 +13,20 @@ export type CaseEvent =
       confirmedSanctionsCount: number;
       /** Why the flow's rules send the case to a person, whatever its checks found. Any one stops automatic approval. */
       reviewReasons: readonly string[];
+      /** A run of the checks again, which always returns the case to a person. */
+      rerun?: boolean;
     }
   | { type: 'investigation_timed_out' }
+  | {
+      /**
+       * An owner or admin runs every check again, with the document readers and providers set up
+       * now, as for a fresh submission.
+       */
+      type: 'rerun_requested';
+      reason?: string;
+      /** False once retention or an erasure has removed an applicant's file the checks read. */
+      uploadsAvailable: boolean;
+    }
   | { type: 'claimed' }
   | { type: 'released' }
   | { type: 'claim_expired' }
@@ -81,7 +93,16 @@ export type TimerKind =
 export type TransitionEffect =
   | { type: 'cancel_timers'; state: CaseState }
   | { type: 'schedule_timer'; timer: TimerKind; runAtIso: string }
-  | { type: 'enqueue_job'; jobType: 'case.investigate'; caseId: string }
+  | {
+      type: 'enqueue_job';
+      jobType: 'case.investigate';
+      caseId: string;
+      /**
+       * A run of the checks again: the identity photos are read afresh first, and the case returns
+       * to a person whatever the run finds.
+       */
+      rerun?: true;
+    }
   | {
       type: 'emit_webhook';
       event: WebhookEvent;
@@ -185,6 +206,13 @@ export const TRANSITION_TABLE: readonly TransitionRow[] = [
     to: 'ready_for_review',
     allowedActors: ['scheduler'],
     description: 'Investigation timed out; flagged incomplete and routed to review',
+  },
+  {
+    from: 'ready_for_review',
+    event: 'rerun_requested',
+    to: 'investigating',
+    allowedActors: ['reviewer'],
+    description: 'An owner or admin runs the checks again with the readers and providers set up now',
   },
   {
     from: 'ready_for_review',

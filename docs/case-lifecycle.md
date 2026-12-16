@@ -29,7 +29,7 @@ Every non-final state has a way out on every real path, and every state that sho
 | --- | --- | --- | --- |
 | `awaiting_applicant` | applicant submits | policy `applicant_timeout` (default 14 days), reminders before it | → `expired` |
 | `investigating` | all checks finish | policy `investigation_timeout` (default 1 hour) | → `ready_for_review`, flagged incomplete, alert |
-| `ready_for_review` | a reviewer claims it | policy `review_sla` (default 1 working day) | alert the queue owner; state unchanged |
+| `ready_for_review` | a reviewer claims it; an owner or admin runs the checks again | policy `review_sla` (default 1 working day) | alert the queue owner; state unchanged |
 | `in_review` | decide, request information, release | claim lease (default 30 minutes idle) | → `ready_for_review` |
 | `awaiting_second_approval` | second approver confirms or disagrees | policy `second_approval_sla` (default 1 working day) | alert approvers; state unchanged |
 
@@ -42,8 +42,9 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | `awaiting_applicant` | `applicant_submitted` | `investigating` | applicant, API | required inputs present |
 | `awaiting_applicant` | `applicant_timed_out` | `expired` | scheduler | |
 | `investigating` | `investigation_completed` | `ready_for_review` | worker | |
-| `investigating` | `investigation_completed` | `approved` | worker | policy allows auto-approval for this risk; no possible matches; every check passed; no questionnaire or flow rule sent it to a person |
+| `investigating` | `investigation_completed` | `approved` | worker | policy allows auto-approval for this risk; no possible matches; every check passed; no questionnaire or flow rule sent it to a person; not a run of the checks again |
 | `investigating` | `investigation_timed_out` | `ready_for_review` | scheduler | sets `incomplete` flag |
+| `ready_for_review` | `rerun_requested` | `investigating` | reviewer | owner or admin; the applicant's files the checks read are still stored |
 | `ready_for_review` | `claimed` | `in_review` | reviewer | reviewer has the role for this queue |
 | `ready_for_review` | `api_decided` | `approved` / `declined` | API key, for a person the business names | policy allows API decisions (and approvals, for an approval); written reason; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; an approval has no possible or confirmed sanctions match, a finished investigation and finished screening; neither the policy nor the case's rules need a second approver |
 | `ready_for_review` | `api_decided` | `awaiting_second_approval` | API key, for a person the business names | as above; the policy or the case's rules need a second approver |
@@ -59,6 +60,8 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 A decline never happens automatically. A case with a confirmed sanctions match can only be decided by a person.
 
 A questionnaire rule (`require_second_approval`) or a flow branch (`require_second_approval`) can ask for a second approver whatever the policy says. Each investigation stores those rules' reasons on the case (`second_approval_reasons`), replacing what an earlier run stored, and every decision on the case, in the console or through the API, then waits for a second approver. A flow branch that routes the case to review (`route_review`, or `require_second_approval`) stops automatic approval even when every check passed. `secondApprovalReasons` in `packages/core/src/state-machine-effects.ts` is the one place that says why a decision needs a second approver; the console uses it to say so before the reviewer decides. See [ADR 0025](decisions/0025-rules-that-need-a-second-approver.md).
+
+`rerun_requested` runs every check again with the document readers and providers set up now, as for a fresh submission: the identity photos are read afresh before the checks run, and the case always returns to the queue for a person. It applies only to a case in the queue, never to one a reviewer holds or one decided. An investigation replaces the previous run's checks, and the screening matches nobody has reviewed for each name it screened; matches a person confirmed, dismissed or escalated stay unless the list entry has changed since, and a confirmed match still stops automatic approval. Each run's sources are kept, and the case page shows the latest run's. See [ADR 0041](decisions/0041-run-the-checks-again.md).
 
 `api_decided` records a decision a person made in the business's own system ([ADR 0013](decisions/0013-decisions-from-the-business-system.md)). It applies only to a case in the queue: a case a reviewer has claimed is theirs, and the API is refused with `claimed_by_reviewer`.
 

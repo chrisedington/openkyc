@@ -31,3 +31,16 @@ export const listedEvidence = (rows: EvidenceRow[]) =>
     ...item,
     hasFile: storageKey !== null,
   }));
+
+/**
+ * Marks what an investigation before the latest gathered. A case whose checks ran again keeps every
+ * run's sources on record, and its page shows the latest run's first (decision 0041).
+ */
+export const withEarlierRuns = <T extends { metadata: Record<string, unknown> }>(
+  items: T[],
+  latestRunId: string | undefined,
+) =>
+  items.map((item) => {
+    const runId = item.metadata['runId'];
+    return { ...item, earlierRun: typeof runId === 'string' && runId !== latestRunId };
+  });

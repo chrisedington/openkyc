@@ -108,7 +108,7 @@ Register an endpoint under **Settings → Webhooks**. OpenKYC sends `case.status
 | `status` | Meaning | What to do |
 | --- | --- | --- |
 | `awaiting_applicant` | Waiting for the customer: they have not finished, or a reviewer asked for more. | Remind them to use their link. `requestedSteps` on the decision read says what was asked for. |
-| `processing` | Checks are running. Usually under a minute. | Wait. |
+| `processing` | Checks are running. Usually under a minute. An admin can also run a waiting case's checks again, which moves it from `in_review` back to `processing` with `trigger: "rerun_requested"`. | Wait. |
 | `in_review` | A person needs to look. | Wait, or decide yourself (see 5). |
 | `approved` | Final. | Let them in. |
 | `declined` | Final. | Do not let them in. Tell them why with `declineReason`. |

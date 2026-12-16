@@ -13,9 +13,9 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import {
-  investigateCase,
   purgeExpiredCaseData,
   purgeExpiredEvidence,
+  runInvestigation,
   type PipelineDeps,
 } from '@openkyc/pipeline';
 
@@ -26,7 +26,10 @@ export async function handleJob(deps: WorkerDeps, job: ClaimedJob): Promise<void
   switch (job.type) {
     case 'case.investigate': {
       if (!job.tenantId || !job.caseId) return;
-      const outcome = await investigateCase(deps, job.tenantId, job.caseId);
+      const outcome = await runInvestigation(deps, job.tenantId, job.caseId, {
+        rerun: job.payload['rerun'] === true,
+        jobId: job.id,
+      });
       console.info(
         JSON.stringify({
           event: 'worker.investigation',

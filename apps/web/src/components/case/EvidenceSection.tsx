@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, FileSearch, Loader2 } from 'lucide-react';
+import { ChevronDown, FileSearch, History, Loader2 } from 'lucide-react';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { DataView } from './DataView.tsx';
 import { EvidenceDownload, EvidencePhoto, isImage } from './EvidenceFile.tsx';
@@ -107,6 +107,51 @@ function EvidenceRecord({
 }
 
 /** Every source the checks used, numbered as the recommendation cites them. Opens in place. */
+/** One source in the list: its number, title and where it came from, opened in place. */
+function SourceRow({
+  caseId,
+  evidence: ev,
+  open,
+  onToggle,
+}: {
+  caseId: string;
+  evidence: EvidenceRow;
+  open: boolean;
+  onToggle: (id: string) => void;
+}) {
+  return (
+    <div
+      id={`evidence-${ev.id}`}
+      className={`scroll-mt-40 border-b border-border last:border-0 ${open ? 'ring-1 ring-brand/30 ring-inset' : ''}`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        data-testid={`evidence-item-${ev.citationNumber}`}
+        onClick={() => onToggle(ev.id)}
+        className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-ink-50"
+      >
+        <span
+          className={`flex size-5 shrink-0 items-center justify-center rounded font-mono text-[10px] font-semibold tabular ${
+            ev.earlierRun ? 'bg-ink-100 text-ink-600' : 'bg-brand-soft text-brand'
+          }`}
+        >
+          {ev.citationNumber}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium text-ink-900">{ev.title}</span>
+          <span className="block truncate text-[12px] text-ink-500">{ev.source}</span>
+        </span>
+        <ChevronDown
+          size={15}
+          className={`shrink-0 text-ink-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open && <EvidenceDetail caseId={caseId} evidence={ev} />}
+    </div>
+  );
+}
+
 export function EvidenceSection({
   caseId,
   data,
@@ -118,6 +163,14 @@ export function EvidenceSection({
   openId: string | null;
   onToggle: (id: string) => void;
 }) {
+  // When the checks ran again, the latest run's sources lead; earlier runs' stay on record, folded.
+  const current = data.evidence.filter((ev) => !ev.earlierRun);
+  const earlier = data.evidence.filter((ev) => ev.earlierRun);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const earlierShown = showEarlier || earlier.some((ev) => ev.id === openId);
+  const row = (ev: EvidenceRow) => (
+    <SourceRow key={ev.id} caseId={caseId} evidence={ev} open={openId === ev.id} onToggle={onToggle} />
+  );
   return (
     <Section id="evidence" title="Sources">
       <div className="surface-card overflow-hidden" data-testid="evidence-list">
@@ -127,37 +180,34 @@ export function EvidenceSection({
             Sources appear here as the checks run: registry records, list entries, the applicant’s files.
           </div>
         ) : (
-          data.evidence.map((ev) => {
-            const open = openId === ev.id;
-            return (
-              <div
-                key={ev.id}
-                id={`evidence-${ev.id}`}
-                className={`scroll-mt-40 border-b border-border last:border-0 ${open ? 'ring-1 ring-brand/30 ring-inset' : ''}`}
-              >
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  data-testid={`evidence-item-${ev.citationNumber}`}
-                  onClick={() => onToggle(ev.id)}
-                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-ink-50"
-                >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded bg-brand-soft font-mono text-[10px] font-semibold text-brand tabular">
-                    {ev.citationNumber}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-ink-900">{ev.title}</span>
-                    <span className="block truncate text-[12px] text-ink-500">{ev.source}</span>
-                  </span>
-                  <ChevronDown
-                    size={15}
-                    className={`shrink-0 text-ink-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
-                  />
-                </button>
-                {open && <EvidenceDetail caseId={caseId} evidence={ev} />}
-              </div>
-            );
-          })
+          current.map(row)
+        )}
+        {earlier.length > 0 && (
+          <div className="border-t border-border bg-ink-50/60" data-testid="evidence-earlier-runs">
+            <button
+              type="button"
+              aria-expanded={earlierShown}
+              onClick={() => {
+                // Folding closes an earlier source left open, or it would hold the group open.
+                const openEarlier = earlier.find((ev) => ev.id === openId);
+                if (earlierShown && openEarlier) onToggle(openEarlier.id);
+                setShowEarlier(!earlierShown);
+              }}
+              data-testid="evidence-earlier-toggle"
+              className="flex w-full items-center gap-2 px-4 py-2 text-left text-[12.5px] font-medium text-ink-600 transition-colors hover:bg-ink-100"
+            >
+              <History size={14} className="shrink-0 text-ink-500" />
+              <span className="flex-1">
+                {earlier.length} {earlier.length === 1 ? 'source' : 'sources'} from before the checks ran
+                again
+              </span>
+              <ChevronDown
+                size={15}
+                className={`shrink-0 text-ink-500 transition-transform duration-200 ${earlierShown ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {earlierShown && <div className="border-t border-border bg-white">{earlier.map(row)}</div>}
+          </div>
         )}
       </div>
     </Section>

@@ -22,6 +22,8 @@ export interface EvidenceRow {
   sha256: string | null;
   /** The applicant sent a file for this item: GET …/evidence/:id/file serves it. */
   hasFile: boolean;
+  /** Gathered by an investigation before the latest, when the checks ran again. */
+  earlierRun: boolean;
   fetchedAt: string;
   metadata: Record<string, unknown>;
 }
