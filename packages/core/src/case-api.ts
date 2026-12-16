@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { isProductionAppUrl } from './security.ts';
+import { isProductionAppUrl } from './web-address.ts';
 
 /**
  * Where the applicant is sent when they finish. Set by the business through the API, so it may
@@ -12,8 +12,9 @@ export const ReturnUrlSchema = z
   .refine(isProductionAppUrl, 'Use an https:// address (http://localhost is accepted for testing).');
 
 /**
- * The business's own data, echoed back in the case, its decision and its webhooks. Small and flat
- * on purpose: it identifies things in the business's system and must not carry personal data.
+ * The business's own data, echoed back in the case, its decision and its webhooks, and shown to
+ * reviewers as the case's properties. Flat on purpose: it identifies things in the business's
+ * system and must not carry personal data. Bounded because every webhook carries it.
  */
 export const CaseMetadataSchema = z
   .record(

@@ -24,6 +24,8 @@ export * from './matching.ts';
 export * from './device-ip.ts';
 export * from './outbound-address.ts';
 export * from './security.ts';
+export * from './web-address.ts';
+export * from './case-properties.ts';
 export * from './case-api.ts';
 export * from './case-status.ts';
 export * from './api-contract.ts';
