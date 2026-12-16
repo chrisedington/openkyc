@@ -26,8 +26,10 @@ export const CLIENT_IP_HEADER = 'x-openkyc-client-ip';
 
 /** The one endpoint that emails a code; the others that would are closed in app.ts. */
 const CODE_ENDPOINT = '/email-otp/send-verification-otp';
+const CODE_SIGN_IN_ENDPOINT = '/sign-in/email-otp';
 const CODE_LIFETIME_SECONDS = 600;
 const CodeRequestSchema = z.object({ email: z.string(), type: z.string() });
+const CodeSignInSchema = z.object({ email: z.string() });
 
 /**
  * Keeps a code from living past twice its lifetime from when it was first issued. Renewing a code
@@ -124,6 +126,12 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       }),
       // Runs before a code is issued or reused, so a refused request changes no code at all.
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === CODE_SIGN_IN_ENDPOINT) {
+          // Capped again as a code is used, so a renewal whose own cap never ran still ends on time.
+          const body = CodeSignInSchema.safeParse(ctx.body);
+          if (body.success) await capCodeLifetime(db, `sign-in-otp-${body.data.email.toLowerCase()}`);
+          return;
+        }
         if (ctx.path !== CODE_ENDPOINT) return;
         // The endpoint's own check on where the request came from, run here first: an answer below
         // that skips the endpoint must not reach a request the endpoint would refuse, or the

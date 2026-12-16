@@ -286,6 +286,22 @@ describe('sign-in codes on an invite-only server', () => {
     expect(await expiry('sign-in-otp-fresh.code@example.com')).toBe(minutes(9).getTime());
   });
 
+  it('refuses a code past twenty minutes from its first issue, even if its renewal went uncapped', async () => {
+    const { ownerUserId } = await t.createTenant('Lindqvist Shipping');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const email = owner?.email ?? '';
+    const now = Date.now();
+    // As a renewal leaves a code when the process stops before the cap after it runs.
+    await t.testDb.runtime.db.insert(verifications).values({
+      id: randomUUID(),
+      identifier: `sign-in-otp-${email}`,
+      value: '424242:0',
+      createdAt: new Date(now - 21 * 60 * 1000),
+      expiresAt: new Date(now + 5 * 60 * 1000),
+    });
+    expect(await signInAnswer(t, email, '424242')).toBe('400 OTP expired');
+  });
+
   it('leaves the stored code untouched when a request is withheld', async () => {
     const { ownerUserId } = await t.createTenant('Okafor Holdings');
     const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
