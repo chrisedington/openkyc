@@ -21,10 +21,12 @@ export function NewCaseModal({
   const [subjectType, setSubjectType] = useState<'person' | 'business'>('person');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [nationality, setNationality] = useState('GB');
+  // Facts about the subject start empty: a guess here would be checked against their documents,
+  // and the applicant cannot change what the business gave.
+  const [nationality, setNationality] = useState('');
   const [legalName, setLegalName] = useState('');
   const [regNumber, setRegNumber] = useState('');
-  const [jurisdiction, setJurisdiction] = useState('GB');
+  const [jurisdiction, setJurisdiction] = useState('');
   const [website, setWebsite] = useState('');
   const [declaredActivity, setDeclaredActivity] = useState('');
   const [creating, setCreating] = useState(false);
@@ -163,15 +165,29 @@ export function NewCaseModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-ink-700">Nationality</label>
+                    <label
+                      htmlFor="new-case-person-nationality"
+                      className="block text-[12px] font-medium text-ink-700"
+                    >
+                      Nationality (optional)
+                    </label>
                     <input
+                      id="new-case-person-nationality"
                       data-testid="new-case-person-nationality"
                       value={nationality}
                       onChange={(e) => setNationality(e.target.value)}
-                      placeholder="GB or UTO"
+                      placeholder="GB or GBR"
                       maxLength={3}
-                      className="mt-1 w-full rounded-lg border border-border px-3 py-2 font-mono text-[13px] uppercase"
+                      aria-describedby="new-case-person-nationality-hint"
+                      className="mt-1 w-full rounded-lg border border-border px-3 py-2 font-mono text-[13px] uppercase placeholder:normal-case"
                     />
+                    <p
+                      id="new-case-person-nationality-hint"
+                      data-testid="new-case-person-nationality-hint"
+                      className="mt-1 text-[11.5px] text-ink-500"
+                    >
+                      Checked against their passport. Leave empty if you are not sure.
+                    </p>
                   </div>
                 </div>
               </>
@@ -200,15 +216,21 @@ export function NewCaseModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-ink-700">Jurisdiction</label>
+                    <label
+                      htmlFor="new-case-business-jurisdiction"
+                      className="block text-[12px] font-medium text-ink-700"
+                    >
+                      Jurisdiction
+                    </label>
                     <input
+                      id="new-case-business-jurisdiction"
                       data-testid="new-case-business-jurisdiction"
                       required
                       value={jurisdiction}
                       onChange={(e) => setJurisdiction(e.target.value)}
                       placeholder="GB"
                       maxLength={6}
-                      className="mt-1 w-full rounded-lg border border-border px-3 py-2 font-mono text-[13px] uppercase"
+                      className="mt-1 w-full rounded-lg border border-border px-3 py-2 font-mono text-[13px] uppercase placeholder:normal-case"
                     />
                   </div>
                 </div>

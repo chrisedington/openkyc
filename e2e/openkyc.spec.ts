@@ -148,6 +148,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('choose-kyc').click();
     await page.getByTestId('new-case-person-name').fill('Anna Maria Eriksson');
     await page.getByTestId('new-case-person-email').fill('anna.eriksson@example.com');
+    await expect(page.getByTestId('new-case-person-nationality')).toHaveValue('');
     await page.getByTestId('new-case-person-nationality').fill('UTO');
     await page.getByTestId('submit-new-case-button').click();
 

@@ -18,6 +18,8 @@ export async function openBusinessCase(
   await page.getByTestId('choose-kyb').click();
   await page.getByTestId('new-case-business-name').fill('Kestrelmoor Trading Ltd');
   await page.getByTestId('new-case-business-reg').fill('99481736');
+  // Where the company is registered is chosen, never assumed.
+  await expect(page.getByTestId('new-case-business-jurisdiction')).toHaveValue('');
   await page.getByTestId('new-case-business-jurisdiction').fill('GB');
   await page.getByTestId('submit-new-case-button').click();
 
