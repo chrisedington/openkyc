@@ -128,6 +128,8 @@ ONNX Runtime, which runs the face models, would send usage telemetry to Microsof
 
 Screening runs against OpenSanctions or a self-hosted `yente` when a workspace turns one on in Providers. OpenSanctions' hosted service needs an API key, made on its account page. A self-hosted `yente` needs none: save its address as the provider's `baseUrl` setting through `PUT /api/v1/providers`. Without either, screening uses the workspace's own lists, and one workspace's lists never affect another's screening. Until a workspace has a list, screening cannot run: each case's sanctions check goes to a person instead of passing. The cases page shows a setup checklist until screening has a source, the New verification dialog warns, and each case checked without a source says so on its page. None of them stops a case being created. Providers shows the same checklist as "What each check uses".
 
+A person is screened by name, with the birth year and nationality the application gives. A matching birth year and nationality count towards a match. When the application gives neither, they are taken from the applicant's passport, but only from a machine-readable zone whose check digits all hold.
+
 Nothing downloads lists for you. Export the lists you screen against to CSV and import each one under a name on the **Screening lists** page, which shows every list with its people, businesses and when it was last updated. Admins import and remove lists; everyone in the workspace can see them. The first row names the columns, in any order, separated by commas, semicolons or tabs. `id` and `name` are needed; the others are optional:
 
 ```
