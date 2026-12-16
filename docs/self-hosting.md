@@ -97,6 +97,18 @@ With neither, a production server writes no sign-in codes anywhere, so the Team 
 
 Second approvals need someone other than the first reviewer, with the senior reviewer, admin or owner role. Invite at least one before turning on a policy that asks for them.
 
+### A lost authenticator app
+
+Anyone can set up an authenticator app under **Settings → Security**. Sign-in then asks for its code after a password or an emailed code. Setting it up shows ten recovery codes, each of which stands in for the app once, and new ones can be made there at any time.
+
+Someone who has lost both the app and their recovery codes needs you. First make sure it is them, through a channel you already trust: this lets them in with their emailed code or password alone. Then run:
+
+```sh
+docker compose exec web bun run packages/db/src/reset-second-factor.ts someone@example.com
+```
+
+It removes their authenticator app, ends their sessions and forgets the browsers they trusted. Each workspace they belong to records it in its audit log. They sign in again and can set the app up anew. Workspace admins cannot do this from the console ([0036](decisions/0036-second-factor-without-a-password.md)).
+
 ## What leaves the server
 
 OpenKYC sends nothing to its authors and runs no analytics. Outbound connections go only to:

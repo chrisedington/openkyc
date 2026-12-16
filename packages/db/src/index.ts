@@ -6,3 +6,4 @@ export * from './jobs.ts';
 export * from './job-lifecycle.ts';
 export * from './audit.ts';
 export * from './transitions.ts';
+export * from './second-factor.ts';
