@@ -22,10 +22,15 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    if (!reset.removed) {
+      console.log(`Account ${reset.userId} is not asked for a second factor. Nothing was changed.`);
+      return;
+    }
     console.log(
       `Removed the second factor from account ${reset.userId}: ${reset.sessionsEnded} session(s) ended, ` +
         `${reset.trustedBrowsersForgotten} trusted browser(s) forgotten, recorded in ${reset.workspaces} workspace(s). ` +
-        'They can sign in now and set up their authenticator app again.',
+        'They can sign in now and set up their authenticator app again. Running this again once ' +
+        'they have would remove the new one too.',
     );
   } finally {
     await runtime.close();

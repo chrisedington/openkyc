@@ -68,7 +68,13 @@ describe("the operator's reset of a second factor", () => {
     const colleague = await personWithSecondFactor('tomas.reyes@example.com', [north]);
 
     const reset = await resetSecondFactor(runtime.db, '  Nadia.Haddad@Example.com ');
-    expect(reset).toEqual({ userId: them, sessionsEnded: 1, trustedBrowsersForgotten: 1, workspaces: 2 });
+    expect(reset).toEqual({
+      userId: them,
+      removed: true,
+      sessionsEnded: 1,
+      trustedBrowsersForgotten: 1,
+      workspaces: 2,
+    });
     expect(await countOf(them)).toEqual({ on: false, factors: 0, sessions: 0, trusted: 0 });
     expect(await countOf(colleague)).toEqual({ on: true, factors: 1, sessions: 1, trusted: 1 });
 
@@ -89,6 +95,30 @@ describe("the operator's reset of a second factor", () => {
         valid: true,
       });
     }
+  });
+
+  it('changes nothing when run again before they turn a second factor back on', async () => {
+    const north = await workspace();
+    const them = await personWithSecondFactor('ines.carvalho@example.com', [north]);
+    await resetSecondFactor(runtime.db, 'ines.carvalho@example.com');
+    // Signed in again with their first factor alone, before the operator's retry.
+    await runtime.db
+      .insert(schema.sessions)
+      .values({ id: randomUUID(), token: randomUUID(), userId: them, expiresAt: later() });
+
+    expect(await resetSecondFactor(runtime.db, 'ines.carvalho@example.com')).toEqual({
+      userId: them,
+      removed: false,
+      sessionsEnded: 0,
+      trustedBrowsersForgotten: 0,
+      workspaces: 0,
+    });
+    expect(await countOf(them)).toEqual({ on: false, factors: 0, sessions: 1, trusted: 0 });
+    const entries = await runtime.db
+      .select()
+      .from(schema.auditEvents)
+      .where(eq(schema.auditEvents.tenantId, north));
+    expect(entries).toHaveLength(1);
   });
 
   it('changes nothing when no account has the address', async () => {

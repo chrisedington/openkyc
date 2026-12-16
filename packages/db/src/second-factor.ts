@@ -33,6 +33,8 @@ export async function forgetTrustedBrowsers(db: OpenKycDb | TenantTx, userId: st
 
 export interface SecondFactorReset {
   userId: string;
+  /** False when signing in asked them for no second factor, and nothing was changed. */
+  removed: boolean;
   sessionsEnded: number;
   trustedBrowsersForgotten: number;
   workspaces: number;
@@ -43,16 +45,25 @@ export interface SecondFactorReset {
  * recovery codes, for the server's operator. Their sessions end and the browsers they trusted are
  * forgotten, so they sign in again with their first factor alone and can set the app up anew. Each
  * workspace they belong to records it, so its admins can see it happened. Null when no account
- * has that address.
+ * has that address. Running it again changes nothing until they turn a second factor on again.
  */
 export async function resetSecondFactor(db: OpenKycDb, email: string): Promise<SecondFactorReset | null> {
   return db.transaction(async (tx) => {
     const [user] = await tx
-      .select({ id: users.id })
+      .select({ id: users.id, on: users.twoFactorEnabled })
       .from(users)
       .where(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`)
       .limit(1);
     if (!user) return null;
+    if (!user.on) {
+      return {
+        userId: user.id,
+        removed: false,
+        sessionsEnded: 0,
+        trustedBrowsersForgotten: 0,
+        workspaces: 0,
+      };
+    }
 
     await tx.delete(twoFactors).where(eq(twoFactors.userId, user.id));
     await tx
@@ -81,6 +92,7 @@ export async function resetSecondFactor(db: OpenKycDb, email: string): Promise<S
 
     return {
       userId: user.id,
+      removed: true,
       sessionsEnded: ended.length,
       trustedBrowsersForgotten,
       workspaces: workspaces.length,
