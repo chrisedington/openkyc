@@ -132,3 +132,77 @@ export function planModels(configs: readonly ProviderSetup[]): ModelPlan {
   }
   return { judges, summary };
 }
+
+/** Where OpenSanctions answers when a workspace names no server of its own. It needs an API key. */
+export const OPENSANCTIONS_HOSTED_URL = 'https://api.opensanctions.org';
+
+/** Whether OpenSanctions is asked at its hosted service, rather than at a yente server of the workspace's own. */
+export function isHostedOpenSanctions(baseUrl: string | undefined): boolean {
+  if (!baseUrl) return true;
+  return URL.canParse(baseUrl) && new URL(baseUrl).host === new URL(OPENSANCTIONS_HOSTED_URL).host;
+}
+
+/** Whether OpenSanctions screens a workspace's names. Once it is on, the workspace's own lists are not used. */
+export const screensWithOpenSanctions = (
+  configs: readonly Pick<ProviderSetup, 'family' | 'provider' | 'enabled'>[],
+): boolean => configs.some((c) => c.enabled && c.family === 'screening' && c.provider === 'opensanctions');
+
+/** The company registers OpenKYC can look a business up in. */
+export const REGISTRY_PROVIDERS = ['uk-companies-house', 'gleif', 'france-annuaire', 'eu-vies-vat'] as const;
+export type RegistryProvider = (typeof REGISTRY_PROVIDERS)[number];
+const isRegistryProvider = (provider: string): provider is RegistryProvider =>
+  (REGISTRY_PROVIDERS as readonly string[]).includes(provider);
+/** Registers that answer without a key. */
+const KEYLESS_REGISTRIES: readonly RegistryProvider[] = ['gleif', 'france-annuaire', 'eu-vies-vat'];
+
+/** What screens a workspace's names: its own lists, or OpenSanctions in their place. */
+export type ScreeningSource =
+  | { kind: 'lists' }
+  | {
+      kind: 'opensanctions';
+      /** A yente server of the workspace's own, or undefined for the hosted service. */
+      baseUrl: string | undefined;
+      hosted: boolean;
+      hasKey: boolean;
+    };
+
+/** Where a workspace's checks get their data, as the investigation builds its adapters. */
+export interface SourcePlan {
+  /** The registers asked, in saved order. `fixture` is development's invented records. */
+  registries: Array<RegistryProvider | 'fixture'>;
+  /** Registers turned on that are left out, because they cannot be asked without a key. */
+  registriesWithoutKey: RegistryProvider[];
+  screening: ScreeningSource;
+  /** Null: no news source, so a policy that asks for a news search sends the case to a person. */
+  media: 'gdelt-media' | 'fixture' | null;
+}
+
+/**
+ * Chooses each check's data source from a workspace's saved providers. The investigation builds
+ * its adapters from this and the setup checklist reads it, so the two cannot disagree.
+ *
+ * `fixtures` is development's stand-in data, used for registers and news alongside or in place
+ * of real ones. Never in production.
+ */
+export function planSources(configs: readonly ProviderSetup[], options: { fixtures: boolean }): SourcePlan {
+  const on = configs.filter((c) => c.enabled);
+  const registries: SourcePlan['registries'] = [];
+  const registriesWithoutKey: RegistryProvider[] = [];
+  for (const cfg of on.filter((c) => c.family === 'registry')) {
+    const { provider } = cfg;
+    if (!isRegistryProvider(provider)) continue;
+    if (cfg.hasKey || KEYLESS_REGISTRIES.includes(provider)) registries.push(provider);
+    else registriesWithoutKey.push(provider);
+  }
+  if (options.fixtures) registries.push('fixture');
+
+  const openSanctions = on.find((c) => c.family === 'screening' && c.provider === 'opensanctions');
+  const baseUrl = openSanctions ? textSetting(openSanctions.settings, 'baseUrl') : undefined;
+  const screening: ScreeningSource = openSanctions
+    ? { kind: 'opensanctions', baseUrl, hosted: isHostedOpenSanctions(baseUrl), hasKey: openSanctions.hasKey }
+    : { kind: 'lists' };
+
+  const gdelt = on.some((c) => c.family === 'media' && c.provider === 'gdelt-media');
+  const media = gdelt ? 'gdelt-media' : options.fixtures ? 'fixture' : null;
+  return { registries, registriesWithoutKey, screening, media };
+}

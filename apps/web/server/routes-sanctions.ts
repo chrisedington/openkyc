@@ -4,6 +4,7 @@ import { parseOfficialSanctionsCsv, SanctionsCsvError } from '@openkyc/adapters'
 import {
   ADMIN_ROLES,
   ImportSanctionsListSchema,
+  screensWithOpenSanctions,
   type SanctionsImportResponse,
   type SanctionsListsResponse,
 } from '@openkyc/core';
@@ -36,21 +37,17 @@ export function registerSanctionsRoutes(
         .where(eq(sanctionsEntries.tenantId, tenantId))
         .groupBy(sanctionsEntries.sourceList)
         .orderBy(sanctionsEntries.sourceList);
-      const [openSanctions] = await tx
-        .select({ id: providerConfigs.id })
+      const screeningProviders = await tx
+        .select({
+          family: providerConfigs.family,
+          provider: providerConfigs.provider,
+          enabled: providerConfigs.enabled,
+        })
         .from(providerConfigs)
-        .where(
-          and(
-            eq(providerConfigs.tenantId, tenantId),
-            eq(providerConfigs.family, 'screening'),
-            eq(providerConfigs.provider, 'opensanctions'),
-            eq(providerConfigs.enabled, true),
-          ),
-        )
-        .limit(1);
+        .where(and(eq(providerConfigs.tenantId, tenantId), eq(providerConfigs.family, 'screening')));
       return {
         lists: rows.map((r) => ({ ...r, updatedAt: (r.updatedAt ?? new Date(0)).toISOString() })),
-        screenedWith: openSanctions ? 'opensanctions' : 'lists',
+        screenedWith: screensWithOpenSanctions(screeningProviders) ? 'opensanctions' : 'lists',
       };
     });
     return c.json(answer);
