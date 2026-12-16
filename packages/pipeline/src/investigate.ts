@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { StorageAdapter } from '@openkyc/adapters';
 import { runCaseInvestigation } from '@openkyc/agents';
-import { applyCaseTransition, cases, withTenant, type DbRuntime } from '@openkyc/db';
+import { applyCaseTransition, cases, investigationSuperseded, withTenant, type DbRuntime } from '@openkyc/db';
 import { buildTenantAdapters, type PipelineOptions } from './adapters.ts';
 import { readAddressProof } from './address-proof.ts';
 import { verifyFaces } from './face-verification.ts';
@@ -18,7 +18,16 @@ export interface PipelineDeps {
 
 export type InvestigationOutcome =
   | { status: 'completed'; state: string; riskLevel: string }
-  | { status: 'skipped'; reason: 'not_investigating' };
+  | { status: 'skipped'; reason: 'not_investigating' | 'superseded' };
+
+/**
+ * What started a run: a run of the checks again, and the job running it when a worker does. A
+ * run inline has no job, and follows its own request at once.
+ */
+export interface RunRequest {
+  rerun?: boolean;
+  jobId?: string;
+}
 
 /**
  * An investigation as its job asks for it, in the worker or inline. A run of the checks again
@@ -28,7 +37,7 @@ export async function runInvestigation(
   deps: PipelineDeps,
   tenantId: string,
   caseId: string,
-  options: { rerun?: boolean } = {},
+  options: RunRequest = {},
 ): Promise<InvestigationOutcome & { photosReread?: number }> {
   const reread = options.rerun ? await rereadIdentityPhotos(deps, tenantId, caseId) : undefined;
   const outcome = await investigateCase(deps, tenantId, caseId, options);
@@ -44,7 +53,7 @@ export async function investigateCase(
   deps: PipelineDeps,
   tenantId: string,
   caseId: string,
-  run: { rerun?: boolean } = {},
+  run: RunRequest = {},
 ): Promise<InvestigationOutcome> {
   const { runtime, pipeline: options, storage } = deps;
   const prepared = await withTenant(runtime.db, tenantId, async (tx) => {
@@ -77,6 +86,9 @@ export async function investigateCase(
       .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)))
       .for('update');
     if (locked?.state !== 'investigating') return { status: 'skipped', reason: 'not_investigating' } as const;
+    if (run.jobId && (await investigationSuperseded(tx, caseId, run.jobId))) {
+      return { status: 'skipped', reason: 'superseded' } as const;
+    }
 
     const matches = await persistInvestigation(
       tx,

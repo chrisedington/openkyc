@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import type { OpenKycDb, TenantTx } from './client.ts';
 import { FINISHED_JOB_STATUSES, JOB_LEASE_MS, jobMove, type JobStatus } from './job-lifecycle.ts';
 import { jobs } from './schema-ops.ts';
@@ -59,6 +59,28 @@ export async function enqueueJob(dbOrTx: OpenKycDb | TenantTx, input: EnqueueJob
     maxAttempts: input.maxAttempts ?? 5,
   });
   return id;
+}
+
+/**
+ * Whether a case's checks were asked for again after this investigation job was queued. A run that
+ * started first, such as one still going when its case timed out, must not save its results over
+ * the newer run's (decision 0041).
+ */
+export async function investigationSuperseded(tx: TenantTx, caseId: string, jobId: string): Promise<boolean> {
+  // Compared in the database: a time read back into JavaScript loses its microseconds.
+  const [newer] = await tx
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.caseId, caseId),
+        eq(jobs.type, 'case.investigate'),
+        ne(jobs.id, jobId),
+        gt(jobs.createdAt, sql`(select ${jobs.createdAt} from ${jobs} where ${jobs.id} = ${jobId})`),
+      ),
+    )
+    .limit(1);
+  return newer !== undefined;
 }
 
 export async function cancelCaseTimers(dbOrTx: OpenKycDb | TenantTx, caseId: string): Promise<void> {

@@ -20,6 +20,7 @@ import {
   cases,
   checks,
   evidence,
+  enqueueJob,
   getOrCreateTenantDek,
   jobs,
   organizations,
@@ -30,7 +31,14 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
-import { persistInvestigation, rereadIdentityPhotos } from '@openkyc/pipeline';
+import {
+  applicantFilesStored,
+  investigateCase,
+  persistInvestigation,
+  purgeExpiredEvidence,
+  readIdentityDocument,
+  rereadIdentityPhotos,
+} from '@openkyc/pipeline';
 import { normaliseUpload } from '@openkyc/vision';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 
@@ -144,6 +152,15 @@ const investigateJob = (caseId: string, payload: Record<string, unknown>) =>
 
 const inTenant = <T>(read: Parameters<typeof withTenant<T>>[2]) => withTenant(runtime.db, tenantId, read);
 
+/** A file past its keeping date, for the next retention sweep. */
+const expire = (evidenceId: string) =>
+  inTenant((tx) =>
+    tx
+      .update(evidence)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(evidence.id, evidenceId)),
+  );
+
 describe('running the checks again', () => {
   it('reads the identity photo afresh, so a reading the old reader missed counts', async () => {
     // The reader of the day found no machine-readable zone on the photo.
@@ -197,6 +214,55 @@ describe('running the checks again', () => {
     expect(actions.map((a) => a.action)).toEqual(
       expect.arrayContaining(['case.rerun_requested', 'case.documents_reread']),
     );
+  });
+
+  it('stops once retention has removed a file the checks read', async () => {
+    const { caseId, photoId } = await submittedCase({ side: 'front', qualityProblems: [] });
+    const stored = () => inTenant((tx) => applicantFilesStored(tx, tenantId, caseId));
+    expect(await stored()).toBe(true);
+    await expire(photoId);
+    await purgeExpiredEvidence(runtime, deps.storage, tenantId);
+    expect(await stored()).toBe(false);
+  });
+
+  it('never writes a reading back to a photo removed while it was being read', async () => {
+    const { caseId, photoId } = await submittedCase({ side: 'front', qualityProblems: [] });
+    await expire(photoId);
+    // Retention runs between reading the photo and writing what was read.
+    const readWhilePurged: typeof readIdentityDocument = async (image, side) => {
+      await purgeExpiredEvidence(runtime, deps.storage, tenantId);
+      return readIdentityDocument(image, side);
+    };
+    expect(await rereadIdentityPhotos(deps, tenantId, caseId, readWhilePurged)).toEqual({ reread: 0 });
+    const [row] = await inTenant((tx) =>
+      tx
+        .select({ payload: evidence.encryptedPayload, metadata: evidence.metadata })
+        .from(evidence)
+        .where(eq(evidence.id, photoId)),
+    );
+    expect(row).toEqual({ payload: null, metadata: expect.objectContaining({ purged: true }) });
+  });
+
+  it('saves nothing from a run that a newer request superseded', async () => {
+    const { caseId } = await submittedCase({ side: 'front', qualityProblems: [] });
+    const queue = () =>
+      inTenant((tx) =>
+        enqueueJob(tx, { type: 'case.investigate', tenantId, caseId, payload: { caseId, rerun: true } }),
+      );
+    const older = await queue();
+    const newer = await queue();
+    expect(await investigateCase(deps, tenantId, caseId, { jobId: older })).toEqual({
+      status: 'skipped',
+      reason: 'superseded',
+    });
+    const stateNow = async () =>
+      (await inTenant((tx) => tx.select({ state: cases.state }).from(cases).where(eq(cases.id, caseId))))[0]
+        ?.state;
+    expect(await stateNow()).toBe('investigating');
+    expect(await investigateCase(deps, tenantId, caseId, { jobId: newer })).toMatchObject({
+      status: 'completed',
+    });
+    expect(await stateNow()).toBe('ready_for_review');
   });
 
   it('keeps the stored reading when the reader fails on the photo', async () => {

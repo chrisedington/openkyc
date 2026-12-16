@@ -85,7 +85,10 @@ export async function applicantFilesStored(tx: TenantTx, tenantId: string, caseI
     .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)));
   const captured = (metadata: Record<string, unknown>) =>
     isUploadSlot(metadata['slot']) || typeof metadata['livenessSessionId'] === 'string';
-  return rows.every((row) => !captured(row.metadata) || row.storageKey !== null);
+  // Retention marks a removed file `purged`, in place of what said which upload it was.
+  return rows.every(
+    (row) => row.metadata['purged'] !== true && (!captured(row.metadata) || row.storageKey !== null),
+  );
 }
 
 async function loadFaceInputs(

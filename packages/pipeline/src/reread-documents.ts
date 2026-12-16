@@ -55,7 +55,7 @@ export async function rereadIdentityPhotos(
   });
   if (!loaded) return { reread: 0 };
 
-  const readings: { id: string; payload: Record<string, unknown> }[] = [];
+  const readings: { id: string; storageKey: string; payload: Record<string, unknown> }[] = [];
   for (const [slot, row] of loaded.newest) {
     if (!row.storageKey) continue;
     let bytes: Buffer;
@@ -76,7 +76,7 @@ export async function rereadIdentityPhotos(
     const sealed = row.encryptedPayload
       ? runtime.crypto.decryptJson<Record<string, unknown>>(loaded.dek, tenantId, row.encryptedPayload)
       : {};
-    readings.push({ id: row.id, payload: { ...sealed, reading } });
+    readings.push({ id: row.id, storageKey: row.storageKey, payload: { ...sealed, reading } });
   }
   if (readings.length === 0) return { reread: 0 };
 
@@ -87,19 +87,32 @@ export async function rereadIdentityPhotos(
       .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)))
       .for('update');
     if (locked?.state !== 'investigating') return { reread: 0 };
-    for (const { id, payload } of readings) {
-      await tx
+    // Only while the file is still there: retention or an erasure may have removed it, and its
+    // details with it, since it was read.
+    const written: string[] = [];
+    for (const { id, storageKey, payload } of readings) {
+      const updated = await tx
         .update(evidence)
         .set({ encryptedPayload: runtime.crypto.encryptJson(loaded.dek, tenantId, payload) })
-        .where(and(eq(evidence.id, id), eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)));
+        .where(
+          and(
+            eq(evidence.id, id),
+            eq(evidence.caseId, caseId),
+            eq(evidence.tenantId, tenantId),
+            eq(evidence.storageKey, storageKey),
+          ),
+        )
+        .returning({ id: evidence.id });
+      if (updated.length > 0) written.push(id);
     }
+    if (written.length === 0) return { reread: 0 };
     await appendAuditEvent(tx, {
       tenantId,
       caseId,
       action: 'case.documents_reread',
       actorKind: 'worker',
-      metadata: { evidenceIds: readings.map((r) => r.id) },
+      metadata: { evidenceIds: written },
     });
-    return { reread: readings.length };
+    return { reread: written.length };
   });
 }

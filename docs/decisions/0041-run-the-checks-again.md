@@ -30,4 +30,5 @@ The lifecycle had no way back from `ready_for_review` to `investigating`. A seco
 - An admin can bring a queued case up to date with one action, and the audit log says who did it, why and when.
 - An integrator sees the status go from `in_review` to `processing` and back. It is the same webhook as any other status change.
 - A re-run calls the configured providers again, at their usual cost.
-- Nothing is deleted. Earlier runs' sources, traces and recommendations stay in the database and in the case export.
+- Nothing is deleted. Earlier runs' sources stay in the database and in the case export; their traces and recommendations stay in the database.
+- A run that started before the newest request saves nothing: under the case lock, a job finds whether a newer investigation of the case was queued after it, as when a case timed out while a provider call was still going and an admin ran its checks again.
