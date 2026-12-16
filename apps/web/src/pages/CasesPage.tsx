@@ -2,14 +2,18 @@ import type { CaseListItem, CaseListPage } from '@openkyc/core';
 import { AlertCircle, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { isAdminRole } from '@openkyc/core/browser';
+import type { MePayload } from '../components/AppShell.tsx';
 import { NewCaseModal } from '../components/NewCaseModal.tsx';
 import { SearchField } from '../components/SearchField.tsx';
+import { SetupCard } from '../components/setup/SetupCard.tsx';
 import { CaseRow, QUEUE_COLUMNS, SkeletonRows } from '../components/queue/CaseRow.tsx';
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
 import { useDebouncedValue } from '../lib/use-debounced-value.ts';
 import { useLiveRefresh } from '../lib/use-live-refresh.ts';
 import { usePagedList, type Page } from '../lib/use-paged-list.ts';
+import { useReadiness } from '../lib/use-readiness.ts';
 
 type SubjectFilter = '' | 'person' | 'business';
 
@@ -48,8 +52,10 @@ const ALL = {
   emptyAbout: 'Start a KYC or KYB verification to get a link for the applicant.',
 };
 
-export function CasesPage() {
+export function CasesPage({ me }: { me: MePayload }) {
   const [params, setParams] = useSearchParams();
+  const readiness = useReadiness();
+  const canManage = isAdminRole(me.user.role);
   const queue = params.get('queue') ?? '';
   // One person's or business's cases, opened from the directory. The URL carries the id, never the name.
   const subjectId = params.get('subject') ?? '';
@@ -134,6 +140,8 @@ export function CasesPage() {
           <Plus size={15} strokeWidth={2} /> New verification
         </button>
       </div>
+
+      {readiness && <SetupCard checks={readiness} canManage={canManage} />}
 
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
         <SearchField
@@ -293,7 +301,14 @@ export function CasesPage() {
         )}
       </div>
 
-      {modalOpen && <NewCaseModal onClose={() => setModalOpen(false)} onCreated={list.reload} />}
+      {modalOpen && (
+        <NewCaseModal
+          onClose={() => setModalOpen(false)}
+          onCreated={list.reload}
+          readiness={readiness}
+          canManage={canManage}
+        />
+      )}
     </div>
   );
 }
