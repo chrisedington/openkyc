@@ -102,6 +102,30 @@ describe('changes to the second factor', () => {
     expect(await trusted(another)).toBe(true);
   });
 
+  it('forget, as it is set up from off, the browsers trusted before, and show it off until confirmed', async () => {
+    const { tenantId } = await t.createTenant('Okafor Shipping');
+    const { cookie, userId } = await t.signInMember(tenantId, 'admin');
+    // Left over from before, as when a sign-in renewed its trust while the app was being turned off.
+    const left = await trustBrowser(userId);
+    const { userId: someoneElse } = await t.signInMember(tenantId, 'reviewer');
+    const another = await trustBrowser(someoneElse);
+
+    const enabled = await post('/api/auth/two-factor/enable', cookie, { password: TEST_MEMBER_PASSWORD });
+    expect(enabled.status).toBe(200);
+    expect(await trusted(left)).toBe(false);
+    expect(await trusted(another)).toBe(true);
+
+    // Set up but not confirmed with a code, signing in does not ask for it, so Settings shows it off.
+    expect(await stateOf(userId)).toEqual({ on: false, factors: 1 });
+    const me = await t.server.app.request('/api/security/me', {
+      headers: { cookie: cookieFrom(enabled) || cookie },
+    });
+    expect(me.status).toBe(200);
+    expect(((await me.json()) as { security: { twoFactorEnabled: boolean } }).security.twoFactorEnabled).toBe(
+      false,
+    );
+  });
+
   it('still ask someone with a password for it, confirmed or not', async () => {
     const { tenantId } = await t.createTenant('Achterberg Logistics');
     const { cookie, userId } = await t.signInMember(tenantId, 'admin');

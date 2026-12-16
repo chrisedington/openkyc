@@ -14,7 +14,7 @@ import { passkey } from '@better-auth/passkey';
 import { appUrl } from '@openkyc/core';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { forgetTrustedBrowsers, type OpenKycDb } from '@openkyc/db';
+import { forgetTrustedBrowsers, secondFactorOn, type OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
 import { createWindowCounter, rateLimitKey } from './middleware.ts';
@@ -22,6 +22,7 @@ import {
   refuseUnconfirmedChange,
   SECOND_FACTOR_CHANGES,
   SECOND_FACTOR_OFF,
+  SECOND_FACTOR_SET_UP,
 } from './second-factor-changes.ts';
 import {
   assertSignUpAllowed,
@@ -185,6 +186,12 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
             sessionId: signedIn.session.id,
             hasPassword: Boolean(credential?.password),
           });
+          // Set up from off: no browser trusted before may skip the new factor. Forgetting them as it
+          // was turned off is not enough, since a sign-in at that moment can renew a browser's trust
+          // after they are forgotten. While it is off, Better Auth trusts and renews no browser.
+          if (ctx.path === SECOND_FACTOR_SET_UP && !(await secondFactorOn(db, signedIn.user.id))) {
+            await forgetTrustedBrowsers(db, signedIn.user.id);
+          }
           return;
         }
         if (ctx.path === CODE_SIGN_IN_ENDPOINT) {

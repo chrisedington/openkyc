@@ -7,6 +7,19 @@ import { members, sessions, twoFactors, users, verifications } from './schema-au
 const TRUSTED_BROWSER = 'trust-device-';
 
 /**
+ * Whether signing in asks this person for a second factor. A factor whose code was never confirmed
+ * does not count: Better Auth turns this on only once it is.
+ */
+export async function secondFactorOn(db: OpenKycDb, userId: string): Promise<boolean> {
+  const [user] = await db
+    .select({ on: users.twoFactorEnabled })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return user?.on === true;
+}
+
+/**
  * Forgets every browser someone trusted to skip the second step. Better Auth forgets only the one
  * that turns it off, so the others would skip a second factor set up again later.
  */

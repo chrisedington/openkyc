@@ -11,6 +11,7 @@ export const SECOND_FACTOR_CHANGES: ReadonlySet<string> = new Set([
 ]);
 
 export const SECOND_FACTOR_OFF = '/two-factor/disable';
+export const SECOND_FACTOR_SET_UP = '/two-factor/enable';
 
 /** The code a change to the second factor is refused with until the person confirms it is them. */
 export const STEP_UP_REQUIRED = 'STEP_UP_REQUIRED';
