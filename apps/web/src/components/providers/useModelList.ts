@@ -32,7 +32,7 @@ export function useModelList(provider: string, providerLabel: string): ModelList
         setState({
           status: 'error',
           message:
-            error instanceof ApiError && error.status === 502
+            error instanceof ApiError && (error.code === 'models_unavailable' || error.code === 'models_off')
               ? error.message
               : `${providerLabel}'s list of models did not load. Type a model id instead.`,
         }),

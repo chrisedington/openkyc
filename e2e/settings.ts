@@ -26,4 +26,6 @@ export const E2E_SERVER_ENV = {
   OPENKYC_SETUP_TOKEN: E2E_SETUP_TOKEN,
   ORT_DISABLE_TELEMETRY: '1',
   OLLAMA_BASE_URL: `http://127.0.0.1:${E2E_MODEL_STUB_PORT}/v1`,
+  // The suite stays offline: journeys that choose models serve the lists from fixtures.
+  MODEL_LISTS: 'off',
 } as const;

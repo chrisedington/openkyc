@@ -181,7 +181,10 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     setupToken,
     signUp,
     pipeline: pipelineOptionsFromEnv(env),
-    modelCatalog: createModelCatalog({ ollamaBaseUrl: ollamaBaseUrl(env) }),
+    modelCatalog: createModelCatalog({
+      ollamaBaseUrl: ollamaBaseUrl(env),
+      hosted: (env['MODEL_LISTS'] ?? '').trim().toLowerCase() !== 'off',
+    }),
   };
 }
 

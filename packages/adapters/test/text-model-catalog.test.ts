@@ -106,6 +106,22 @@ describe('the server’s copy of each list', () => {
     );
   });
 
+  it('reads no hosted list when the server is told not to, and still reads Ollama’s', async () => {
+    let reads = 0;
+    const fetchImpl: FetchLike = async () => {
+      reads++;
+      return new Response(fixture('ollama'));
+    };
+    const catalog = createModelCatalog({ fetchImpl, hosted: false, ollamaBaseUrl: 'http://ollama:11434/v1' });
+    for (const provider of ['openrouter', 'vercel_ai_gateway'] as const) {
+      const error = await catalog.list(provider).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ModelCatalogUnavailable);
+      expect((error as ModelCatalogUnavailable).reason).toBe('off');
+    }
+    expect(reads).toBe(0);
+    expect((await catalog.list('ollama')).models).toHaveLength(2);
+  });
+
   it('reads Ollama’s list again after a minute, as the operator pulls models', async () => {
     let clock = 0;
     let reads = 0;

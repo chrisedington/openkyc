@@ -154,10 +154,20 @@ export function registerConfigRoutes(
         return c.json(body);
       } catch (error) {
         if (!(error instanceof ModelCatalogUnavailable)) throw error;
+        const name = providerName(provider);
+        if (error.reason === 'off') {
+          return c.json(
+            {
+              error: 'models_off',
+              message: `This server does not read ${name}'s list of models. Type a model id instead.`,
+            },
+            503,
+          );
+        }
         return c.json(
           {
             error: 'models_unavailable',
-            message: `${providerName(provider)} did not send its list of models. Type a model id instead.`,
+            message: `${name} did not send its list of models. Type a model id instead.`,
           },
           502,
         );

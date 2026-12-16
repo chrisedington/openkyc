@@ -3,8 +3,18 @@ import type { TextModelOption, TextModelProvider } from '@openkyc/core';
 import { safeFetch, type FetchLike } from './http.ts';
 import { ollamaBaseUrl } from './llm.ts';
 
-/** The provider's list of models could not be read; the message names the provider, never a key. */
-export class ModelCatalogUnavailable extends Error {}
+/**
+ * The provider's list of models could not be read, or this server does not read it. The message
+ * names the provider, never a key.
+ */
+export class ModelCatalogUnavailable extends Error {
+  readonly reason: 'unreachable' | 'off';
+
+  constructor(message: string, reason: 'unreachable' | 'off' = 'unreachable') {
+    super(message);
+    this.reason = reason;
+  }
+}
 
 const MAX_MODELS = 2000;
 const TIMEOUT_MS = 8000;
@@ -184,13 +194,26 @@ const HOSTED_TTL_MS = 60 * 60 * 1000;
 const OLLAMA_TTL_MS = 60 * 1000;
 
 export function createModelCatalog(
-  options: ListTextModelsOptions & { now?: () => number } = {},
+  options: ListTextModelsOptions & {
+    now?: () => number;
+    /** False for an install that reads no hosted provider's list; Ollama's is still read. */
+    hosted?: boolean;
+  } = {},
 ): ModelCatalog {
   const now = options.now ?? Date.now;
+  const hosted = options.hosted ?? true;
   const kept = new Map<TextModelProvider, { models: TextModelOption[]; fetchedAt: Date }>();
   const reading = new Map<TextModelProvider, Promise<{ models: TextModelOption[]; fetchedAt: Date }>>();
   return {
     list(provider) {
+      if (!hosted && provider !== 'ollama') {
+        return Promise.reject(
+          new ModelCatalogUnavailable(
+            `This server does not read ${NAMES[provider]}'s list of models.`,
+            'off',
+          ),
+        );
+      }
       const ttl = provider === 'ollama' ? OLLAMA_TTL_MS : HOSTED_TTL_MS;
       const last = kept.get(provider);
       if (last && now() - last.fetchedAt.getTime() < ttl) return Promise.resolve(last);

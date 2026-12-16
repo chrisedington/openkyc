@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ModelCatalogUnavailable, type ModelCatalog } from '@openkyc/adapters';
 import type { TextModelOption, TextModelProvider } from '@openkyc/core';
+import { loadServerConfig } from './config.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // The models an admin chooses from: who may ask, and that the answer holds nothing of a workspace.
 
 let t: TestServer;
 const asked: TextModelProvider[] = [];
-let failing = false;
+let failing: false | 'unreachable' | 'off' = false;
 
 const opus: TextModelOption = {
   id: 'anthropic/claude-opus-5.5',
@@ -21,7 +22,7 @@ const opus: TextModelOption = {
 const catalog: ModelCatalog = {
   async list(provider) {
     asked.push(provider);
-    if (failing) throw new ModelCatalogUnavailable('down');
+    if (failing) throw new ModelCatalogUnavailable('down', failing);
     return { models: [opus], fetchedAt: new Date('2026-12-16T09:00:00Z') };
   },
 };
@@ -91,7 +92,7 @@ describe('the models a provider offers', () => {
 
   it('says the provider did not answer, so the admin types an id', async () => {
     const ws = await workspace('Model Lists Down');
-    failing = true;
+    failing = 'unreachable';
     try {
       const res = await models(ws.admin, 'vercel_ai_gateway');
       expect(res.status).toBe(502);
@@ -103,5 +104,27 @@ describe('the models a provider offers', () => {
       failing = false;
     }
     expect(asked).toContain('vercel_ai_gateway');
+  });
+
+  it('says when this server reads no hosted lists, as MODEL_LISTS=off sets', async () => {
+    const ws = await workspace('Model Lists Off');
+    failing = 'off';
+    try {
+      const res = await models(ws.admin, 'openrouter');
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({
+        error: 'models_off',
+        message: "This server does not read OpenRouter's list of models. Type a model id instead.",
+      });
+    } finally {
+      failing = false;
+    }
+    const off = loadServerConfig({
+      APP_ENV: 'test',
+      DATABASE_URL: 'postgres://localhost/unused',
+      MODEL_LISTS: ' Off ',
+    });
+    const refused = await off.modelCatalog.list('vercel_ai_gateway').catch((e: unknown) => e);
+    expect((refused as ModelCatalogUnavailable).reason).toBe('off');
   });
 });
