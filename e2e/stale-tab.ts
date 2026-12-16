@@ -26,10 +26,14 @@ async function inView(page: Page, visible: boolean): Promise<void> {
 
 /** The workspace the browser's session is in now, whatever the tab shows. */
 async function sessionWorkspace(page: Page): Promise<string> {
-  return page.evaluate(async () => {
+  const answer = await page.evaluate(async () => {
     const res = await fetch('/api/security/me', { credentials: 'include' });
-    return ((await res.json()) as { tenant: { id: string } }).tenant.id;
+    return { status: res.status, body: (await res.json()) as { tenant?: { id?: unknown } } };
   });
+  expect(answer.status).toBe(200);
+  const id = answer.body.tenant?.id;
+  expect(typeof id === 'string' && id.length > 0).toBe(true);
+  return String(id);
 }
 
 /** Moves the browser's session to another workspace, as a switch in another tab does. */

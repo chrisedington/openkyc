@@ -16,6 +16,7 @@ The session can also move without a switch. Turning on two-factor authentication
 - **One answer for every mismatch.** The refusal is the same whether the named workspace is another of the person's or one they do not belong to, so it says nothing about other workspaces.
 - **The switch route is exempt.** `POST /api/security/switch-workspace` chooses the session's workspace itself and checks membership, so a page that shows the old workspace can move the session back to it.
 - **The console stops and asks.** On a refusal, the console shows one notice. The person either moves the session back to the workspace the page shows, keeping the page and any unpublished edits, or opens the workspace the session is in.
+- **Reads wait for the answer; nothing else is repeated.** A read the server refused waits until the person chooses, and is sent again once they continue here, so the page fills in where it is. A write is not repeated: it changed nothing, and the person does it again. Nor is a read the person asked for by an action that the server records, such as a case export (`action: true`): it runs only when asked. A held read is dropped, never sent, when the view that asked for it has closed (its signal is aborted) or when the console that held it closes. A refusal that arrives after its console has closed holds nothing.
 
 ## Consequences
 

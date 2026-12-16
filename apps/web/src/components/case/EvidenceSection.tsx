@@ -13,8 +13,12 @@ function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: Eviden
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
 
   useEffect(() => {
-    let active = true;
-    apiFetch<{ evidence: { payload: unknown } }>(`/api/v1/cases/${caseId}/evidence/${evidence.id}`)
+    // Opening a source is recorded in the audit log, so a read still waiting when the panel closes
+    // is dropped rather than sent later.
+    const opened = new AbortController();
+    apiFetch<{ evidence: { payload: unknown } }>(`/api/v1/cases/${caseId}/evidence/${evidence.id}`, {
+      signal: opened.signal,
+    })
       .then(
         (res): Loaded => ({ state: 'ready', payload: res.evidence.payload }),
         (e: unknown): Loaded => ({
@@ -23,11 +27,9 @@ function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: Eviden
         }),
       )
       .then((next) => {
-        if (active) setLoaded(next);
+        if (!opened.signal.aborted) setLoaded(next);
       });
-    return () => {
-      active = false;
-    };
+    return () => opened.abort();
   }, [caseId, evidence.id]);
 
   const shown =

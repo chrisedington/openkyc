@@ -20,39 +20,40 @@ export class ApiError extends Error {
 }
 
 let shownWorkspace: string | null = null;
+/** Moves on each time a console opens or closes, so what one console left held never reaches the next. */
+let consoleGeneration = 0;
 const workspaceChangedListeners = new Set<() => void>();
+
+/**
+ * Reads the server refused because the session moved, waiting for the person to choose: true once
+ * the session is back in the workspace on screen, false if the console that held them has closed.
+ */
+let held: { promise: Promise<boolean>; settle: (resume: boolean) => void } | null = null;
+
+function settleHeld(resume: boolean): void {
+  const waiting = held;
+  held = null;
+  waiting?.settle(resume);
+}
 
 /**
  * Names, on every request from now on, the workspace the console shows, or none outside it. The
  * server refuses a request whose session has moved to another workspace since, such as by another
- * tab, so a page never changes one workspace while showing another.
+ * tab, so a page never changes one workspace while showing another. Reads held for the console
+ * before are dropped, never sent under this one.
  */
 export function showWorkspace(id: string | null): void {
   shownWorkspace = id;
-}
-
-/** Settles when the session is back in the workspace on screen; set while the person chooses. */
-let restored: { promise: Promise<void>; settle: () => void } | null = null;
-
-function untilRestored(): Promise<void> {
-  if (!restored) {
-    let settle = () => {};
-    const promise = new Promise<void>((resolve) => {
-      settle = resolve;
-    });
-    restored = { promise, settle };
-  }
-  return restored.promise;
+  consoleGeneration += 1;
+  settleHeld(false);
 }
 
 /** Whether the console is waiting for the person to choose a workspace, so live views hold off. */
-export const choosingWorkspace = (): boolean => restored !== null;
+export const choosingWorkspace = (): boolean => held !== null;
 
 /** The session is back in the workspace on screen: reads held since it moved are sent again. */
 export function workspaceRestored(): void {
-  const held = restored;
-  restored = null;
-  held?.settle();
+  settleHeld(true);
 }
 
 /** Calls `listener` whenever the server refuses a request because the workspace changed. */
@@ -63,17 +64,48 @@ export function onWorkspaceChanged(listener: () => void): () => void {
   };
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export interface ApiInit extends RequestInit {
+  /**
+   * A read the person asked for by an action, such as an export, that records it: refused like a
+   * write when the session has moved, never held and sent again, so it happens only when asked.
+   */
+  action?: boolean;
+}
+
+const notSent = () =>
+  new ApiError(
+    409,
+    WORKSPACE_CHANGED,
+    'This browser moved to another workspace in another tab. Nothing was changed.',
+  );
+
+/** Waits for the person's choice; false when the read should not be sent at all. */
+async function heldUntilChosen(signal: AbortSignal | null | undefined): Promise<boolean> {
+  if (!held) {
+    let settle: (resume: boolean) => void = () => {};
+    const promise = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    held = { promise, settle };
+  }
+  return (await held.promise) && !signal?.aborted;
+}
+
+export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
+  const { action = false, ...request } = init;
   // A read refused because the session moved waits for the person's choice and is then sent again,
-  // so after "Continue" the page fills in where it is, drafts and all. A refused write is not
-  // repeated: it changed nothing, and the person does it again once they have chosen.
-  const read = (init.method ?? 'GET').toUpperCase() === 'GET';
-  if (read && restored) await restored.promise;
+  // so after "Continue" the page fills in where it is, drafts and all. A refused write, or a read
+  // the person asked for by an action, is not repeated: it changed nothing, and they do it again.
+  // A read whose caller has gone (its signal aborted), or whose console has closed, is dropped.
+  const read = (request.method ?? 'GET').toUpperCase() === 'GET' && !action;
+  if (read && held && !(await heldUntilChosen(request.signal))) throw notSent();
+  const sentBy = consoleGeneration;
   try {
-    return await send<T>(path, init);
+    return await send<T>(path, request);
   } catch (error) {
-    if (!read || !(error instanceof ApiError) || error.code !== WORKSPACE_CHANGED) throw error;
-    await untilRestored();
+    const changed = error instanceof ApiError && error.code === WORKSPACE_CHANGED;
+    if (!read || !changed || sentBy !== consoleGeneration) throw error;
+    if (!(await heldUntilChosen(request.signal))) throw error;
     return apiFetch<T>(path, init);
   }
 }

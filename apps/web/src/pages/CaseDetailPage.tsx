@@ -164,7 +164,8 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const exportCase = async () => {
     setExporting(true);
     try {
-      const bundle = await apiFetch<Record<string, unknown>>(`/api/v1/cases/${id}/export`);
+      // Recorded in the audit log, so it runs only when asked: never held and sent again later.
+      const bundle = await apiFetch<Record<string, unknown>>(`/api/v1/cases/${id}/export`, { action: true });
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }),
       );
