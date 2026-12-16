@@ -74,6 +74,23 @@ export function CheckAction(props: { check: CheckReadiness; canManage: boolean; 
   );
 }
 
+/** A command in a hint, such as pnpm models:fetch, set as code that never breaks across lines. */
+function WithCommands({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(pnpm [\w:-]+)/).map((part, i) =>
+        i % 2 === 1 ? (
+          <code key={`${i}:${part}`} className="font-mono text-[11.5px] whitespace-nowrap text-ink-700">
+            {part}
+          </code>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 /**
  * One check: what it uses and whether it answers. A check that answers, with nothing to improve,
  * takes one line; any other also says why and what changes it.
@@ -116,7 +133,11 @@ export function ReadinessRow(props: {
         {detailed && (
           <div className="mt-1.5 space-y-2">
             <p className="max-w-2xl text-[12.5px] leading-relaxed text-ink-500">{check.reason}</p>
-            {hint && <p className="max-w-2xl text-[12px] leading-relaxed text-ink-500">{hint}</p>}
+            {hint && (
+              <p className="max-w-2xl text-[12px] leading-relaxed text-ink-500">
+                <WithCommands text={hint} />
+              </p>
+            )}
             <CheckAction check={check} canManage={canManage} primary={props.primary} />
           </div>
         )}

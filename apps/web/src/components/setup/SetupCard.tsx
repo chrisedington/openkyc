@@ -31,7 +31,7 @@ export function SetupCard({
         className={`flex flex-wrap gap-x-3 gap-y-2 bg-review-soft/50 px-4 py-4 sm:flex-nowrap sm:px-5 ${open ? 'border-b border-border' : ''}`}
       >
         <ShieldAlert size={18} className="mt-0.5 shrink-0 text-review" aria-hidden />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[calc(100%-30px)] sm:basis-auto">
           <h2 id="setup-card-title" className="text-[14.5px] font-semibold text-ink-950">
             Screening has no source yet
           </h2>
