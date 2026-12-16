@@ -94,7 +94,8 @@ export function CasesPage({ me }: { me: MePayload }) {
     });
 
   return (
-    <div className="p-4 sm:p-6">
+    // Whether the setup has been read, so a test can tell no card from a card not yet decided.
+    <div className="p-4 sm:p-6" data-testid="cases-page" data-readiness={readiness ? 'read' : 'reading'}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="heading-balance text-[20px] font-semibold tracking-tight text-ink-950">

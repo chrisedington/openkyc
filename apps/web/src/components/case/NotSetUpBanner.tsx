@@ -3,28 +3,35 @@ import { Link } from 'react-router';
 import type { CheckKind } from '@openkyc/core';
 import type { CheckRow } from './types.ts';
 
-interface NotSetUpCopy {
-  text: string;
+interface SetUpLink {
   to: string;
   label: string;
+  /** Distinguishes the links of one check. */
+  id: string;
+}
+
+interface NotSetUpCopy {
+  text: string;
+  links: readonly SetUpLink[];
 }
 
 /** What a check that found no source says, and where an admin sets one up. */
 const NOT_SET_UP = {
+  // Either way can be the fix: a list to import, or OpenSanctions, which may have been on without its key.
   sanctions_pep: {
-    text: 'Screening did not run: no screening source was set up when this case was checked.',
-    to: '/lists',
-    label: 'Set up screening',
+    text: 'Screening did not run: no screening source was ready when this case was checked.',
+    links: [
+      { id: 'lists', to: '/lists', label: 'Import a list' },
+      { id: 'opensanctions', to: '/providers#provider-opensanctions', label: 'Set up OpenSanctions' },
+    ],
   },
   company_registry: {
     text: "The register check did not run: no company register covering this company's country was on when this case was checked.",
-    to: '/providers#provider-gleif',
-    label: 'Turn on a register',
+    links: [{ id: 'registers', to: '/providers#provider-gleif', label: 'Turn on a register' }],
   },
   adverse_media: {
     text: 'The news search did not run: no news source was on when this case was checked.',
-    to: '/providers#provider-gdelt-media',
-    label: 'Turn on a news source',
+    links: [{ id: 'news', to: '/providers#provider-gdelt-media', label: 'Turn on a news source' }],
   },
 } satisfies Partial<Record<CheckKind, NotSetUpCopy>>;
 const NOT_SET_UP_BY_KIND: ReadonlyMap<string, NotSetUpCopy> = new Map(Object.entries(NOT_SET_UP));
@@ -54,14 +61,19 @@ export function NotSetUpBanner({ checks, canManage }: { checks: readonly CheckRo
             <li key={item.kind} data-testid={`case-not-set-up-${item.kind}`}>
               <span className="font-medium text-ink-950">{item.text}</span>{' '}
               {canManage && (
-                <Link
-                  to={item.to}
-                  data-testid={`case-not-set-up-link-${item.kind}`}
-                  className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap text-ink-950 underline decoration-ink-950/30 underline-offset-2 hover:decoration-ink-950"
-                >
-                  {item.label}
-                  <ArrowRight size={12} aria-hidden />
-                </Link>
+                <span className="inline-flex flex-wrap gap-x-3">
+                  {item.links.map((link) => (
+                    <Link
+                      key={link.id}
+                      to={link.to}
+                      data-testid={`case-not-set-up-link-${item.kind}-${link.id}`}
+                      className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap text-ink-950 underline decoration-ink-950/30 underline-offset-2 hover:decoration-ink-950"
+                    >
+                      {link.label}
+                      <ArrowRight size={12} aria-hidden />
+                    </Link>
+                  ))}
+                </span>
               )}
             </li>
           ))}

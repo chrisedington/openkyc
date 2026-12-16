@@ -8,16 +8,18 @@ import { importListFromConsole } from './lists.ts';
 
 const CARD = '[data-testid="setup-card"]';
 
-/** Opens the cases page and waits for what each check uses, so a missing card means no card. */
+/**
+ * Opens the cases page and waits until both the cases and what each check uses have loaded, the
+ * two the card depends on, so a missing card means no card.
+ */
 async function casesWithReadiness(page: Page, { folded = false }: { folded?: boolean } = {}): Promise<void> {
-  const loaded = page.waitForResponse((r) => r.url().endsWith('/api/v1/providers') && r.ok());
   await page.goto('/cases');
-  await loaded;
-  await expect(page.getByTestId('cases-table')).toBeVisible();
+  await expect(page.getByTestId('cases-page')).toHaveAttribute('data-readiness', 'read');
+  await expect(page.getByTestId('cases-table')).toHaveAttribute('aria-busy', 'false');
   // A workspace with cases sees the card folded to its heading; the checks here read its rows.
   const toggle = page.getByTestId('setup-card-toggle');
-  if ((await toggle.count()) === 0) return;
   if (folded) await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  else if ((await toggle.count()) === 0) return;
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 }
@@ -249,8 +251,15 @@ export async function cloudWorkspaceSetsUpScreening(page: Page): Promise<void> {
 
   await page.goto(`/cases/${id}`);
   const banner = page.getByTestId('case-not-set-up-sanctions_pep');
-  await expect(banner).toContainText('Screening did not run: no screening source was set up');
-  await expect(page.getByTestId('case-not-set-up-link-sanctions_pep')).toHaveAttribute('href', '/lists');
+  await expect(banner).toContainText('Screening did not run: no screening source was ready');
+  await expect(page.getByTestId('case-not-set-up-link-sanctions_pep-lists')).toHaveAttribute(
+    'href',
+    '/lists',
+  );
+  await expect(page.getByTestId('case-not-set-up-link-sanctions_pep-opensanctions')).toHaveAttribute(
+    'href',
+    '/providers#provider-opensanctions',
+  );
   await expectAccessible(page, 'case not set up', '[data-testid="case-not-set-up"]');
   await maybeShot(page, 'cloud-case-not-set-up-desktop.png', { fullPage: false });
   const size = page.viewportSize();
