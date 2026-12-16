@@ -7,7 +7,7 @@ import { invitations, users, verifications } from '@openkyc/db';
 import { capCodeLifetime, CLIENT_IP_HEADER } from './auth.ts';
 import { codeDelivery, loadServerConfig } from './config.ts';
 import { CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, CODES_PER_ADDRESS_PER_HOUR } from './signup-policy.ts';
-import { createTestServer, type TestServer } from './test-harness.ts';
+import { cookieFrom, createTestServer, type TestServer } from './test-harness.ts';
 
 function codesTo(t: TestServer, email: string): number {
   const mail = t.server.config.mail;
@@ -300,6 +300,39 @@ describe('sign-in codes on an invite-only server', () => {
       expiresAt: new Date(now + 5 * 60 * 1000),
     });
     expect(await signInAnswer(t, email, '424242')).toBe('400 OTP expired');
+  });
+
+  it('ends the session a browser held when its holder signs in again, and keeps it if they do not', async () => {
+    const { ownerUserId } = await t.createTenant('Achterberg Couriers');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const email = owner?.email ?? '';
+    const origin = t.server.config.appUrl;
+    const signIn = async (cookie: string, wrong = false) => {
+      await askForCode(t, email, '198.51.100.40');
+      const code = codesSentTo(t, email).at(-1) ?? '';
+      const otp = wrong ? (code === '000000' ? '111111' : '000000') : code;
+      return t.server.app.request('/api/auth/sign-in/email-otp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin, cookie },
+        body: JSON.stringify({ email, otp }),
+      });
+    };
+    const signedIn = async (cookie: string) => {
+      const res = await t.server.app.request('/api/auth/get-session', { headers: { cookie } });
+      return ((await res.json()) as { session?: unknown } | null)?.session !== undefined;
+    };
+    const first = await signIn('');
+    expect(first.status).toBe(200);
+    const held = cookieFrom(first);
+
+    // A sign-in that fails leaves the session the browser held as it was.
+    expect((await signIn(held, true)).status).toBe(400);
+    expect(await signedIn(held)).toBe(true);
+
+    const second = await signIn(held);
+    expect(second.status).toBe(200);
+    expect(await signedIn(cookieFrom(second))).toBe(true);
+    expect(await signedIn(held)).toBe(false);
   });
 
   it('leaves the stored code untouched when a request is withheld', async () => {

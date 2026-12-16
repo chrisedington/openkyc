@@ -119,6 +119,20 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       // Runs once a code is issued or renewed: however the renewal was timed, the code lives no
       // more than twenty minutes from when it was first issued.
       after: createAuthMiddleware(async (ctx) => {
+        // Signing in again from a browser that still holds a session, as "Sign in again" does, ends
+        // the session it held: the new one replaces it rather than joining it. Runs before the
+        // two-factor plugin's hook, which takes the browser's session away while a code is awaited.
+        const created = ctx.context.newSession;
+        if (created) {
+          const held = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          if (held && held !== created.session.token) {
+            const previous = await ctx.context.internalAdapter.findSession(held);
+            if (previous?.user.id === created.user.id) await ctx.context.internalAdapter.deleteSession(held);
+          }
+        }
         if (ctx.path !== CODE_ENDPOINT) return;
         const body = CodeRequestSchema.safeParse(ctx.body);
         if (!body.success) return;
