@@ -37,9 +37,29 @@ describe('a proof of address', () => {
     });
   });
 
-  it('knows the applicant by surname and initial, in any case and order', () => {
-    const block = ['ERIKSSON, A M', '12 HARBOUR LANE', 'PORT UTOPIA UT1 2AB'];
+  it('knows the applicant by surname and a given name in full, in any case and order', () => {
+    const block = ['ERIKSSON, ANNA M', '12 HARBOUR LANE', 'PORT UTOPIA UT1 2AB'];
     expect(judge([[...HEADER, ...block, ...FOOTER]])).toMatchObject({ nameFound: true, address: 'found' });
+    const middle = ['Mrs Maria Eriksson', ...BLOCK.slice(1)];
+    expect(judge([[...HEADER, ...middle, ...FOOTER]])).toMatchObject({ nameFound: true, address: 'found' });
+  });
+
+  it('compares initials only where the business sent initials', () => {
+    const block = ['A M Eriksson', ...BLOCK.slice(1)];
+    expect(judge([[...HEADER, ...block, ...FOOTER]], { name: 'A M Eriksson' })).toMatchObject({
+      nameFound: true,
+    });
+  });
+
+  it('finds a flat sent on the second line', () => {
+    const address = { ...ADDRESS, line2: 'Flat 3' };
+    const block = ['Anna Eriksson', 'Flat 3, 12 Harbour Lane', 'Port Utopia UT1 2AB'];
+    expect(judge([[...HEADER, ...block, ...FOOTER]], { address })).toMatchObject({ address: 'found' });
+    // A building name on the second line is often left off a bill, so it is not needed.
+    const building = { ...ADDRESS, line2: 'Harbour View' };
+    expect(judge([[...HEADER, ...BLOCK, ...FOOTER]], { address: building })).toMatchObject({
+      address: 'found',
+    });
   });
 
   it('finds a flat and a house number on lines of their own', () => {
@@ -79,6 +99,15 @@ describe('what must not pass', () => {
     });
   });
 
+  it('initials alone, which can stand for anyone in the household', () => {
+    for (const name of ['A. Eriksson', 'ERIKSSON, A M', 'Mrs A Eriksson']) {
+      expect(judge([[...HEADER, name, ...BLOCK.slice(1), ...FOOTER]])).toMatchObject({
+        nameFound: false,
+        address: 'not_found',
+      });
+    }
+  });
+
   it('someone else with the same surname', () => {
     const block = ['Lars Eriksson', ...BLOCK.slice(1)];
     expect(judge([[...HEADER, ...block, ...FOOTER]])).toMatchObject({
@@ -100,6 +129,20 @@ describe('what must not pass', () => {
     expect(judge([[...HEADER, ...block, ...FOOTER]])).toMatchObject({ address: 'not_found' });
   });
 
+  it('a street that shares only some of its words with the one sent', () => {
+    const address = { ...ADDRESS, line1: '12 Old Mill Road' };
+    const other = ['Anna Maria Eriksson', '12 Old Church Road', 'Port Utopia', 'UT1 2AB'];
+    expect(judge([[...HEADER, ...other, ...FOOTER]], { address })).toMatchObject({ address: 'not_found' });
+    const same = ['Anna Maria Eriksson', '12 Old Mill Road', 'Port Utopia', 'UT1 2AB'];
+    expect(judge([[...HEADER, ...same, ...FOOTER]], { address })).toMatchObject({ address: 'found' });
+  });
+
+  it('another flat, when the flat was sent on the second line', () => {
+    const address = { ...ADDRESS, line2: 'Flat 3' };
+    const block = ['Anna Eriksson', 'Flat 4, 12 Harbour Lane', 'Port Utopia UT1 2AB'];
+    expect(judge([[...HEADER, ...block, ...FOOTER]], { address })).toMatchObject({ address: 'not_found' });
+  });
+
   it('a stray number that only matches a date above the name', () => {
     const address = { ...ADDRESS, line1: 'Flat 3, 12 Harbour Lane' };
     const header = ['Utopia Water Company', 'Statement date: 3 December 2026'];
@@ -109,6 +152,14 @@ describe('what must not pass', () => {
 
   it('an old statement whose sort code reads like a recent date', () => {
     const header = ['Utopia Bank', 'Statement date: 2 June 2026', 'Sort code 11-12-26'];
+    expect(judge([[...header, ...BLOCK, ...FOOTER]]).date).toMatchObject({
+      status: 'too_old',
+      newest: '2026-06-02',
+    });
+  });
+
+  it('an old statement whose reference holds a recent date', () => {
+    const header = ['Utopia Water Company', 'Statement date: 2 June 2026', 'Reference 4521-2026-12-02-77'];
     expect(judge([[...header, ...BLOCK, ...FOOTER]]).date).toMatchObject({
       status: 'too_old',
       newest: '2026-06-02',
@@ -190,6 +241,11 @@ describe('dates on a line', () => {
     ['Reference 02.12.26', []],
     ['Telephone 01.23.45.67.89', []],
     ['Meter 4-11-2026-77', []],
+    ['Reference 4521-2026-12-02-77', []],
+    ['Reference 2026-12-02-77', []],
+    ['Ref 99-02-Dec-2026-01', []],
+    ['Issued 2026-12-02, paid 2026-12-09.', ['2026-12-02', '2026-12-09']],
+    ['Printed 2026-12-02T10:00', ['2026-12-02']],
     ['31/02/2026 is no day', []],
     ['Account 1234 5678', []],
   ])('reads %s', (line, dates) => {

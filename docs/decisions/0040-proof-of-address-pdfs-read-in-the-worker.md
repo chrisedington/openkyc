@@ -33,16 +33,19 @@ A PDF is complex input that the applicant controls. Parsing one on the request p
   - **An answer of at most 1 MB**, checked against the shape the reader writes.
 - **pdf.js's own error messages never leave the reader**, because they can quote the file. The answer is the lines of each page, or one reason from a fixed list: `too_large`, `not_pdf`, `encrypted`, `unreadable`, `no_text` or `timeout`. A crash, a signal, a kill or an answer that does not parse counts as `unreadable`, never as an error that fails the job.
 - **What the document states is judged by a pure function** (`judgeAddressProof` in `@openkyc/core`).
-  - **Name:** the surname, and the first given name or its initial, on one line.
+  - **Name:** the surname and one of the given names in full, on one line. An initial does not count, because "A. Eriksson" can be anyone in the household. Only where the business sent the given names as initials are initials compared.
   - **Address:** compared only when the business sent `person.address`.
     - The postcode is matched as whole printed tokens, spaces ignored, so `4018` does not match `4,018.00`.
-    - Every number in the first address line must be there, on a line with a word of the street that is not a generic word such as "Road".
+    - Every word that names the street must be there, so "12 Old Church Road" is not "12 Old Mill Road". Generic words such as "Road" do not count.
+    - Every number in the first address line must be there, on a line with a word of the street.
+    - A flat or unit number sent in `line2` must be there too, so flat 4 is not flat 3. A building name there is not needed, since bills often leave it out.
     - All of it must be in one block on the same page: from two lines above a line that names the applicant to six below. A postcode elsewhere on a statement does not count.
     - With no postcode, the city is needed instead.
   - **Date:** the newest date up to the day the file was sent.
     - The age is measured to when the applicant sent it, not to when the case is investigated.
     - Due dates and next readings after that day are ignored.
     - A date such as 03/04/2026, which reads two ways, counts as the older reading.
+    - A date counts only on its own. One inside a longer run of numbers, such as a reference, a phone number or a sort code, is ignored.
     - Fewer than 40 letters in all means too little text to judge (`too_little_text`).
 - **The check passes only when the name, the address and a recent date are all found, and the policy trusts a reading.**
   - A text PDF that states the right details is easy to forge. So a reading counts without a person only where a workspace turns on `autoApprove.trustAddressProof`. It is off in the schema, in both starter policies and in the policy a case gets when none is published, and a policy saved before it existed reads it as off.

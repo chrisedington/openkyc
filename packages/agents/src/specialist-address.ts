@@ -26,7 +26,9 @@ function findings(reading: Judged, maxAge: number) {
   const codes: CheckReasonCode[] = [];
   if (reading.nameFound) stated.push("the applicant's name");
   else {
-    missing.push("The applicant's name is not on it.");
+    missing.push(
+      "The applicant's name is not on it in full. An initial alone could be anyone in the household.",
+    );
     codes.push('PROOF_OF_ADDRESS_NAME_NOT_FOUND');
   }
   if (reading.address === 'found') stated.push('the address the business sent');

@@ -68,21 +68,23 @@ const initialsOf = (line: string) =>
   new Set([...line.normalize('NFC').matchAll(INITIAL)].map(([m]) => foldText(m)));
 
 /**
- * Lines that name the person: the surname with the first given name, or its initial. An initial
- * must be a capital, so the word "a" in a sentence is not one.
+ * Lines that name the person: the surname with one of the given names in full. An initial does
+ * not count, because A. Eriksson may be anyone in the household. Only where the business sent the
+ * given names as initials are initials compared, each as a capital, so the word "a" is not one.
  */
 function nameHits(pages: AddressProofInput['pages'], name: string | undefined): Hit[] {
   const tokens = words(name ?? '');
   const surname = tokens.at(-1);
-  const given = tokens.length > 1 ? tokens[0] : undefined;
+  const given = tokens.slice(0, -1);
+  const inFull = given.filter((word) => word.length > 1);
   if (!surname || surname.length < 2) return [];
+  const namesGiven = (text: string, on: ReadonlySet<string>) =>
+    inFull.length > 0 ? inFull.some((word) => on.has(word)) : given.every((i) => initialsOf(text).has(i));
   const hits: Hit[] = [];
   pages.forEach((lines, page) =>
     lines.forEach((text, line) => {
       const on = new Set(words(text));
-      if (on.has(surname) && (!given || on.has(given) || initialsOf(text).has(given.charAt(0)))) {
-        hits.push({ page, line });
-      }
+      if (on.has(surname) && namesGiven(text, on)) hits.push({ page, line });
     }),
   );
   return hits;
@@ -99,8 +101,9 @@ function hasPostcode(lines: readonly string[], postcode: string): boolean {
 }
 
 /**
- * Whether these lines hold the street: each of its numbers on a line with a word of the address,
- * so the 3 in "3 December" is not flat 3, and a number on a line with one of its street's words.
+ * Whether these lines hold an address line: every word that names its street, so 12 Old Church
+ * Road is not 12 Old Mill Road; each of its numbers on a line with a word of the address, so the 3
+ * in "3 December" is not flat 3; and a number on a line with one of its street's words.
  */
 function hasStreet(lines: readonly string[], line1: string): boolean {
   const numbers = printedTokens(line1.replace(/,/g, ' ')).filter((token) => /\d/.test(token));
@@ -109,6 +112,7 @@ function hasStreet(lines: readonly string[], line1: string): boolean {
   const streetWords = distinctive.length > 0 ? distinctive : all;
   const tokensOf = lines.map((line) => new Set(printedTokens(line.replace(/,/g, ' '))));
   const wordsOf = lines.map((line) => new Set(words(line)));
+  if (!streetWords.every((word) => wordsOf.some((on) => on.has(word)))) return false;
   if (numbers.length > 0) {
     const withAddressWord = (i: number) => all.length === 0 || all.some((w) => wordsOf[i]?.has(w));
     const everyNumber = numbers.every((n) => lines.some((_, i) => tokensOf[i]?.has(n) && withAddressWord(i)));
@@ -129,6 +133,10 @@ function blockAround(pages: AddressProofInput['pages'], hit: Hit): readonly stri
 
 function addressIn(block: readonly string[], address: DeclaredAddress): boolean {
   if (!hasStreet(block, address.line1)) return false;
+  // A flat or unit number sent on the second line must be there too, so flat 4 is not flat 3. A
+  // building name alone is not needed: bills often leave it out.
+  const unit = address.line2?.trim();
+  if (unit && /\d/.test(unit) && !hasStreet(block, unit)) return false;
   if (address.postalCode?.trim()) return hasPostcode(block, address.postalCode);
   const city = words(address.city);
   return city.length > 0 && block.some((line) => city.every((w) => new Set(words(line)).has(w)));
@@ -137,14 +145,24 @@ function addressIn(block: readonly string[], address: DeclaredAddress): boolean 
 const MONTH =
   '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const ISO_DATE = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g;
+// A date counts only on its own, not inside a longer run of numbers such as a reference, a phone
+// number or a sort code: nothing numeric runs into it on either side.
+const ALONE_BEFORE = '(?<![\\d/.-])';
+const ALONE_AFTER = '(?![\\d/.-]*\\d)';
+const ISO_DATE = new RegExp(`${ALONE_BEFORE}(\\d{4})-(\\d{1,2})-(\\d{1,2})${ALONE_AFTER}`, 'g');
 const DAY_MONTH_YEAR = new RegExp(
-  `\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s-]+${MONTH}\\.?,?[\\s-]+(\\d{4})\\b`,
+  `${ALONE_BEFORE}\\b(\\d{1,2})(?:st|nd|rd|th)?[\\s-]+${MONTH}\\.?,?[\\s-]+(\\d{4})${ALONE_AFTER}`,
   'g',
 );
-const MONTH_DAY_YEAR = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'g');
-// Not inside a longer run of numbers, such as a phone number, and with the same separator twice.
-const NUMERIC_DATE = /(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?![\d/.-]*\d)/g;
+const MONTH_DAY_YEAR = new RegExp(
+  `\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})${ALONE_AFTER}`,
+  'g',
+);
+// With the same separator twice.
+const NUMERIC_DATE = new RegExp(
+  `${ALONE_BEFORE}(\\d{1,2})([/.-])(\\d{1,2})\\2(\\d{4}|\\d{2})${ALONE_AFTER}`,
+  'g',
+);
 
 /** A calendar day as a UTC timestamp, or null when no such day exists. */
 function day(year: number, month: number, date: number): number | null {
