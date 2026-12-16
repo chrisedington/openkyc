@@ -1,4 +1,11 @@
-import { countryCode, normalizeEntityName, scoreWatchlistCandidate } from '@openkyc/core';
+import {
+  countryCode,
+  isHostedOpenSanctions,
+  normalizeEntityName,
+  OPENSANCTIONS_HOSTED_URL,
+  SANCTIONS_CSV_COLUMNS,
+  scoreWatchlistCandidate,
+} from '@openkyc/core';
 import type {
   AdapterDescriptor,
   ScreeningAdapter,
@@ -116,14 +123,20 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
   constructor(
     options: { baseUrl?: string; apiKey?: string; dataset?: string; fetchImpl?: typeof fetch } = {},
   ) {
-    this.baseUrl = (options.baseUrl ?? 'https://api.opensanctions.org').replace(/\/$/, '');
+    this.baseUrl = (options.baseUrl ?? OPENSANCTIONS_HOSTED_URL).replace(/\/$/, '');
     this.apiKey = options.apiKey;
     this.dataset = options.dataset ?? 'default';
     this.fetchImpl = options.fetchImpl;
   }
 
-  /** A remote service: a failed lookup throws from screen(), and the case goes to a person. */
+  /**
+   * A remote service: a failed lookup throws from screen(), and the case goes to a person. The
+   * hosted service refuses every request without a key, so without one nothing is screened.
+   */
   async coverage(): Promise<ScreeningCoverage> {
+    if (!this.apiKey && isHostedOpenSanctions(this.baseUrl)) {
+      return { ready: false, detail: "OpenSanctions' hosted service needs an API key, and none is saved." };
+    }
     return {
       ready: true,
       detail: `OpenSanctions dataset "${this.dataset}" at ${new URL(this.baseUrl).host}`,
@@ -206,9 +219,6 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
       });
   }
 }
-
-/** The columns a list file names in its first row. `id` and `name` are needed; the rest are optional. */
-export const SANCTIONS_CSV_COLUMNS = ['id', 'name', 'type', 'program', 'nationality', 'birth_year'] as const;
 
 /** A list file this server cannot read. The message says what to change, for the person importing it. */
 export class SanctionsCsvError extends Error {}
