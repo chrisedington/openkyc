@@ -91,11 +91,15 @@ function nameHits(pages: AddressProofInput['pages'], name: string | undefined): 
 }
 
 /** Whether these lines hold the postcode as printed tokens, spaces ignored. */
+// A postcode is compared without its spaces and dashes on both sides, so 12345-6789 matches
+// whether it was sent or printed with the dash. Commas and points stay, so 4,018.00 is an amount.
+const postcodeForm = (text: string) => text.toLowerCase().replace(/[\s\p{Pd}]/gu, '');
+
 function hasPostcode(lines: readonly string[], postcode: string): boolean {
-  const wanted = postcode.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  if (!wanted) return false;
+  const wanted = postcodeForm(postcode);
+  if (!/[\p{L}\p{N}]/u.test(wanted)) return false;
   return lines.some((line) => {
-    const tokens = printedTokens(line);
+    const tokens = printedTokens(line).map(postcodeForm);
     return tokens.some((_, i) => [1, 2, 3].some((n) => tokens.slice(i, i + n).join('') === wanted));
   });
 }

@@ -77,6 +77,20 @@ describe('a proof of address', () => {
     });
   });
 
+  it('matches a postcode with a dash, however the business sent it', () => {
+    const printed = ['Anna Maria Eriksson', '12 Harbour Lane', 'Port Utopia UT 12345-6789'];
+    for (const postalCode of ['12345-6789', '123456789', '12345 6789']) {
+      const address = { ...ADDRESS, postalCode };
+      expect(judge([[...HEADER, ...printed, ...FOOTER]], { address })).toMatchObject({ address: 'found' });
+    }
+    const other = ['Anna Maria Eriksson', '12 Harbour Lane', 'Port Utopia UT 12345-6780'];
+    expect(
+      judge([[...HEADER, ...other, ...FOOTER]], { address: { ...ADDRESS, postalCode: '12345-6789' } }),
+    ).toMatchObject({
+      address: 'not_found',
+    });
+  });
+
   it('says so when the business sent no address, and still reads the name and date', () => {
     expect(judge([[...HEADER, ...BLOCK, ...FOOTER]], { address: undefined })).toMatchObject({
       nameFound: true,
