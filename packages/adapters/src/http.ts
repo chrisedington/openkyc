@@ -26,6 +26,28 @@ export interface SafeFetchResponse {
 }
 
 /**
+ * A response's body as UTF-8 text, read a chunk at a time and abandoned as soon as it passes
+ * `maxBytes`, so an answer that never ends is not held in memory whole.
+ */
+export async function readTextWithin(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error(`Outbound response exceeded ${maxBytes} byte limit.`);
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder('utf-8').decode(Buffer.concat(chunks));
+}
+
+/**
  * Outbound HTTP client for addresses someone outside the server chose. Every URL, the first and each
  * redirect's, is checked, and the connection goes only to an address its host resolved to that may
  * be reached: public, or in a network the operator allowed. Never a metadata service.
@@ -76,11 +98,7 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions = {}):
       continue;
     }
 
-    const arrayBuf = await response.arrayBuffer();
-    if (arrayBuf.byteLength > maxBytes) {
-      throw new Error(`Outbound response exceeded ${maxBytes} byte limit.`);
-    }
-    const text = new TextDecoder('utf-8').decode(arrayBuf);
+    const text = await readTextWithin(response, maxBytes);
     return {
       status: response.status,
       ok: response.ok,

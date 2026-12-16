@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { TextModelOption, TextModelProvider } from '@openkyc/core';
-import { safeFetch, type FetchLike } from './http.ts';
+import { readTextWithin, safeFetch, type FetchLike } from './http.ts';
 import { ollamaBaseUrl } from './llm.ts';
 
 /**
@@ -155,10 +155,11 @@ async function getJson(url: string, provider: TextModelProvider, options: ListTe
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) throw failed();
-    const body = await res.arrayBuffer();
-    if (body.byteLength > MAX_BYTES) throw failed();
-    return JSON.parse(new TextDecoder().decode(body)) as unknown;
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      throw failed();
+    }
+    return JSON.parse(await readTextWithin(res, MAX_BYTES)) as unknown;
   } catch (error) {
     if (error instanceof ModelCatalogUnavailable) throw error;
     throw failed();
@@ -192,6 +193,12 @@ export interface ModelCatalog {
 const HOSTED_TTL_MS = 60 * 60 * 1000;
 // The operator's Ollama changes as they pull models, so its list is read again sooner.
 const OLLAMA_TTL_MS = 60 * 1000;
+// After a failed read the provider is not asked again for a while, so an outage does not make
+// every request wait out another timeout: longer while a saved list stands in, shorter without one.
+const RETRY_WITH_SAVED_LIST_MS = 5 * 60 * 1000;
+const RETRY_WITHOUT_LIST_MS = 60 * 1000;
+
+type Listing = { models: TextModelOption[]; fetchedAt: Date };
 
 export function createModelCatalog(
   options: ListTextModelsOptions & {
@@ -202,8 +209,10 @@ export function createModelCatalog(
 ): ModelCatalog {
   const now = options.now ?? Date.now;
   const hosted = options.hosted ?? true;
-  const kept = new Map<TextModelProvider, { models: TextModelOption[]; fetchedAt: Date }>();
-  const reading = new Map<TextModelProvider, Promise<{ models: TextModelOption[]; fetchedAt: Date }>>();
+  const kept = new Map<TextModelProvider, Listing>();
+  const reading = new Map<TextModelProvider, Promise<Listing>>();
+  // After a failure: when to ask the provider again, and the failure to give until then.
+  const failed = new Map<TextModelProvider, { retryAt: number; error: ModelCatalogUnavailable }>();
   return {
     list(provider) {
       if (!hosted && provider !== 'ollama') {
@@ -217,18 +226,29 @@ export function createModelCatalog(
       const ttl = provider === 'ollama' ? OLLAMA_TTL_MS : HOSTED_TTL_MS;
       const last = kept.get(provider);
       if (last && now() - last.fetchedAt.getTime() < ttl) return Promise.resolve(last);
+      const failure = failed.get(provider);
+      if (failure && now() < failure.retryAt) {
+        return last ? Promise.resolve(last) : Promise.reject(failure.error);
+      }
       const pending = reading.get(provider);
       if (pending) return pending;
       const read = listTextModels(provider, options)
         .then((models) => {
           const fresh = { models, fetchedAt: new Date(now()) };
           kept.set(provider, fresh);
+          failed.delete(provider);
           return fresh;
         })
-        // A list read earlier is better than none while the provider is unreachable.
         .catch((error: unknown) => {
+          const unavailable =
+            error instanceof ModelCatalogUnavailable
+              ? error
+              : new ModelCatalogUnavailable(`${NAMES[provider]} did not send its list of models.`);
+          const wait = last ? RETRY_WITH_SAVED_LIST_MS : RETRY_WITHOUT_LIST_MS;
+          failed.set(provider, { retryAt: now() + wait, error: unavailable });
+          // A list read earlier is better than none while the provider is unreachable.
           if (last) return last;
-          throw error;
+          throw unavailable;
         })
         .finally(() => reading.delete(provider));
       reading.set(provider, read);

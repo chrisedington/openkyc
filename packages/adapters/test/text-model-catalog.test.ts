@@ -101,9 +101,74 @@ describe('the server’s copy of each list', () => {
     const kept = await catalog.list('openrouter');
     expect(reads).toBe(2);
     expect(kept.models).toHaveLength(4);
-    await expect(createModelCatalog({ fetchImpl }).list('openrouter')).rejects.toThrow(
-      ModelCatalogUnavailable,
-    );
+  });
+
+  it('serves the saved list without asking a provider that is down for five minutes', async () => {
+    let clock = 0;
+    let up = true;
+    let reads = 0;
+    const fetchImpl: FetchLike = async () => {
+      reads++;
+      return up ? new Response(fixture('openrouter')) : new Response('', { status: 502 });
+    };
+    const catalog = createModelCatalog({ fetchImpl, now: () => clock });
+    const first = await catalog.list('openrouter');
+    up = false;
+    clock = 61 * 60 * 1000;
+    expect(await catalog.list('openrouter')).toBe(first);
+    expect(reads).toBe(2);
+    // Within the five minutes the saved list answers at once, and the provider is not asked.
+    clock += 4 * 60 * 1000;
+    expect(await catalog.list('openrouter')).toBe(first);
+    expect(reads).toBe(2);
+    // After them it is asked again, and a fresh list replaces the saved one.
+    clock += 2 * 60 * 1000;
+    up = true;
+    const fresh = await catalog.list('openrouter');
+    expect(reads).toBe(3);
+    expect(fresh).not.toBe(first);
+  });
+
+  it('fails at once for a minute when a provider is down and no list is saved', async () => {
+    let clock = 0;
+    let up = false;
+    let reads = 0;
+    const fetchImpl: FetchLike = async () => {
+      reads++;
+      return up ? new Response(fixture('openrouter')) : new Response('', { status: 502 });
+    };
+    const catalog = createModelCatalog({ fetchImpl, now: () => clock });
+    await expect(catalog.list('openrouter')).rejects.toThrow('OpenRouter did not send its list of models.');
+    expect(reads).toBe(1);
+    clock = 50 * 1000;
+    await expect(catalog.list('openrouter')).rejects.toThrow(ModelCatalogUnavailable);
+    expect(reads).toBe(1);
+    clock = 61 * 1000;
+    up = true;
+    expect((await catalog.list('openrouter')).models).toHaveLength(4);
+    expect(reads).toBe(2);
+  });
+
+  it('stops reading an Ollama answer as soon as it passes the size limit', async () => {
+    let pulls = 0;
+    let cancelled = false;
+    const megabyte = new Uint8Array(1024 * 1024).fill(32);
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(megabyte);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const fetchImpl: FetchLike = async () => new Response(endless);
+    await expect(
+      listTextModels('ollama', { fetchImpl, ollamaBaseUrl: 'http://ollama:11434/v1' }),
+    ).rejects.toThrow('Ollama did not send its list of models.');
+    expect(cancelled).toBe(true);
+    // The limit is 8 MB: the read stops on the ninth megabyte, not at the end of the answer.
+    expect(pulls).toBeLessThanOrEqual(11);
   });
 
   it('reads no hosted list when the server is told not to, and still reads Ollama’s', async () => {
