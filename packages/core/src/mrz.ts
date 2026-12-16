@@ -226,7 +226,12 @@ export function crossCheckMrzAgainstProfile(
     const mrzName = normalizeMrzName(`${mrzResult.firstName ?? ''} ${mrzResult.lastName ?? ''}`);
     const mrzTokens = mrzName.split(' ').filter(Boolean);
     const matchedTokens = mrzTokens.filter((token) => declaredTokens.has(token));
-    const differs = mrzTokens.length > 0 && matchedTokens.length < Math.min(2, mrzTokens.length);
+    const missingSurname = normalizeMrzName(mrzResult.lastName ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .some((token) => !declaredTokens.has(token));
+    const differs =
+      missingSurname || (mrzTokens.length > 0 && matchedTokens.length < Math.min(2, mrzTokens.length));
     compare(
       'fullName',
       declared.fullName,
