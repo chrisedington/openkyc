@@ -6,11 +6,15 @@ import type { ServerConfig } from './config.ts';
 
 export type ApplicantCase = typeof cases.$inferSelect;
 
-export const MAX_CASE_DOCUMENT_UPLOADS = 20;
+/**
+ * How many times an applicant may send one document. Every retake is stored, so this bounds what a
+ * case can hold. Counted per document, so retaking one never uses up another.
+ */
+export const MAX_UPLOADS_PER_SLOT = 8;
 
 export class ApplicantDocumentLimitError extends Error {
   constructor() {
-    super('This case has reached its document upload limit.');
+    super('This document has been sent as many times as a case allows.');
     this.name = 'ApplicantDocumentLimitError';
   }
 }
@@ -46,7 +50,8 @@ export async function storeApplicantEvidence(
   },
 ): Promise<string> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${found.id}))`);
-  if (typeof details.metadata['slot'] === 'string') {
+  const slot = details.metadata['slot'];
+  if (typeof slot === 'string') {
     const [count] = await tx
       .select({ n: sql<number>`count(*)` })
       .from(evidence)
@@ -54,10 +59,10 @@ export async function storeApplicantEvidence(
         and(
           eq(evidence.caseId, found.id),
           eq(evidence.tenantId, found.tenantId),
-          sql`${evidence.metadata} ? 'slot'`,
+          sql`${evidence.metadata}->>'slot' = ${slot}`,
         ),
       );
-    if (Number(count?.n ?? 0) >= MAX_CASE_DOCUMENT_UPLOADS) throw new ApplicantDocumentLimitError();
+    if (Number(count?.n ?? 0) >= MAX_UPLOADS_PER_SLOT) throw new ApplicantDocumentLimitError();
   }
 
   const dek = await getOrCreateTenantDek(tx, runtime.crypto, found.tenantId);

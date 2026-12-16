@@ -6,7 +6,12 @@ import type { DocumentReading } from '@openkyc/agents';
 import { appendAuditEvent, withTenant, type DbRuntime } from '@openkyc/db';
 import { readIdentityDocument, readingFeedback, UPLOAD_SLOTS, type UploadSlot } from '@openkyc/pipeline';
 import { decodeRgb, ImageRejected, measureQuality, normaliseUpload, qualityProblems } from '@openkyc/vision';
-import { ApplicantDocumentLimitError, openForApplicant, storeApplicantEvidence } from './applicant-case.ts';
+import {
+  ApplicantDocumentLimitError,
+  MAX_UPLOADS_PER_SLOT,
+  openForApplicant,
+  storeApplicantEvidence,
+} from './applicant-case.ts';
 import type { ServerConfig } from './config.ts';
 import { createRateLimiter, type AppVariables } from './middleware.ts';
 
@@ -118,7 +123,10 @@ export function registerApplicantDocumentRoutes(
       } catch (error) {
         if (error instanceof ApplicantDocumentLimitError) {
           return c.json(
-            { error: 'upload_limit_reached', message: 'Ask your review team to continue this case.' },
+            {
+              error: 'upload_limit_reached',
+              message: `You have sent this document ${MAX_UPLOADS_PER_SLOT} times, the most a case allows. The copies you sent are kept for review, so you can carry on.`,
+            },
             409,
           );
         }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { evidence, tenantKeys, type DbRuntime, type TenantTx } from '@openkyc/db';
-import { storeApplicantEvidence, type ApplicantCase } from './applicant-case.ts';
+import { MAX_UPLOADS_PER_SLOT, storeApplicantEvidence, type ApplicantCase } from './applicant-case.ts';
 import type { ServerConfig } from './config.ts';
 
 describe('applicant document storage', () => {
@@ -52,14 +52,14 @@ describe('applicant document storage', () => {
     return { store, putObject };
   };
 
-  it('allows a retake below the case limit', async () => {
-    const { store, putObject } = await save(19);
+  it('allows a retake below the limit', async () => {
+    const { store, putObject } = await save(MAX_UPLOADS_PER_SLOT - 1);
     await expect(store()).resolves.toMatch(/^ev_/);
     expect(putObject).toHaveBeenCalledOnce();
   });
 
-  it('refuses another document before storing it at the case limit', async () => {
-    const { store, putObject } = await save(20);
+  it('refuses another copy of a document before storing it, at the limit', async () => {
+    const { store, putObject } = await save(MAX_UPLOADS_PER_SLOT);
     await expect(store()).rejects.toMatchObject({ name: 'ApplicantDocumentLimitError' });
     expect(putObject).not.toHaveBeenCalled();
   });
