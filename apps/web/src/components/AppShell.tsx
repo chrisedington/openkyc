@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { apiFetch, authClient } from '../lib/api.ts';
 import { useLiveRefresh } from '../lib/use-live-refresh.ts';
+import { openWorkspace } from '../pages/SwitchWorkspacePage.tsx';
 import { Logo } from './Logo.tsx';
 
 export interface MePayload {
@@ -49,17 +50,7 @@ export interface QueueCounts {
   totalCases: number;
 }
 
-export function AppShell({
-  me,
-  crumbs,
-  children,
-  onWorkspaceSwitched,
-}: {
-  me: MePayload;
-  crumbs: string[];
-  children: ReactNode;
-  onWorkspaceSwitched?: () => void;
-}) {
+export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: string[]; children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [queues, setQueues] = useState<QueueCounts>({
@@ -192,13 +183,9 @@ export function AppShell({
     navigate('/login');
   };
 
-  const handleSwitchWorkspace = async (orgId: string) => {
-    await apiFetch('/api/security/switch-workspace', {
-      method: 'POST',
-      body: JSON.stringify({ organizationId: orgId }),
-    });
+  const handleSwitchWorkspace = (orgId: string) => {
     setWsOpen(false);
-    onWorkspaceSwitched?.();
+    if (orgId !== me.tenant?.id) openWorkspace(navigate, orgId);
   };
 
   const sidebarContent = (

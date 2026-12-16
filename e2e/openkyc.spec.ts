@@ -28,6 +28,7 @@ import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { allowApiDeclines } from './policies.ts';
 import { publishKeepsTheEditor } from './publishing.ts';
+import { editorsWaitForSavedVersions } from './saved-versions.ts';
 import { expectRetentionPage } from './retention.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
@@ -253,7 +254,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const personCase = await reviewPersonCase(page);
 
     // Verify Flows & Questionnaires Builder
-    await page.goto('/flows');
+    await editorsWaitForSavedVersions(page);
     await expect(page.getByTestId('flows-page')).toBeVisible();
     await page.getByTestId('workflow-mode-advanced').click();
     await expect(page.getByTestId('workflow-advanced-graph')).toBeVisible();
