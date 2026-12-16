@@ -7,7 +7,7 @@ import type {
   ScreeningQueuePage,
   ScreeningView,
 } from '@openkyc/core/browser';
-import { humanizeKey } from '../components/case/DataView.tsx';
+import { labelFromKey } from '@openkyc/core/browser';
 import { LikelyNotAMatch, matchStatusOf } from '../components/screening/match-status.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
@@ -46,12 +46,12 @@ function MatchRow({ match }: { match: ScreeningQueueItem }) {
         <p className="flex flex-wrap items-baseline gap-x-2 text-[13.5px]">
           <span className="font-medium text-ink-950">{match.subjectName}</span>
           {match.subjectRole && (
-            <span className="text-[12px] text-ink-500">{humanizeKey(match.subjectRole)}</span>
+            <span className="text-[12px] text-ink-500">{labelFromKey(match.subjectRole)}</span>
           )}
         </p>
         <p className="mt-0.5 text-[12.5px] text-ink-600 sm:truncate">
           close to <span className="text-ink-900">{match.matchedName}</span> on {match.listName} ·{' '}
-          {humanizeKey(match.listCategory)}
+          {labelFromKey(match.listCategory)}
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink-500">
           <span className="font-mono text-brand">{match.caseReference}</span>
