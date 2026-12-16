@@ -72,7 +72,13 @@ describe('a proof of address sent as a PDF', () => {
     ],
   ]);
 
-  const investigateWithStatement = async (address?: Record<string, string>) => {
+  const ADDRESS = { line1: '12 Harbour Lane', city: 'Port Utopia', postalCode: 'UT1 2AB', country: 'UTO' };
+  const TRUSTING = {
+    ...DEFAULT_KYC_POLICY,
+    autoApprove: { ...DEFAULT_KYC_POLICY.autoApprove, trustAddressProof: true },
+  };
+
+  const investigateWithStatement = async (address?: Record<string, string>, policy = DEFAULT_KYC_POLICY) => {
     const subId = `sub_poa_${randomUUID().slice(0, 8)}`;
     const caseId = `case_poa_${randomUUID().slice(0, 8)}`;
     const evId = `ev_poa_${randomUUID().slice(0, 8)}`;
@@ -100,7 +106,7 @@ describe('a proof of address sent as a PDF', () => {
         subjectId: subId,
         subjectType: 'person',
         policyId,
-        policySnapshot: DEFAULT_KYC_POLICY,
+        policySnapshot: policy,
         workflowSnapshot: STARTER_KYC_WORKFLOW,
         state: 'investigating',
         applicantTokenHash: hashSecret(`tok_${caseId}`),
@@ -154,15 +160,19 @@ describe('a proof of address sent as a PDF', () => {
     });
   };
 
-  it('passes when it states the name, the address sent and a recent date, and stores none of its text', async () => {
-    const { check, stored } = await investigateWithStatement({
-      line1: '12 Harbour Lane',
-      city: 'Port Utopia',
-      postalCode: 'UT1 2AB',
-      country: 'UTO',
-    });
+  it('passes where the policy trusts a reading, and stores none of the text', async () => {
+    const { check, stored } = await investigateWithStatement(ADDRESS, TRUSTING);
     expect(check).toMatchObject({ status: 'passed', reasonCodes: [] });
     expect(check?.detail).toMatch(/14 days before it was sent/);
+    expect(stored).not.toMatch(/Utopia Water|UW-4471|Harbour/);
+  });
+
+  it('asks a person to confirm it looks genuine under the starter policy', async () => {
+    const { check, stored } = await investigateWithStatement(ADDRESS);
+    expect(check).toMatchObject({ status: 'review', reasonCodes: ['PROOF_OF_ADDRESS_NOT_ACCEPTED'] });
+    expect(check?.detail).toMatch(
+      /states the applicant's name, the address the business sent and a date 14 days/,
+    );
     expect(stored).not.toMatch(/Utopia Water|UW-4471|Harbour/);
   });
 

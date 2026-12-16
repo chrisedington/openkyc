@@ -78,6 +78,13 @@ export function PolicyRules(props: {
           testId="policy-trust-liveness"
         />
         <PolicyToggle
+          title="Count a proof of address read from a PDF as a pass"
+          help="The server reads the name, address and date in a PDF's text, and a forged PDF can state the right ones. Off by default, so a person confirms every proof of address."
+          checked={p.autoApprove.trustAddressProof === true}
+          onChange={(trustAddressProof) => auto({ trustAddressProof })}
+          testId="policy-trust-address-proof"
+        />
+        <PolicyToggle
           title="Only when two or more models judge"
           help="Each model answers on its own, and the most cautious answer counts."
           checked={requireConsensus}

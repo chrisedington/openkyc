@@ -43,19 +43,22 @@ A PDF is complex input that the applicant controls. Parsing one on the request p
     - Due dates and next readings after that day are ignored.
     - A date such as 03/04/2026, which reads two ways, counts as the older reading.
     - Fewer than 40 letters in all means too little text to judge (`too_little_text`).
-- **The check passes only when the name, the address and a recent date are all found.**
-  - Its detail says what the document states, and that this is not proof it is genuine. It cites the file.
-  - Anything missing sends it to a person with its own code: `PROOF_OF_ADDRESS_NAME_NOT_FOUND`, `PROOF_OF_ADDRESS_ADDRESS_NOT_FOUND`, `PROOF_OF_ADDRESS_NO_DECLARED_ADDRESS`, `PROOF_OF_ADDRESS_TOO_OLD` or `PROOF_OF_ADDRESS_DATE_NOT_FOUND`.
+- **The check passes only when the name, the address and a recent date are all found, and the policy trusts a reading.**
+  - A text PDF that states the right details is easy to forge. So a reading counts without a person only where a workspace turns on `autoApprove.trustAddressProof`. It is off in the schema, in both starter policies and in the policy a case gets when none is published, and a policy saved before it existed reads it as off.
+  - Where it is off, a document that states everything goes to a person with `PROOF_OF_ADDRESS_NOT_ACCEPTED`. The detail still lists what the document states, so the reviewer only confirms that it looks genuine.
+  - Where it is on, the detail says what the document states, and that this is not proof it is genuine.
+  - The check cites the file either way.
+  - Anything missing sends it to a person with its own code, trusted or not: `PROOF_OF_ADDRESS_NAME_NOT_FOUND`, `PROOF_OF_ADDRESS_ADDRESS_NOT_FOUND`, `PROOF_OF_ADDRESS_NO_DECLARED_ADDRESS`, `PROOF_OF_ADDRESS_TOO_OLD` or `PROOF_OF_ADDRESS_DATE_NOT_FOUND`.
   - A PDF that was not read keeps `PROOF_OF_ADDRESS_NOT_READ`, and the detail says why.
+  - The setting follows `trustBuiltInLiveness` ([ADR 0031](0031-built-in-liveness-counts-by-default.md)) but starts off: a selfie check stops someone else stepping in, while nothing here stops a forged file.
 - **The document's text goes nowhere.** It is not stored, logged, given to a model or put in the check. The check keeps whether the name was found, the address result, the newest date and its age.
 
 ## Consequences
 
-- A PDF that states the applicant's name, the address the business sent and a recent date passes without a person. It then counts towards automatic approval where the policy allows it.
-  - A forged PDF that states them passes too: the check reads what a document says, not where it came from.
-  - A workspace that wants a person to see every proof of address turns automatic approval off. There is no switch for this check alone.
+- By default a person still confirms every proof of address. What the reading saves them is finding the name, the address and the date, and working out the document's age.
+- A workspace that turns on `trustAddressProof` lets a PDF that states the right details pass without a person, and count towards automatic approval where the policy allows it. A forged PDF that states them passes too: the check reads what a document says, not where it came from. The policy editor says so beside the setting.
 - Scanned PDFs (images only), PDFs over 5 MB and photos still go to a person. Reading scans would need text recognition, a separate decision.
-- Only English month names are read. A date written in another language counts as no date, and a person checks it.
+- **Known limit: only English month names are read.** A date written with a month name in another language counts as no date, and a person checks it. Numeric dates are read in any language.
 - Businesses need to send `person.address`. Without it the check goes to a person, saying whether the name and a recent date were found.
 - **This is security-sensitive.** pdf.js is a new parser of files the applicant controls, given the tenant's decrypted file. The separate process, its limits, its empty environment and the fixed list of reasons bound what a hostile file can do. Changes to the reader, its options, its limits or the judge need a maintainer's review, and pdf.js updates follow the dependency cooldown.
 - Each read starts a process and loads pdf.js: about 160 ms for a two-page statement, under Bun and under Node.

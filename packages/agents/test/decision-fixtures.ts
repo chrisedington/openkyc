@@ -159,6 +159,7 @@ export const investigate = (
           enabled: true,
           maxRiskLevel: 'medium',
           trustBuiltInLiveness: true,
+          trustAddressProof: false,
           requireConsensus: extra.requireConsensus ?? false,
         },
       },

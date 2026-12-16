@@ -33,6 +33,7 @@ export const CHECK_REASON_LABELS: Readonly<Record<CheckReasonCode, string>> = {
   PROOF_OF_ADDRESS_NO_DECLARED_ADDRESS: 'No address to compare',
   PROOF_OF_ADDRESS_TOO_OLD: 'Address proof too old',
   PROOF_OF_ADDRESS_DATE_NOT_FOUND: 'Address proof undated',
+  PROOF_OF_ADDRESS_NOT_ACCEPTED: 'Confirm address proof',
   POSSIBLE_SANCTIONS_MATCH: 'Sanctions match?',
   POSSIBLE_PEP_MATCH: 'PEP match?',
   POSSIBLE_WATCHLIST_MATCH: 'Watchlist match?',

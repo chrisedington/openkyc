@@ -227,6 +227,12 @@ export const PolicyConfigSchema = z.object({
      */
     trustBuiltInLiveness: z.boolean().default(false),
     /**
+     * Whether a PDF proof of address the worker read, stating the applicant's name, the address
+     * sent and a recent date, may count as a pass. A forged PDF can state the same details, so it
+     * is off unless a workspace turns it on, in the starter policies too (ADR 0040).
+     */
+    trustAddressProof: z.boolean().default(false),
+    /**
      * Whether approving without a person needs two or more models judging. With fewer set up, the
      * built-in rules included, every case goes to a person. Off in policies saved before it existed.
      */

@@ -53,6 +53,8 @@ export const CHECK_REASON_CODES = {
     'The business sent no address with the case, so the address on the proof of address was not compared.',
   PROOF_OF_ADDRESS_TOO_OLD: 'The newest date on the proof of address is older than the policy allows.',
   PROOF_OF_ADDRESS_DATE_NOT_FOUND: 'No date up to the day it was sent was found on the proof of address.',
+  PROOF_OF_ADDRESS_NOT_ACCEPTED:
+    'The proof of address states the name, the address and a recent date, but the workspace policy does not accept it without a person confirming it looks genuine.',
 
   POSSIBLE_SANCTIONS_MATCH: 'A screened name may match an entry on a sanctions list.',
   POSSIBLE_PEP_MATCH: 'A screened name may match a politically exposed person.',

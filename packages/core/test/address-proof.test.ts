@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { datesIn, judgeAddressProof, type AddressProofInput } from '../src/index.ts';
+import {
+  DEFAULT_KYB_POLICY,
+  DEFAULT_KYC_POLICY,
+  PolicyConfigSchema,
+  datesIn,
+  judgeAddressProof,
+  unpublishedPolicy,
+  type AddressProofInput,
+} from '../src/index.ts';
 
 const ADDRESS = { line1: '12 Harbour Lane', city: 'Port Utopia', postalCode: 'UT1 2AB', country: 'UTO' };
 const HEADER = ['Utopia Water Company', 'Customer services 0800 000 000', 'Statement date: 2 December 2026'];
@@ -186,5 +194,17 @@ describe('dates on a line', () => {
     ['Account 1234 5678', []],
   ])('reads %s', (line, dates) => {
     expect(datesIn(line)).toEqual(dates.map(at));
+  });
+});
+
+describe('trusting a reading of a proof of address', () => {
+  it('is off in the starter policies, without a published policy, and in a policy saved without it', () => {
+    expect(DEFAULT_KYC_POLICY.autoApprove.trustAddressProof).toBe(false);
+    expect(DEFAULT_KYB_POLICY.autoApprove.trustAddressProof).toBe(false);
+    expect(unpublishedPolicy('person').autoApprove.trustAddressProof).toBe(false);
+    expect(unpublishedPolicy('business').autoApprove.trustAddressProof).toBe(false);
+    const { trustAddressProof: _dropped, ...older } = DEFAULT_KYC_POLICY.autoApprove;
+    const parsed = PolicyConfigSchema.parse({ ...DEFAULT_KYC_POLICY, autoApprove: older });
+    expect(parsed.autoApprove.trustAddressProof).toBe(false);
   });
 });

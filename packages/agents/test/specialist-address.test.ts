@@ -4,6 +4,7 @@ import {
   STARTER_KYC_WORKFLOW,
   type AddressProofReading,
   type CheckResult,
+  type PolicyConfig,
 } from '@openkyc/core';
 import { EvidenceLedger } from '../src/ledger.ts';
 import { proofOfAddressCheck } from '../src/specialist-address.ts';
@@ -20,14 +21,23 @@ const judged = (
   ...over,
 });
 
-const check = (addressProof?: AddressProofReading, filename = 'statement.pdf'): CheckResult => {
+const TRUSTING = {
+  ...DEFAULT_KYC_POLICY,
+  autoApprove: { ...DEFAULT_KYC_POLICY.autoApprove, trustAddressProof: true },
+};
+
+const check = (
+  addressProof?: AddressProofReading,
+  filename = 'statement.pdf',
+  policy: PolicyConfig = TRUSTING,
+): CheckResult => {
   const input: CaseInvestigationInput = {
     caseId: 'case_poa',
     tenantId: 'org_poa',
     subjectType: 'person',
     person: { fullName: 'Anna Maria Eriksson', dateOfBirth: '1974-08-12', nationality: 'UTO' },
     documents: [{ id: 'ev_poa', kind: 'proof_of_address', filename }],
-    policy: DEFAULT_KYC_POLICY,
+    policy,
     workflow: STARTER_KYC_WORKFLOW,
     addressProof,
   };
@@ -76,6 +86,25 @@ describe('the proof of address check', () => {
     expect(result.status).toBe('review');
     expect(result.reasonCodes).toEqual(codes);
     expect(result.evidenceIds).toContain('ev_poa');
+  });
+
+  it('asks a person to confirm it looks genuine when the policy does not trust a reading', () => {
+    const { trustAddressProof: _dropped, ...older } = DEFAULT_KYC_POLICY.autoApprove;
+    const savedBefore = { ...DEFAULT_KYC_POLICY, autoApprove: older } as unknown as PolicyConfig;
+    for (const policy of [DEFAULT_KYC_POLICY, savedBefore]) {
+      const result = check(judged(), 'statement.pdf', policy);
+      expect(result).toMatchObject({ status: 'review', reasonCodes: ['PROOF_OF_ADDRESS_NOT_ACCEPTED'] });
+      expect(result.detail).toMatch(
+        /^The document states the applicant's name, the address the business sent/,
+      );
+      expect(result.detail).toMatch(/a person confirms it looks genuine/);
+      expect(result.evidenceIds).toContain('ev_poa');
+    }
+  });
+
+  it('names only what is missing, trusted or not', () => {
+    const result = check(judged({ nameFound: false }), 'statement.pdf', DEFAULT_KYC_POLICY);
+    expect(result.reasonCodes).toEqual(['PROOF_OF_ADDRESS_NAME_NOT_FOUND']);
   });
 
   it('still says what was found when the business sent no address', () => {

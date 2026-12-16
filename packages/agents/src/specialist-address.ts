@@ -56,7 +56,9 @@ const listed = (items: readonly string[]) =>
  * Proof of address. The worker reads a PDF's text and says whether it states the applicant's name,
  * the address the business sent next to it, and a recent date. That a document states them is not
  * proof it is genuine, so the finding says what it states, and anything missing goes to a person.
- * A photo, or a PDF the worker could not read, goes to a person with what to look for.
+ * With nothing missing it passes only where the policy trusts a reading (`trustAddressProof`),
+ * since a forged PDF can state the same details. A photo, or a PDF the worker could not read,
+ * goes to a person with what to look for.
  */
 export function proofOfAddressCheck(
   input: CaseInvestigationInput,
@@ -99,15 +101,32 @@ export function proofOfAddressCheck(
   const { stated, missing, codes } = findings(reading, maxAge);
   const states =
     stated.length > 0 ? `The document states ${listed(stated)}.` : 'The document states none of it.';
+  // A policy saved before the setting existed has no value for it, which means not trusted.
+  const trusted = input.policy.autoApprove.trustAddressProof === true;
+  const allFound = codes.length === 0;
+  const outcome: Pick<CheckResult, 'status' | 'detail' | 'warnings' | 'reasonCodes'> = !allFound
+    ? {
+        status: 'review',
+        detail: `${states} ${missing.join(' ')} A person checks what was not found.`,
+        warnings: missing,
+        reasonCodes: codes,
+      }
+    : trusted
+      ? {
+          status: 'passed',
+          detail: `${states} This is what the document says, not proof that it is genuine.`,
+          warnings: [],
+          reasonCodes: [],
+        }
+      : {
+          status: 'review',
+          detail: `${states} A forged PDF can state the same details, so a person confirms it looks genuine before it counts.`,
+          warnings: ['A person must confirm the document looks genuine.'],
+          reasonCodes: ['PROOF_OF_ADDRESS_NOT_ACCEPTED'],
+        };
   return {
     ...base,
-    status: codes.length === 0 ? 'passed' : 'review',
-    detail:
-      codes.length === 0
-        ? `${states} This is what the document says, not proof that it is genuine.`
-        : `${states} ${missing.join(' ')} A person checks what was not found.`,
-    warnings: missing,
-    reasonCodes: codes,
+    ...outcome,
     data: {
       nameFound: reading.nameFound,
       address: reading.address,
