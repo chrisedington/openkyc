@@ -21,12 +21,11 @@ Integrators asked to send more, with types (text, numbers, links, UUIDs), and to
 
   Integrations keep sending plain JSON, so what an integration sends today still works, and webhooks echo exactly what was sent. Declared types (`{ "type": "link", "value": … }`) would change the contract every integration and webhook consumer reads; this does not.
 - **A value is a link only under the same rule as `returnUrl`.** It must parse, use `https` (or `http` on localhost) and carry no username or password. It opens in a new tab with `noopener noreferrer` and shows its host first. Anything else is text, so a `javascript:` value is never clickable.
-- **Limits go up, not away.** 50 keys and 8 KB in all, up from 20 and 2 KB; still 500 characters a value and flat. Every webhook carries the metadata, so it stays bounded.
-- **Erasure and the end of retention clear `metadata`.** It should hold no personal data, but nothing stops an integration from putting some there. `externalRef` stays, so the business can still match the case to its record.
+- **Limits go up, not away.** 50 keys and 8 KB (UTF-8) in all, up from 20 and 2 KB; still 500 characters a value and flat. Every webhook carries the metadata, so it stays bounded.
+- **Erasure keeps `metadata`**, as decision 0016 sets out: like `externalRef`, it is the business's own identifiers, and queued and logged webhooks carry it for their 30 days. The integration guide says not to put personal data there, and the higher limit does not change that.
 
 ## Consequences
 
-- A value can be shown as the wrong kind: an order number sent as a number shows as a number, and a word with a digit in it shows as an ID. Both still copy exactly as sent.
+- A value can be shown as the wrong kind: an order number sent as a number shows as a number, and a word with a digit in it shows as an ID. Both copy as sent, without the spaces around them.
 - An integration that wants a link must send a full `https://` address.
 - Metadata never reaches the investigation, model prompts or the audit log. The case page is the only new place it appears.
-- After erasure, the decision read and any later webhook carry `metadata: {}`.

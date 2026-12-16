@@ -40,12 +40,14 @@ export function labelFromKey(key: string): string {
     .split(/[\s_.-]+/)
     .filter(Boolean)
     .map((word) => word.toLowerCase());
-  return words
+  const label = words
     .map((word, i) => {
       if (ACRONYMS.has(word)) return word === 'ids' ? 'IDs' : word.toUpperCase();
       return i === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word;
     })
     .join(' ');
+  // A key of only separators, such as `___`, keeps its own name rather than none.
+  return label || key;
 }
 
 function isCalendarDate(value: string): boolean {
@@ -73,8 +75,9 @@ export function propertyView(value: MetadataValue): PropertyView {
   const link = /^https?:\/\//i.test(text) ? linkOf(text) : null;
   if (link) return link;
   if (isCalendarDate(text)) return { kind: 'date', iso: text, withTime: false };
-  if (DATE_TIME.test(text) && !Number.isNaN(Date.parse(text)))
+  if (DATE_TIME.test(text) && isCalendarDate(text.slice(0, 10)) && !Number.isNaN(Date.parse(text))) {
     return { kind: 'date', iso: text, withTime: true };
+  }
   if (UUID.test(text) || IDENTIFIER.test(text)) return { kind: 'id', text };
   return { kind: 'text', text: value };
 }
@@ -100,5 +103,8 @@ export function caseProperties(
     .toSorted((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
   if (!externalRef) return fromMetadata;
   const view = propertyView(externalRef);
-  return [{ id: REFERENCE_PROPERTY_ID, label: 'Your reference', view, copy: externalRef }, ...fromMetadata];
+  return [
+    { id: REFERENCE_PROPERTY_ID, label: 'Your reference', view, copy: externalRef.trim() },
+    ...fromMetadata,
+  ];
 }

@@ -45,8 +45,17 @@ describe('showing a value an integration sent', () => {
     }
   });
 
-  it('does not take an impossible day for a date', () => {
+  it('does not take an impossible day for a date, with or without a time', () => {
     expect(propertyView('2026-02-30').kind).not.toBe('date');
+    expect(propertyView('2026-02-30T09:30:00Z').kind).not.toBe('date');
+    expect(propertyView('2026-02-28T09:30:00Z').kind).toBe('date');
+  });
+
+  it('copies a value without the spaces around it', () => {
+    expect(caseProperties({ accountId: ' acct_1001 ' }, ' acct_1001 ').map((p) => p.copy)).toEqual([
+      'acct_1001',
+      'acct_1001',
+    ]);
   });
 });
 
@@ -58,6 +67,7 @@ describe('naming a property', () => {
     ['crm-contact-ids', 'CRM contact IDs'],
     ['accountUUID', 'Account UUID'],
     ['plan', 'Plan'],
+    ['___', '___'],
   ])('labels %s as %s', (key, label) => {
     expect(labelFromKey(key)).toBe(label);
   });
