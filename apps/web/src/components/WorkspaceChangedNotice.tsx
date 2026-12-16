@@ -2,6 +2,9 @@ import { useRef, useState } from 'react';
 import { ApiError, apiFetch, workspaceRestored } from '../lib/api.ts';
 import { BlockingDialog } from './BlockingDialog.tsx';
 
+/** How long moving back may take before the person can choose again. */
+const SWITCH_TIMEOUT_MS = 15_000;
+
 /**
  * Shown when the server refused a request because this browser moved to another workspace, in
  * another tab or window. A browser works in one workspace at a time, so the person either moves it
@@ -25,11 +28,19 @@ export function WorkspaceChangedNotice({
       await apiFetch('/api/security/switch-workspace', {
         method: 'POST',
         body: JSON.stringify({ organizationId: workspace.id }),
+        // A request that never answers would otherwise leave both choices disabled for good.
+        signal: AbortSignal.timeout(SWITCH_TIMEOUT_MS),
       });
       workspaceRestored();
       onContinued();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'The workspace could not be opened.');
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : e instanceof DOMException && e.name === 'TimeoutError'
+            ? 'No answer came back. Try again, or open the workspace the other tab chose.'
+            : 'The workspace could not be opened.',
+      );
       setBusy(false);
     }
   };
