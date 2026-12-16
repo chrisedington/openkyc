@@ -30,7 +30,10 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     apiFetch<SetupStatus>('/api/setup/status')
       .then((s) => {
         setStatus(s);
-        if (s.codeDelivery === 'none' && s.passwordLoginEnabled) setMode('password');
+        // Only from the starting tab: a choice made, or a two-factor step reached, meanwhile stays.
+        if (s.codeDelivery === 'none' && s.passwordLoginEnabled) {
+          setMode((current) => (current === 'otp' ? 'password' : current));
+        }
         // The operator claims a cloud server from the setup link; visitors sign up meanwhile.
         if (!s.claimed && !s.signUpOpen) navigate('/setup');
       })
