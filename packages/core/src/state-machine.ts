@@ -147,9 +147,13 @@ export function transition(
             'A reviewer has this case open in the console. It is theirs to decide until they release it.',
         };
       }
+      // Only a claim reserves the case. One handed back by a second approver who disagreed with a
+      // decision made through the API has no first reviewer, so nobody holds it and any reviewer may
+      // take it on, rather than everyone waiting for the lease to run out.
       if (
         (event.type === 'released' || event.type === 'information_requested' || event.type === 'decided') &&
         actor.kind === 'reviewer' &&
+        current.claimedByUserId !== null &&
         actor.userId !== current.claimedByUserId
       ) {
         return {
