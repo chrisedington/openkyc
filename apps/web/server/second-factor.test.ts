@@ -60,10 +60,10 @@ describe('the second factor after a sign-in code', () => {
     // A sign-in code alone gives no session: the authenticator is asked for.
     const mail = t.server.config.mail;
     if (!(mail instanceof LogMailAdapter)) throw new Error('Tests expect the log mailer.');
-    const signInByCode = async () => {
+    const signInByCode = async (held = '') => {
       await t.server.auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
       const otp = mail.sent.findLast((m) => m.to === email)?.text.match(/code (\d{6})/)?.[1] ?? '';
-      const byCode = await post('/api/auth/sign-in/email-otp', '', { email, otp });
+      const byCode = await post('/api/auth/sign-in/email-otp', held, { email, otp });
       expect(byCode.status).toBe(200);
       expect(await byCode.json()).toMatchObject({ twoFactorRedirect: true });
       const pending = cookieFrom(byCode);
@@ -77,6 +77,18 @@ describe('the second factor after a sign-in code', () => {
     });
     expect(done.status).toBe(200);
     expect(await signedIn(cookieFrom(done))).toBe(true);
+
+    // Signed in again from a browser that holds a session, as "Sign in again" does: the held session
+    // ends as the app is asked for, and finishing gives a new one.
+    const held = cookieFrom(done);
+    const pending = await signInByCode(held);
+    expect(await signedIn(held)).toBe(false);
+    const again = await post('/api/auth/two-factor/verify-totp', pending, {
+      code: authenticatorCode(secret),
+    });
+    expect(again.status).toBe(200);
+    expect(cookieFrom(again)).not.toBe(held);
+    expect(await signedIn(cookieFrom(again))).toBe(true);
 
     // Without the app, a recovery code completes it instead, so losing the app locks no one out.
     const recovered = await post('/api/auth/two-factor/verify-backup-code', await signInByCode(), {
