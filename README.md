@@ -93,6 +93,7 @@ Requires Node 24, Bun 1.4, pnpm 10 and PostgreSQL 17.
 ```sh
 pnpm install
 pnpm models:fetch  # Face and OCR models, checked against pinned hashes
+pnpm ip-data:fetch # Where applicants connect from: DB-IP's free databases (CC BY 4.0), monthly
 cp .env.example .env
 pnpm db:migrate
 pnpm db:seed       # Fictional demo data (Acme Pay, Kestrelmoor Trading Ltd, Utopia specimen)

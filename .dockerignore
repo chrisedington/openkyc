@@ -16,6 +16,7 @@ data
 *.log
 # Downloaded by the image build itself, and checked against models.json.
 packages/vision/models
+packages/adapters/ip-data
 e2e/.cache
 uploads
 .claude

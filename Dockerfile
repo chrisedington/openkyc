@@ -14,6 +14,20 @@ COPY packages/vision/src/models-registry.ts packages/vision/src/
 COPY packages/vision/scripts/fetch-models.ts packages/vision/scripts/
 RUN bun packages/vision/scripts/fetch-models.ts
 
+# DB-IP's free City and ASN databases, so the server places applicants' addresses itself. DB-IP
+# publishes one edition a month and removes old ones, so nothing can be pinned; Docker reuses the
+# download it has. Build with --build-arg IP_DATA_EDITION=$(date +%Y-%m) to fetch the month's new
+# edition. A failed download leaves the image without them: case pages then say the address was
+# not looked up, and the server says so when it starts.
+FROM ${BUN_IMAGE} AS ipdata
+ARG IP_DATA_EDITION=
+WORKDIR /src
+COPY packages/adapters/scripts/fetch-ip-data.ts packages/adapters/scripts/
+RUN echo "IP data edition: ${IP_DATA_EDITION:-latest cached}" \
+  && (bun packages/adapters/scripts/fetch-ip-data.ts \
+    || (echo "IP location databases could not be downloaded; the image will not place addresses." >&2 \
+      && mkdir -p packages/adapters/ip-data))
+
 # Every workspace package.json and nothing else, found rather than listed so a new package
 # cannot be left out. Dependencies are installed again only when one of these files changes.
 FROM ${NODE_IMAGE} AS manifests
@@ -70,6 +84,7 @@ COPY --from=builder /app/packages ./packages
 COPY --from=builder /app/apps/web ./apps/web
 COPY --from=builder /app/apps/worker ./apps/worker
 COPY --from=models /src/packages/vision/models ./packages/vision/models
+COPY --from=ipdata /src/packages/adapters/ip-data ./packages/adapters/ip-data
 
 USER openkyc
 EXPOSE 3000
