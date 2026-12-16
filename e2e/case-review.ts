@@ -1,4 +1,5 @@
 import { expect, type Page, type Request } from '@playwright/test';
+import { expectAccessible } from './accessibility.ts';
 import { maybeShot } from './helpers.ts';
 
 /** A case action, in the header at the top of the page or in the bar that replaces it further down. */
@@ -44,6 +45,7 @@ export async function reviewPersonCase(page: Page): Promise<string> {
   // Everything read from the passport shows, not only the fields the application gave.
   await expect(page.getByTestId('document-facts')).toContainText('1974-08-12');
   await expect(page.getByTestId('application-details')).toContainText('anna.eriksson@example.com');
+  await browseThePhotos(page);
 
   // Each photo load is its own audit entry; the chain still verifies and the list folds them.
   await page.getByTestId('verify-case-chain-button').click();
@@ -74,6 +76,80 @@ export async function reviewPersonCase(page: Page): Promise<string> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await anEvidenceOpenIsNotRepeated(page);
   return page.url();
+}
+
+/**
+ * A photo opens in a viewer on the page. Previous and next, or the arrow keys, go through every photo
+ * on the case in citation order, across sections, and closing it puts focus back on the photo opened.
+ */
+async function browseThePhotos(page: Page): Promise<void> {
+  const viewer = page.getByTestId('evidence-lightbox');
+  const position = page.getByTestId('evidence-lightbox-position');
+  const previous = page.getByTestId('evidence-lightbox-prev');
+  const next = page.getByTestId('evidence-lightbox-next');
+  const large = page.getByTestId('evidence-lightbox-image');
+  const shown = () => large.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
+
+  const documentPhoto = page
+    .getByTestId('identity-document')
+    .locator('[data-testid^="open-evidence-photo-"]');
+  // The applicant sent one passport photo, then the camera took three selfies.
+  await expect(documentPhoto).toHaveCount(1);
+  await documentPhoto.click();
+  await expect(page.getByRole('dialog', { name: 'Identity document · front' })).toBeVisible();
+  await expect(page.getByTestId('evidence-lightbox-close')).toBeFocused();
+  await expect(position).toHaveText(/^1 of \d+$/);
+  const total = Number((await position.textContent())?.split(' of ')[1]);
+  expect(total, 'the document photo and the three selfies').toBeGreaterThanOrEqual(4);
+  await expect(previous).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('evidence-lightbox-open-original')).toHaveAttribute(
+    'href',
+    /\/api\/v1\/cases\/[^/]+\/evidence\/[^/]+\/file$/,
+  );
+  await expect.poll(shown).toBe(true);
+  await expectAccessible(page, 'photo viewer', '[data-testid="evidence-lightbox"]');
+  await maybeShot(page, '10g1-photo-viewer-desktop.png', { fullPage: false });
+
+  // Next leaves the document for the selfies, shown in another part of the page.
+  await next.click();
+  await expect(position).toHaveText(`2 of ${total}`);
+  await expect(viewer.getByRole('heading')).toContainText('Liveness selfie');
+  await page.keyboard.press('ArrowRight');
+  await expect(position).toHaveText(`3 of ${total}`);
+  await page.keyboard.press('ArrowLeft');
+  await expect(position).toHaveText(`2 of ${total}`);
+  for (let n = 3; n <= total; n += 1) {
+    await page.keyboard.press('ArrowRight');
+    await expect(position).toHaveText(`${n} of ${total}`);
+  }
+  // The last photo is the end: next says so, and the arrow key stays put.
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(position).toHaveText(`${total} of ${total}`);
+  // The case's shortcuts wait while the viewer has the keyboard.
+  await page.keyboard.press('a');
+  await expect(page.getByTestId('decision-composer')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+  await expect(documentPhoto).toBeFocused();
+
+  // On a phone the viewer fills the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const selfie = page.getByTestId('identity-face').locator('[data-testid^="open-evidence-photo-"]').first();
+  await selfie.click();
+  await expect(position).toHaveText(`2 of ${total}`);
+  await expect.poll(shown).toBe(true);
+  const viewport = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    height: document.documentElement.clientHeight,
+  }));
+  await expect.poll(() => viewer.boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
+  await expectAccessible(page, 'photo viewer on a phone', '[data-testid="evidence-lightbox"]');
+  await maybeShot(page, '10g1b-photo-viewer-mobile.png', { fullPage: false });
+  await page.getByTestId('evidence-lightbox-close').click();
+  await expect(viewer).toBeHidden();
+  await expect(selfie).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
 }
 
 /**

@@ -9,6 +9,7 @@ import { CompanySection } from '../components/case/CompanySection.tsx';
 import { canConfirmSecondApproval } from '../components/case/SecondReviewerNote.tsx';
 import type { ComposerMode } from '../components/case/DecisionComposer.tsx';
 import { DeviceIpPanel } from '../components/case/DeviceIpPanel.tsx';
+import { EvidenceLightboxProvider } from '../components/case/EvidenceLightbox.tsx';
 import { EvidenceSection } from '../components/case/EvidenceSection.tsx';
 import { IdentitySection, identityContent } from '../components/case/IdentitySection.tsx';
 import { NotesSection } from '../components/case/NotesSection.tsx';
@@ -18,6 +19,7 @@ import { Section, SectionNav, type SectionLink } from '../components/case/Sectio
 import { SummarySection } from '../components/case/SummarySection.tsx';
 import { isClosed, type CaseDetailPayload } from '../components/case/types.ts';
 import { ApiError, apiFetch } from '../lib/api.ts';
+import { modalDialogOpen } from '../lib/dialog.ts';
 import { usePolling } from '../lib/use-live-refresh.ts';
 
 type Load =
@@ -151,7 +153,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   useEffect(() => {
     if (!abilities) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || composing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || composing || modalDialogOpen()) return;
       const key = e.key.toLowerCase();
       if (abilities.decide && (key === 'a' || key === 'd' || key === 'r')) {
         e.preventDefault();
@@ -291,65 +293,70 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
         </div>
       </div>
 
-      <div className="mx-auto max-w-6xl space-y-8 px-4 pt-6 sm:px-6">
-        {notice && (
-          <p
-            className="fade-in rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-700"
-            role="status"
-            data-testid="case-notice"
-          >
-            {notice}
-          </p>
-        )}
-        <SummarySection data={d} investigating={investigating} onCite={cite} />
-        {business && <CompanySection caseId={id} data={d} />}
-        {showIdentity && <IdentitySection caseId={id} data={d} />}
-        <ScreeningSection caseId={id} data={d} canAct={canAct} onChanged={reload} />
-        {links.some((l) => l.id === 'questionnaire') && <QuestionnaireSection data={d} />}
-        {links.some((l) => l.id === 'device') && (
-          <Section id="device" title="Device and network">
-            <DeviceIpPanel report={d.deviceIpReport} />
-          </Section>
-        )}
-        <EvidenceSection
-          caseId={id}
-          data={d}
-          openId={openEvidence}
-          onToggle={(evId) => setOpenEvidence(openEvidence === evId ? null : evId)}
-        />
-        <NotesSection caseId={id} data={d} onChanged={reload} />
-        <ActivitySection caseId={id} data={d} />
-        <Section
-          id="trace"
-          title="Agent trace"
-          aside={
-            d.agentTraces.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setShowTrace(!showTrace)}
-                aria-expanded={showTrace}
-                data-testid="trace-toggle"
-                className="btn-press flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-brand hover:bg-brand-soft"
-              >
-                {showTrace ? 'Hide' : `Show the ${d.agentTraces.length} steps`}
-                <ChevronDown size={14} className={`transition-transform ${showTrace ? 'rotate-180' : ''}`} />
-              </button>
-            ) : undefined
-          }
-        >
-          {showTrace || d.agentTraces.length === 0 ? (
-            <AgentTracePanel run={d.agentRun} traces={d.agentTraces} />
-          ) : (
-            <p className="text-[12.5px] text-ink-500">
-              Every step the agent took, with the tool it called and what came back.
+      <EvidenceLightboxProvider caseId={id} evidence={d.evidence}>
+        <div className="mx-auto max-w-6xl space-y-8 px-4 pt-6 sm:px-6">
+          {notice && (
+            <p
+              className="fade-in rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-700"
+              role="status"
+              data-testid="case-notice"
+            >
+              {notice}
             </p>
           )}
-        </Section>
-        <p className="hidden text-center text-[11.5px] text-ink-500 lg:block">
-          Shortcuts: <kbd className="font-mono">A</kbd> approve · <kbd className="font-mono">D</kbd> decline ·{' '}
-          <kbd className="font-mono">R</kbd> request info · <kbd className="font-mono">N</kbd> note
-        </p>
-      </div>
+          <SummarySection data={d} investigating={investigating} onCite={cite} />
+          {business && <CompanySection caseId={id} data={d} />}
+          {showIdentity && <IdentitySection caseId={id} data={d} />}
+          <ScreeningSection caseId={id} data={d} canAct={canAct} onChanged={reload} />
+          {links.some((l) => l.id === 'questionnaire') && <QuestionnaireSection data={d} />}
+          {links.some((l) => l.id === 'device') && (
+            <Section id="device" title="Device and network">
+              <DeviceIpPanel report={d.deviceIpReport} />
+            </Section>
+          )}
+          <EvidenceSection
+            caseId={id}
+            data={d}
+            openId={openEvidence}
+            onToggle={(evId) => setOpenEvidence(openEvidence === evId ? null : evId)}
+          />
+          <NotesSection caseId={id} data={d} onChanged={reload} />
+          <ActivitySection caseId={id} data={d} />
+          <Section
+            id="trace"
+            title="Agent trace"
+            aside={
+              d.agentTraces.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowTrace(!showTrace)}
+                  aria-expanded={showTrace}
+                  data-testid="trace-toggle"
+                  className="btn-press flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-brand hover:bg-brand-soft"
+                >
+                  {showTrace ? 'Hide' : `Show the ${d.agentTraces.length} steps`}
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform ${showTrace ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              ) : undefined
+            }
+          >
+            {showTrace || d.agentTraces.length === 0 ? (
+              <AgentTracePanel run={d.agentRun} traces={d.agentTraces} />
+            ) : (
+              <p className="text-[12.5px] text-ink-500">
+                Every step the agent took, with the tool it called and what came back.
+              </p>
+            )}
+          </Section>
+          <p className="hidden text-center text-[11.5px] text-ink-500 lg:block">
+            Shortcuts: <kbd className="font-mono">A</kbd> approve · <kbd className="font-mono">D</kbd> decline
+            · <kbd className="font-mono">R</kbd> request info · <kbd className="font-mono">N</kbd> note
+          </p>
+        </div>
+      </EvidenceLightboxProvider>
 
       {!composing && !headerInView && (ab.decide || ab.secondApprove) && (
         <div className="fade-in fixed inset-x-0 bottom-0 z-30 flex justify-end border-t border-border bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
