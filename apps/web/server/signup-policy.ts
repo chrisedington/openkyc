@@ -66,36 +66,44 @@ export const CODES_PER_ADDRESS_PER_HOUR = 20;
 type CountOne = (key: string) => { allowed: boolean };
 
 /**
- * Why a sign-in code should not be emailed to this address, or null to send it. A code goes only
- * to an address that has an account or may create one, and only so often: otherwise anyone could
+ * Whether one more sign-in code may be issued for this address now. Without a limit anyone could
  * have the server email any address, from its domain, as many times as they liked. Each client has
  * its own allowance for an address, so one client cannot use up another's; the cap per address
- * bounds what many clients together can send. Requests are counted first, for every address alike,
- * so being told to wait says nothing about whether the address has an account. The counters keep a
- * key that is held back until its hour ends, so requests for made-up addresses cannot reset it.
+ * bounds what many clients together can send. Every address is counted alike, so being told to wait
+ * says nothing about whether it has an account. The counters keep a key that is held back until its
+ * hour ends, so requests for made-up addresses cannot reset it.
  */
-export async function codeWithheld(
-  db: OpenKycDb,
-  registrationMode: RegistrationMode,
+export function codeRequestAllowed(
   email: string,
   client: string,
   counts: { perClient: CountOne; perAddress: CountOne },
-): Promise<'no_account' | 'too_many_codes' | null> {
+): boolean {
   const address = email.trim().toLowerCase();
-  if (!counts.perClient(`${client} ${address}`).allowed) return 'too_many_codes';
-  if (!counts.perAddress(address).allowed) return 'too_many_codes';
+  return counts.perClient(`${client} ${address}`).allowed && counts.perAddress(address).allowed;
+}
+
+/**
+ * Whether a sign-in code is worth emailing to this address: it has an account, or may create one.
+ * Every address within the limits gets a code stored all the same, so trying codes answers alike
+ * whoever it names; only the email is held back.
+ */
+export async function codeUsable(
+  db: OpenKycDb,
+  registrationMode: RegistrationMode,
+  email: string,
+): Promise<boolean> {
+  const address = email.trim().toLowerCase();
   const [account] = await db
     .select({ id: users.id })
     .from(users)
     .where(sql`lower(${users.email}) = ${address}`)
     .limit(1);
-  if (!account) {
-    try {
-      await assertSignUpAllowed(db, registrationMode, { email: address, emailVerified: true });
-    } catch (error) {
-      if (error instanceof SignUpRefused) return 'no_account';
-      throw error;
-    }
+  if (account) return true;
+  try {
+    await assertSignUpAllowed(db, registrationMode, { email: address, emailVerified: true });
+    return true;
+  } catch (error) {
+    if (error instanceof SignUpRefused) return false;
+    throw error;
   }
-  return null;
 }

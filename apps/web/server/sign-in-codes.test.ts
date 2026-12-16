@@ -52,6 +52,17 @@ async function answerTo(t: TestServer, email: string, client = '203.0.113.10'): 
   }
 }
 
+/** The answer to signing in with `otp`, as status and message. */
+async function signInAnswer(t: TestServer, email: string, otp: string): Promise<string> {
+  try {
+    await t.server.auth.api.signInEmailOTP({ body: { email, otp }, headers: new Headers() });
+    return '200';
+  } catch (error) {
+    if (error instanceof APIError) return `${error.statusCode} ${error.message}`;
+    throw error;
+  }
+}
+
 const TOO_MANY_BODY = /^Too many codes were asked for this address/;
 const TOO_MANY = new RegExp(`^429 ${TOO_MANY_BODY.source.slice(1)}`);
 
@@ -69,6 +80,50 @@ describe('sign-in codes on an invite-only server', () => {
   it('emails no code to an address with no account and no invitation', async () => {
     await askForCode(t, 'stranger@example.com');
     expect(codesTo(t, 'stranger@example.com')).toBe(0);
+  });
+
+  it('answers wrong and late codes alike, whether or not the address may sign in', async () => {
+    const { ownerUserId } = await t.createTenant('Okafor Freight');
+    const [owner] = await t.testDb.runtime.db.select().from(users).where(eq(users.id, ownerUserId));
+    const addresses = [owner?.email ?? '', 'no.one@example.com'];
+    const storedCode = async (email: string) => {
+      const [row] = await t.testDb.runtime.db
+        .select({ value: verifications.value })
+        .from(verifications)
+        .where(eq(verifications.identifier, `sign-in-otp-${email}`));
+      return row?.value.split(':')[0] ?? '';
+    };
+    const tries: string[][] = [];
+    for (const email of addresses) {
+      await askForCode(t, email, '198.51.100.30');
+      // A code is stored for both, though only the account holder is emailed one.
+      const code = await storedCode(email);
+      expect(code).toMatch(/^\d{6}$/);
+      const wrong = code === '000000' ? '111111' : '000000';
+      const answers: string[] = [];
+      for (let i = 0; i < 4; i++) answers.push(await signInAnswer(t, email, wrong));
+      tries.push(answers);
+    }
+    expect(codesTo(t, addresses[1] ?? '')).toBe(0);
+    expect(tries[0]).toEqual(tries[1]);
+    expect(tries[0]?.at(-1)).toMatch(/^403 /);
+
+    // A code that has run out answers alike too.
+    for (const email of addresses) {
+      await t.testDb.runtime.db
+        .delete(verifications)
+        .where(eq(verifications.identifier, `sign-in-otp-${email}`));
+      await askForCode(t, email, '198.51.100.31');
+      await t.testDb.runtime.db
+        .update(verifications)
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(verifications.identifier, `sign-in-otp-${email}`));
+    }
+    const late = await Promise.all(
+      addresses.map(async (email) => signInAnswer(t, email, await storedCode(email))),
+    );
+    expect(late[0]).toEqual(late[1]);
+    expect(late[0]).toMatch(/^400 /);
   });
 
   it('emails a code to someone with an account, and to someone invited', async () => {
@@ -234,6 +289,9 @@ describe('sign-in codes on an invite-only server', () => {
     for (const path of [
       '/api/auth/email-otp/request-password-reset',
       '/api/auth/forget-password/email-otp',
+      '/api/auth/email-otp/reset-password',
+      '/api/auth/email-otp/request-email-change',
+      '/api/auth/email-otp/change-email',
     ]) {
       const res = await t.request(path, {
         method: 'POST',

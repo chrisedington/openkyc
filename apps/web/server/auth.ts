@@ -13,8 +13,9 @@ import type { ServerConfig } from './config.ts';
 import { createWindowCounter, rateLimitKey } from './middleware.ts';
 import {
   assertSignUpAllowed,
-  codeWithheld,
+  codeRequestAllowed,
   CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR,
+  codeUsable,
   CODES_PER_ADDRESS_PER_HOUR,
   SignUpRefused,
 } from './signup-policy.ts';
@@ -97,7 +98,7 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       },
     },
     hooks: {
-      // Runs before a code is issued or reused, so a withheld request changes no code at all.
+      // Runs before a code is issued or reused, so a refused request changes no code at all.
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== CODE_ENDPOINT) return;
         // The endpoint's own check on where the request came from, run here first: an answer below
@@ -124,20 +125,14 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
           });
         }
         const client = rateLimitKey(ctx.headers?.get(CLIENT_IP_HEADER) ?? 'server');
-        const withheld = await codeWithheld(db, config.registrationMode, address, client, codeCounts);
-        if (withheld === 'too_many_codes') {
+        if (!codeRequestAllowed(address, client, codeCounts)) {
           // Every address is counted alike, so this answer says nothing about who has an account.
-          console.info(JSON.stringify({ event: 'auth.code_withheld', reason: withheld }));
+          console.info(JSON.stringify({ event: 'auth.code_withheld', reason: 'too_many_codes' }));
           throw new APIError('TOO_MANY_REQUESTS', {
             message:
               'Too many codes were asked for this address in the last hour. Use a code you already have, or try again later.',
             code: 'TOO_MANY_CODES',
           });
-        }
-        if (withheld) {
-          // The same answer as a sent code, so no one learns which addresses have accounts.
-          console.info(JSON.stringify({ event: 'auth.code_withheld', reason: withheld }));
-          return ctx.json({ success: true });
         }
         // Reusing a code renews its expiry; a code first issued over 10 minutes ago is replaced instead.
         const identifier = `${body.data.type}-otp-${address}`;
@@ -186,6 +181,12 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         // a person is about to type. The hook below keeps a reused code from living past 20 minutes.
         resendStrategy: 'reuse',
         async sendVerificationOTP({ email, otp, type }) {
+          // Every address within the limits has a code stored, so guessing at one answers alike
+          // whoever it names; only an address that can use the code is emailed it.
+          if (!(await codeUsable(db, config.registrationMode, email))) {
+            console.info(JSON.stringify({ event: 'auth.code_withheld', reason: 'no_account' }));
+            return;
+          }
           const subject =
             type === 'sign-in'
               ? `Your OpenKYC sign-in code: ${otp}`
