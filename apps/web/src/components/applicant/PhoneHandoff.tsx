@@ -94,13 +94,11 @@ export function PhoneHandoff(props: {
         Continue on your phone
       </ScreenHeading>
       <p className="body-pretty mt-1 text-[13.5px] leading-relaxed text-ink-500">
-        A phone camera is best for photographing your ID and taking a selfie. Scan the code with yours; this
-        page keeps up as you go.
+        Scan the code with your phone’s camera. This page keeps up as you go.
       </p>
 
       <div className="mt-5 flex flex-col items-center rounded-2xl border border-border p-5">
         <QrCode value={link} label="Code that opens this verification on your phone" />
-        <p className="mt-3 text-[12.5px] text-ink-500">Open your phone’s camera and point it at the code</p>
       </div>
 
       <div className="mt-5">
@@ -147,7 +145,7 @@ export function PhoneHandoff(props: {
           className="btn-press flex h-11 items-center justify-center gap-2 rounded-xl border border-border text-[13.5px] font-medium text-ink-800 transition-colors hover:bg-ink-50"
         >
           {copied ? <Check size={15} className="text-approved" /> : <Copy size={15} />}
-          {copied ? 'Link copied' : 'Copy the link to send to your phone'}
+          {copied ? 'Link copied' : 'Copy the link instead'}
         </button>
         <button
           type="button"

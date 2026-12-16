@@ -79,8 +79,6 @@ export function DocumentCapture(props: {
   acceptPdf?: boolean;
   /** What the photo must show; without it, any readable photo is accepted. */
   expects?: DocumentExpectation;
-  /** One line under the buttons on what happens to the upload. */
-  note?: string;
   /** The server already has an upload for this slot, e.g. after a page reload. */
   alreadyUploaded: boolean;
   onUploaded: () => void;
@@ -142,6 +140,8 @@ export function DocumentCapture(props: {
   const needsRetake = phase.kind === 'done' && phase.feedback && !phase.kept;
   const advice = phase.kind === 'done' && phase.feedback ? adviceFor(phase.feedback, props.expects) : [];
   const sending = phase.kind === 'sending';
+  const empty = phase.kind === 'empty' || phase.kind === 'error';
+  const touch = isTouch();
 
   // What sighted people see on the photo, said to screen readers. A failure is an alert of its own.
   useAnnounceChange(
@@ -185,6 +185,7 @@ export function DocumentCapture(props: {
         onChange={(e) => onFiles(e.target.files)}
       />
 
+      {/* The whole frame opens the camera or the files too; the buttons below are the way in by keyboard. */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -192,23 +193,23 @@ export function DocumentCapture(props: {
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
+        onClick={
+          phase.kind === 'empty' ? () => pick(isTouch() ? cameraRef.current : fileRef.current) : undefined
+        }
         className={`relative flex aspect-[1.58] w-full items-center justify-center overflow-hidden rounded-2xl border transition-colors duration-200 ${
           phase.kind === 'empty'
-            ? `border-dashed ${dragging ? 'border-brand bg-brand-soft' : 'border-border-strong bg-surface-2'}`
+            ? `cursor-pointer border-dashed ${dragging ? 'border-brand bg-brand-soft' : 'border-border-strong bg-surface-2 hover:bg-ink-100/60'}`
             : phase.preview
               ? 'border-transparent bg-ink-950'
               : 'border-border bg-surface-2'
         }`}
       >
         {phase.kind === 'empty' && (
-          <div className="flex flex-col items-center gap-3 px-6 text-center">
+          <div className="flex flex-col items-center gap-3.5 px-6 text-center">
             {props.illustration}
-            <div>
-              <p className="text-[14px] font-semibold text-ink-950">{props.title}</p>
-              <p className="body-pretty mt-0.5 text-[12.5px] leading-relaxed text-ink-500">
-                {props.description}
-              </p>
-            </div>
+            <p className="body-pretty max-w-[30ch] text-[13px] leading-relaxed text-ink-600">
+              {props.description}
+            </p>
           </div>
         )}
 
@@ -307,11 +308,11 @@ export function DocumentCapture(props: {
 
       {/* Kept while a photo is sending, so the button the person pressed keeps focus. */}
       {!needsRetake && (
-        <div className="flex gap-2" ref={buttonsRef}>
-          {isTouch() && (
+        <div className={empty && touch ? 'flex flex-col items-center gap-1' : 'flex gap-2'} ref={buttonsRef}>
+          {touch && (
             <CaptureButton
               busy={sending}
-              primary={phase.kind === 'empty' || phase.kind === 'error'}
+              look={empty ? 'primary' : 'secondary'}
               onClick={() => pick(cameraRef.current)}
               testId={`capture-${props.slot}-take-photo`}
               of={props.title}
@@ -321,37 +322,34 @@ export function DocumentCapture(props: {
           )}
           <CaptureButton
             busy={sending}
-            primary={!isTouch() && (phase.kind === 'empty' || phase.kind === 'error')}
+            look={empty ? (touch ? 'quiet' : 'primary') : 'secondary'}
             onClick={() => pick(fileRef.current)}
             testId={`capture-${props.slot}-choose-file`}
             of={props.title}
-            icon={<Upload size={15} />}
-            label={phase.kind === 'empty' || phase.kind === 'error' ? 'Choose a file' : 'Replace'}
+            icon={empty && touch ? null : <Upload size={15} />}
+            label={empty ? (touch ? 'Upload a file instead' : 'Choose a file') : 'Replace'}
           />
         </div>
-      )}
-
-      {props.note && (
-        <p
-          className="body-pretty text-[12px] leading-relaxed text-ink-500"
-          data-testid={`capture-${props.slot}-note`}
-        >
-          {props.note}
-        </p>
       )}
     </div>
   );
 }
 
+const LOOKS = {
+  primary: 'h-12 w-full bg-ink-950 text-[14px] text-white hover:bg-ink-800',
+  secondary: 'h-10 flex-1 border border-border bg-white text-[13px] text-ink-800 hover:bg-ink-50',
+  quiet: 'h-9 px-3 text-[13px] text-ink-600 hover:bg-ink-50 hover:text-ink-950',
+} as const;
+
 function CaptureButton(props: {
   /** A photo is sending: the button stays focusable, so focus is not lost, but does nothing. */
   busy: boolean;
-  primary: boolean;
+  look: keyof typeof LOOKS;
   onClick: () => void;
   testId: string;
   /** The document it is for, so two slots on one screen are told apart when heard. */
   of: string;
-  icon: ReactNode;
+  icon: ReactNode | null;
   label: string;
 }) {
   return (
@@ -361,11 +359,7 @@ function CaptureButton(props: {
       aria-disabled={props.busy || undefined}
       onClick={props.busy ? undefined : props.onClick}
       data-testid={props.testId}
-      className={`btn-press flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-[13px] font-medium aria-disabled:pointer-events-none aria-disabled:opacity-50 ${
-        props.primary
-          ? 'bg-ink-950 text-white hover:bg-ink-800'
-          : 'border border-border bg-white text-ink-800 hover:bg-ink-50'
-      }`}
+      className={`btn-press flex items-center justify-center gap-2 rounded-xl font-medium transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-50 ${LOOKS[props.look]}`}
     >
       {props.icon}
       {props.label}

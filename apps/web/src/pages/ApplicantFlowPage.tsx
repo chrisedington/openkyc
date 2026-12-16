@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Link2Off, Loader2, Smartphone } from 'lucide-react';
+import { ArrowRight, Link2Off, Loader2, Smartphone } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import type {
@@ -263,6 +263,11 @@ export function ApplicantFlowPage() {
           ? undefined
           : { step: stepIdx + 1, total: activeSteps.length }
       }
+      onBack={
+        !submittedState && !needsConsent && !onPhone && stepIdx > 0
+          ? () => setStepIdx((i) => i - 1)
+          : undefined
+      }
     >
       {submittedState ? (
         <CompleteScreen
@@ -299,19 +304,28 @@ export function ApplicantFlowPage() {
               {flow.rfiMessage}
             </div>
           )}
-          <ScreenHeading className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
-            {copy?.title ?? currentStep.label}
-          </ScreenHeading>
-          <p className="body-pretty mt-1 mb-5 text-[13.5px] leading-relaxed text-ink-500">
-            {copy?.lead ?? ''}
-            {!currentStep.required && <span className="text-ink-600"> Optional.</span>}
-          </p>
+          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <ScreenHeading className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
+              {copy?.title ?? currentStep.label}
+            </ScreenHeading>
+            {!currentStep.required && (
+              <span
+                className="rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px] font-medium text-ink-600"
+                data-testid="applicant-step-optional"
+              >
+                Optional
+              </span>
+            )}
+            {copy?.lead && (
+              <p className="body-pretty w-full text-[13.5px] leading-relaxed text-ink-500">{copy.lead}</p>
+            )}
+          </div>
           {isComputer && !handedOff && CAMERA_STEPS.has(currentStep.kind) && (
             <button
               type="button"
               onClick={() => setDevice('phone')}
               data-testid="handoff-switch"
-              className="-mt-3 mb-5 inline-flex items-center gap-1.5 self-start text-[12.5px] font-medium text-ink-500 underline-offset-2 hover:text-ink-900 hover:underline"
+              className="-mt-2 mb-4 inline-flex items-center gap-1.5 self-start text-[12.5px] font-medium text-ink-500 underline-offset-2 hover:text-ink-900 hover:underline"
             >
               <Smartphone size={13} /> Use your phone’s camera instead
             </button>
@@ -368,35 +382,36 @@ export function ApplicantFlowPage() {
             </p>
           )}
 
-          <div className="sticky bottom-0 mt-auto flex items-center gap-2 bg-white pt-6 pb-1">
-            {stepIdx > 0 && (
+          {/* One button, once the step can go on: the step's own button does the asking until then. */}
+          <div className="sticky bottom-0 mt-auto bg-white pt-6 pb-1">
+            {canContinue && (
               <button
                 type="button"
-                onClick={() => setStepIdx((i) => i - 1)}
-                aria-label="Back"
-                data-testid="applicant-back-button"
-                className="btn-press flex size-11 items-center justify-center rounded-xl border border-border text-ink-700 hover:bg-ink-50"
+                disabled={busy}
+                onClick={handleNextOrSubmit}
+                data-testid="applicant-next-button"
+                className={`btn-press fade-in flex h-12 w-full items-center justify-center gap-1.5 rounded-xl text-[14.5px] font-medium disabled:opacity-60 ${
+                  complete
+                    ? 'bg-ink-950 text-white hover:bg-ink-800'
+                    : 'border border-border bg-white text-ink-800 hover:bg-ink-50'
+                }`}
               >
-                <ArrowLeft size={16} />
+                {busy ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <>
+                    {isLast
+                      ? complete
+                        ? 'Submit'
+                        : 'Submit without it'
+                      : complete
+                        ? 'Continue'
+                        : 'Skip for now'}
+                    {!isLast && <ArrowRight size={15} />}
+                  </>
+                )}
               </button>
             )}
-            <button
-              type="button"
-              disabled={busy || !canContinue}
-              onClick={handleNextOrSubmit}
-              data-testid="applicant-next-button"
-              className="btn-press flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-[14px] font-medium text-white disabled:opacity-40"
-              style={{ backgroundColor: 'var(--ink-950)' }}
-            >
-              {busy ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <>
-                  {isLast ? 'Submit' : complete || currentStep.required ? 'Continue' : 'Skip for now'}
-                  {!isLast && <ArrowRight size={15} />}
-                </>
-              )}
-            </button>
           </div>
         </div>
       ) : null}

@@ -1,5 +1,5 @@
 import { DEFAULT_BRAND_COLOR, textColorOn } from '@openkyc/core/browser';
-import { Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Announcer } from './announcer.tsx';
 
@@ -9,12 +9,30 @@ export interface Brand {
   logo: string | null;
 }
 
-/** The business's logo or initial, its name, and progress in its colour: the top of every applicant screen. */
-export function ApplicantHeader(props: { brand: Brand; progress?: { step: number; total: number } }) {
+/**
+ * The business's logo or initial, its name, and progress in its colour: the top of every applicant
+ * screen. A step after the first has a back arrow here, out of the way of the one button below.
+ */
+export function ApplicantHeader(props: {
+  brand: Brand;
+  progress?: { step: number; total: number };
+  onBack?: () => void;
+}) {
   const color = props.brand.brandColor || DEFAULT_BRAND_COLOR;
   return (
     <header className="px-5 pt-5 pb-4 sm:px-7 sm:pt-7">
       <div className="flex items-center gap-2.5">
+        {props.onBack && (
+          <button
+            type="button"
+            onClick={props.onBack}
+            aria-label="Back"
+            data-testid="applicant-back-button"
+            className="btn-press -ml-2 flex size-9 items-center justify-center rounded-xl text-ink-700 transition-colors hover:bg-ink-100"
+          >
+            <ArrowLeft size={18} />
+          </button>
+        )}
         {props.brand.logo ? (
           <img
             src={props.brand.logo}
@@ -88,6 +106,7 @@ export function ScreenHeading(props: { children: ReactNode; className: string; t
 export function ApplicantShell(props: {
   brand: Brand;
   progress?: { step: number; total: number };
+  onBack?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -97,7 +116,7 @@ export function ApplicantShell(props: {
         data-testid="applicant-flow-page"
       >
         <div className="flex w-full max-w-[440px] flex-1 flex-col bg-white sm:flex-none sm:rounded-3xl sm:shadow-[var(--elev-md)]">
-          <ApplicantHeader brand={props.brand} progress={props.progress} />
+          <ApplicantHeader brand={props.brand} progress={props.progress} onBack={props.onBack} />
           <main className="flex flex-1 flex-col px-5 pb-5 sm:px-7 sm:pb-7">{props.children}</main>
           <footer className="flex items-center justify-center gap-1.5 border-t border-border px-5 py-3.5 text-[11.5px] text-ink-500">
             <Lock size={11} /> Encrypted · Verified with
