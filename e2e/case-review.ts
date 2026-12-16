@@ -111,6 +111,10 @@ async function anEvidenceOpenIsNotRepeated(page: Page): Promise<void> {
   await expect(openAgain).toBeVisible();
   expect(opens).toBe(1);
   await maybeShot(page, '10g5a-evidence-open-again-desktop.png', { fullPage: false });
+  const photo = page.getByTestId('evidence-detail-1').getByTestId('evidence-photo-1').locator('img');
+  await photo.evaluate((img) => {
+    img.dataset['kept'] = 'yes';
+  });
   const reopened = page.waitForResponse((r) => r.request().method() === 'GET' && evidenceOpen.test(r.url()));
   await openAgain.click();
   expect((await reopened).status()).toBe(200);
@@ -121,6 +125,9 @@ async function anEvidenceOpenIsNotRepeated(page: Page): Promise<void> {
   await expect(detail.locator('dl').first()).toBeVisible();
   await expect(openAgain).toHaveCount(0);
   expect(opens).toBe(2);
+  // Only the source is asked for again. The photo already shown stays as it is: a new one would be
+  // fetched, and its opening recorded, again.
+  await expect(photo).toHaveAttribute('data-kept', 'yes');
   page.off('request', count);
   await item.click();
 }

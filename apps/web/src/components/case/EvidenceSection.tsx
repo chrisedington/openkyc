@@ -9,20 +9,45 @@ import type { CaseDetailPayload, EvidenceRow } from './types.ts';
 type Loaded =
   { state: 'loading' } | { state: 'ready'; payload: unknown } | { state: 'failed'; message: string };
 
-/** Opens one source again from the start each time the reviewer asks. */
+/**
+ * One source, opened in place. Opening it again asks for the source only: its photo is already
+ * shown, and fetching that again would record another opening, in the name of whoever the browser is
+ * signed in as by then.
+ */
 function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: EvidenceRow }) {
   const [attempt, setAttempt] = useState(0);
   return (
-    <EvidenceOpening
-      key={attempt}
-      caseId={caseId}
-      evidence={evidence}
-      onOpenAgain={() => setAttempt((n) => n + 1)}
-    />
+    <div
+      className="fade-in space-y-3 border-t border-border bg-ink-50/50 px-4 py-3.5"
+      data-testid={`evidence-detail-${evidence.citationNumber}`}
+    >
+      <p className="text-[11.5px] text-ink-500">
+        {evidence.source} · fetched {new Date(evidence.fetchedAt).toLocaleString()} · opening a source is
+        recorded in the audit log
+      </p>
+      {evidence.hasFile &&
+        (isImage(evidence) ? (
+          <div className="max-w-sm">
+            <EvidencePhoto caseId={caseId} evidence={evidence} caption={evidence.title} />
+          </div>
+        ) : (
+          <EvidenceDownload caseId={caseId} evidence={evidence} />
+        ))}
+      <EvidenceRecord
+        key={attempt}
+        caseId={caseId}
+        evidence={evidence}
+        onOpenAgain={() => setAttempt((n) => n + 1)}
+      />
+      {evidence.sha256 && (
+        <p className="font-mono text-[10.5px] break-all text-ink-500">sha256 {evidence.sha256}</p>
+      )}
+    </div>
   );
 }
 
-function EvidenceOpening({
+/** The source's record, asked for once each time it is mounted. */
+function EvidenceRecord({
   caseId,
   evidence,
   onOpenAgain,
@@ -55,52 +80,30 @@ function EvidenceOpening({
     return () => opened.abort();
   }, [caseId, evidence.id]);
 
-  const shown =
-    loaded.state === 'ready' && loaded.payload !== null && loaded.payload !== undefined
-      ? loaded.payload
-      : evidence.metadata;
-
-  return (
-    <div
-      className="fade-in space-y-3 border-t border-border bg-ink-50/50 px-4 py-3.5"
-      data-testid={`evidence-detail-${evidence.citationNumber}`}
-    >
-      <p className="text-[11.5px] text-ink-500">
-        {evidence.source} · fetched {new Date(evidence.fetchedAt).toLocaleString()} · opening a source is
-        recorded in the audit log
+  if (loaded.state === 'loading') {
+    return (
+      <p className="flex items-center gap-2 text-ink-500">
+        <Loader2 size={13} className="animate-spin" /> Opening…
       </p>
-      {evidence.hasFile &&
-        (isImage(evidence) ? (
-          <div className="max-w-sm">
-            <EvidencePhoto caseId={caseId} evidence={evidence} caption={evidence.title} />
-          </div>
-        ) : (
-          <EvidenceDownload caseId={caseId} evidence={evidence} />
-        ))}
-      {loaded.state === 'loading' ? (
-        <p className="flex items-center gap-2 text-ink-500">
-          <Loader2 size={13} className="animate-spin" /> Opening…
-        </p>
-      ) : loaded.state === 'failed' ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <p className="text-declined">{loaded.message}</p>
-          <button
-            type="button"
-            data-testid={`evidence-open-again-${evidence.citationNumber}`}
-            onClick={onOpenAgain}
-            className="btn-press rounded-lg border border-border bg-white px-2.5 py-1 text-[12px] font-medium text-ink-700 transition-colors hover:bg-ink-50"
-          >
-            Open again
-          </button>
-        </div>
-      ) : (
-        <DataView value={shown} />
-      )}
-      {evidence.sha256 && (
-        <p className="font-mono text-[10.5px] break-all text-ink-500">sha256 {evidence.sha256}</p>
-      )}
-    </div>
-  );
+    );
+  }
+  if (loaded.state === 'failed') {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <p className="text-declined">{loaded.message}</p>
+        <button
+          type="button"
+          data-testid={`evidence-open-again-${evidence.citationNumber}`}
+          onClick={onOpenAgain}
+          className="btn-press rounded-lg border border-border bg-white px-2.5 py-1 text-[12px] font-medium text-ink-700 transition-colors hover:bg-ink-50"
+        >
+          Open again
+        </button>
+      </div>
+    );
+  }
+  const shown = loaded.payload !== null && loaded.payload !== undefined ? loaded.payload : evidence.metadata;
+  return <DataView value={shown} />;
 }
 
 /** Every source the checks used, numbered as the recommendation cites them. Opens in place. */
