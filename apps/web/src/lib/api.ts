@@ -1,7 +1,7 @@
 import { createAuthClient } from 'better-auth/react';
 import { emailOTPClient, organizationClient, twoFactorClient } from 'better-auth/client/plugins';
 import { passkeyClient } from '@better-auth/passkey/client';
-import { WORKSPACE_CHANGED, WORKSPACE_HEADER } from '@openkyc/core/browser';
+import { ACCOUNT_CHANGED, ACCOUNT_HEADER, WORKSPACE_CHANGED, WORKSPACE_HEADER } from '@openkyc/core/browser';
 
 export const authClient = createAuthClient({
   basePath: '/api/auth',
@@ -19,10 +19,24 @@ export class ApiError extends Error {
   }
 }
 
-let shownWorkspace: string | null = null;
+/** The workspace a console shows and the account it was opened for. */
+export interface ConsoleIdentity {
+  workspace: string;
+  account: string;
+}
+
+/** What changed under a console: the workspace its session works in, or whose session it is. */
+export type SessionChange = 'workspace' | 'account';
+
+const CHANGES: Record<string, SessionChange> = {
+  [WORKSPACE_CHANGED]: 'workspace',
+  [ACCOUNT_CHANGED]: 'account',
+};
+
+let shownConsole: ConsoleIdentity | null = null;
 /** Moves on each time a console opens or closes, so what one console left held never reaches the next. */
 let consoleGeneration = 0;
-const workspaceChangedListeners = new Set<() => void>();
+const sessionChangedListeners = new Set<(change: SessionChange) => void>();
 
 /**
  * Reads the server refused because the session moved, waiting for the person to choose: true once
@@ -37,13 +51,14 @@ function settleHeld(resume: boolean): void {
 }
 
 /**
- * Names, on every request from now on, the workspace the console shows, or none outside it. The
- * server refuses a request whose session has moved to another workspace since, such as by another
- * tab, so a page never changes one workspace while showing another. Reads held for the console
- * before are dropped, never sent under this one.
+ * Names, on every request from now on, the workspace the console shows and the account it was
+ * opened for, or neither outside it. The server refuses a request whose session has since moved to
+ * another workspace or been replaced by someone else's, such as by another tab, so a page never
+ * acts in a workspace it does not show or for a person who did not open it. Reads held for the
+ * console before are dropped, never sent under this one.
  */
-export function showWorkspace(id: string | null): void {
-  shownWorkspace = id;
+export function showConsole(identity: ConsoleIdentity | null): void {
+  shownConsole = identity;
   consoleGeneration += 1;
   settleHeld(false);
 }
@@ -56,12 +71,19 @@ export function workspaceRestored(): void {
   settleHeld(true);
 }
 
-/** Calls `listener` whenever the server refuses a request because the workspace changed. */
-export function onWorkspaceChanged(listener: () => void): () => void {
-  workspaceChangedListeners.add(listener);
+/** Calls `listener` whenever the server refuses a request because the session changed under it. */
+export function onSessionChanged(listener: (change: SessionChange) => void): () => void {
+  sessionChangedListeners.add(listener);
   return () => {
-    workspaceChangedListeners.delete(listener);
+    sessionChangedListeners.delete(listener);
   };
+}
+
+/** Sets the headers that name the console a request comes from. */
+function nameConsole(set: (name: string, value: string) => void): void {
+  if (!shownConsole) return;
+  set(WORKSPACE_HEADER, shownConsole.workspace);
+  set(ACCOUNT_HEADER, shownConsole.account);
 }
 
 export interface ApiInit extends RequestInit {
@@ -117,7 +139,7 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
 
 async function send<T>(path: string, init: RequestInit, sentBy: number): Promise<T> {
   const headers = new Headers(init.headers);
-  if (shownWorkspace) headers.set(WORKSPACE_HEADER, shownWorkspace);
+  nameConsole((name, value) => headers.set(name, value));
   // FormData sets its own multipart boundary; only JSON strings need the header.
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -138,10 +160,11 @@ function parseResponse<T>(status: number, text: string, sentBy: number): T {
   } catch {
     data = {};
   }
-  if (status === 409 && data['error'] === WORKSPACE_CHANGED && sentBy === consoleGeneration) {
+  const change = status === 409 && typeof data['error'] === 'string' ? CHANGES[data['error']] : undefined;
+  if (change && sentBy === consoleGeneration) {
     // A refused write stops the console as a refused read does.
     void holdReads();
-    for (const listener of workspaceChangedListeners) listener();
+    for (const listener of sessionChangedListeners) listener(change);
   }
   if (status < 200 || status >= 300) {
     throw new ApiError(
@@ -167,7 +190,7 @@ export function uploadForm<T>(
     const xhr = new XMLHttpRequest();
     xhr.open('POST', path);
     xhr.withCredentials = true;
-    if (shownWorkspace) xhr.setRequestHeader(WORKSPACE_HEADER, shownWorkspace);
+    nameConsole((name, value) => xhr.setRequestHeader(name, value));
     xhr.upload.addEventListener('progress', (e) => {
       if (e.lengthComputable) onProgress?.(e.loaded / e.total);
     });

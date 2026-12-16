@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { API_SCOPES, WORKSPACE_CHANGED, WORKSPACE_HEADER } from '@openkyc/core';
+import {
+  ACCOUNT_CHANGED,
+  ACCOUNT_HEADER,
+  API_SCOPES,
+  WORKSPACE_CHANGED,
+  WORKSPACE_HEADER,
+} from '@openkyc/core';
 import { cases, members } from '@openkyc/db';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
@@ -14,6 +20,7 @@ let labs: string;
 let payments: string;
 let elsewhere: string;
 let cookie: string;
+let memberId: string;
 
 const call = (method: string, path: string, shown?: string, body?: unknown) =>
   t.request(
@@ -33,6 +40,7 @@ beforeAll(async () => {
   elsewhere = (await t.createTenant('Elsewhere Ltd')).tenantId;
   const member = await t.signInMember(labs, 'admin');
   cookie = member.cookie;
+  memberId = member.userId;
   await t.testDb.runtime.db
     .insert(members)
     .values({ id: randomUUID(), organizationId: payments, userId: member.userId, role: 'admin' });
@@ -78,6 +86,53 @@ describe('the workspace a page shows', () => {
       withAuth({ apiKey: key }, { headers: { [WORKSPACE_HEADER]: labs } }),
     );
     expect(res.status).toBe(200);
+  });
+
+  it('refuses a page opened for someone else, moving the workspace back included', async () => {
+    // Another tab signs the browser in as another person, who is in both workspaces and works in
+    // Payments. The page under test was opened for the first person and shows Labs.
+    const other = await t.signInMember(payments, 'admin');
+    await t.testDb.runtime.db
+      .insert(members)
+      .values({ id: randomUUID(), organizationId: labs, userId: other.userId, role: 'admin' });
+    const asThem = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
+      t.request(path, withAuth({ cookie: other.cookie }, { method, body, headers }));
+    expect(
+      (await asThem('POST', '/api/security/switch-workspace', {}, { organizationId: payments })).status,
+    ).toBe(200);
+    const oldPage = { [WORKSPACE_HEADER]: labs, [ACCOUNT_HEADER]: memberId };
+    const before = await casesIn(labs);
+    for (const res of [
+      await asThem('POST', '/api/security/switch-workspace', oldPage, { organizationId: labs }),
+      await asThem('POST', '/api/v1/cases', oldPage, {
+        subjectType: 'person',
+        person: { fullName: 'Amara Okafor' },
+      }),
+      await asThem('GET', '/api/v1/cases', oldPage),
+    ]) {
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { error: string }).error).toBe(ACCOUNT_CHANGED);
+    }
+    expect(await casesIn(labs)).toBe(before);
+    // Their session stays where they left it, and a page opened for them acts as before.
+    expect(await tenantOf(await asThem('GET', '/api/security/me'))).toBe(payments);
+    const theirPage = { [WORKSPACE_HEADER]: payments, [ACCOUNT_HEADER]: other.userId };
+    expect((await asThem('GET', '/api/v1/cases', theirPage)).status).toBe(200);
+  });
+
+  it('refuses a page opened for someone else when the person signed in now has no workspace', async () => {
+    // Someone whose only workspace has since removed them.
+    const newcomer = await t.signInMember(elsewhere, 'reviewer');
+    await t.testDb.runtime.db.delete(members).where(eq(members.userId, newcomer.userId));
+    const res = await t.request(
+      '/api/v1/cases',
+      withAuth(
+        { cookie: newcomer.cookie },
+        { headers: { [WORKSPACE_HEADER]: labs, [ACCOUNT_HEADER]: memberId } },
+      ),
+    );
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toBe(ACCOUNT_CHANGED);
   });
 
   it('lets a page that still shows the old workspace move the session back, then act there', async () => {

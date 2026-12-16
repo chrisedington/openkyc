@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
-import { WORKSPACE_HEADER } from '@openkyc/core';
+import { ACCOUNT_HEADER, WORKSPACE_HEADER } from '@openkyc/core';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createDb, runMigrations, type DbRuntime } from '@openkyc/db';
@@ -62,7 +62,7 @@ export async function createServer(options?: {
     cors({
       origin: config.trustedOrigins,
       credentials: true,
-      allowHeaders: ['Content-Type', 'Authorization', WORKSPACE_HEADER],
+      allowHeaders: ['Content-Type', 'Authorization', WORKSPACE_HEADER, ACCOUNT_HEADER],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );

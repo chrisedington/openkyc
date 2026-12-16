@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError, apiFetch, workspaceRestored } from '../lib/api.ts';
+import { BlockingDialog } from './BlockingDialog.tsx';
 
 /**
  * Shown when the server refused a request because this browser moved to another workspace, in
@@ -13,19 +14,9 @@ export function WorkspaceChangedNotice({
   workspace: { id: string; name: string };
   onContinued: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const continueButton = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) {
-      el.showModal();
-      continueButton.current?.focus();
-    }
-  }, []);
 
   const continueHere = async () => {
     setBusy(true);
@@ -36,7 +27,6 @@ export function WorkspaceChangedNotice({
         body: JSON.stringify({ organizationId: workspace.id }),
       });
       workspaceRestored();
-      dialog.current?.close();
       onContinued();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'The workspace could not be opened.');
@@ -45,17 +35,11 @@ export function WorkspaceChangedNotice({
   };
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      // There is no safe way to carry on without choosing, so Escape does not close it.
-      onCancel={(event) => event.preventDefault()}
-      data-testid="workspace-changed"
-      className="fade-in m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-white p-6 text-ink-700 shadow-[var(--elev-md)] backdrop:bg-ink-950/35 backdrop:backdrop-blur-[2px]"
+    <BlockingDialog
+      title="Another tab switched workspace"
+      testId="workspace-changed"
+      initialFocus={continueButton}
     >
-      <h2 id={titleId} className="text-[16px] font-semibold text-ink-950">
-        Another tab switched workspace
-      </h2>
       <p className="mt-2 text-[13px] leading-relaxed text-ink-600">
         A browser works in one workspace at a time, and another tab or window has moved this one out of{' '}
         <span className="font-medium text-ink-950">{workspace.name}</span>. Nothing was changed from this tab.
@@ -91,6 +75,6 @@ export function WorkspaceChangedNotice({
           {busy ? 'Opening…' : `Continue in ${workspace.name}`}
         </button>
       </div>
-    </dialog>
+    </BlockingDialog>
   );
 }

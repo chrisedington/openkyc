@@ -4,6 +4,8 @@ import type { Context, MiddlewareHandler } from 'hono';
 import {
   WORKSPACE_CHANGED,
   WORKSPACE_HEADER,
+  ACCOUNT_CHANGED,
+  ACCOUNT_HEADER,
   hashSecret,
   type ApiScope,
   type TenantRole,
@@ -288,18 +290,12 @@ export async function resolveSignedInUser(
   };
 }
 
-async function resolveSession(
-  runtime: DbRuntime,
-  auth: OpenKycAuth,
-  headers: Headers,
-): Promise<SessionAuth | 'no_session' | 'no_workspace'> {
-  const user = await resolveSignedInUser(runtime, auth, headers);
-  if (!user) return 'no_session';
-
+/** The signed-in person in the workspace their session works in, or null if they are in none. */
+async function sessionInWorkspace(runtime: DbRuntime, user: SignedInUser): Promise<SessionAuth | null> {
   const memberships = await runtime.db.select().from(members).where(eq(members.userId, user.userId));
   const membership =
     memberships.find((m) => m.organizationId === user.activeOrganizationId) ?? memberships[0];
-  if (!membership) return 'no_workspace';
+  if (!membership) return null;
 
   return {
     authType: 'session',
@@ -363,11 +359,25 @@ export function createGuard(runtime: DbRuntime, auth: OpenKycAuth) {
         return;
       }
 
-      const session = await resolveSession(runtime, auth, c.req.raw.headers);
-      if (session === 'no_session') {
+      const user = await resolveSignedInUser(runtime, auth, c.req.raw.headers);
+      if (!user) {
         return c.json({ error: 'unauthorized', message: 'Sign in to continue.' }, 401);
       }
-      if (session === 'no_workspace') {
+      // A page names the account it was opened for. When another tab has signed the browser in as
+      // someone else since, nothing on the page is theirs, so every request is refused, moving the
+      // workspace back included. The name is only compared.
+      const account = c.req.header(ACCOUNT_HEADER);
+      if (account !== undefined && account !== user.userId) {
+        return c.json(
+          {
+            error: ACCOUNT_CHANGED,
+            message: 'Someone else signed in on this browser in another tab. Nothing was changed.',
+          },
+          409,
+        );
+      }
+      const session = await sessionInWorkspace(runtime, user);
+      if (!session) {
         return c.json(
           { error: 'no_workspace', message: 'Your account is not a member of any workspace yet.' },
           403,

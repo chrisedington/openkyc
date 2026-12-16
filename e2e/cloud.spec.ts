@@ -129,6 +129,26 @@ test.describe.serial('Cloud sign-up', () => {
     const menu = page.getByTestId('workspace-menu');
     await expect(menu).toContainText('Mensah Remit');
     await expect(menu).not.toContainText('Duarte');
+    await page.keyboard.press('Escape');
+
+    // In another tab of the same browser, someone else signs in. Nothing on Kofi's page is theirs:
+    // its next request is refused, and the page can only open again for whoever is signed in now.
+    const other = await context.newPage();
+    await other.goto('/cases');
+    await other.getByTestId('sign-out-button').click();
+    await expect(other).toHaveURL(/\/login/);
+    await proveAddress(other, 'ines.duarte@example.com');
+    await expect(other.getByTestId('workspace-switcher')).toContainText('Duarte');
+    await other.close();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const notice = page.getByTestId('account-changed');
+    await expect(notice).toBeVisible();
+    await expect(page.getByTestId('workspace-changed')).toHaveCount(0);
+    await expectAccessible(page, 'someone else signed in');
+    await maybeShot(page, 'cloud-account-changed.png', { fullPage: false });
+    await page.getByTestId('account-changed-reload').click();
+    await expect(notice).toBeHidden();
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte');
     await context.close();
   });
 });
