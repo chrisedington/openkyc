@@ -1,6 +1,11 @@
 import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { isTextModelProvider, JudgeModelIdsSchema, keyNeededToTurnOn, type CatalogEntry } from '@openkyc/core/browser';
+import {
+  isTextModelProvider,
+  JudgeModelIdsSchema,
+  keyNeededToTurnOn,
+  type CatalogEntry,
+} from '@openkyc/core/browser';
 import { ApiError } from '../../lib/api.ts';
 import { StatusChip } from '../StatusChip.tsx';
 import { Switch } from '../Switch.tsx';
