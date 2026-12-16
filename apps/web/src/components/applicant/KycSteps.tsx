@@ -116,13 +116,18 @@ function StatementArt() {
   );
 }
 
+/** Passport or ID card, as one segmented control. */
 function DocumentTypeChoice(props: { value: DocumentType; onChange: (v: DocumentType) => void }) {
-  const options: Array<{ value: DocumentType; label: string; sub: string; icon: typeof BookOpen }> = [
-    { value: 'passport', label: 'Passport', sub: 'Photo page', icon: BookOpen },
-    { value: 'id_card', label: 'ID card', sub: 'Front and back', icon: CreditCard },
+  const options: Array<{ value: DocumentType; label: string; icon: typeof BookOpen }> = [
+    { value: 'passport', label: 'Passport', icon: BookOpen },
+    { value: 'id_card', label: 'ID card', icon: CreditCard },
   ];
   return (
-    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Document type">
+    <div
+      className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1"
+      role="radiogroup"
+      aria-label="Document type"
+    >
       {options.map((o) => {
         const active = props.value === o.value;
         return (
@@ -133,19 +138,12 @@ function DocumentTypeChoice(props: { value: DocumentType; onChange: (v: Document
             aria-checked={active}
             onClick={() => props.onChange(o.value)}
             data-testid={`document-type-${o.value}`}
-            className={`btn-press flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left ${
-              active
-                ? 'border-ink-950 bg-ink-950 text-white'
-                : 'border-border bg-white text-ink-800 hover:border-ink-300'
+            className={`btn-press flex h-9 items-center justify-center gap-2 rounded-lg text-[13px] font-medium transition-colors ${
+              active ? 'bg-white text-ink-950 shadow-sm' : 'text-ink-600 hover:text-ink-950'
             }`}
           >
-            <o.icon size={17} className={active ? 'text-verdigris-300' : 'text-ink-500'} />
-            <span>
-              <span className="block text-[13px] font-semibold">{o.label}</span>
-              <span className={`block text-[11.5px] ${active ? 'text-white/60' : 'text-ink-500'}`}>
-                {o.sub}
-              </span>
-            </span>
+            <o.icon size={15} className={active ? 'text-brand' : 'text-ink-500'} />
+            {o.label}
           </button>
         );
       })}
@@ -165,7 +163,7 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
           slot="id_front"
           title="Your passport photo page"
           expects="mrz"
-          description="Lay it flat with the two lines of code at the bottom in view."
+          description="Lay it flat, with the two lines of code at the bottom in view."
           illustration={<PassportArt />}
           alreadyUploaded={props.uploads.id_front > 0}
           onUploaded={props.onUploaded}
@@ -178,7 +176,7 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
             slot="id_front"
             title="Front of your ID card"
             expects="portrait"
-            description="The side with your photo. Fit all four corners in the frame."
+            description="The side with your photo, all four corners in view."
             illustration={<CardArt side="front" />}
             alreadyUploaded={props.uploads.id_front > 0}
             onUploaded={props.onUploaded}
@@ -189,7 +187,7 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
             slot="id_back"
             title="Back of your ID card"
             expects="code"
-            description="Include any barcode or lines of code."
+            description="The side with the barcode or lines of code."
             illustration={<CardArt side="back" />}
             alreadyUploaded={props.uploads.id_back > 0}
             onUploaded={props.onUploaded}
@@ -215,10 +213,9 @@ export function ProofOfAddressStep(props: { token: string; uploads: UploadCounts
         token={props.token}
         slot="proof_of_address"
         title="A recent bill or bank statement"
-        description="From the last three months, showing your name and address. A photo or a PDF."
+        description="A bill or bank statement from the last three months, with your name and address."
         illustration={<StatementArt />}
         acceptPdf
-        note="The PDF your bank or supplier sent, under 5 MB, is read automatically. A photo or a scan is checked by a person."
         alreadyUploaded={props.uploads.proof_of_address > 0}
         onUploaded={props.onUploaded}
       />

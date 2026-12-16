@@ -159,11 +159,12 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const desktopPage = await desktopCtx.newPage();
     await desktopPage.goto(kycUrl);
-    // Before anything else: what the flow takes, why, and an agreement the person ticks themselves.
-    await expect(desktopPage.getByTestId('consent-notice')).toContainText('biometric data');
+    // Before anything else: what the flow takes, the whole notice a tap away, and the agreement.
     await desktopPage.setViewportSize({ width: 390, height: 844 });
     await maybeShot(desktopPage, '10-00a-applicant-consent-phone.png');
     await desktopPage.setViewportSize({ width: 1440, height: 900 });
+    await desktopPage.getByTestId('consent-details-toggle').click();
+    await expect(desktopPage.getByTestId('consent-notice')).toContainText('biometric data');
     await agreeToNotice(desktopPage, '10-00-applicant-consent-desktop.png');
     const handoff = desktopPage.getByTestId('phone-handoff');
     await expect(handoff).toBeVisible();

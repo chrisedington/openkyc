@@ -38,6 +38,7 @@ export async function brandWorkspace(page: Page): Promise<void> {
 /** The applicant page wears the workspace's logo, and its notice links the privacy policy. */
 export async function expectBrandedApplicantPage(applicant: Page): Promise<void> {
   await expectLogoDrawn(applicant.getByTestId('applicant-brand-logo'));
+  await applicant.getByTestId('consent-details-toggle').click();
   await expect(applicant.getByTestId('consent-privacy-policy')).toHaveAttribute(
     'href',
     'https://acme-pay.example.com/privacy',

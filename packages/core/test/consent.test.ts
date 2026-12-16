@@ -21,6 +21,11 @@ const PINNED: Record<number, { person: string; business: string }> = {
     person: '7e29c4398785dca68a0037812ff325bc7872ccdf171ec53f3cc43769afb502f1',
     business: '88e38e4026457bb7c737d9bced5423305e013a719ffbefabdcdf838d33998ba7',
   },
+  // Shorter title, lead and list, shown in layers; the face paragraph says one still is kept per pose.
+  3: {
+    person: '9135dd5d1e448c4837d2155b40aae310da47336870e0c28bcd7c15be28097a65',
+    business: '2db3136a79bfd1a083d208fa703bf35e49dab859690adad89feaa6989a878b3c',
+  },
 };
 
 const hashOf = (subjectType: 'person' | 'business') =>

@@ -90,7 +90,7 @@ describe('applicant consent', () => {
     expect(flow.consent.given).toBe(false);
     const { notice } = flow.consent;
     expect(notice.collects).toEqual(
-      expect.arrayContaining(['A photo of your identity document', expect.stringContaining('selfie')]),
+      expect.arrayContaining(['A photo of your ID', expect.stringContaining('selfie')]),
     );
     expect(notice.paragraphs.join(' ')).toMatch(/biometric data/);
     expect(notice.paragraphs.join(' ')).toMatch(/deleted after \d+ days/);

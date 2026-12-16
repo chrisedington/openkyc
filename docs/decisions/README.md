@@ -44,7 +44,7 @@ What becomes easier, what becomes harder, what we give up.
 | [0016](0016-erasure-keeps-the-decision.md) | Erasing a person removes what describes them and keeps what was decided | Accepted |
 | [0017](0017-sanctions-lists-per-workspace.md) | Each workspace keeps its own sanctions lists | Accepted |
 | [0018](0018-phone-handoff.md) | A computer hands the hosted flow to a phone with the same link, drawn as a QR code in the page | Accepted |
-| [0019](0019-applicant-consent.md) | The hosted flow takes nothing until the person agrees to a notice the server wrote | Accepted |
+| [0019](0019-applicant-consent.md) | The hosted flow takes nothing until the person agrees to a notice the server wrote | Accepted; layout amended by 0042 |
 | [0020](0020-auth-organization-endpoints-closed.md) | The auth library's organization endpoints are closed | Accepted |
 | [0021](0021-team-invitations.md) | An invitation names an address, and only its owner can use it | Accepted |
 | [0022](0022-no-monitoring-until-built.md) | Ongoing monitoring is refused until it is built | Accepted |
@@ -67,3 +67,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0039](0039-case-properties-from-metadata.md) | A case's properties are its metadata, shown by what each value looks like | Accepted |
 | [0040](0040-proof-of-address-pdfs-read-in-the-worker.md) | Proof of address PDFs are read in the worker | Accepted |
 | [0041](0041-run-the-checks-again.md) | Running a case's checks again | Accepted |
+| [0042](0042-one-thing-per-applicant-screen.md) | One thing per applicant screen, and the notice in layers | Accepted |

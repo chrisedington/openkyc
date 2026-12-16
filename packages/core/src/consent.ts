@@ -1,7 +1,7 @@
 import type { WorkflowStepKind } from './workflow.ts';
 
 /** Raise when the notice's wording changes in meaning, so older agreements say which one they were. */
-export const CONSENT_NOTICE_VERSION = 2;
+export const CONSENT_NOTICE_VERSION = 3;
 
 /** What the hosted flow tells a person before it takes anything from them. */
 export interface ConsentNotice {
@@ -18,9 +18,9 @@ export interface ConsentNotice {
 }
 
 const COLLECTS: Partial<Record<WorkflowStepKind, string>> = {
-  id_document: 'A photo of your identity document',
-  liveness_selfie: 'A short guided selfie, of which one still for each head position is kept',
-  proof_of_address: 'A document that shows your address',
+  id_document: 'A photo of your ID',
+  liveness_selfie: 'A quick selfie',
+  proof_of_address: 'Proof of your address',
   company_details: 'Your company’s details and who owns it',
   corporate_documents: 'Documents about your company',
   questionnaire: 'Answers to a few questions',
@@ -44,13 +44,13 @@ export function consentNotice(input: {
   const company = input.subjectType === 'business';
   return {
     version: CONSENT_NOTICE_VERSION,
-    title: 'Before you start',
-    lead: `${business} uses this page to check ${company ? 'your company' : 'who you are'}. Here is what it asks for, and what happens to it.`,
+    title: company ? 'Verify your company' : 'Verify your identity',
+    lead: `${business} needs a few things from you to check ${company ? 'your company' : 'who you are'}.`,
     collects,
     paragraphs: [
       ...(face
         ? [
-            'Your selfie is compared with the photo on your document. That comparison uses your face, which is biometric data, and only to check your identity. No template of your face is stored, and the selfie stills are deleted with your other files.',
+            'Your selfie is compared with the photo on your document. That comparison uses your face, which is biometric data, and only to check your identity. One still is kept for each head position, not a video. No template of your face is stored, and the stills are deleted with your other files.',
           ]
         : []),
       ...(steps.includes('sanctions_screening') || steps.includes('adverse_media')

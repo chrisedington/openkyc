@@ -8,25 +8,16 @@ export interface ApplicantProgress {
   questionnaire: boolean;
 }
 
-/** What each step asks of the person, in their terms, and a few words for a checklist. */
+/**
+ * What each step asks of the person, in their terms: a heading, a line only where the step needs
+ * one, and a few words for a checklist. The step itself says what to do.
+ */
 export const STEP_COPY: Partial<
-  Record<WorkflowStep['kind'], { title: string; lead: string; short: string }>
+  Record<WorkflowStep['kind'], { title: string; lead?: string; short: string }>
 > = {
-  id_document: {
-    title: 'Photograph your ID',
-    lead: 'We check it is genuine and matches the details you gave.',
-    short: 'Photo of your ID',
-  },
-  liveness_selfie: {
-    title: 'Take a video selfie',
-    lead: 'So we can match your face to your ID.',
-    short: 'Video selfie',
-  },
-  proof_of_address: {
-    title: 'Confirm your address',
-    lead: 'A document that shows where you live.',
-    short: 'Proof of address',
-  },
+  id_document: { title: 'Photograph your ID', short: 'Photo of your ID' },
+  liveness_selfie: { title: 'Take a selfie', short: 'Selfie' },
+  proof_of_address: { title: 'Proof of address', short: 'Proof of address' },
   company_details: {
     title: 'About the company',
     lead: 'We look it up in the official registry.',
@@ -42,11 +33,7 @@ export const STEP_COPY: Partial<
     lead: 'The certificate from the registry.',
     short: 'Company documents',
   },
-  questionnaire: {
-    title: 'A few questions',
-    lead: 'About how you’ll use the account.',
-    short: 'A few questions',
-  },
+  questionnaire: { title: 'A few questions', short: 'A few questions' },
 };
 
 /** Steps that need a camera, which a phone does better than a computer. */

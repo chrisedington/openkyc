@@ -38,13 +38,15 @@ export async function signIn(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
 }
 
-/** Reads the hosted flow's notice and agrees to it, as the applicant must before sending anything. */
+/**
+ * Agrees to the hosted flow's notice, as the applicant must before sending anything: the sentence
+ * agreed to sits right above the button that agrees.
+ */
 export async function agreeToNotice(page: Page, shot?: string): Promise<void> {
   await expect(page.getByTestId('consent-screen')).toBeVisible();
-  await expect(page.getByTestId('consent-agree')).toBeDisabled();
+  await expect(page.getByTestId('consent-agree')).toHaveAccessibleDescription(/^I agree that /);
   await expectAccessible(page, 'consent');
   if (shot) await maybeShot(page, shot, { fullPage: false });
-  await page.getByTestId('consent-checkbox').check();
   await page.getByTestId('consent-agree').click();
   await expect(page.getByTestId('consent-screen')).toBeHidden();
   await expectScreenAnnounced(page);
@@ -79,10 +81,10 @@ export const mailCount = (): number =>
     .split('\n')
     .filter((l) => l.includes('"mail.log_transport"')).length;
 
-/** The proof of address step, optional in the starter workflow: it says what is read automatically. */
+/** The proof of address step, optional in the starter workflow, so it can be skipped. */
 export async function expectOptionalProofOfAddress(page: Page): Promise<void> {
   await expect(page.getByTestId('step-poa')).toBeVisible();
+  await expect(page.getByTestId('applicant-step-optional')).toHaveText('Optional');
   await expect(page.getByTestId('applicant-next-button')).toHaveText(/Skip for now/);
-  await expect(page.getByTestId('capture-proof_of_address-note')).toContainText('under 5 MB');
   await maybeShot(page, '10e2-applicant-proof-of-address-mobile.png');
 }

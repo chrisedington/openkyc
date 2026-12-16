@@ -46,7 +46,8 @@ export async function applicantProblemsSayWhatToDo(page: Page, browser: Browser)
   await expect(applicant.getByTestId('capture-id_front-error')).toBeVisible({ timeout: 20_000 });
   // The refusal is an alert of its own; the status region no longer says it is uploading.
   await expect(announcer(applicant)).toHaveText('');
-  await expect(applicant.getByTestId('applicant-next-button')).toBeDisabled();
+  // Nothing to go on to yet: the step's own button is the only one.
+  await expect(applicant.getByTestId('applicant-next-button')).toHaveCount(0);
   await expectAccessible(applicant, 'ID document, not a photo');
   await maybeShot(applicant, '24a-applicant-not-a-photo-mobile.png');
 
