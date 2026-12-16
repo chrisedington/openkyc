@@ -57,7 +57,7 @@ export function ProviderRow(props: {
   const { item, saved, canManage } = props;
   const { provider } = item;
   const enabled = saved?.enabled ?? false;
-  const keyMissing = keyNeededToTurnOn(item, saved?.settings) && !saved?.hasCredentials;
+  const keyMissing = (saved ? saved.keyNeeded : keyNeededToTurnOn(item)) && !saved?.hasCredentials;
   const isModel = item.family === 'model';
 
   const [key, setKey] = useState('');

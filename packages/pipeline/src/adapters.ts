@@ -24,7 +24,7 @@ import {
   type ScreeningAdapter,
 } from '@openkyc/adapters';
 import type { AgentAdapters } from '@openkyc/agents';
-import { planModels, planSources, type TextModelProvider } from '@openkyc/core';
+import { oneSetupPerProvider, planModels, planSources, type TextModelProvider } from '@openkyc/core';
 import { apiKeyOf, readCredentials } from './provider-credentials.ts';
 import {
   getOrCreateTenantDek,
@@ -88,16 +88,20 @@ export async function buildTenantAdapters(
   );
   const apiKeyFor = (row: { id: string }): string | undefined => apiKeys.get(row.id);
 
-  // Which sources run comes from planSources, the same function the setup checklist reads.
-  const keys = new Map(rows.map((r) => [`${r.family}:${r.provider}`, apiKeyFor(r)]));
+  // Which sources run comes from planSources, the same function the setup checklist reads, and
+  // each provider's key comes from the row the plans chose for it.
+  const setups = oneSetupPerProvider(
+    rows.map((r) => ({
+      id: r.id,
+      family: r.family,
+      provider: r.provider,
+      enabled: r.enabled,
+      hasKey: Boolean(apiKeyFor(r)),
+      settings: r.settings,
+    })),
+  );
+  const keys = new Map(setups.map((s) => [`${s.family}:${s.provider}`, apiKeyFor(s)]));
   const keyOf = (family: string, provider: string) => keys.get(`${family}:${provider}`);
-  const setups = rows.map((r) => ({
-    family: r.family,
-    provider: r.provider,
-    enabled: r.enabled,
-    hasKey: Boolean(keyOf(r.family, r.provider)),
-    settings: r.settings,
-  }));
   const sources = planSources(setups, { fixtures: options.allowFixtures });
 
   const registries = sources.registries.map((source): RegistryAdapter => {

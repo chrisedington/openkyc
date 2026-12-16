@@ -5,9 +5,12 @@ import { z } from 'zod';
 import {
   ADMIN_ROLES,
   assessReadiness,
+  catalogEntry,
   isAdminRole,
   isTextModelProvider,
+  keyNeededToTurnOn,
   needsApiKey,
+  oneSetupPerProvider,
   planModels,
   PROVIDER_CATALOG,
   TextModelSettingsSchema,
@@ -35,6 +38,7 @@ function memberView(row: {
   provider: string;
   enabled: boolean;
   hasCredentials: boolean;
+  keyNeeded: boolean;
   settings: Record<string, unknown>;
 }) {
   const { modelId, judgeModelIds } = row.settings;
@@ -43,6 +47,7 @@ function memberView(row: {
     provider: row.provider,
     enabled: row.enabled,
     hasCredentials: row.hasCredentials,
+    keyNeeded: row.keyNeeded,
     settings: {
       ...(modelId === undefined ? {} : { modelId }),
       ...(judgeModelIds === undefined ? {} : { judgeModelIds }),
@@ -96,10 +101,13 @@ export function registerConfigRoutes(
         const credentials = dek
           ? readCredentials(runtime.crypto, dek, authCtx.tenantId, { ...row, encryptedCredentials })
           : {};
+        const entry = catalogEntry(row.provider);
         return {
           ...row,
           hasCredentials: Boolean(apiKeyOf(credentials)),
           keyUnreadable: credentials === null,
+          // From the whole settings, so a member, who is not sent a yente address, sees the same.
+          keyNeeded: entry ? keyNeededToTurnOn(entry, row.settings) : false,
         };
       });
     });
@@ -108,7 +116,7 @@ export function registerConfigRoutes(
       .from(sanctionsEntries)
       .where(eq(sanctionsEntries.tenantId, authCtx.tenantId));
     const admin = isAdminRole(authCtx.role);
-    const setups = rows.map((r) => ({ ...r, hasKey: r.hasCredentials }));
+    const setups = oneSetupPerProvider(rows.map((r) => ({ ...r, hasKey: r.hasCredentials })));
     const models = planModels(setups);
     const sanctionsIndexCount = sanctions?.count ?? 0;
     return c.json({

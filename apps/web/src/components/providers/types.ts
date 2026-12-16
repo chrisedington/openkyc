@@ -7,6 +7,8 @@ export interface SavedProvider {
   hasCredentials: boolean;
   /** A key is saved but cannot be read, so it counts as none. Sent to admins only. */
   keyUnreadable?: boolean;
+  /** Whether it needs a key to be turned on, from every saved setting, some of which members are not sent. */
+  keyNeeded: boolean;
   settings: Record<string, unknown>;
 }
 

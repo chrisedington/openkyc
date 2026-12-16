@@ -1,4 +1,4 @@
-import { isHostedOpenSanctions, type PlannedJudge } from './providers.ts';
+import { isHostedOpenSanctions, trimmedSetting, type PlannedJudge } from './providers.ts';
 
 /** A page outside OpenKYC where a provider's key is made, or where it is installed. */
 export interface ProviderLink {
@@ -154,6 +154,6 @@ export function judgeLabel(judge: PlannedJudge): string {
  */
 export function keyNeededToTurnOn(entry: CatalogEntry, settings: Record<string, unknown> = {}): boolean {
   if (entry.provider !== 'opensanctions') return entry.requiresKey;
-  const baseUrl = settings['baseUrl'];
-  return isHostedOpenSanctions(typeof baseUrl === 'string' ? baseUrl : undefined);
+  // Read as the screening plan reads it, so an address of only spaces is the hosted service.
+  return isHostedOpenSanctions(trimmedSetting(settings, 'baseUrl'));
 }

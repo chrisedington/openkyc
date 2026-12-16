@@ -177,8 +177,12 @@ describe('saving a provider', () => {
     // The address of a self-hosted server is for admins.
     expect(text).not.toContain('yente.internal');
     const body = JSON.parse(text) as {
+      configured: Array<{ provider: string; keyNeeded: boolean }>;
       models: { judges: Array<{ id: string; kind: string }>; summary: unknown };
     };
+    // Whether it needs a key comes from the address the member is not sent: a yente server needs none.
+    expect(body.configured.find((r) => r.provider === 'opensanctions')?.keyNeeded).toBe(false);
+    expect(body.configured.find((r) => r.provider === 'openrouter')?.keyNeeded).toBe(true);
     expect(body.models.judges.map((j) => [j.id, j.kind])).toEqual([
       ['judge:ollama:llama3.2', 'text'],
       ['judge:openrouter:vendor/e', 'text'],

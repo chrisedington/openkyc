@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isHostedOpenSanctions,
   keyNeededToTurnOn,
+  oneSetupPerProvider,
   planSources,
   PROVIDER_CATALOG,
   type ProviderSetup,
@@ -81,10 +82,46 @@ describe('whether a provider needs a key before it is turned on', () => {
     expect(keyNeededToTurnOn(entry('opensanctions'), { baseUrl: 'https://yente.example.com' })).toBe(false);
   });
 
+  it('reads an address of only spaces as the hosted service, as the screening plan does', () => {
+    expect(keyNeededToTurnOn(entry('opensanctions'), { baseUrl: '   ' })).toBe(true);
+    expect(keyNeededToTurnOn(entry('opensanctions'), { baseUrl: ' https://yente.example.com ' })).toBe(false);
+    expect(
+      planSources([setup({ family: 'screening', provider: 'opensanctions', settings: { baseUrl: '   ' } })], {
+        fixtures: false,
+      }).screening,
+    ).toMatchObject({ kind: 'opensanctions', hosted: true });
+  });
+
   it('follows the catalog for every other provider', () => {
     expect(keyNeededToTurnOn(entry('uk-companies-house'), { baseUrl: 'https://yente.example.com' })).toBe(
       true,
     );
     expect(keyNeededToTurnOn(entry('gdelt-media'))).toBe(false);
+  });
+});
+
+describe('two saved rows for one provider', () => {
+  const house = (over: Partial<ProviderSetup>) =>
+    setup({ family: 'registry', provider: 'uk-companies-house', ...over });
+
+  it('counts the one turned on with a key, wherever it comes in the list', () => {
+    const on = house({ enabled: true, hasKey: true });
+    const stale = house({ enabled: false, hasKey: false });
+    expect(oneSetupPerProvider([on, stale])).toEqual([on]);
+    expect(oneSetupPerProvider([stale, on])).toEqual([on]);
+    expect(planSources([on, stale], { fixtures: false }).registries).toEqual(['uk-companies-house']);
+  });
+
+  it('prefers a row turned on to one with only a key, and keeps the first of two alike', () => {
+    const on = house({ enabled: true, hasKey: false });
+    const keyed = house({ enabled: false, hasKey: true });
+    expect(oneSetupPerProvider([keyed, on])).toEqual([on]);
+    const first = house({ settings: { note: 'first' } });
+    expect(oneSetupPerProvider([first, house({ settings: { note: 'second' } })])).toEqual([first]);
+  });
+
+  it('keeps one row for each provider', () => {
+    const gleif = setup({ family: 'registry', provider: 'gleif' });
+    expect(oneSetupPerProvider([gleif, house({}), house({})])).toHaveLength(2);
   });
 });
