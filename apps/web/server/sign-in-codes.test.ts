@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { APIError } from 'better-auth/api';
 import { LogMailAdapter } from '@openkyc/adapters';
 import { invitations, users, verifications } from '@openkyc/db';
-import { CLIENT_IP_HEADER } from './auth.ts';
+import { capCodeLifetime, CLIENT_IP_HEADER } from './auth.ts';
 import { codeDelivery, loadServerConfig } from './config.ts';
 import { CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, CODES_PER_ADDRESS_PER_HOUR } from './signup-policy.ts';
 import { createTestServer, type TestServer } from './test-harness.ts';
@@ -250,6 +250,40 @@ describe('sign-in codes on an invite-only server', () => {
     await askForCode(t, email, '192.0.2.11');
     const [first, second] = codesSentTo(t, email);
     expect(second).not.toBe(first);
+  });
+
+  it('never lets a renewed code outlive twenty minutes from when it was first issued', async () => {
+    const db = t.testDb.runtime.db;
+    const now = Date.now();
+    const minutes = (n: number) => new Date(now + n * 60 * 1000);
+    // As a renewal leaves a code that turned ten minutes old while the request ran, and a fresh one.
+    await db.insert(verifications).values([
+      {
+        id: randomUUID(),
+        identifier: 'sign-in-otp-late.renewal@example.com',
+        value: '123456:0',
+        createdAt: minutes(-15),
+        expiresAt: minutes(10),
+      },
+      {
+        id: randomUUID(),
+        identifier: 'sign-in-otp-fresh.code@example.com',
+        value: '654321:0',
+        createdAt: minutes(-1),
+        expiresAt: minutes(9),
+      },
+    ]);
+    await capCodeLifetime(db, 'sign-in-otp-late.renewal@example.com');
+    await capCodeLifetime(db, 'sign-in-otp-fresh.code@example.com');
+    const expiry = async (identifier: string) =>
+      (
+        await db
+          .select({ at: verifications.expiresAt })
+          .from(verifications)
+          .where(eq(verifications.identifier, identifier))
+      )[0]?.at.getTime();
+    expect(await expiry('sign-in-otp-late.renewal@example.com')).toBe(minutes(5).getTime());
+    expect(await expiry('sign-in-otp-fresh.code@example.com')).toBe(minutes(9).getTime());
   });
 
   it('leaves the stored code untouched when a request is withheld', async () => {

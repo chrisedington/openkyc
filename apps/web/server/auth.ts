@@ -6,7 +6,7 @@ import { organization } from 'better-auth/plugins/organization';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { passkey } from '@better-auth/passkey';
 import { appUrl } from '@openkyc/core';
-import { and, eq, lt } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
@@ -28,6 +28,21 @@ export const CLIENT_IP_HEADER = 'x-openkyc-client-ip';
 const CODE_ENDPOINT = '/email-otp/send-verification-otp';
 const CODE_LIFETIME_SECONDS = 600;
 const CodeRequestSchema = z.object({ email: z.string(), type: z.string() });
+
+/**
+ * Keeps a code from living past twice its lifetime from when it was first issued. Renewing a code
+ * sets its expiry from the moment of renewal, so a renewal that lands just as the code turns ten
+ * minutes old would otherwise carry it a little past twenty.
+ */
+export async function capCodeLifetime(db: OpenKycDb, identifier: string): Promise<void> {
+  const { verifications } = schema;
+  await db
+    .update(verifications)
+    .set({
+      expiresAt: sql`least(${verifications.expiresAt}, ${verifications.createdAt} + make_interval(secs => ${2 * CODE_LIFETIME_SECONDS}))`,
+    })
+    .where(eq(verifications.identifier, identifier));
+}
 
 /** A mail failure's code (such as EAUTH or ETLS) for the log, never its message, which can name the recipient. */
 function mailErrorCode(error: unknown): string {
@@ -99,6 +114,14 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       },
     },
     hooks: {
+      // Runs once a code is issued or renewed: however the renewal was timed, the code lives no
+      // more than twenty minutes from when it was first issued.
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== CODE_ENDPOINT) return;
+        const body = CodeRequestSchema.safeParse(ctx.body);
+        if (!body.success) return;
+        await capCodeLifetime(db, `${body.data.type}-otp-${body.data.email.toLowerCase()}`);
+      }),
       // Runs before a code is issued or reused, so a refused request changes no code at all.
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== CODE_ENDPOINT) return;
