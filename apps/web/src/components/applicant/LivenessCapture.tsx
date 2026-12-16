@@ -428,7 +428,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
         </p>
       )}
       <p className="text-center text-[11.5px] text-ink-500">
-        Your camera is used only for this step. We keep three still frames, not a video.
+        Your camera is used only for this step. We keep still frames, not a video.
       </p>
     </div>
   );

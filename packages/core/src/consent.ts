@@ -1,7 +1,7 @@
 import type { WorkflowStepKind } from './workflow.ts';
 
 /** Raise when the notice's wording changes in meaning, so older agreements say which one they were. */
-export const CONSENT_NOTICE_VERSION = 3;
+export const CONSENT_NOTICE_VERSION = 4;
 
 /** What the hosted flow tells a person before it takes anything from them. */
 export interface ConsentNotice {
@@ -50,7 +50,7 @@ export function consentNotice(input: {
     paragraphs: [
       ...(face
         ? [
-            'Your selfie is compared with the photo on your document. That comparison uses your face, which is biometric data, and only to check your identity. One still is kept for each head position, not a video. No template of your face is stored, and the stills are deleted with your other files.',
+            'Your selfie is compared with the photo on your document. That comparison uses your face, which is biometric data, and only to check your identity. Still frames from it are kept, not a video. No template of your face is stored, and the stills are deleted with your other files.',
           ]
         : []),
       ...(steps.includes('sanctions_screening') || steps.includes('adverse_media')
