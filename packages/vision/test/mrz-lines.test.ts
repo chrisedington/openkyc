@@ -8,6 +8,12 @@ const line = (text: string, y0: number, confidence = 91, x: [number, number] = [
   confidence,
   bbox: { x0: x[0], y0, x1: x[1], y1: y0 + 34 },
 });
+// A line read across text running down the page: far taller than wide.
+const tall = (text: string, x0: number): PageLine => ({
+  text,
+  confidence: 80,
+  bbox: { x0, y0: 200, x1: x0 + 60, y1: 1700 },
+});
 const NAMES = 'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<';
 // The optional field holds a personal number, so the second line has a single filler.
 const NUMBERS = 'L898902C36UTO7408122F12041591234567890123<16';
@@ -35,11 +41,6 @@ describe('finding the machine-readable zone', () => {
   });
 
   it('finds no zone in text read across lines that run down the page', () => {
-    const tall = (text: string, x0: number): PageLine => ({
-      text,
-      confidence: 80,
-      bbox: { x0, y0: 200, x1: x0 + 60, y1: 1700 },
-    });
     expect(mrzZoneLines([tall(NAMES, 400), tall(NUMBERS, 470)])).toEqual([]);
   });
 
