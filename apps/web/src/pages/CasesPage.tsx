@@ -8,6 +8,7 @@ import { NewCaseModal } from '../components/NewCaseModal.tsx';
 import { SearchField } from '../components/SearchField.tsx';
 import { SetupCard } from '../components/setup/SetupCard.tsx';
 import { CaseRow, QUEUE_COLUMNS, SkeletonRows } from '../components/queue/CaseRow.tsx';
+import { ALL, QUEUES } from '../components/queue/queue-copy.ts';
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
 import { useDebouncedValue } from '../lib/use-debounced-value.ts';
@@ -16,41 +17,6 @@ import { usePagedList, type Page } from '../lib/use-paged-list.ts';
 import { useReadiness } from '../lib/use-readiness.ts';
 
 type SubjectFilter = '' | 'person' | 'business';
-
-const QUEUES: Record<string, { title: string; about: string; emptyTitle: string; emptyAbout: string }> = {
-  needs_review: {
-    title: 'Needs review',
-    about: 'Checks have finished on these cases. Each waits for a person to decide.',
-    emptyTitle: 'Nothing needs review',
-    emptyAbout:
-      'A case lands here when its checks finish and a person has to decide. New verifications wait on the applicant first.',
-  },
-  assigned: {
-    title: 'Assigned to me',
-    about: 'Cases you have started deciding.',
-    emptyTitle: 'Nothing is assigned to you',
-    emptyAbout: 'A case becomes yours when you start a decision or a request for information on it.',
-  },
-  waiting: {
-    title: 'Waiting on applicant',
-    about: 'The applicant has not finished the hosted flow, or is redoing a step you asked for.',
-    emptyTitle: 'No one to wait on',
-    emptyAbout: 'Cases wait here while the applicant finishes the hosted flow or redoes a step.',
-  },
-  high_risk: {
-    title: 'High risk',
-    about: 'Open cases the checks scored high risk, whatever stage they are at.',
-    emptyTitle: 'No open high-risk cases',
-    emptyAbout: 'A case shows here while it is open, if its checks scored it high risk.',
-  },
-};
-
-const ALL = {
-  title: 'Verification cases',
-  about: 'Every case in this workspace, the most recently changed first.',
-  emptyTitle: 'No verifications yet',
-  emptyAbout: 'Start a KYC or KYB verification to get a link for the applicant.',
-};
 
 export function CasesPage({ me }: { me: MePayload }) {
   const [params, setParams] = useSearchParams();
