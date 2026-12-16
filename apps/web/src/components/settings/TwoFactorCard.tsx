@@ -63,8 +63,10 @@ export function TwoFactorCard({
   onChanged: (message: string) => void;
 }) {
   const [view, setView] = useState<View>({ kind: 'idle' });
-  // What the last change did, while the account still shows what it was before.
+  // What the last change did, while the account still shows what it was before. Once the account
+  // shows it, the account is followed again, so a later change made elsewhere shows too.
   const [changed, setChanged] = useState<{ from: boolean; to: boolean } | null>(null);
+  if (changed && enabled === changed.to) setChanged(null);
   const on = changed?.from === enabled ? changed.to : enabled;
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
