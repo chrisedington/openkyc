@@ -85,6 +85,10 @@ describe('measuring how far an address is from a country', () => {
     ).toBeGreaterThan(3_000);
   });
 
+  it('is none for any country the address is in, listed or not', () => {
+    expect(distanceToCountryKm({ countryCode: 'BR' }, 'BRA')).toBe(0);
+  });
+
   it('is unknown when either country is not one it has a middle for', () => {
     expect(distanceToCountryKm(perth, 'UTO')).toBeNull();
     expect(distanceToCountryKm(perth, undefined)).toBeNull();
