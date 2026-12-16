@@ -13,6 +13,8 @@ import {
   oneSetupPerProvider,
   planModels,
   PROVIDER_CATALOG,
+  providerName,
+  type TextModelList,
   TextModelSettingsSchema,
 } from '@openkyc/core';
 import {
@@ -23,7 +25,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
-import { sharedIpLocator } from '@openkyc/adapters';
+import { ModelCatalogUnavailable, sharedIpLocator } from '@openkyc/adapters';
 import { apiKeyOf, readCredentials } from '@openkyc/pipeline';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
@@ -135,6 +137,33 @@ export function registerConfigRoutes(
       }),
     });
   });
+
+  // The models a provider offers, for an admin choosing them. The lists are public, so the request
+  // carries no key and no case data, and every workspace gets the same answer.
+  app.get(
+    '/api/v1/providers/:provider/models',
+    guard({ sessionOnly: true, roles: ADMIN_ROLES }),
+    async (c) => {
+      const provider = c.req.param('provider');
+      if (!isTextModelProvider(provider)) {
+        return c.json({ error: 'not_found', message: 'That provider has no models to choose.' }, 404);
+      }
+      try {
+        const { models, fetchedAt } = await config.modelCatalog.list(provider);
+        const body: TextModelList = { provider, models, fetchedAt: fetchedAt.toISOString() };
+        return c.json(body);
+      } catch (error) {
+        if (!(error instanceof ModelCatalogUnavailable)) throw error;
+        return c.json(
+          {
+            error: 'models_unavailable',
+            message: `${providerName(provider)} did not send its list of models. Type a model id instead.`,
+          },
+          502,
+        );
+      }
+    },
+  );
 
   app.put('/api/v1/providers', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
     const authCtx = sessionAuth(c);

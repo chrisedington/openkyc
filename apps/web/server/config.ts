@@ -1,9 +1,12 @@
 import { isProductionAppUrl, parseAllowedNetworks, type DeploymentMode } from '@openkyc/core';
 import {
+  createModelCatalog,
   LogMailAdapter,
+  ollamaBaseUrl,
   SmtpMailAdapter,
   storageFromEnv,
   type MailAdapter,
+  type ModelCatalog,
   type StorageAdapter,
 } from '@openkyc/adapters';
 import { pipelineOptionsFromEnv, type PipelineOptions } from '@openkyc/pipeline';
@@ -49,6 +52,8 @@ export interface ServerConfig {
   setupToken?: string;
   signUp: SignUpSettings;
   pipeline: PipelineOptions;
+  /** The models each text-model provider offers, for the Providers page to choose from. */
+  modelCatalog: ModelCatalog;
 }
 
 function list(value: string | undefined): string[] {
@@ -176,6 +181,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     setupToken,
     signUp,
     pipeline: pipelineOptionsFromEnv(env),
+    modelCatalog: createModelCatalog({ ollamaBaseUrl: ollamaBaseUrl(env) }),
   };
 }
 
