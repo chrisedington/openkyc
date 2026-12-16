@@ -196,6 +196,7 @@ export function DocumentCapture(props: {
         onClick={
           phase.kind === 'empty' ? () => pick(isTouch() ? cameraRef.current : fileRef.current) : undefined
         }
+        data-testid={`capture-${props.slot}-frame`}
         className={`relative flex aspect-[1.58] w-full items-center justify-center overflow-hidden rounded-2xl border transition-colors duration-200 ${
           phase.kind === 'empty'
             ? `cursor-pointer border-dashed ${dragging ? 'border-brand bg-brand-soft' : 'border-border-strong bg-surface-2 hover:bg-ink-100/60'}`
