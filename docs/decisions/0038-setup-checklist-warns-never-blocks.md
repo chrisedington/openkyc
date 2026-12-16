@@ -12,10 +12,11 @@ The checks also hold rules nobody could see from the console: Companies House tu
 ## Decision
 
 - **Warn, never block.** A workspace can always create cases. Until screening has a source, the cases page shows a setup card, the New verification dialog warns, and each case checked without a source says so on its page. A business case also warns when no company register is on.
-- **The card follows the state, not a dismissal.** It shows while screening goes to a person and goes once it has a source. There is no "dismiss" to store and no migration. The case banner reads the case's own reason codes, so it describes what was set up when that case was checked, not what is set up now.
+- **The card follows the state, not a dismissal.** It shows while screening goes to a person and goes once it has a source. There is no "dismiss" to store and no migration. In a workspace that already has cases it starts folded to its heading, so the case list stays in view. The case banner reads the case's own reason codes, so it describes what was set up when that case was checked, not what is set up now.
 - **One function says what each check uses.** `assessReadiness` in `@openkyc/core` turns the saved providers, the list entries and the model plan into a state per check (automatic, a person, or off), its source, a plain reason, and the action that changes it. It reads `planSources` and `planModels`, the same plans `buildTenantAdapters` builds the investigation from, and a pipeline test holds the two together for each screening source. `GET /api/v1/providers` returns it to every member, computed from the workspace in the session.
 - **OpenSanctions' hosted service needs a key.** Its coverage is not ready without one, so a case gets `PROVIDER_NOT_CONFIGURED`, not `PROVIDER_UNREACHABLE`. A self-hosted `yente` needs no key.
 - **In cloud mode, server-level checks are the operator's.** Reading documents and device checks are shown as run by the service's operator, with nothing for the workspace to do.
+- **The device check names the IP location database.** A self-hosted server without one still runs the device check; the row says the network address is not placed, and how to install the database (decision 0037).
 
 ## Consequences
 
