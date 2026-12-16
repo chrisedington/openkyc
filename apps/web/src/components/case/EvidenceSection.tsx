@@ -187,7 +187,12 @@ export function EvidenceSection({
             <button
               type="button"
               aria-expanded={earlierShown}
-              onClick={() => setShowEarlier(!earlierShown)}
+              onClick={() => {
+                // Folding closes an earlier source left open, or it would hold the group open.
+                const openEarlier = earlier.find((ev) => ev.id === openId);
+                if (earlierShown && openEarlier) onToggle(openEarlier.id);
+                setShowEarlier(!earlierShown);
+              }}
               data-testid="evidence-earlier-toggle"
               className="flex w-full items-center gap-2 px-4 py-2 text-left text-[12.5px] font-medium text-ink-600 transition-colors hover:bg-ink-100"
             >
