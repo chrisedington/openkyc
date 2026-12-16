@@ -270,25 +270,27 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
       await rm(dir, { recursive: true, force: true });
     }
 
-    // Unless told otherwise, the log says a message went out but never what it says.
+    // Unless told otherwise, the log says a message was not sent but never what it says: a subject
+    // can hold a sign-in code, or the name of the person sending an invitation.
     const logged: string[] = [];
     const info = vi.spyOn(console, 'info').mockImplementation((line: string) => void logged.push(line));
     try {
       const mail = new LogMailAdapter();
       const res = await mail.send({
         to: 'reviewer@example.com',
-        subject: 'Code',
-        text: 'Your code is 123456',
+        subject: 'Your OpenKYC sign-in code: 123456',
+        text: 'Use code 123456 to continue signing in to OpenKYC.',
       });
       expect(res.transport).toBe('log');
       expect(mail.sent).toHaveLength(1);
+      expect(logged.join('\n')).not.toContain('123456');
+      expect(logged.join('\n')).not.toContain('sign-in code');
       await new LogMailAdapter({ showMessages: true }).send({
         to: 'reviewer@example.com',
-        subject: 'Code',
-        text: 'Your code is 654321',
+        subject: 'Your OpenKYC sign-in code: 654321',
+        text: 'Use code 654321 to continue signing in to OpenKYC.',
       });
-      expect(logged.join('\n')).not.toContain('123456');
-      expect(logged.join('\n')).toContain('654321');
+      expect(logged.join('\n')).toContain('code 654321');
     } finally {
       info.mockRestore();
     }
