@@ -8,6 +8,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { JobStatus } from './job-lifecycle.ts';
 import type { AgentRecommendation, TraceStep } from '@openkyc/core';
@@ -132,7 +133,8 @@ export const providerConfigs = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('provider_configs_tenant_idx').on(t.tenantId, t.family)],
+  // One row per provider in a workspace: with two, a stale copy could hold the key that is used.
+  (t) => [uniqueIndex('provider_configs_tenant_provider_key').on(t.tenantId, t.family, t.provider)],
 );
 
 export const webhooks = pgTable(

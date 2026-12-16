@@ -76,19 +76,6 @@ describe('provider resolution', () => {
     expect(development.registries.map((r) => r.descriptor.id)).toContain('fixture-registry');
     expect(development.media).not.toBeNull();
   });
-
-  // Two first saves at once can leave two rows for one provider. A stale copy, off and without a
-  // key, must not take the key from the row that is on, whichever the database returns last.
-  it('uses the key of the row turned on when a provider was saved twice', async () => {
-    const adapters = await adaptersWith(testDb, [
-      { family: 'registry', provider: 'uk-companies-house', apiKey: 'ch-key' },
-      { family: 'registry', provider: 'uk-companies-house', enabled: false },
-      { family: 'screening', provider: 'opensanctions', apiKey: 'os-key' },
-      { family: 'screening', provider: 'opensanctions', enabled: false },
-    ]);
-    expect(adapters.registries.map((r) => r.descriptor.id)).toEqual(['uk-companies-house']);
-    expect(await adapters.screening.coverage()).toMatchObject({ ready: true });
-  });
 });
 
 describe('who answers the decision-model questions', () => {

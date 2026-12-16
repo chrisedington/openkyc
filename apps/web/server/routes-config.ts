@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -10,7 +10,6 @@ import {
   isTextModelProvider,
   keyNeededToTurnOn,
   needsApiKey,
-  oneSetupPerProvider,
   planModels,
   PROVIDER_CATALOG,
   providerName,
@@ -118,7 +117,7 @@ export function registerConfigRoutes(
       .from(sanctionsEntries)
       .where(eq(sanctionsEntries.tenantId, authCtx.tenantId));
     const admin = isAdminRole(authCtx.role);
-    const setups = oneSetupPerProvider(rows.map((r) => ({ ...r, hasKey: r.hasCredentials })));
+    const setups = rows.map((r) => ({ ...r, hasKey: r.hasCredentials }));
     const models = planModels(setups);
     const sanctionsIndexCount = sanctions?.count ?? 0;
     return c.json({
@@ -255,24 +254,29 @@ export function registerConfigRoutes(
           return "Add this provider's API key before turning it on.";
       }
 
-      const [row] = existing
-        ? await tx
-            .update(providerConfigs)
-            .set({ enabled, settings, encryptedCredentials, updatedAt: new Date() })
-            .where(eq(providerConfigs.id, existing.id))
-            .returning()
-        : await tx
-            .insert(providerConfigs)
-            .values({
-              id: `prv_${randomUUID().slice(0, 12)}`,
-              tenantId: authCtx.tenantId,
-              family,
-              provider,
-              enabled,
-              settings,
-              encryptedCredentials,
-            })
-            .returning();
+      // One row per provider. A save that races another's first save updates the row it made, and
+      // keeps that row's key unless this save sends one.
+      const [row] = await tx
+        .insert(providerConfigs)
+        .values({
+          id: `prv_${randomUUID().slice(0, 12)}`,
+          tenantId: authCtx.tenantId,
+          family,
+          provider,
+          enabled,
+          settings,
+          encryptedCredentials,
+        })
+        .onConflictDoUpdate({
+          target: [providerConfigs.tenantId, providerConfigs.family, providerConfigs.provider],
+          set: {
+            enabled,
+            settings,
+            encryptedCredentials: sql`coalesce(excluded.encrypted_credentials, ${providerConfigs.encryptedCredentials})`,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
 
       // Every save is recorded: which models judge cases, and whether a key changed, affect decisions.
       await appendAuditEvent(tx, {

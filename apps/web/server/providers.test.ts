@@ -139,6 +139,20 @@ describe('saving a provider', () => {
     ]);
   });
 
+  it('keeps one row per provider when first saves race, with the key one of them sent', async () => {
+    const r = await workspace('Race R');
+    const saves = await Promise.all([
+      save(r.admin, openRouter({ modelId: 'vendor/a' }, { apiKey: 'k' })),
+      ...Array.from({ length: 4 }, () => save(r.admin, openRouter({ modelId: 'vendor/b' }))),
+    ]);
+    expect(saves.map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
+    const rows = await withTenant(t.server.runtime.db, r.tenantId, (tx) =>
+      tx.select().from(providerConfigs).where(eq(providerConfigs.tenantId, r.tenantId)),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.encryptedCredentials).toEqual(expect.any(String));
+  });
+
   it('lets only an admin save, and shows one workspace nothing of another', async () => {
     const c = await workspace('Judges C');
     const d = await workspace('Judges D');

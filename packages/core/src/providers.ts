@@ -66,22 +66,6 @@ export function trimmedSetting(settings: Record<string, unknown>, key: string): 
 }
 
 /**
- * One setup for each provider, the one every plan reads. Saving keeps one row per provider; if two
- * were ever saved, as two first saves at once can, the one turned on with a key counts, so a stale
- * copy can never switch a provider off or take its key away.
- */
-export function oneSetupPerProvider<T extends ProviderSetup>(setups: readonly T[]): T[] {
-  const weight = (s: ProviderSetup) => (s.enabled ? 2 : 0) + (s.hasKey ? 1 : 0);
-  const chosen = new Map<string, T>();
-  for (const setup of setups) {
-    const key = `${setup.family}:${setup.provider}`;
-    const current = chosen.get(key);
-    if (!current || weight(setup) > weight(current)) chosen.set(key, setup);
-  }
-  return [...chosen.values()];
-}
-
-/**
  * Chooses the models from a workspace's saved providers. The investigation builds its adapters
  * from this and the Providers page shows it, so what the page says is what runs.
  *
