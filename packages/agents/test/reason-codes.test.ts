@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
-  DeterministicModelAdapter,
   FixtureMediaAdapter,
   LocalSanctionsAdapter,
   type DocumentJudgment,
@@ -30,6 +29,7 @@ import {
   type DocumentReading,
   type FaceVerification,
 } from '../src/index.ts';
+import { agentAdapters as adapters } from './agent-adapters.ts';
 import { codesOf, expectEveryNonPassCoded } from './reason-code-assertions.ts';
 
 const NOW = new Date('2026-12-14T00:00:00Z');
@@ -48,16 +48,6 @@ const SPECIMEN_PAGE: DocumentReading = {
   portraitFound: true,
   qualityProblems: [],
 };
-
-const adapters = (overrides: Partial<AgentAdapters> = {}): AgentAdapters => ({
-  registries: [],
-  screening: new LocalSanctionsAdapter(async () => []),
-  media: null,
-  decisionModel: new DeterministicDecisionAdapter(),
-  llm: new DeterministicModelAdapter(),
-  deviceIp: new BuiltinDeviceIpAdapter(),
-  ...overrides,
-});
 
 const personCase = (overrides: Partial<CaseInvestigationInput> = {}): CaseInvestigationInput => ({
   caseId: 'case_reason_codes',
