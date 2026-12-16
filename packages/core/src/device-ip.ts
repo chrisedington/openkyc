@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CheckReasonCode } from './reason-codes.ts';
+import { countryCode } from './countries.ts';
 
 export const DeviceIpSnapshotSchema = z.object({
   ipAddress: z.string(),
@@ -145,9 +146,6 @@ export function haversineDistanceKm(
 
 type Point = { lat: number; lon: number };
 
-// A document's zone names its country in alpha-3, which is deliberately not matched here: a
-// document from another country than the connection would raise a finding on every case of a
-// person living abroad, and whether it should is not yet decided.
 const COUNTRIES: Record<string, Point> = {
   GB: { lat: 54.0, lon: -2.0 },
   US: { lat: 39.8, lon: -98.5 },
@@ -164,13 +162,6 @@ const COUNTRIES: Record<string, Point> = {
   CH: { lat: 46.8, lon: 8.2 },
 };
 
-/** The alpha-2 code for a listed country, written as alpha-2 or the common UK. */
-function listedCountry(code: string | undefined): string | null {
-  if (!code) return null;
-  const upper = code.toUpperCase() === 'UK' ? 'GB' : code.toUpperCase();
-  return upper in COUNTRIES ? upper : null;
-}
-
 /**
  * How far the IP address is from a country: none when it is in that country, else from the
  * address's point (or its country's middle) to the middle of the other. Null when either is unknown.
@@ -181,18 +172,18 @@ export function distanceToCountryKm(
   ip: { countryCode?: string; latitude?: number; longitude?: number },
   country: string | undefined,
 ): number | null {
-  const other = listedCountry(country);
-  const target = other ? COUNTRIES[other] : undefined;
-  if (!other || !target) return null;
-  const ipCountry = listedCountry(ip.countryCode) ?? ip.countryCode?.toUpperCase();
+  const other = countryCode(country);
+  if (!other) return null;
+  const ipCountry = countryCode(ip.countryCode);
   if (ipCountry === other) return 0;
+  const target = COUNTRIES[other];
   const from: Point | undefined =
     ip.latitude !== undefined && ip.longitude !== undefined
       ? { lat: ip.latitude, lon: ip.longitude }
       : ipCountry
         ? COUNTRIES[ipCountry]
         : undefined;
-  return from ? haversineDistanceKm(from, target) : null;
+  return from && target ? haversineDistanceKm(from, target) : null;
 }
 
 type DeviceIpSignals = Omit<DeviceIpSnapshot, 'riskPoints' | 'warnings'>;

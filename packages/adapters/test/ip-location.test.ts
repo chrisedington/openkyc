@@ -172,13 +172,13 @@ describe('placing the applicant’s address', () => {
     expect(report.locationStatus).toBeUndefined();
   });
 
-  it('measures no distance to the country the address is in', async () => {
+  it('measures no distance to the address in its own country, and flags a document from far away', async () => {
     const locator = fakeLocator({ '203.0.113.9': found('Utopia Mobile') });
     const report = await new BuiltinDeviceIpAdapter({ locator }).analyze({
       ipAddress: '203.0.113.9',
       userAgent: SAFARI_ON_IOS,
       addressCountry: 'ZA',
-      documentCountry: 'GB',
+      documentCountry: 'GBR',
     });
     expect(report.distanceToAddressKm).toBe(0);
     expect(report.distanceToDocumentKm).toBeGreaterThan(9000);
