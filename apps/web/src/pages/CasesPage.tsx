@@ -107,7 +107,13 @@ export function CasesPage({ me }: { me: MePayload }) {
         </button>
       </div>
 
-      {readiness && <SetupCard checks={readiness} canManage={canManage} />}
+      {readiness && shown && (
+        <SetupCard
+          checks={readiness}
+          canManage={canManage}
+          startFolded={shown.items.length > 0 || filtered}
+        />
+      )}
 
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
         <SearchField

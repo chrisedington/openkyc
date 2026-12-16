@@ -8,11 +8,17 @@ import { maybeShot } from './helpers.ts';
 const CARD = '[data-testid="setup-card"]';
 
 /** Opens the cases page and waits for what each check uses, so a missing card means no card. */
-async function casesWithReadiness(page: Page): Promise<void> {
+async function casesWithReadiness(page: Page, { folded = false }: { folded?: boolean } = {}): Promise<void> {
   const loaded = page.waitForResponse((r) => r.url().endsWith('/api/v1/providers') && r.ok());
   await page.goto('/cases');
   await loaded;
   await expect(page.getByTestId('cases-table')).toBeVisible();
+  // A workspace with cases sees the card folded to its heading; the checks here read its rows.
+  const toggle = page.getByTestId('setup-card-toggle');
+  if ((await toggle.count()) === 0) return;
+  if (folded) await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 }
 
 /** The card and the parts of it a WCAG scan should see, at desktop and phone widths. */
@@ -199,7 +205,7 @@ export async function memberIsToldToAskAnAdmin(owner: Page, member: Page): Promi
     });
   expect((await openSanctions(true)).ok()).toBe(true);
   try {
-    await casesWithReadiness(member);
+    await casesWithReadiness(member, { folded: true });
     await expect(member.getByTestId('setup-card')).toBeVisible();
     await expect(member.getByTestId('setup-check-source-screening')).toHaveText(
       'OpenSanctions, with no API key',
