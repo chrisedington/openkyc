@@ -1,0 +1,35 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "anthropic/claude-sonnet-5.5",
+      "object": "model",
+      "created": 1755815280,
+      "released": 1764000000,
+      "owned_by": "anthropic",
+      "name": "Claude Sonnet 5.5",
+      "type": "language",
+      "context_window": 1000000,
+      "max_tokens": 64000,
+      "tags": ["reasoning", "tool-use"],
+      "pricing": { "input": "0.000003", "output": "0.000015" },
+      "supported_parameters": ["tools", "response_format", "structured_outputs"]
+    },
+    {
+      "id": "example/image-model",
+      "object": "model",
+      "owned_by": "example",
+      "name": "Example Image",
+      "type": "image",
+      "pricing": { "image": "0.04" }
+    },
+    {
+      "id": "example/plain-text",
+      "object": "model",
+      "owned_by": "example",
+      "name": "Example Plain Text",
+      "type": "language",
+      "context_window": 32000
+    }
+  ]
+}

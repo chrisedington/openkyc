@@ -11,3 +11,4 @@ export * from './storage.ts';
 export * from './mail.ts';
 export * from './device-ip.ts';
 export * from './ip-location.ts';
+export * from './text-model-catalog.ts';

@@ -1,0 +1,126 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { createModelCatalog, listTextModels, ModelCatalogUnavailable, type FetchLike } from '../src/index.ts';
+
+const fixture = (name: string) =>
+  readFileSync(new URL(`./fixtures/model-lists/${name}.json`, import.meta.url), 'utf8');
+
+/** Answers each request with a fixture, and remembers what was asked and with which headers. */
+function provider(body: string, status = 200) {
+  const asked: Array<{ url: string; headers: Headers }> = [];
+  const fetchImpl: FetchLike = async (url, init) => {
+    asked.push({ url, headers: new Headers(init.headers) });
+    return new Response(body, { status, headers: { 'content-type': 'application/json' } });
+  };
+  return { asked, fetchImpl };
+}
+
+describe('the models a provider offers', () => {
+  it('reads OpenRouter’s list: prices per million tokens, and which models can judge', async () => {
+    const { asked, fetchImpl } = provider(fixture('openrouter'));
+    const models = await listTextModels('openrouter', { fetchImpl });
+    expect(asked.map((a) => a.url)).toEqual(['https://openrouter.ai/api/v1/models?output_modalities=text']);
+    expect(asked[0]?.headers.get('authorization')).toBeNull();
+    expect(models.map((m) => m.id)).toEqual([
+      'anthropic/claude-opus-5.5',
+      'openai/gpt-6.3-astra',
+      'openrouter/auto',
+      'example/no-parameters',
+    ]);
+    expect(models[0]).toEqual({
+      id: 'anthropic/claude-opus-5.5',
+      name: 'Claude Opus 5.5',
+      vendor: 'anthropic',
+      contextWindow: 1_000_000,
+      pricePerMillion: { input: 4, output: 20 },
+      structuredOutput: true,
+    });
+    // A router's price is not a price, and a model that lists no parameters may or may not judge.
+    expect(models[2]).toMatchObject({ pricePerMillion: null, structuredOutput: false });
+    expect(models[3]).toMatchObject({ pricePerMillion: { input: 0, output: 0 }, structuredOutput: null });
+  });
+
+  it('reads Vercel AI Gateway’s list, keeping only language models', async () => {
+    const { fetchImpl } = provider(fixture('vercel-ai-gateway'));
+    const models = await listTextModels('vercel_ai_gateway', { fetchImpl });
+    expect(models.map((m) => m.id)).toEqual(['anthropic/claude-sonnet-5.5', 'example/plain-text']);
+    expect(models[0]).toEqual({
+      id: 'anthropic/claude-sonnet-5.5',
+      name: 'Claude Sonnet 5.5',
+      vendor: 'anthropic',
+      contextWindow: 1_000_000,
+      pricePerMillion: { input: 3, output: 15 },
+      structuredOutput: true,
+    });
+    expect(models[1]).toMatchObject({ pricePerMillion: null, structuredOutput: null });
+  });
+
+  it('reads the instance’s Ollama at its OpenAI-compatible address', async () => {
+    const { asked, fetchImpl } = provider(fixture('ollama'));
+    const models = await listTextModels('ollama', { fetchImpl, ollamaBaseUrl: 'http://ollama:11434/v1/' });
+    expect(asked.map((a) => a.url)).toEqual(['http://ollama:11434/v1/models']);
+    expect(models.map((m) => m.id)).toEqual(['llama3.2:latest', 'qwen3:8b']);
+  });
+
+  it('says which provider failed, and nothing it answered', async () => {
+    const refused = provider('{"error":"secret detail"}', 503);
+    const error = await listTextModels('openrouter', { fetchImpl: refused.fetchImpl }).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ModelCatalogUnavailable);
+    expect((error as Error).message).toBe('OpenRouter did not send its list of models.');
+    const garbled = provider('<html>not json</html>');
+    await expect(listTextModels('ollama', { fetchImpl: garbled.fetchImpl })).rejects.toThrow(
+      'Ollama did not send its list of models.',
+    );
+    const wrongShape = provider('{"models":[]}');
+    await expect(listTextModels('vercel_ai_gateway', { fetchImpl: wrongShape.fetchImpl })).rejects.toThrow(
+      ModelCatalogUnavailable,
+    );
+  });
+});
+
+describe('the server’s copy of each list', () => {
+  it('reads a hosted list once an hour, and keeps the last one while the provider is down', async () => {
+    let clock = 0;
+    let up = true;
+    let reads = 0;
+    const fetchImpl: FetchLike = async () => {
+      reads++;
+      return up ? new Response(fixture('openrouter')) : new Response('', { status: 502 });
+    };
+    const catalog = createModelCatalog({ fetchImpl, now: () => clock });
+    const [a, b] = await Promise.all([catalog.list('openrouter'), catalog.list('openrouter')]);
+    expect(reads).toBe(1);
+    expect(a).toBe(b);
+    clock = 59 * 60 * 1000;
+    await catalog.list('openrouter');
+    expect(reads).toBe(1);
+    clock = 61 * 60 * 1000;
+    up = false;
+    const kept = await catalog.list('openrouter');
+    expect(reads).toBe(2);
+    expect(kept.models).toHaveLength(4);
+    await expect(createModelCatalog({ fetchImpl }).list('openrouter')).rejects.toThrow(
+      ModelCatalogUnavailable,
+    );
+  });
+
+  it('reads Ollama’s list again after a minute, as the operator pulls models', async () => {
+    let clock = 0;
+    let reads = 0;
+    const fetchImpl: FetchLike = async () => {
+      reads++;
+      return new Response(fixture('ollama'));
+    };
+    const catalog = createModelCatalog({
+      fetchImpl,
+      now: () => clock,
+      ollamaBaseUrl: 'http://ollama:11434/v1',
+    });
+    await catalog.list('ollama');
+    clock = 61 * 1000;
+    await catalog.list('ollama');
+    expect(reads).toBe(2);
+  });
+});
