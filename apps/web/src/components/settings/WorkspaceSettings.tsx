@@ -2,6 +2,7 @@ import {
   DEFAULT_BRAND_COLOR,
   MIN_BRAND_CONTRAST,
   brandColorContrast,
+  consentNotice,
   normalizeHexColor,
 } from '@openkyc/core/browser';
 import { Check, ExternalLink, ImagePlus, Loader2, Palette, Trash2 } from 'lucide-react';
@@ -158,6 +159,13 @@ export function WorkspaceSettings(props: {
     logo: saved.logo,
     brandColor: colorOk && color ? color : saved.brandColor,
   };
+  // The notice's own heading and opening line, so the preview never drifts from what applicants read.
+  const previewNotice = consentNotice({
+    business: preview.name,
+    subjectType: 'person',
+    steps: [],
+    retentionDays: 0,
+  });
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" data-testid="workspace-settings">
@@ -360,10 +368,8 @@ export function WorkspaceSettings(props: {
         <div className="overflow-hidden rounded-3xl border border-border bg-white shadow-[var(--elev-md)]">
           <ApplicantHeader brand={preview} progress={{ step: 2, total: 4 }} />
           <div className="px-5 pb-5 sm:px-7">
-            <p className="text-[17px] font-semibold tracking-tight text-ink-950">Before you start</p>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-ink-500">
-              {preview.name} uses this page to check who you are.
-            </p>
+            <p className="text-[17px] font-semibold tracking-tight text-ink-950">{previewNotice.title}</p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-ink-500">{previewNotice.lead}</p>
             {draft.privacyPolicyUrl.trim() && (
               <p className="mt-3 inline-flex items-center gap-1 text-[12.5px] font-medium text-ink-900 underline decoration-ink-300 underline-offset-2">
                 Read {preview.name}’s privacy policy <ExternalLink size={11} aria-hidden />
