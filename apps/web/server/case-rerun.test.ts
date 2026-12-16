@@ -143,6 +143,23 @@ describe('running a case’s checks again', () => {
     expect(gone.status).toBe(409);
     expect(((await gone.json()) as { message: string }).message).toMatch(/files have been removed/);
     expect(await stateOf(ws.tenantId, purged)).toBe('ready_for_review');
+
+    // A frame kept from the selfie counts too: without it the face check would have nothing.
+    const noSelfie = await queuedCase(ws);
+    await withTenant(t.server.runtime.db, ws.tenantId, (tx) =>
+      tx.insert(evidence).values({
+        id: `ev_frame_${noSelfie.slice(-8)}`,
+        tenantId: ws.tenantId,
+        caseId: noSelfie,
+        citationNumber: 1,
+        kind: 'selfie',
+        title: 'Selfie · facing the camera',
+        source: 'Captured by the applicant',
+        storageKey: null,
+        metadata: { livenessSessionId: 'lv_gone', pose: 'center' },
+      }),
+    );
+    expect((await rerun(ws.admin, noSelfie)).status).toBe(409);
   });
 
   it('takes no more than a short reason', async () => {

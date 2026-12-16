@@ -30,7 +30,7 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
-import { persistInvestigation } from '@openkyc/pipeline';
+import { persistInvestigation, rereadIdentityPhotos } from '@openkyc/pipeline';
 import { normaliseUpload } from '@openkyc/vision';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 
@@ -199,6 +199,13 @@ describe('running the checks again', () => {
     );
   });
 
+  it('keeps the stored reading when the reader fails on the photo', async () => {
+    const reading = { side: 'front', portraitFound: true, qualityProblems: [] };
+    const { caseId } = await submittedCase(reading);
+    const failing = () => Promise.reject(new Error('The image could not be decoded.'));
+    expect(await rereadIdentityPhotos(deps, tenantId, caseId, failing)).toEqual({ reread: 0 });
+  });
+
   it('keeps the stored reading when the photo can no longer be read', async () => {
     const reading = { side: 'front', portraitFound: true, qualityProblems: [] };
     const { caseId, photoId } = await submittedCase(reading);
@@ -220,9 +227,25 @@ describe('a second run of the investigation', () => {
   it('replaces matches nobody reviewed, keeps those a person did, and names each run’s sources', async () => {
     const { caseId } = await submittedCase({ side: 'front', qualityProblems: [] });
     let listedBirthYear: number | undefined;
+    let screeningDown = false;
     // Each run is a fresh investigation, with its own sources and matches.
-    const investigate = () =>
-      runCaseInvestigation(
+    const investigate = () => {
+      const screening = new LocalSanctionsAdapter(async () =>
+        ['Anna Maria Eriksson', 'Anna Maria Erikson'].map((primaryName, i) => ({
+          id: `entry_${i}`,
+          sourceList: 'Utopia list',
+          category: 'sanctions' as const,
+          entityType: 'person' as const,
+          primaryName,
+          aliases: [],
+          programs: ['TEST'],
+          ...(listedBirthYear ? { birthYear: listedBirthYear } : {}),
+        })),
+      );
+      if (screeningDown) {
+        screening.screen = () => Promise.reject(new Error('The list service is down.'));
+      }
+      return runCaseInvestigation(
         {
           caseId,
           tenantId,
@@ -234,24 +257,14 @@ describe('a second run of the investigation', () => {
         },
         {
           registries: [],
-          screening: new LocalSanctionsAdapter(async () =>
-            ['Anna Maria Eriksson', 'Anna Maria Erikson'].map((primaryName, i) => ({
-              id: `entry_${i}`,
-              sourceList: 'Utopia list',
-              category: 'sanctions' as const,
-              entityType: 'person' as const,
-              primaryName,
-              aliases: [],
-              programs: ['TEST'],
-              ...(listedBirthYear ? { birthYear: listedBirthYear } : {}),
-            })),
-          ),
+          screening,
           media: null,
           decisionModel: new DeterministicDecisionAdapter(),
           llm: new DeterministicModelAdapter(),
           deviceIp: new BuiltinDeviceIpAdapter(),
         },
       );
+    };
     expect((await investigate()).screeningMatches).toHaveLength(2);
     const persist = async () => {
       const output = await investigate();
@@ -303,6 +316,11 @@ describe('a second run of the investigation', () => {
       'Anna Maria Eriksson: confirmed_match',
       'Anna Maria Eriksson: pending',
     ]);
+
+    // A run whose screening failed found nothing, and clears nothing the last run found.
+    screeningDown = true;
+    expect(await persist()).toEqual({ open: 2, confirmed: 1 });
+    expect(await matches()).toHaveLength(4);
 
     const runs = await inTenant((tx) =>
       tx.select({ id: agentRuns.id }).from(agentRuns).where(eq(agentRuns.caseId, caseId)),

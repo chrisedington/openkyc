@@ -73,7 +73,8 @@ describe('running the checks again', () => {
         now,
       );
     // A fresh submission that passes everything is approved under this policy.
-    expect(completed(false).ok && completed(false).state).toBe('approved');
+    const fresh = completed(false);
+    expect(fresh.ok && fresh.state).toBe('approved');
     // A run of the checks again returns to the queue: what reviewers judged, such as a dismissed
     // match, never becomes an approval nobody recorded.
     const rerun = completed(true);

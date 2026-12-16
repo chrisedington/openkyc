@@ -64,8 +64,14 @@ export async function rereadIdentityPhotos(
     } catch {
       continue;
     }
-    // Stored as the upload route normalised it, so the reader sees the image it saw then.
-    const reading = await read(bytes as NormalisedImage, PHOTO_SIDES[slot]);
+    // Stored as the upload route normalised it, so the reader sees the image it saw then. A photo
+    // the reader cannot read now keeps what it read before, rather than failing the run.
+    let reading: Awaited<ReturnType<ReadPhoto>>;
+    try {
+      reading = await read(bytes as NormalisedImage, PHOTO_SIDES[slot]);
+    } catch {
+      continue;
+    }
     if (reading.notRead) continue;
     const sealed = row.encryptedPayload
       ? runtime.crypto.decryptJson<Record<string, unknown>>(loaded.dek, tenantId, row.encryptedPayload)

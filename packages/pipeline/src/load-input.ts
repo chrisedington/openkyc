@@ -69,8 +69,9 @@ function latestDocuments(
 }
 
 /**
- * Whether every file the applicant sent for the checks to read is still stored. Retention and an
- * erasure remove them, and a run without them would replace what was read with "nothing was sent".
+ * Whether every file the applicant sent for the checks to read is still stored: each upload, and
+ * each frame kept from the selfie. Retention and an erasure remove them, and a run without them
+ * would replace what was read with "nothing was sent".
  */
 export async function applicantFilesStored(tx: TenantTx, tenantId: string, caseId: string): Promise<boolean> {
   const [caseRow] = await tx
@@ -82,7 +83,9 @@ export async function applicantFilesStored(tx: TenantTx, tenantId: string, caseI
     .select({ metadata: evidence.metadata, storageKey: evidence.storageKey })
     .from(evidence)
     .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)));
-  return rows.every((row) => !isUploadSlot(row.metadata['slot']) || row.storageKey !== null);
+  const captured = (metadata: Record<string, unknown>) =>
+    isUploadSlot(metadata['slot']) || typeof metadata['livenessSessionId'] === 'string';
+  return rows.every((row) => !captured(row.metadata) || row.storageKey !== null);
 }
 
 async function loadFaceInputs(
