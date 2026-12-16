@@ -16,6 +16,7 @@ import { ownerConfirmsIdentity } from './step-up.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
+import { integrationMetadata, seeTheProperties } from './case-properties.ts';
 import { declineAConfirmedMatch, declineWithAReason } from './decline-reason.ts';
 import { everyConsolePageIsAccessible } from './console-accessibility.ts';
 import { countsFollowTheWorkWithoutReload } from './live-counts.ts';
@@ -305,7 +306,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
           },
           externalRef: 'acct_e2e_1',
           returnUrl,
-          metadata: { accountId: 'acct_e2e_1' },
+          metadata: integrationMetadata(baseURL),
         },
       });
       expect(res.status()).toBe(201);
@@ -343,6 +344,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const view = (await decision.json()) as { externalRef: string; metadata: Record<string, string> };
     expect(view).toMatchObject({ externalRef: 'acct_e2e_1', metadata: { accountId: 'acct_e2e_1' } });
     expect(JSON.stringify(view)).not.toContain('Kestrelmoor');
+    await seeTheProperties(page, created.id);
 
     // Another applicant chooses to stay, and is not taken back.
     await stayHereKeepsThePage(browser, (await open()).applicantUrl);

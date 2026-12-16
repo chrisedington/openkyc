@@ -13,6 +13,7 @@ import { EvidenceLightboxProvider } from '../components/case/EvidenceLightbox.ts
 import { EvidenceSection } from '../components/case/EvidenceSection.tsx';
 import { IdentitySection, identityContent } from '../components/case/IdentitySection.tsx';
 import { NotesSection } from '../components/case/NotesSection.tsx';
+import { PropertiesSection, propertiesOf } from '../components/case/PropertiesSection.tsx';
 import { ActivitySection, QuestionnaireSection } from '../components/case/RecordSections.tsx';
 import { ScreeningSection } from '../components/case/ScreeningSection.tsx';
 import { Section, SectionNav, type SectionLink } from '../components/case/Section.tsx';
@@ -241,6 +242,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
 
   const links: SectionLink[] = [
     { id: 'summary', label: 'Summary' },
+    { id: 'properties', label: 'Properties', badge: propertiesOf(d).length },
     ...(business ? [{ id: 'company', label: 'Company' }] : []),
     ...(showIdentity ? [{ id: 'identity', label: 'Identity' }] : []),
     { id: 'screening', label: 'Screening', badge: openMatches, attention: true },
@@ -305,6 +307,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
             </p>
           )}
           <SummarySection data={d} investigating={investigating} onCite={cite} />
+          <PropertiesSection data={d} />
           {business && <CompanySection caseId={id} data={d} />}
           {showIdentity && <IdentitySection caseId={id} data={d} />}
           <ScreeningSection caseId={id} data={d} canAct={canAct} onChanged={reload} />

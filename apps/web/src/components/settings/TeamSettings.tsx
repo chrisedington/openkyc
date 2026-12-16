@@ -3,6 +3,7 @@ import { Check, Copy, Loader2, MailPlus, UserMinus, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { timeAgo } from '../../lib/time.ts';
+import { useCopy } from '../../lib/use-copy.ts';
 import { StatusChip } from '../StatusChip.tsx';
 
 interface TeamMember {
@@ -47,21 +48,17 @@ const roleLabel = (role: string) => ROLE_COPY[role as TenantRole]?.label ?? role
 
 /** A button that copies text and says so for a moment. */
 function CopyButton({ text, testId, label = 'Copy link' }: { text: string; testId: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied: result, copy } = useCopy();
+  const copied = result?.ok === true;
   return (
     <button
       type="button"
       data-testid={testId}
-      onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1600);
-        });
-      }}
+      onClick={() => void copy(testId, text)}
       className="btn-press inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] font-medium text-ink-700 hover:bg-ink-50"
     >
       {copied ? <Check size={13} className="text-approved" /> : <Copy size={13} />}
-      {copied ? 'Copied' : label}
+      {copied ? 'Copied' : result ? 'Could not copy' : label}
     </button>
   );
 }
