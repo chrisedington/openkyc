@@ -44,6 +44,9 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
+/** A modal dialog, such as the photo viewer, has the keyboard: the page behind it takes no shortcuts. */
+const dialogOpen = () => document.querySelector('dialog:modal') !== null;
+
 function CaseSkeleton() {
   return (
     <div className="animate-pulse" data-testid="case-loading" aria-busy="true">
@@ -151,7 +154,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   useEffect(() => {
     if (!abilities) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || composing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || composing || dialogOpen()) return;
       const key = e.key.toLowerCase();
       if (abilities.decide && (key === 'a' || key === 'd' || key === 'r')) {
         e.preventDefault();
