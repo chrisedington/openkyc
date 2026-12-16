@@ -258,7 +258,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
           <Check size={28} strokeWidth={2.5} />
         </span>
         <p className="mt-4 text-[15px] font-semibold text-ink-950">Selfie done</p>
-        <p className="mt-1 text-[12.5px] text-ink-600">That’s all we need from the camera.</p>
+        <p className="mt-1 text-[12.5px] text-ink-600">Thanks — that’s all we need from the camera.</p>
       </div>
     );
   }
@@ -276,7 +276,8 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
         </span>
         <p className="mt-4 text-[15px] font-semibold text-ink-950">You can carry on</p>
         <p className="body-pretty mt-1 max-w-[30ch] text-[12.5px] leading-relaxed text-ink-600">
-          We couldn’t finish the selfie. A person will compare your photos instead.
+          We couldn’t finish the video selfie this time. A person will compare your photos instead, which can
+          take a little longer.
         </p>
       </div>
     );
@@ -362,33 +363,25 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
   const problem = phase.kind === 'retry' || phase.kind === 'camera_error' ? phase.reason : null;
   return (
     <div className="space-y-4" data-testid="liveness-intro" {...keepFocus}>
-      <div className="flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-9 text-center">
-        <span className="flex size-16 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">
-          {phase.kind === 'camera_error' ? <VideoOff size={28} /> : <ScanFace size={32} />}
+      <div className="flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-7 text-center">
+        <span className="flex size-14 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">
+          {phase.kind === 'camera_error' ? <VideoOff size={26} /> : <ScanFace size={28} />}
         </span>
         {phase.kind === 'retry' && (
           <p className="mt-4 text-[15px] font-semibold text-ink-950">Let’s try that again</p>
         )}
-        <p className="body-pretty mt-4 max-w-[28ch] text-[13.5px] leading-relaxed text-ink-600">
-          Look at the camera, then turn your head slowly when asked.
+        <p className="body-pretty mt-3 max-w-[30ch] text-[13px] leading-relaxed text-ink-600">
+          Look at the camera, then turn your head slowly to each side when asked. It takes about ten seconds.
         </p>
-        {/* Tips once a try has failed, when they help; the first try needs only the one line. */}
-        {phase.kind === 'retry' && (
-          <ul
-            className="mt-4 grid w-full gap-1.5 text-left text-[12.5px] text-ink-700"
-            data-testid="liveness-tips"
-          >
-            {[
-              'Find good, even light',
-              'Take off sunglasses or a hat',
-              'Make sure no one else is in view',
-            ].map((tip) => (
+        <ul className="mt-4 grid w-full gap-1.5 text-left text-[12.5px] text-ink-700">
+          {['Find good, even light', 'Take off sunglasses or a hat', 'Make sure no one else is in view'].map(
+            (tip) => (
               <li key={tip} className="flex items-center gap-2 rounded-lg bg-white px-3 py-2">
                 <Check size={13} className="text-brand" /> {tip}
               </li>
-            ))}
-          </ul>
-        )}
+            ),
+          )}
+        </ul>
       </div>
       {problem && (
         <p
@@ -406,7 +399,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
         onClick={phase.kind === 'starting' ? undefined : () => void start()}
         aria-disabled={phase.kind === 'starting' || undefined}
         data-testid="liveness-start"
-        className="btn-press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink-950 text-[14px] font-medium text-white hover:bg-ink-800 aria-disabled:opacity-60"
+        className="btn-press flex w-full items-center justify-center gap-2 rounded-xl bg-ink-950 py-3 text-[13.5px] font-medium text-white hover:bg-ink-800 aria-disabled:opacity-60"
       >
         {phase.kind === 'retry' || phase.kind === 'camera_error' ? (
           <RotateCcw size={15} />
@@ -434,6 +427,9 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
           {attemptsLeft === 1 ? 'Last try' : `${attemptsLeft} tries left`}
         </p>
       )}
+      <p className="text-center text-[11.5px] text-ink-500">
+        Your camera is used only for this step. We keep still frames, not a video.
+      </p>
     </div>
   );
 }

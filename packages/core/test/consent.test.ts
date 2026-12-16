@@ -26,6 +26,11 @@ const PINNED: Record<number, { person: string; business: string }> = {
     person: '9135dd5d1e448c4837d2155b40aae310da47336870e0c28bcd7c15be28097a65',
     business: '2db3136a79bfd1a083d208fa703bf35e49dab859690adad89feaa6989a878b3c',
   },
+  // Still frames are kept, without a count: a retry keeps its own as well.
+  4: {
+    person: 'a5971ae08c079462a14747d131c54e485db3c062ca9068fcc8952fe8f00c94e9',
+    business: 'e7fecdb6e5029b4f15395c083c551b87c1137b9818e67f62755c8cd4cfe9c711',
+  },
 };
 
 const hashOf = (subjectType: 'person' | 'business') =>

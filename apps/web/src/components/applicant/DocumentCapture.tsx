@@ -79,6 +79,8 @@ export function DocumentCapture(props: {
   acceptPdf?: boolean;
   /** What the photo must show; without it, any readable photo is accepted. */
   expects?: DocumentExpectation;
+  /** One line under the buttons on what happens to the upload. */
+  note?: string;
   /** The server already has an upload for this slot, e.g. after a page reload. */
   alreadyUploaded: boolean;
   onUploaded: () => void;
@@ -206,11 +208,14 @@ export function DocumentCapture(props: {
         }`}
       >
         {phase.kind === 'empty' && (
-          <div className="flex flex-col items-center gap-3.5 px-6 text-center">
+          <div className="flex flex-col items-center gap-3 px-6 text-center">
             {props.illustration}
-            <p className="body-pretty max-w-[30ch] text-[13px] leading-relaxed text-ink-600">
-              {props.description}
-            </p>
+            <div>
+              <p className="text-[14px] font-semibold text-ink-950">{props.title}</p>
+              <p className="body-pretty mt-0.5 text-[12.5px] leading-relaxed text-ink-500">
+                {props.description}
+              </p>
+            </div>
           </div>
         )}
 
@@ -328,9 +333,18 @@ export function DocumentCapture(props: {
             testId={`capture-${props.slot}-choose-file`}
             of={props.title}
             icon={empty && touch ? null : <Upload size={15} />}
-            label={empty ? (touch ? 'Upload a file instead' : 'Choose a file') : 'Replace'}
+            label={empty ? 'Choose a file' : 'Replace'}
           />
         </div>
+      )}
+
+      {props.note && (
+        <p
+          className="body-pretty text-[12px] leading-relaxed text-ink-500"
+          data-testid={`capture-${props.slot}-note`}
+        >
+          {props.note}
+        </p>
       )}
     </div>
   );
