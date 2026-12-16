@@ -218,6 +218,7 @@ export function ProofOfAddressStep(props: { token: string; uploads: UploadCounts
         description="From the last three months, showing your name and address. A photo or a PDF."
         illustration={<StatementArt />}
         acceptPdf
+        note="The PDF your bank or supplier sent, under 5 MB, is read automatically. A photo or a scan is checked by a person."
         alreadyUploaded={props.uploads.proof_of_address > 0}
         onUploaded={props.onUploaded}
       />
