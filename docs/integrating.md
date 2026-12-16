@@ -38,7 +38,21 @@ Errors are JSON with a stable `error` code and a `message` for people: `{ "error
 | `workflowId` | Which flow to use: the id of any of its versions, so the id can stay in your configuration while the flow is edited. The case gets the flow's newest published version, with that version's policy and questionnaire. Leave it out to use the workspace's first flow for the subject type, the starter flow in a new workspace. |
 | `externalRef` | Your own ID for this customer, up to 120 characters. Returned in every read and webhook. |
 | `returnUrl` | Where the customer goes when they finish. Must be `https://`; `http://localhost` is accepted for testing. |
-| `metadata` | Up to 20 flat keys (strings, numbers, booleans) of your own identifiers, at most 2 KB. Do not put personal data here: it is echoed in webhooks. |
+| `metadata` | Up to 50 flat keys of your own (strings up to 500 characters, numbers, true or false, null), at most 8 KB in all. Shown to reviewers as the case's properties (see below) and echoed in every read and webhook, so do not put personal data here. |
+
+### Properties on the case page
+
+Reviewers see `externalRef` and `metadata` on the case page as its properties, each with a copy button. How a value is shown depends on what it looks like:
+
+| You send | Shown as |
+| --- | --- |
+| `"https://admin.example.com/accounts/1001"` | A link that opens in a new tab. Only `https://` (or `http://localhost`) addresses without a username or password. |
+| `"3f2504e0-4f89-11d3-9a0c-0305e82c3301"`, `"acct_1001"` | An ID: a UUID, or one word with a digit in it. |
+| `"2026-12-16"`, `"2026-12-16T09:30:00Z"` | A date, or a date and time. |
+| `42`, `true`, `null` | The number, Yes or No, or Not set. |
+| Anything else | Text. |
+
+Keys become labels: `accountId` reads "Account ID", `store_url` "Store URL". A link back to the record in your own system saves a reviewer from looking it up by hand.
 
 The answer, `201`:
 

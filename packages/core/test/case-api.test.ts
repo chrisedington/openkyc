@@ -33,16 +33,11 @@ describe('case API helpers', () => {
     expect(CaseMetadataSchema.safeParse({ merchantId: 'm_123', tier: 2, test: false }).success).toBe(true);
     expect(CaseMetadataSchema.safeParse({ nested: { a: 1 } }).success).toBe(false);
     expect(CaseMetadataSchema.safeParse({ 'bad key!': 'x' }).success).toBe(false);
-    const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`k${i}`, i]));
-    expect(CaseMetadataSchema.safeParse(many).success).toBe(false);
-    expect(
-      CaseMetadataSchema.safeParse({
-        big: 'x'.repeat(500),
-        big2: 'x'.repeat(500),
-        big3: 'x'.repeat(500),
-        big4: 'x'.repeat(500),
-        big5: 'x'.repeat(500),
-      }).success,
-    ).toBe(false);
+    const keys = (count: number, value: string | number) =>
+      Object.fromEntries(Array.from({ length: count }, (_, i) => [`k${i}`, value]));
+    expect(CaseMetadataSchema.safeParse(keys(50, 1)).success).toBe(true);
+    expect(CaseMetadataSchema.safeParse(keys(51, 1)).success).toBe(false);
+    expect(CaseMetadataSchema.safeParse(keys(16, 'x'.repeat(500))).success).toBe(true);
+    expect(CaseMetadataSchema.safeParse(keys(17, 'x'.repeat(500))).success).toBe(false);
   });
 });

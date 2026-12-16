@@ -21,7 +21,7 @@ A map from Didit's session API to OpenKYC, for a business that uses Didit's host
 | `workflow_id` | `workflowId` (any version's id names the flow; cases get its newest version), or leave it out for the workspace's first flow |
 | `vendor_data` | `externalRef` |
 | `callback` | `returnUrl` |
-| `metadata` (a JSON string) | `metadata` (an object of flat values) |
+| `metadata` (a JSON string) | `metadata` (an object of up to 50 flat values, shown to reviewers as the case's properties) |
 | `contact_details.email` | `person.email` |
 | `expected_details.first_name` + `last_name` | `person.fullName` |
 | `expected_details.date_of_birth` | `person.dateOfBirth` |

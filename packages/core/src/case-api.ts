@@ -23,8 +23,8 @@ export const CaseMetadataSchema = z
       .regex(/^[A-Za-z0-9_.-]{1,40}$/, 'Keys are up to 40 letters, digits, dots, dashes or underscores.'),
     z.union([z.string().max(500), z.number(), z.boolean(), z.null()]),
   )
-  .refine((value) => Object.keys(value).length <= 20, 'At most 20 keys.')
-  .refine((value) => JSON.stringify(value).length <= 2048, 'At most 2 KB in all.');
+  .refine((value) => Object.keys(value).length <= 50, 'At most 50 keys.')
+  .refine((value) => JSON.stringify(value).length <= 8192, 'At most 8 KB in all.');
 export type CaseMetadata = z.infer<typeof CaseMetadataSchema>;
 
 // Crockford base32 without I, L, O and U: easy to read aloud and to type from a screenshot.
