@@ -1,4 +1,5 @@
 import { choice, noul, score, TypeSafeClient } from '@typesafe-ai/sdk';
+import { sameCountry } from '@openkyc/core';
 import type {
   ActivityJudgment,
   AdapterDescriptor,
@@ -279,13 +280,11 @@ export class DeterministicDecisionAdapter implements DecisionModelAdapter {
       if (delta === 0) sameProb += 0.3;
       else if (delta >= 10) sameProb -= 0.4;
     }
-    if (input.subjectNationality && input.matchedNationality) {
-      if (input.subjectNationality.toUpperCase() === input.matchedNationality.toUpperCase()) {
-        sameProb += 0.1;
-      } else {
-        sameProb -= 0.1;
-      }
-    }
+    // Compared as countries: `GBR` and `GB` agree, and a list that writes `Iran` neither agrees nor
+    // differs, so it cannot make a match look less likely.
+    const nationality = sameCountry(input.subjectNationality, input.matchedNationality);
+    if (nationality === true) sameProb += 0.1;
+    else if (nationality === false) sameProb -= 0.1;
     sameProb = Math.min(0.98, Math.max(0.04, Number(sameProb.toFixed(4))));
     return {
       sameEntityProbability: sameProb,
