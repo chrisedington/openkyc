@@ -14,16 +14,13 @@ const options = [
   model('example/plain-chat', 'Plain Chat', false),
   model('anthropic/claude-opus-5.5', 'Claude Opus 5.5', true),
   model('openai/gpt-6.3-astra', 'GPT-6.3 Astra', true),
-  model('anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5', null),
+  model('google/gemini-4-carbon', 'Gemini 4 Carbon', null),
 ];
 
 describe('finding a model in a provider’s list', () => {
   it('matches every typed word anywhere in the id, name or vendor', () => {
     expect(matchingModels(options, 'opus').map((m) => m.id)).toEqual(['anthropic/claude-opus-5.5']);
-    expect(matchingModels(options, 'anthropic 5.5').map((m) => m.id)).toEqual([
-      'anthropic/claude-opus-5.5',
-      'anthropic/claude-sonnet-5.5',
-    ]);
+    expect(matchingModels(options, 'google carbon').map((m) => m.id)).toEqual(['google/gemini-4-carbon']);
     expect(matchingModels(options, 'gpt 6.3').map((m) => m.id)).toEqual(['openai/gpt-6.3-astra']);
     expect(matchingModels(options, '')).toHaveLength(4);
     expect(matchingModels(options, 'nothing like it')).toEqual([]);
@@ -33,18 +30,17 @@ describe('finding a model in a provider’s list', () => {
     expect(matchingModels(options, '').map((m) => m.id)).toEqual([
       'anthropic/claude-opus-5.5',
       'openai/gpt-6.3-astra',
-      'anthropic/claude-sonnet-5.5',
+      'google/gemini-4-carbon',
       'example/plain-chat',
     ]);
   });
 });
 
 describe('the recommended setup', () => {
-  it('fits the judging limit, lists each judge once, and judges with more than one vendor', () => {
+  it('fits the judging limit, and asks each judge from a different vendor', () => {
     for (const preset of Object.values(RECOMMENDED_MODELS)) {
       expect(preset.judges.length).toBeLessThanOrEqual(MAX_JUDGE_MODELS);
-      expect(new Set(preset.judges).size).toBe(preset.judges.length);
-      expect(new Set(preset.judges.map((j) => j.split('/')[0])).size).toBeGreaterThan(1);
+      expect(new Set(preset.judges.map((j) => j.split('/')[0])).size).toBe(preset.judges.length);
       for (const id of [preset.summary, ...preset.judges]) expect(preset.names[id]).toBeTruthy();
     }
     expect(Object.keys(RECOMMENDED_MODELS).toSorted()).toEqual(['openrouter', 'vercel_ai_gateway']);
