@@ -20,6 +20,7 @@ export const DEFAULT_KYC_POLICY: PolicyConfig = {
     enabled: true,
     maxRiskLevel: 'low',
     trustBuiltInLiveness: true,
+    trustAddressProof: false,
     requireConsensus: false,
   },
   secondApproval: {
@@ -63,6 +64,7 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
     enabled: false,
     maxRiskLevel: 'low',
     trustBuiltInLiveness: true,
+    trustAddressProof: false,
     requireConsensus: false,
   },
   secondApproval: {
@@ -90,7 +92,15 @@ export const DEFAULT_KYB_POLICY: PolicyConfig = {
  */
 export function unpublishedPolicy(subjectType: 'person' | 'business'): PolicyConfig {
   const base = subjectType === 'business' ? DEFAULT_KYB_POLICY : DEFAULT_KYC_POLICY;
-  return { ...base, autoApprove: { ...base.autoApprove, enabled: false, trustBuiltInLiveness: false } };
+  return {
+    ...base,
+    autoApprove: {
+      ...base.autoApprove,
+      enabled: false,
+      trustBuiltInLiveness: false,
+      trustAddressProof: false,
+    },
+  };
 }
 
 export interface PolicyEvaluationInput {

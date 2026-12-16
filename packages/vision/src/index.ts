@@ -20,4 +20,6 @@ export {
 export { LOGO_MAX_INPUT_BYTES, normalizeLogo } from './logo.ts';
 export { readMrz, stopMrzReader, type MrzRead } from './mrz-read.ts';
 export { warmUpFaceModels } from './onnx.ts';
+export { linesOf, type PdfNotReadReason, type PdfText, type PlacedRun } from './pdf-lines.ts';
+export { PDF_LIMITS, readPdfLines, type ReadPdfOptions } from './pdf-text.ts';
 export { measureQuality, qualityProblems, type ImageQuality, type QualityProblem } from './quality.ts';

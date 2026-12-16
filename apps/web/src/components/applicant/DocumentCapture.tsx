@@ -79,6 +79,8 @@ export function DocumentCapture(props: {
   acceptPdf?: boolean;
   /** What the photo must show; without it, any readable photo is accepted. */
   expects?: DocumentExpectation;
+  /** One line under the buttons on what happens to the upload. */
+  note?: string;
   /** The server already has an upload for this slot, e.g. after a page reload. */
   alreadyUploaded: boolean;
   onUploaded: () => void;
@@ -327,6 +329,15 @@ export function DocumentCapture(props: {
             label={phase.kind === 'empty' || phase.kind === 'error' ? 'Choose a file' : 'Replace'}
           />
         </div>
+      )}
+
+      {props.note && (
+        <p
+          className="body-pretty text-[12px] leading-relaxed text-ink-500"
+          data-testid={`capture-${props.slot}-note`}
+        >
+          {props.note}
+        </p>
       )}
     </div>
   );

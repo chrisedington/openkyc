@@ -33,7 +33,8 @@ async function prepareUpload(
   raw: Buffer,
 ): Promise<{ bytes: Buffer; mimeType: string; reading: DocumentReading }> {
   if (SLOTS[slot].pdf && isPdf(raw)) {
-    // PDFs are stored as sent and never parsed on the server; a person opens them.
+    // PDFs are stored as sent. The worker reads a proof of address's text when the case is
+    // investigated (decision 0040); the web server never parses them.
     return { bytes: raw, mimeType: 'application/pdf', reading: { qualityProblems: [] } };
   }
   const { jpeg } = await normaliseUpload(raw);

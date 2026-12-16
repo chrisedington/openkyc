@@ -29,19 +29,31 @@ const OTHER_SCRIPT_LEGAL_FORMS = new Set([
   'ικε',
 ]);
 
-export function normalizeEntityName(raw: string): string {
-  return raw
+const unaccented = (raw: string): string =>
+  raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, '')
     .replace(/[\u02bb\u02bc\ua78b\ua78c]/gi, ' ')
-    .toLowerCase()
-    .replace(
-      /\b(ltd|limited|llc|inc|incorporated|corp|corporation|plc|bv|b\.v\.|gmbh|sarl|sas|ag|sa)\b/g,
-      ' ',
-    )
+    .toLowerCase();
+
+const wordsOnly = (text: string): string =>
+  text
     .replace(/[^\p{L}\p{M}\p{N}\s]+/gu, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
+    .trim();
+
+/** Lower case, without accents or punctuation, one space between words: text as it is compared. */
+export function foldText(raw: string): string {
+  return wordsOnly(unaccented(raw));
+}
+
+export function normalizeEntityName(raw: string): string {
+  return wordsOnly(
+    unaccented(raw).replace(
+      /\b(ltd|limited|llc|inc|incorporated|corp|corporation|plc|bv|b\.v\.|gmbh|sarl|sas|ag|sa)\b/g,
+      ' ',
+    ),
+  )
     .split(' ')
     .filter((token) => !OTHER_SCRIPT_LEGAL_FORMS.has(token))
     .join(' ');

@@ -8,6 +8,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./testing": {
+      "types": "./src/testing.ts",
+      "default": "./src/testing.ts"
     }
   },
   "scripts": {
@@ -19,6 +23,7 @@
   "dependencies": {
     "@openkyc/core": "workspace:*",
     "onnxruntime-node": "1.31.1",
+    "pdfjs-dist": "6.5.438",
     "sharp": "0.35.6",
     "tesseract.js": "7.0.0",
     "zxing-wasm": "3.1.9"

@@ -177,6 +177,7 @@ describe('publishing', () => {
     expect((await opened(bare, id)).policy.autoApprove).toMatchObject({
       enabled: false,
       trustBuiltInLiveness: false,
+      trustAddressProof: false,
     });
   });
 

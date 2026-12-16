@@ -18,6 +18,7 @@ import {
   type DbRuntime,
   type TenantTx,
 } from '@openkyc/db';
+import type { AddressProofFile } from './address-proof.ts';
 import type { FaceInputs } from './face-verification.ts';
 import { isUploadSlot, parseReading, type UploadSlot } from './read-document.ts';
 
@@ -27,6 +28,8 @@ export interface LoadedCase {
   tags: string[];
   /** Present when the applicant took the liveness challenge; compared outside the transaction. */
   faceInputs?: FaceInputs;
+  /** A person's proof of address sent as a PDF; read outside the transaction. */
+  addressProofFile?: AddressProofFile;
   dek: Buffer;
 }
 
@@ -172,9 +175,16 @@ export async function loadInvestigationInput(
     .limit(1);
 
   const isPerson = caseRow.subjectType === 'person';
+  const poa = uploads.find((d) => d.kind === 'proof_of_address');
+  const poaRow = caseEvidence.find((row) => row.id === poa?.id);
+  const addressProofFile =
+    isPerson && poaRow?.storageKey && poaRow.mimeType === 'application/pdf'
+      ? { evidenceId: poaRow.id, storageKey: poaRow.storageKey, submittedAt: poaRow.createdAt }
+      : undefined;
   return {
     dek,
     faceInputs,
+    addressProofFile,
     evidenceCount: caseEvidence.length,
     tags: caseRow.tags,
     input: {
