@@ -186,6 +186,9 @@ export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: stri
   const handleSwitchWorkspace = (orgId: string) => {
     setWsOpen(false);
     if (orgId !== me.tenant?.id) openWorkspace(navigate, orgId);
+    // Choosing the workspace on screen asks the server whether the session is still in it: when
+    // another tab has moved it, the refusal opens the notice that offers to move it back.
+    else void apiFetch('/api/security/me').catch(() => undefined);
   };
 
   const sidebarContent = (

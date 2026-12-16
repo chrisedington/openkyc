@@ -40,6 +40,7 @@ export async function staleTabIsStopped(page: Page, here: string, there: string)
   await switchWorkspace(other, there);
   await expect(other).toHaveURL(/\/cases$/);
   await expect(other.getByTestId('workspace-switcher')).toContainText(there);
+  await inView(other, false);
 
   // Publishing from the first tab now would land in the other workspace, so it is refused.
   await page.getByTestId('publish-workflow-button').click();
@@ -60,8 +61,9 @@ export async function staleTabIsStopped(page: Page, here: string, there: string)
   await expect(page.getByTestId('workflow-unpublished')).toBeHidden();
   await inView(page, true);
 
-  // The other tab, still showing the other workspace, is stopped as soon as it is back in view.
-  await inView(other, true);
+  // The other tab, still showing the other workspace, is stopped in turn: choosing the workspace it
+  // shows checks with the server, which opens the notice.
+  await switchWorkspace(other, there);
   await expect(other.getByTestId('workspace-changed')).toContainText(there);
   await other.getByTestId('workspace-changed-open-other').click();
   await expect(other.getByTestId('workspace-changed')).toBeHidden();

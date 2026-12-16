@@ -88,9 +88,19 @@ test.describe.serial('Cloud sign-up', () => {
     // A switch that does not settle offers a way on rather than holding the person there.
     await page.clock.fastForward(8_000);
     await expect(page.getByTestId('switch-workspace-open-console')).toBeVisible();
-    release();
+    // Taking it, the console opens in the workspace the session is still in. When the switch lands
+    // later, the console's next request is refused, and the notice offers the workspace now in use.
+    await page.getByTestId('switch-workspace-open-console').click();
     await expect(page).toHaveURL(/\/cases$/);
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Labs');
+    const switched = page.waitForResponse('**/api/security/switch-workspace');
+    release();
+    await switched;
     await page.unroute('**/api/security/switch-workspace');
+    await page.getByTestId('nav-flows').click();
+    await expect(page.getByTestId('workspace-changed')).toContainText('Duarte Labs');
+    await page.getByTestId('workspace-changed-open-other').click();
+    await expect(page.getByTestId('workspace-changed')).toBeHidden();
     await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Payments');
     await page.getByTestId('nav-flows').click();
     await page.getByTestId('select-workflow-kyc-standard').click();
