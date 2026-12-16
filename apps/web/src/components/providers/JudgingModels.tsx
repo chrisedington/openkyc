@@ -1,9 +1,9 @@
 import { Plus, X } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { useId } from 'react';
 import { MAX_JUDGE_MODELS, type TextModelProvider } from '@openkyc/core/browser';
 import { exampleId } from './model-format.ts';
 import { ModelPicker } from './ModelPicker.tsx';
-import type { JudgeRow } from './types.ts';
+import { freshJudgeKey, type JudgeRow } from './types.ts';
 import type { ModelList } from './useModelList.ts';
 
 /** The models a text-model provider asks to judge, up to three. A blank row is dropped on save. */
@@ -15,7 +15,6 @@ export function JudgingModels(props: {
   list: ModelList;
 }) {
   const { provider, rows, list } = props;
-  const added = useRef(0);
   const helpId = useId();
   const full = rows.length >= MAX_JUDGE_MODELS;
   return (
@@ -71,10 +70,7 @@ export function JudgingModels(props: {
       {!full && (
         <button
           type="button"
-          onClick={() => {
-            added.current += 1;
-            props.onChange([...rows, { key: `new-${added.current}`, value: '' }]);
-          }}
+          onClick={() => props.onChange([...rows, { key: freshJudgeKey(rows), value: '' }])}
           data-testid={`provider-judge-add-${provider}`}
           className="btn-press inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium text-brand transition-colors hover:bg-brand-soft"
         >

@@ -36,6 +36,17 @@ export interface JudgeRow {
   value: string;
 }
 
+/**
+ * A key no judge row holds yet. It is read from the rows, not from a counter, so a list that is
+ * mounted again with rows it kept never hands out a key twice.
+ */
+export function freshJudgeKey(rows: readonly JudgeRow[]): string {
+  const taken = new Set(rows.map((row) => row.key));
+  let n = rows.length + 1;
+  while (taken.has(`new-${n}`)) n += 1;
+  return `new-${n}`;
+}
+
 export const textSetting = (settings: Record<string, unknown> | undefined, key: string): string => {
   const value = settings?.[key];
   return typeof value === 'string' ? value : '';
