@@ -24,15 +24,40 @@ async function inView(page: Page, visible: boolean): Promise<void> {
   }, visible);
 }
 
+/** The workspace the browser's session is in now, whatever the tab shows. */
+async function sessionWorkspace(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    const res = await fetch('/api/security/me', { credentials: 'include' });
+    return ((await res.json()) as { tenant: { id: string } }).tenant.id;
+  });
+}
+
+/** Moves the browser's session to another workspace, as a switch in another tab does. */
+async function moveSession(page: Page, workspaceId: string): Promise<void> {
+  const status = await page.evaluate(async (organizationId) => {
+    const res = await fetch('/api/security/switch-workspace', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organizationId }),
+    });
+    return res.status;
+  }, workspaceId);
+  expect(status).toBe(200);
+}
+
 /**
  * Two tabs of one browser share its session, which works in one workspace at a time. When the other
  * tab opens another workspace, this one, still showing the first, is stopped before it changes
- * anything, keeps its page, and can move back to carry on; the other tab is then stopped in turn.
+ * anything, keeps its page, and can move back to carry on, even when the other tab moves the session
+ * again meanwhile. The other tab is then stopped in turn, and its page fills in once it moves back.
  * `page` shows `here` on the Flows page with a flow selected; `there` is another of its workspaces.
+ * It ends showing `there`.
  */
 export async function staleTabIsStopped(page: Page, here: string, there: string): Promise<void> {
   const name = page.getByTestId('workflow-name-input');
   await name.fill(`${here} KYC`);
+  // Out of view until the end, so the console's own refreshing does not pick the moment it is stopped.
   await inView(page, false);
 
   const other = await page.context().newPage();
@@ -41,6 +66,7 @@ export async function staleTabIsStopped(page: Page, here: string, there: string)
   await expect(other).toHaveURL(/\/cases$/);
   await expect(other.getByTestId('workspace-switcher')).toContainText(there);
   await inView(other, false);
+  const thereId = await sessionWorkspace(other);
 
   // Publishing from the first tab now would land in the other workspace, so it is refused.
   await page.getByTestId('publish-workflow-button').click();
@@ -52,6 +78,34 @@ export async function staleTabIsStopped(page: Page, here: string, there: string)
   await page.setViewportSize({ width: 390, height: 844 });
   await maybeShot(page, 'cloud-workspace-changed-mobile.png', { fullPage: false });
   if (desktop) await page.setViewportSize(desktop);
+
+  // Moving back lands, but the other tab moves the session again before this one hears so. The
+  // notice comes back over the same page, its edit kept; meanwhile the other choice waits.
+  let landed = () => {};
+  let answer = () => {};
+  const movedBack = new Promise<void>((resolve) => (landed = resolve));
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(
+    '**/api/security/switch-workspace',
+    async (route) => {
+      const response = await route.fetch();
+      landed();
+      await answered;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await page.getByTestId('workspace-changed-continue').click();
+  await movedBack;
+  await expect(page.getByTestId('workspace-changed-open-other')).toBeDisabled();
+  await moveSession(other, thereId);
+  const refused = page.waitForResponse((r) => r.url().endsWith('/api/security/me') && r.status() === 409);
+  answer();
+  await refused;
+  await expect(notice).toBeVisible();
+  await expect(page.getByTestId('workspace-changed-open-other')).toBeEnabled();
+  await expect(name).toHaveValue(`${here} KYC`);
+
   await page.getByTestId('workspace-changed-continue').click();
   await expect(notice).toBeHidden();
   await expect(name).toHaveValue(`${here} KYC`);
@@ -59,14 +113,23 @@ export async function staleTabIsStopped(page: Page, here: string, there: string)
   await page.getByTestId('publish-workflow-button').click();
   await expect(page.getByTestId('workflow-saved-banner')).toContainText('Published');
   await expect(page.getByTestId('workflow-unpublished')).toBeHidden();
-  await inView(page, true);
 
-  // The other tab, still showing the other workspace, is stopped in turn: choosing the workspace it
-  // shows checks with the server, which opens the notice.
-  await switchWorkspace(other, there);
+  // The other tab, still showing the other workspace, is stopped in turn when it opens a page. Once
+  // it moves back, the page it could not read fills in where it is.
+  await other.getByTestId('nav-flows').click();
   await expect(other.getByTestId('workspace-changed')).toContainText(there);
-  await other.getByTestId('workspace-changed-open-other').click();
+  await other.getByTestId('workspace-changed-continue').click();
   await expect(other.getByTestId('workspace-changed')).toBeHidden();
-  await expect(other.getByTestId('workspace-switcher')).toContainText(here);
+  await expect(other.getByTestId('select-workflow-kyc-standard')).toBeVisible();
+  await expect(other.getByTestId('workflows-load-error')).toHaveCount(0);
+  await expect(other.getByTestId('workspace-switcher')).toContainText(there);
   await other.close();
+
+  // Now the first tab is the one left behind. Choosing the workspace it shows checks with the
+  // server, and it opens the workspace the other tab chose instead.
+  await switchWorkspace(page, here);
+  await expect(notice).toContainText(here);
+  await page.getByTestId('workspace-changed-open-other').click();
+  await expect(notice).toBeHidden();
+  await expect(page.getByTestId('workspace-switcher')).toContainText(there);
 }

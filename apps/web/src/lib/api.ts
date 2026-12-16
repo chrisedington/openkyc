@@ -31,6 +31,30 @@ export function showWorkspace(id: string | null): void {
   shownWorkspace = id;
 }
 
+/** Settles when the session is back in the workspace on screen; set while the person chooses. */
+let restored: { promise: Promise<void>; settle: () => void } | null = null;
+
+function untilRestored(): Promise<void> {
+  if (!restored) {
+    let settle = () => {};
+    const promise = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    restored = { promise, settle };
+  }
+  return restored.promise;
+}
+
+/** Whether the console is waiting for the person to choose a workspace, so live views hold off. */
+export const choosingWorkspace = (): boolean => restored !== null;
+
+/** The session is back in the workspace on screen: reads held since it moved are sent again. */
+export function workspaceRestored(): void {
+  const held = restored;
+  restored = null;
+  held?.settle();
+}
+
 /** Calls `listener` whenever the server refuses a request because the workspace changed. */
 export function onWorkspaceChanged(listener: () => void): () => void {
   workspaceChangedListeners.add(listener);
@@ -40,6 +64,21 @@ export function onWorkspaceChanged(listener: () => void): () => void {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // A read refused because the session moved waits for the person's choice and is then sent again,
+  // so after "Continue" the page fills in where it is, drafts and all. A refused write is not
+  // repeated: it changed nothing, and the person does it again once they have chosen.
+  const read = (init.method ?? 'GET').toUpperCase() === 'GET';
+  if (read && restored) await restored.promise;
+  try {
+    return await send<T>(path, init);
+  } catch (error) {
+    if (!read || !(error instanceof ApiError) || error.code !== WORKSPACE_CHANGED) throw error;
+    await untilRestored();
+    return apiFetch<T>(path, init);
+  }
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   const headers = new Headers(init.headers);
   if (shownWorkspace) headers.set(WORKSPACE_HEADER, shownWorkspace);
   // FormData sets its own multipart boundary; only JSON strings need the header.

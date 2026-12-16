@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ApiError, apiFetch } from '../lib/api.ts';
+import { ApiError, apiFetch, workspaceRestored } from '../lib/api.ts';
 
 /**
  * Shown when the server refused a request because this browser moved to another workspace, in
@@ -35,6 +35,7 @@ export function WorkspaceChangedNotice({
         method: 'POST',
         body: JSON.stringify({ organizationId: workspace.id }),
       });
+      workspaceRestored();
       dialog.current?.close();
       onContinued();
     } catch (e) {
@@ -72,8 +73,10 @@ export function WorkspaceChangedNotice({
         <button
           type="button"
           onClick={() => window.location.assign('/cases')}
+          // Once moving back has started, the other choice waits: the two would race for the session.
+          disabled={busy}
           data-testid="workspace-changed-open-other"
-          className="btn-press w-full rounded-xl px-3.5 py-2 text-[13px] font-medium text-ink-700 hover:bg-ink-50 sm:w-auto"
+          className="btn-press w-full rounded-xl px-3.5 py-2 text-[13px] font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-50 sm:w-auto"
         >
           Open the other workspace
         </button>
