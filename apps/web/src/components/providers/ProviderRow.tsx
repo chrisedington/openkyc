@@ -227,6 +227,9 @@ export function ProviderRow(props: {
             )}
             {showModels && isTextModelProvider(provider) && (
               <ModelFields
+                // Switching the provider on or off reads its list afresh: a cloud server offers
+                // Ollama's list only to a workspace that has Ollama on.
+                key={enabled ? 'on' : 'off'}
                 provider={provider}
                 providerName={item.name}
                 summary={summary ?? savedSummary}
