@@ -76,6 +76,31 @@ describe('reads refused because another tab moved the session', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it('stop only the console that sent them', async () => {
+    let answer: (res: Response) => void = () => {};
+    const late = new Promise<Response>((resolve) => (answer = resolve));
+    const { fetch } = fakeFetch([() => late, refused, ok]);
+    vi.stubGlobal('fetch', fetch);
+    const notices = vi.fn();
+    api.onWorkspaceChanged(notices);
+    api.showWorkspace('ws_labs');
+    const old = api.apiFetch('/api/v1/cases/c_1');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+
+    // Another console opens before the old one's refusal arrives: the refusal is not this one's.
+    api.showWorkspace(null);
+    api.showWorkspace('ws_payments');
+    answer(refused());
+    await expect(old).rejects.toMatchObject({ code: WORKSPACE_CHANGED });
+    expect(notices).not.toHaveBeenCalled();
+
+    // A refusal of its own stops it.
+    const own = api.apiFetch('/api/v1/workflows');
+    await vi.waitFor(() => expect(notices).toHaveBeenCalledTimes(1));
+    api.workspaceRestored();
+    await expect(own).resolves.toEqual({ ok: true });
+  });
+
   it('are not held when the refusal arrives after their console closed', async () => {
     let answer: (res: Response) => void = () => {};
     const late = new Promise<Response>((resolve) => (answer = resolve));

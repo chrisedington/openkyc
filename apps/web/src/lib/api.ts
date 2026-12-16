@@ -101,7 +101,7 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
   if (read && held && !(await heldUntilChosen(request.signal))) throw notSent();
   const sentBy = consoleGeneration;
   try {
-    return await send<T>(path, request);
+    return await send<T>(path, request, sentBy);
   } catch (error) {
     const changed = error instanceof ApiError && error.code === WORKSPACE_CHANGED;
     if (!read || !changed || sentBy !== consoleGeneration) throw error;
@@ -110,7 +110,7 @@ export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> 
   }
 }
 
-async function send<T>(path: string, init: RequestInit): Promise<T> {
+async function send<T>(path: string, init: RequestInit, sentBy: number): Promise<T> {
   const headers = new Headers(init.headers);
   if (shownWorkspace) headers.set(WORKSPACE_HEADER, shownWorkspace);
   // FormData sets its own multipart boundary; only JSON strings need the header.
@@ -122,17 +122,18 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     headers,
     credentials: 'include',
   });
-  return parseResponse<T>(res.status, await res.text());
+  return parseResponse<T>(res.status, await res.text(), sentBy);
 }
 
-function parseResponse<T>(status: number, text: string): T {
+/** `sentBy` is the console that sent the request: only a refusal of its own may stop the one open now. */
+function parseResponse<T>(status: number, text: string, sentBy: number): T {
   let data: Record<string, unknown> = {};
   try {
     data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
   } catch {
     data = {};
   }
-  if (status === 409 && data['error'] === WORKSPACE_CHANGED) {
+  if (status === 409 && data['error'] === WORKSPACE_CHANGED && sentBy === consoleGeneration) {
     for (const listener of workspaceChangedListeners) listener();
   }
   if (status < 200 || status >= 300) {
@@ -154,6 +155,7 @@ export function uploadForm<T>(
   form: FormData,
   onProgress?: (fraction: number) => void,
 ): Promise<T> {
+  const sentBy = consoleGeneration;
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', path);
@@ -164,7 +166,7 @@ export function uploadForm<T>(
     });
     xhr.addEventListener('load', () => {
       try {
-        resolve(parseResponse<T>(xhr.status, xhr.responseText));
+        resolve(parseResponse<T>(xhr.status, xhr.responseText, sentBy));
       } catch (error) {
         reject(error);
       }
