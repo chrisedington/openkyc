@@ -111,9 +111,15 @@ async function anEvidenceOpenIsNotRepeated(page: Page): Promise<void> {
   await expect(openAgain).toBeVisible();
   expect(opens).toBe(1);
   await maybeShot(page, '10g5a-evidence-open-again-desktop.png', { fullPage: false });
+  const reopened = page.waitForResponse((r) => r.request().method() === 'GET' && evidenceOpen.test(r.url()));
   await openAgain.click();
-  await expect(openAgain).toBeHidden();
-  await expect(page.getByTestId('evidence-detail-1')).not.toContainText('another workspace');
+  expect((await reopened).status()).toBe(200);
+  // Opened again by hand, the source is shown in full.
+  const detail = page.getByTestId('evidence-detail-1');
+  await expect(detail).not.toContainText('Opening…');
+  await expect(detail).not.toContainText('another workspace');
+  await expect(detail.locator('dl').first()).toBeVisible();
+  await expect(openAgain).toHaveCount(0);
   expect(opens).toBe(2);
   page.off('request', count);
   await item.click();
