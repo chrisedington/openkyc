@@ -55,8 +55,10 @@ describe('reads refused because another tab moved the session', () => {
     await expect(api.apiFetch('/api/v1/cases/c_1/export', { action: true })).rejects.toMatchObject({
       code: WORKSPACE_CHANGED,
     });
-    expect(api.choosingWorkspace()).toBe(false);
+    // Neither is held, but the console waits for the person's choice all the same.
+    expect(api.choosingWorkspace()).toBe(true);
     api.workspaceRestored();
+    expect(api.choosingWorkspace()).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 

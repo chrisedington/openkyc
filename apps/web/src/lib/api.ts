@@ -80,7 +80,8 @@ const notSent = () =>
   );
 
 /** Waits for the person's choice; false when the read should not be sent at all. */
-async function heldUntilChosen(signal: AbortSignal | null | undefined): Promise<boolean> {
+/** From the first refusal until the person chooses, reads wait and live views hold off. */
+function holdReads(): Promise<boolean> {
   if (!held) {
     let settle: (resume: boolean) => void = () => {};
     const promise = new Promise<boolean>((resolve) => {
@@ -88,7 +89,11 @@ async function heldUntilChosen(signal: AbortSignal | null | undefined): Promise<
     });
     held = { promise, settle };
   }
-  return (await held.promise) && !signal?.aborted;
+  return held.promise;
+}
+
+async function heldUntilChosen(signal: AbortSignal | null | undefined): Promise<boolean> {
+  return (await holdReads()) && !signal?.aborted;
 }
 
 export async function apiFetch<T>(path: string, init: ApiInit = {}): Promise<T> {
@@ -134,6 +139,8 @@ function parseResponse<T>(status: number, text: string, sentBy: number): T {
     data = {};
   }
   if (status === 409 && data['error'] === WORKSPACE_CHANGED && sentBy === consoleGeneration) {
+    // A refused write stops the console as a refused read does.
+    void holdReads();
     for (const listener of workspaceChangedListeners) listener();
   }
   if (status < 200 || status >= 300) {
