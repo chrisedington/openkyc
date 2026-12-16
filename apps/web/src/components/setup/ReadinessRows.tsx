@@ -75,8 +75,8 @@ export function CheckAction(props: { check: CheckReadiness; canManage: boolean; 
 }
 
 /**
- * One check: what it uses and whether it answers. A check that answers takes one line; one that
- * sends cases to a person, or is off, also says why and what changes it.
+ * One check: what it uses and whether it answers. A check that answers, with nothing to improve,
+ * takes one line; any other also says why and what changes it.
  */
 export function ReadinessRow(props: {
   check: CheckReadiness;
@@ -87,7 +87,10 @@ export function ReadinessRow(props: {
 }) {
   const { check, canManage } = props;
   const { Icon, color } = STATES[check.state];
-  const detailed = !props.compact && check.state !== 'automatic';
+  // A check that answers still opens when something would improve it, such as a register on without its key.
+  const hint = canManage ? check.hint : undefined;
+  const detailed =
+    !props.compact && (check.state !== 'automatic' || check.action !== null || hint !== undefined);
   return (
     <li
       className="flex gap-3 px-4 py-3 sm:px-5"
@@ -113,9 +116,7 @@ export function ReadinessRow(props: {
         {detailed && (
           <div className="mt-1.5 space-y-2">
             <p className="max-w-2xl text-[12.5px] leading-relaxed text-ink-500">{check.reason}</p>
-            {check.hint && canManage && (
-              <p className="max-w-2xl text-[12px] leading-relaxed text-ink-500">{check.hint}</p>
-            )}
+            {hint && <p className="max-w-2xl text-[12px] leading-relaxed text-ink-500">{hint}</p>}
             <CheckAction check={check} canManage={canManage} primary={props.primary} />
           </div>
         )}
