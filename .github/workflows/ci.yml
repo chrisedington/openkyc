@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check:
     name: Check, test and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     services: &services
       postgres:
@@ -89,7 +89,7 @@ jobs:
   engines:
     # The same suite in Firefox and in WebKit, Safari's engine on iPhones and Macs.
     name: End-to-end in ${{ matrix.browser }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -136,7 +136,7 @@ jobs:
 
   image:
     name: Docker image
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     services: *services
     env:
