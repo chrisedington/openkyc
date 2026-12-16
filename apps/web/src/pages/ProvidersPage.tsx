@@ -9,6 +9,7 @@ import { ReadinessSummary } from '../components/setup/ReadinessSummary.tsx';
 import type { ProviderSave, ProvidersResponse } from '../components/providers/types.ts';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
+import { useWindowFocus } from '../lib/use-window-focus.ts';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProvidersResponse };
 
@@ -59,17 +60,30 @@ function Skeleton() {
   );
 }
 
+const readProviders = () => apiFetch<ProvidersResponse>('/api/v1/providers');
+
 export function ProvidersPage({ me }: { me: MePayload }) {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const canManage = isAdminRole(me.user.role);
 
   const refresh = useCallback(
     () =>
-      apiFetch<ProvidersResponse>('/api/v1/providers').then(
+      readProviders().then(
         (data) => setLoad({ status: 'ready', data }),
         () => setLoad({ status: 'error' }),
       ),
     [],
+  );
+  // Another admin, or this one in another tab, may change the providers while this page is open.
+  // Read them again on coming back; a read that fails then keeps what is shown, and edits not yet
+  // saved stay in their rows.
+  useWindowFocus(
+    useCallback(() => {
+      readProviders().then(
+        (data) => setLoad({ status: 'ready', data }),
+        () => undefined,
+      );
+    }, []),
   );
   // Policies, to warn where a change of models leaves one short of the judges it asks for. Without
   // them the page still works; it only cannot warn.
@@ -134,7 +148,7 @@ export function ProvidersPage({ me }: { me: MePayload }) {
       )}
       {load.status === 'ready' && (
         <>
-          <ReadinessSummary checks={load.data.readiness} />
+          <ReadinessSummary checks={load.data.readiness} canManage={canManage} />
           <Sections
             data={load.data}
             policies={policies}

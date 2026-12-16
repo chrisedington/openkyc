@@ -1,8 +1,17 @@
 import type { CheckReadiness } from '@openkyc/core/browser';
 import { ReadinessRow } from './ReadinessRows.tsx';
 
-/** One line per check: what it uses now, and whether it answers or sends cases to a person. */
-export function ReadinessSummary({ checks }: { checks: readonly CheckReadiness[] }) {
+/**
+ * One line per check: what it uses now, and whether it answers or sends cases to a person. An admin
+ * also sees what the server needs, such as a database to download; the providers to change are below.
+ */
+export function ReadinessSummary({
+  checks,
+  canManage,
+}: {
+  checks: readonly CheckReadiness[];
+  canManage: boolean;
+}) {
   return (
     <section
       className="space-y-2"
@@ -19,7 +28,7 @@ export function ReadinessSummary({ checks }: { checks: readonly CheckReadiness[]
       </div>
       <ul className="surface-card divide-y divide-border overflow-hidden">
         {checks.map((check) => (
-          <ReadinessRow key={check.id} check={check} canManage={false} compact />
+          <ReadinessRow key={check.id} check={check} canManage={canManage} compact />
         ))}
       </ul>
     </section>

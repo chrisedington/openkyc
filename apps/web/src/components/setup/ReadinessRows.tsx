@@ -130,6 +130,11 @@ export function ReadinessRow(props: {
             <StateChip check={check} />
           </span>
         </div>
+        {props.compact && hint && (
+          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink-500">
+            <WithCommands text={hint} />
+          </p>
+        )}
         {detailed && (
           <div className="mt-1.5 space-y-2">
             <p className="max-w-2xl text-[12.5px] leading-relaxed text-ink-500">{check.reason}</p>
