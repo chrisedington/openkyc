@@ -8,7 +8,7 @@ import {
   type SubjectListPage,
   type SubjectType,
 } from '@openkyc/core/browser';
-import type { MePayload } from '../components/AppShell.tsx';
+import { hasPassword, type MePayload } from '../components/AppShell.tsx';
 import { EraseSubjectForm } from '../components/EraseSubject.tsx';
 import { SearchField } from '../components/SearchField.tsx';
 import { apiFetch } from '../lib/api.ts';
@@ -41,7 +41,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
   const [lastErased, setLastErased] = useState<(EraseSubjectResponse & { name: string }) | null>(null);
   const [identityConfirmed, setIdentityConfirmed] = useState(me.security.stepUpActive);
   const canErase = isAdminRole(me.user.role);
-  const hasPassword = me.security.methods.some((m) => m.providerId === 'credential');
+  const withPassword = hasPassword(me);
 
   const fetchPage = useCallback(
     (cursor?: string) => {
@@ -250,7 +250,7 @@ export function SubjectsDirectoryPage({ kind, me }: { kind: SubjectType; me: MeP
                         <EraseSubjectForm
                           subject={s}
                           identityConfirmed={identityConfirmed}
-                          hasPassword={hasPassword}
+                          hasPassword={withPassword}
                           onIdentityChange={setIdentityConfirmed}
                           onCancel={() => setErasingId(null)}
                           onErased={(erased) => {
