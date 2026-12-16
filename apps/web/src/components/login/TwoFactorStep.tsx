@@ -33,8 +33,9 @@ export function TwoFactorStep({
     try {
       // While the browser holds a session, Better Auth checks the code against that session, not
       // this sign-in, and would spend a recovery code on it. Another tab may have signed in since,
-      // so nothing is sent until that tab's session is gone.
-      const { data: held, error: lookup } = await authClient.getSession();
+      // so nothing is sent until that tab's session is gone. The lookup only reads: a refresh would
+      // write a session cookie, which could land over one another tab has just set.
+      const { data: held, error: lookup } = await authClient.getSession({ query: { disableRefresh: true } });
       if (lookup || held?.session) {
         onError(lookup ? NOT_CHECKED : ALREADY_SIGNED_IN);
         return;

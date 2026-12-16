@@ -209,22 +209,26 @@ test.describe.serial('Cloud sign-up', () => {
     expect(checks).toBe(1);
 
     // Nor is it sent when the browser's session cannot be looked up first.
-    await page.route('**/api/auth/get-session', (route) =>
+    await page.route('**/api/auth/get-session**', (route) =>
       route.fulfill({ status: 503, json: { message: 'Unavailable' } }),
     );
     await page.getByTestId('totp-submit-button').click();
     await expect(page.getByTestId('login-error')).toContainText('could not be checked');
     expect(checks).toBe(1);
-    await page.unroute('**/api/auth/get-session');
+    await page.unroute('**/api/auth/get-session**');
 
     // Once another tab has signed the browser in, the code is not sent: it would be checked
     // against that session instead, and a recovery code spent on it.
-    await page.route('**/api/auth/get-session', (route) =>
-      route.fulfill({ json: { session: { id: 'ses_other' }, user: { id: 'usr_other' } } }),
-    );
+    let lookup = '';
+    await page.route('**/api/auth/get-session**', (route) => {
+      lookup = route.request().url();
+      return route.fulfill({ json: { session: { id: 'ses_other' }, user: { id: 'usr_other' } } });
+    });
     await page.getByTestId('totp-submit-button').click();
     await expect(page.getByTestId('login-error')).toContainText('Another tab signed this browser in');
     expect(checks).toBe(1);
+    // The lookup only reads, so it writes no session cookie over the one another tab set.
+    expect(new URL(lookup).searchParams.get('disableRefresh')).toBe('true');
     await maybeShot(page, 'login-second-step-already-signed-in.png', { fullPage: false });
     await context.close();
   });
