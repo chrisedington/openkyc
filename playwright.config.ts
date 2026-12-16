@@ -26,7 +26,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: EXTERNAL_BASE_URL ?? `http://127.0.0.1:${E2E_PORT}`,
-    trace: 'on-first-retry',
+    // Retries are off, so a trace is kept for every failed test: its network log shows where a page stalled.
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [e2eBrowserProject()],
