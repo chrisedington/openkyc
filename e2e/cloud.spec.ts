@@ -111,6 +111,9 @@ test.describe.serial('Cloud sign-up', () => {
       await route.continue();
     });
     await page.clock.install();
+    // Time stands still until the test moves it, so a slow browser cannot pass the eight seconds
+    // after which the page offers a way on, before the test has looked for the held message.
+    await page.clock.pauseAt(Date.now() + 1_000);
     await switchTo('Duarte Payments');
     await page.getByTestId('leave-guard-leave').click();
     await expect(page.getByTestId('switch-workspace')).toBeVisible();
@@ -118,6 +121,7 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page.getByTestId('switch-workspace-held')).toBeVisible();
     // A switch that does not settle offers a way on rather than holding the person there.
     await page.clock.fastForward(8_000);
+    await page.clock.resume();
     await expect(page.getByTestId('switch-workspace-open-console')).toBeVisible();
     release();
     await expect(page).toHaveURL(/\/cases$/);
