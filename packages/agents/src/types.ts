@@ -8,6 +8,7 @@ import type {
   ScreeningAdapter,
 } from '@openkyc/adapters';
 import type {
+  AddressProofReading,
   AgentRecommendation,
   BusinessProfile,
   CheckResult,
@@ -86,6 +87,8 @@ export interface CaseInvestigationInput {
   documents: SubmittedDocumentInput[];
   /** Produced by the server from the selfie capture and the document; absent when nothing ran. */
   faceVerification?: FaceVerification;
+  /** What the worker read from a PDF proof of address; absent for a photo or when none was sent. */
+  addressProof?: AddressProofReading;
   questionnaire?: {
     template: QuestionnaireTemplate;
     answers: QuestionnaireAnswers;

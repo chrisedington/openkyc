@@ -45,7 +45,14 @@ export const CHECK_REASON_CODES = {
     'The portrait compared with the selfie is on a different photo from the document data that was verified.',
 
   PROOF_OF_ADDRESS_NOT_READ:
-    'OpenKYC does not read proof of address documents yet, so a person checks the name, address and date.',
+    'The proof of address was not read automatically, for example because it is a photo or a PDF without text, so a person checks the name, address and date.',
+  PROOF_OF_ADDRESS_NAME_NOT_FOUND: "The proof of address does not state the applicant's name.",
+  PROOF_OF_ADDRESS_ADDRESS_NOT_FOUND:
+    "The proof of address does not state the address the business sent, next to the applicant's name.",
+  PROOF_OF_ADDRESS_NO_DECLARED_ADDRESS:
+    'The business sent no address with the case, so the address on the proof of address was not compared.',
+  PROOF_OF_ADDRESS_TOO_OLD: 'The newest date on the proof of address is older than the policy allows.',
+  PROOF_OF_ADDRESS_DATE_NOT_FOUND: 'No date up to the day it was sent was found on the proof of address.',
 
   POSSIBLE_SANCTIONS_MATCH: 'A screened name may match an entry on a sanctions list.',
   POSSIBLE_PEP_MATCH: 'A screened name may match a politically exposed person.',

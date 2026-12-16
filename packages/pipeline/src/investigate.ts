@@ -3,6 +3,7 @@ import type { StorageAdapter } from '@openkyc/adapters';
 import { runCaseInvestigation } from '@openkyc/agents';
 import { applyCaseTransition, cases, withTenant, type DbRuntime } from '@openkyc/db';
 import { buildTenantAdapters, type PipelineOptions } from './adapters.ts';
+import { readAddressProof } from './address-proof.ts';
 import { verifyFaces } from './face-verification.ts';
 import { loadInvestigationInput } from './load-input.ts';
 import { persistInvestigation } from './persist.ts';
@@ -41,7 +42,16 @@ export async function investigateCase(
   const faceVerification = loaded.faceInputs
     ? await verifyFaces(runtime, storage, loaded.dek, tenantId, loaded.faceInputs)
     : undefined;
-  const output = await runCaseInvestigation({ ...loaded.input, faceVerification }, prepared.adapters);
+  const addressProof = loaded.addressProofFile
+    ? await readAddressProof(runtime, storage, loaded.dek, tenantId, loaded.addressProofFile, {
+        person: loaded.input.person,
+        maxAgeDays: loaded.input.policy.proofOfAddressMaxAgeDays,
+      })
+    : undefined;
+  const output = await runCaseInvestigation(
+    { ...loaded.input, faceVerification, addressProof },
+    prepared.adapters,
+  );
 
   return withTenant(runtime.db, tenantId, async (tx) => {
     const [locked] = await tx
