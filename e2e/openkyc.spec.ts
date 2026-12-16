@@ -18,7 +18,7 @@ import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
 import { integrationMetadata, seeTheProperties } from './case-properties.ts';
 import { declineAConfirmedMatch, declineWithAReason } from './decline-reason.ts';
-import { everyConsolePageIsAccessible } from './console-accessibility.ts';
+import { SCAN_TIMEOUT_MS, everyConsolePageIsAccessible } from './console-accessibility.ts';
 import { countsFollowTheWorkWithoutReload } from './live-counts.ts';
 import { writeNotes } from './notes.ts';
 import { traceSelfie } from './selfie-trace.ts';
@@ -489,6 +489,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
   test('11. Every page of the console passes the WCAG scan, at desktop and phone widths', async ({
     page,
   }) => {
+    test.setTimeout(SCAN_TIMEOUT_MS);
     await signIn(page);
     await everyConsolePageIsAccessible(page);
   });
