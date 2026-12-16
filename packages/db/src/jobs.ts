@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import type { OpenKycDb, TenantTx } from './client.ts';
 import { FINISHED_JOB_STATUSES, JOB_LEASE_MS, jobMove, type JobStatus } from './job-lifecycle.ts';
 import { jobs } from './schema-ops.ts';
@@ -27,6 +27,13 @@ export interface EnqueueJobInput {
 /** A job that will still run, or is running: enqueueing it again under its key is a no-op. */
 const IN_FLIGHT: JobStatus[] = ['queued', 'running'];
 
+/**
+ * The queue keeps time by the database's clock, which it claims by (`run_at <= NOW()`). A due time or
+ * lease from a server whose clock ran ahead would leave a job waiting until the database caught up.
+ */
+const dbNow = sql`now()`;
+const dbNowPlus = (ms: number): SQL => sql`now() + make_interval(secs => ${ms / 1000})`;
+
 export async function enqueueJob(dbOrTx: OpenKycDb | TenantTx, input: EnqueueJobInput): Promise<string> {
   if (input.idempotencyKey) {
     const existing = await dbOrTx
@@ -48,7 +55,7 @@ export async function enqueueJob(dbOrTx: OpenKycDb | TenantTx, input: EnqueueJob
     idempotencyKey: input.idempotencyKey ?? null,
     payload: input.payload ?? {},
     status: 'queued',
-    runAt: input.runAt ?? new Date(),
+    runAt: input.runAt ?? dbNow,
     maxAttempts: input.maxAttempts ?? 5,
   });
   return id;
@@ -65,7 +72,7 @@ export async function cancelCaseTimers(dbOrTx: OpenKycDb | TenantTx, caseId: str
   const cancel = jobMove('cancel');
   await dbOrTx
     .update(jobs)
-    .set({ status: cancel.to, completedAt: new Date() })
+    .set({ status: cancel.to, completedAt: dbNow })
     .where(
       and(eq(jobs.caseId, caseId), inArray(jobs.type, timerTypes), inArray(jobs.status, [...cancel.from])),
     );
@@ -170,7 +177,7 @@ export async function completeJob(db: OpenKycDb, job: Pick<ClaimedJob, 'id' | 'w
   const succeed = jobMove('succeed');
   const done = await db
     .update(jobs)
-    .set({ status: succeed.to, completedAt: new Date(), lastError: null })
+    .set({ status: succeed.to, completedAt: dbNow, lastError: null })
     .where(heldBy(job, succeed.from))
     .returning({ id: jobs.id });
   return done.length > 0;
@@ -183,7 +190,7 @@ async function settleFailure(
   job: FailingJob,
   errorMessage: string,
   move: 'error' | 'stall',
-  lapsedBefore?: Date,
+  lapsedBefore?: SQL,
 ): Promise<JobStatus | null> {
   const retry = job.attempts < job.maxAttempts;
   const { from, to } = jobMove(move, retry);
@@ -192,9 +199,9 @@ async function settleFailure(
     .update(jobs)
     .set({
       status: to,
-      runAt: retry ? new Date(Date.now() + backoffSec * 1000) : undefined,
+      runAt: retry ? dbNowPlus(backoffSec * 1000) : undefined,
       lastError: errorMessage.slice(0, 1000),
-      completedAt: retry ? null : new Date(),
+      completedAt: retry ? null : dbNow,
     })
     .where(and(heldBy(job, from), lapsedBefore ? lt(jobs.lockedAt, lapsedBefore) : undefined))
     .returning({ id: jobs.id });
@@ -215,7 +222,7 @@ export async function renewJobLease(
 ): Promise<boolean> {
   const renewed = await db
     .update(jobs)
-    .set({ lockedAt: new Date() })
+    .set({ lockedAt: dbNow })
     .where(heldBy(job, ['running']))
     .returning({ id: jobs.id });
   return renewed.length > 0;
@@ -230,11 +237,8 @@ export const STALLED_JOB_ERROR = 'The worker stopped before this job finished.';
  * A job that takes its worker down every time therefore ends, rather than holding its idempotency key
  * for good.
  */
-export async function releaseStalledJobs(
-  db: OpenKycDb,
-  now = new Date(),
-): Promise<{ requeued: number; failed: number }> {
-  const lapsedBefore = new Date(now.getTime() - JOB_LEASE_MS);
+export async function releaseStalledJobs(db: OpenKycDb): Promise<{ requeued: number; failed: number }> {
+  const lapsedBefore = dbNowPlus(-JOB_LEASE_MS);
   const stalled = await db
     .select({ id: jobs.id, workerId: jobs.lockedBy, attempts: jobs.attempts, maxAttempts: jobs.maxAttempts })
     .from(jobs)
