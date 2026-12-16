@@ -63,4 +63,5 @@ What becomes easier, what becomes harder, what we give up.
 | [0035](0035-console-names-its-workspace.md) | The console names the workspace it shows on every request | Accepted |
 | [0036](0036-second-factor-without-a-password.md) | People without a password can use an authenticator app, and the operator can take it away | Accepted |
 | [0037](0037-ip-location-on-the-server.md) | Applicants' IP addresses are placed on the server, with DB-IP's free databases | Accepted |
+| [0038](0038-setup-checklist-warns-never-blocks.md) | A workspace's setup checklist warns, never blocks, and reads the investigation's own rules | Accepted |
 | [0039](0039-case-properties-from-metadata.md) | A case's properties are its metadata, shown by what each value looks like | Accepted |
