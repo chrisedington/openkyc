@@ -68,7 +68,7 @@ Didit's decision lists `id_verifications`, `poa_verifications` and so on, each w
 | --- | --- |
 | `NAME_MISMATCH_WITH_PROVIDED` | `NAME_MISMATCH` (also `DATE_OF_BIRTH_MISMATCH`, `ID_NUMBER_MISMATCH`, `ISSUING_COUNTRY_MISMATCH`) |
 | `POOR_DOCUMENT_QUALITY` | `DOCUMENT_PHOTO_QUALITY_POOR` |
-| `ADDRESS_MISMATCH_WITH_PROVIDED` | `PROOF_OF_ADDRESS_NOT_READ`: a person checks proof of address in this release. |
+| `ADDRESS_MISMATCH_WITH_PROVIDED` | `PROOF_OF_ADDRESS_ADDRESS_NOT_FOUND` (also `PROOF_OF_ADDRESS_NAME_NOT_FOUND`, `PROOF_OF_ADDRESS_TOO_OLD`, `PROOF_OF_ADDRESS_DATE_NOT_FOUND`, and `PROOF_OF_ADDRESS_NO_DECLARED_ADDRESS` when you sent no address). A photo or a scanned PDF gives `PROOF_OF_ADDRESS_NOT_READ`. |
 
 The full list is `CHECK_REASON_CODES` in `packages/core/src/reason-codes.ts`.
 
@@ -111,5 +111,5 @@ OpenKYC signs the raw body as sent, so there is no JSON canonicalising to match.
 
 - **It runs on your servers.** Document reading, face matching and liveness run in your container. Nothing is sent to a verification vendor unless you configure a screening or registry provider.
 - **Built-in liveness is a guided head turn.** No lab has tested it against presentation attacks, as Didit's passive liveness has been. A pass counts towards automatic approval by default; read the limitations in [self-hosting](self-hosting.md#limitations), and turn off `trustBuiltInLiveness` to have a person confirm every selfie.
-- **Proof of address is checked by a person.** Didit reads and matches it automatically.
+- **Proof of address is read from PDFs with text only.** The worker matches a PDF's name, address and date against the `person.address` you send. A photo or a scanned PDF goes to a person; Didit reads those too.
 - **No ongoing monitoring.** Screening runs once, when the case is investigated. Didit's ongoing AML monitoring has no equivalent yet: to screen someone again, create a new case.

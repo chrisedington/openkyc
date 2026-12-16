@@ -1,6 +1,6 @@
 # 0011. Verification results come from the server; liveness is a guided head turn
 
-Status: accepted
+Status: accepted; the proof of address part is superseded by [0040](0040-proof-of-address-pdfs-read-in-the-worker.md)
 Date: 2026-12-14
 
 ## Context

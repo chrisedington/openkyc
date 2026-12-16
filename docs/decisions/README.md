@@ -36,7 +36,7 @@ What becomes easier, what becomes harder, what we give up.
 | [0008](0008-workflows-questionnaires-and-decision-models.md) | Workflows, questionnaires, and hybrid decision-model agents | Accepted |
 | [0009](0009-application-layer-tenant-isolation.md) | Tenant isolation in the application, without row-level security | Accepted |
 | [0010](0010-server-side-face-checks.md) | Face checks and document reading on the server with pinned open models | Accepted |
-| [0011](0011-verification-results-come-from-the-server.md) | Verification results come from the server; liveness is a guided head turn | Accepted |
+| [0011](0011-verification-results-come-from-the-server.md) | Verification results come from the server; liveness is a guided head turn | Accepted; proof of address PDFs superseded by 0040 |
 | [0012](0012-check-reason-codes.md) | Every check result carries stable reason codes, part of the public API | Accepted |
 | [0013](0013-decisions-from-the-business-system.md) | A person in the business's own system may decide a queued case through the API, when the policy allows it | Accepted |
 | [0014](0014-audit-chains.md) | Each case has its own audit chain, written under a lock and ordered by a sequence | Accepted |
@@ -65,3 +65,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0037](0037-ip-location-on-the-server.md) | Applicants' IP addresses are placed on the server, with DB-IP's free databases | Accepted |
 | [0038](0038-setup-checklist-warns-never-blocks.md) | A workspace's setup checklist warns, never blocks, and reads the investigation's own rules | Accepted |
 | [0039](0039-case-properties-from-metadata.md) | A case's properties are its metadata, shown by what each value looks like | Accepted |
+| [0040](0040-proof-of-address-pdfs-read-in-the-worker.md) | Proof of address PDFs are read in the worker | Accepted |

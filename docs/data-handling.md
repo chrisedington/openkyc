@@ -27,6 +27,7 @@ Collect what the tenant's policy requires and nothing more. Each field and docum
 - Operators choose the model provider and are responsible for its data terms. Local models are supported for operators who need data to stay in-house.
 - The text model writes the reviewer summary from the checks' results. A model set to judge (Jev, or a text model a provider lists to judge) receives what each judgment needs: names, birth years and nationalities for screening hits; the name read from a document and the declared name, which fields failed or differ from the application by name, and whether a document number was read (never a document number, birth date or other value from it, which are compared without a model); company names, declared activity and website text; news titles and snippets. When several models judge, each one receives all of it ([ADR 0028](decisions/0028-decision-models-answer-together.md)).
 - Traces store references to evidence, not copies of images.
+- The text of a PDF proof of address is read in the worker, compared with the applicant's name and address, and dropped. It is not stored, logged or given to a model; the check keeps whether each was found, the newest date and its age ([ADR 0040](decisions/0040-proof-of-address-pdfs-read-in-the-worker.md)).
 
 ### Retention and deletion
 
