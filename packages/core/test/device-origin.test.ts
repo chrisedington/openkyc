@@ -66,18 +66,19 @@ describe('measuring how far an address is from a country', () => {
 
   it('is none when the address is in that country, whichever way the country is written', () => {
     expect(distanceToCountryKm(perth, 'AU')).toBe(0);
-    expect(distanceToCountryKm(perth, 'aus')).toBe(0);
+    expect(distanceToCountryKm(perth, 'au')).toBe(0);
     expect(distanceToCountryKm({ countryCode: 'GB' }, 'UK')).toBe(0);
   });
 
   it('measures from the address to the middle of another country', () => {
-    expect(distanceToCountryKm(perth, 'GBR')).toBeGreaterThan(14_000);
+    expect(distanceToCountryKm(perth, 'GB')).toBeGreaterThan(14_000);
     // An older report has only the address's country, so its middle stands in for the point.
     expect(distanceToCountryKm({ countryCode: 'US' }, 'GB')).toBeGreaterThan(6_000);
   });
 
-  it('is unknown when either country is not one it has a middle for', () => {
+  it('is unknown when either country is not one it has a middle for, or is written in alpha-3', () => {
     expect(distanceToCountryKm(perth, 'UTO')).toBeNull();
+    expect(distanceToCountryKm(perth, 'GBR')).toBeNull();
     expect(distanceToCountryKm(perth, undefined)).toBeNull();
     expect(distanceToCountryKm({ countryCode: 'BR' }, 'GB')).toBeNull();
   });

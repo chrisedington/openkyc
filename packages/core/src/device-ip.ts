@@ -145,30 +145,30 @@ export function haversineDistanceKm(
 
 type Point = { lat: number; lon: number };
 
-/** Keyed by alpha-2. A document's zone names its country in alpha-3, so each also has that code. */
-const COUNTRIES: Record<string, Point & { alpha3: string }> = {
-  GB: { alpha3: 'GBR', lat: 54.0, lon: -2.0 },
-  US: { alpha3: 'USA', lat: 39.8, lon: -98.5 },
-  NL: { alpha3: 'NLD', lat: 52.1, lon: 5.3 },
-  DE: { alpha3: 'DEU', lat: 51.2, lon: 10.4 },
-  FR: { alpha3: 'FRA', lat: 46.2, lon: 2.2 },
-  ES: { alpha3: 'ESP', lat: 40.4, lon: -3.7 },
-  IE: { alpha3: 'IRL', lat: 53.4, lon: -8.2 },
-  CA: { alpha3: 'CAN', lat: 56.1, lon: -106.3 },
-  AU: { alpha3: 'AUS', lat: -25.3, lon: 133.8 },
-  SG: { alpha3: 'SGP', lat: 1.35, lon: 103.8 },
-  ZA: { alpha3: 'ZAF', lat: -30.6, lon: 22.9 },
-  NG: { alpha3: 'NGA', lat: 9.1, lon: 8.7 },
-  CH: { alpha3: 'CHE', lat: 46.8, lon: 8.2 },
+// A document's zone names its country in alpha-3, which is deliberately not matched here: a
+// document from another country than the connection would raise a finding on every case of a
+// person living abroad, and whether it should is not yet decided.
+const COUNTRIES: Record<string, Point> = {
+  GB: { lat: 54.0, lon: -2.0 },
+  US: { lat: 39.8, lon: -98.5 },
+  NL: { lat: 52.1, lon: 5.3 },
+  DE: { lat: 51.2, lon: 10.4 },
+  FR: { lat: 46.2, lon: 2.2 },
+  ES: { lat: 40.4, lon: -3.7 },
+  IE: { lat: 53.4, lon: -8.2 },
+  CA: { lat: 56.1, lon: -106.3 },
+  AU: { lat: -25.3, lon: 133.8 },
+  SG: { lat: 1.35, lon: 103.8 },
+  ZA: { lat: -30.6, lon: 22.9 },
+  NG: { lat: 9.1, lon: 8.7 },
+  CH: { lat: 46.8, lon: 8.2 },
 };
 
-/** The alpha-2 code for a country written as alpha-2, alpha-3 or the common UK, if it is listed. */
+/** The alpha-2 code for a listed country, written as alpha-2 or the common UK. */
 function listedCountry(code: string | undefined): string | null {
   if (!code) return null;
-  const upper = code.toUpperCase();
-  if (upper === 'UK') return 'GB';
-  if (upper in COUNTRIES) return upper;
-  return Object.keys(COUNTRIES).find((key) => COUNTRIES[key]?.alpha3 === upper) ?? null;
+  const upper = code.toUpperCase() === 'UK' ? 'GB' : code.toUpperCase();
+  return upper in COUNTRIES ? upper : null;
 }
 
 /**

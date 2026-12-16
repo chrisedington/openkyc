@@ -155,7 +155,7 @@ describe('placing the applicant’s address', () => {
       ipAddress: '203.0.113.9',
       userAgent: SAFARI_ON_IOS,
       addressCountry: 'ZA',
-      documentCountry: 'GBR',
+      documentCountry: 'GB',
     });
     expect(report.distanceToAddressKm).toBe(0);
     expect(report.distanceToDocumentKm).toBeGreaterThan(9000);
