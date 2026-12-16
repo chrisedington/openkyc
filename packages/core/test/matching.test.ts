@@ -38,6 +38,22 @@ it('keeps Latin saltillo and apostrophe name separators equivalent', () => {
   ).toBeGreaterThanOrEqual(0.78);
 });
 
+it('does not match two companies through a legal form written in another script', () => {
+  expect(scoreWatchlistCandidate({ name: 'ООО Specimen' }, { name: 'ООО Example' }).score).toBeLessThan(0.78);
+  expect(scoreWatchlistCandidate({ name: 'ООО Образец' }, { name: 'ООО Пример' }).score).toBeLessThan(0.78);
+});
+
+it('matches a company with or without its legal form in another script', () => {
+  expect(scoreWatchlistCandidate({ name: 'Образец' }, { name: 'ООО «Образец»' }).score).toBe(1);
+  expect(scoreWatchlistCandidate({ name: 'Specimen' }, { name: 'ООО Specimen' }).score).toBe(1);
+});
+
+it('matches a name that mixes scripts to a list entry giving the name in both', () => {
+  expect(
+    scoreWatchlistCandidate({ name: 'Образец Holding' }, { name: 'Obrazets Образец' }).score,
+  ).toBeGreaterThanOrEqual(0.78);
+});
+
 it('does not match unrelated Arabic names through a shared number', () => {
   expect(
     scoreWatchlistCandidate({ name: 'شركة النور ١٢٣' }, { name: 'مؤسسة السلام ١٢٣' }).score,

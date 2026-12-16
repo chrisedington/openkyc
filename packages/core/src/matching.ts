@@ -1,4 +1,34 @@
 import { sameCountry } from './countries.ts';
+
+// Legal forms written in other scripts, dropped as the Latin ones are: two companies are not alike
+// because both are limited companies. JavaScript's \b only sees ASCII letters, so these go by token.
+const OTHER_SCRIPT_LEGAL_FORMS = new Set([
+  // Russia, Belarus, Kazakhstan, Ukraine
+  'ооо',
+  'оао',
+  'зао',
+  'пао',
+  'ао',
+  'нао',
+  'одо',
+  'тоо',
+  'тов',
+  'пат',
+  'прат',
+  'ип',
+  // Bulgaria, Serbia, North Macedonia
+  'оод',
+  'еоод',
+  'ад',
+  'еад',
+  'доо',
+  'дооел',
+  // Greece
+  'αε',
+  'επε',
+  'ικε',
+]);
+
 export function normalizeEntityName(raw: string): string {
   return raw
     .normalize('NFD')
@@ -11,7 +41,10 @@ export function normalizeEntityName(raw: string): string {
     )
     .replace(/[^\p{L}\p{M}\p{N}\s]+/gu, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .split(' ')
+    .filter((token) => !OTHER_SCRIPT_LEGAL_FORMS.has(token))
+    .join(' ');
 }
 
 export function jaroWinklerSimilarity(aRaw: string, bRaw: string): number {
