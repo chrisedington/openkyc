@@ -20,7 +20,7 @@ type SubjectFilter = '' | 'person' | 'business';
 
 export function CasesPage({ me }: { me: MePayload }) {
   const [params, setParams] = useSearchParams();
-  const readiness = useReadiness();
+  const { checks: readiness, refresh: refreshReadiness } = useReadiness();
   const canManage = isAdminRole(me.user.role);
   const queue = params.get('queue') ?? '';
   // One person's or business's cases, opened from the directory. The URL carries the id, never the name.
@@ -30,6 +30,11 @@ export function CasesPage({ me }: { me: MePayload }) {
   const search = useDebouncedValue(query.trim(), 250);
   const [typeFilter, setTypeFilter] = useState<SubjectFilter>('');
   const [modalOpen, setModalOpen] = useState(false);
+  // The dialog warns from the workspace's setup as it is now, not as it was when the page opened.
+  const openNewCase = () => {
+    refreshReadiness();
+    setModalOpen(true);
+  };
   const searchRef = useRef<HTMLInputElement>(null);
 
   const fetchPage = useCallback(
@@ -99,7 +104,7 @@ export function CasesPage({ me }: { me: MePayload }) {
         </div>
         <button
           type="button"
-          onClick={() => setModalOpen(true)}
+          onClick={openNewCase}
           data-testid="new-case-button"
           className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
         >
@@ -215,7 +220,7 @@ export function CasesPage({ me }: { me: MePayload }) {
                 <p className="mx-auto mt-1 max-w-md text-[13px] text-ink-500">{copy.emptyAbout}</p>
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
+                  onClick={openNewCase}
                   data-testid="empty-new-case-button"
                   className="btn-press mt-4 inline-flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
                 >
