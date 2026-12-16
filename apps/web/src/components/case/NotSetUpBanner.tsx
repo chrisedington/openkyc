@@ -1,9 +1,16 @@
 import { ArrowRight, PlugZap } from 'lucide-react';
 import { Link } from 'react-router';
+import type { CheckKind } from '@openkyc/core';
 import type { CheckRow } from './types.ts';
 
+interface NotSetUpCopy {
+  text: string;
+  to: string;
+  label: string;
+}
+
 /** What a check that found no source says, and where an admin sets one up. */
-const NOT_SET_UP: Record<string, { text: string; to: string; label: string }> = {
+const NOT_SET_UP = {
   sanctions_pep: {
     text: 'Screening did not run: no screening source was set up when this case was checked.',
     to: '/lists',
@@ -19,7 +26,8 @@ const NOT_SET_UP: Record<string, { text: string; to: string; label: string }> = 
     to: '/providers#provider-gdelt-media',
     label: 'Turn on a news source',
   },
-};
+} satisfies Partial<Record<CheckKind, NotSetUpCopy>>;
+const NOT_SET_UP_BY_KIND: ReadonlyMap<string, NotSetUpCopy> = new Map(Object.entries(NOT_SET_UP));
 
 /**
  * Names the checks on this case that did not run because nothing was set up for them, from the
@@ -27,7 +35,7 @@ const NOT_SET_UP: Record<string, { text: string; to: string; label: string }> = 
  */
 export function NotSetUpBanner({ checks, canManage }: { checks: readonly CheckRow[]; canManage: boolean }) {
   const notRun = checks.flatMap((check) => {
-    const copy = NOT_SET_UP[check.kind];
+    const copy = NOT_SET_UP_BY_KIND.get(check.kind);
     return copy && check.reasonCodes.includes('PROVIDER_NOT_CONFIGURED')
       ? [{ kind: check.kind, ...copy }]
       : [];
@@ -59,9 +67,9 @@ export function NotSetUpBanner({ checks, canManage }: { checks: readonly CheckRo
           ))}
         </ul>
         <p className="text-[12.5px] text-ink-600">
-          A person needs to do {notRun.length === 1 ? 'this check' : 'these checks'} by hand on this case. A
+          {notRun.length === 1 ? 'This check was' : 'These checks were'} left to a person on this case. A
           source set up now is used for cases checked from then on.
-          {!canManage && ' Ask an admin of this workspace to set one up.'}
+          {!canManage && ' An admin of this workspace sets up sources.'}
         </p>
       </div>
     </section>
