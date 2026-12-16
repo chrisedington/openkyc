@@ -295,6 +295,20 @@ describe('saving a provider', () => {
       keyPage: { url: 'https://www.opensanctions.org/account/' },
     });
     expect(await readinessFor(l.reviewer)).toEqual(await readinessFor(l.admin));
+
+    // A self-hosted yente needs no key, and its address stays with the admins.
+    const yente = 'https://yente.internal.example.com';
+    await save(l.admin, {
+      family: 'screening',
+      provider: 'opensanctions',
+      enabled: true,
+      settings: { baseUrl: yente },
+    });
+    expect(await screening(l.reviewer)).toMatchObject({ state: 'automatic' });
+    const seenBy = async (cookie: string) =>
+      (await t.request('/api/v1/providers', withAuth({ cookie }))).text();
+    expect(await seenBy(l.admin)).toContain('yente.internal');
+    expect(await seenBy(l.reviewer)).not.toContain('yente.internal');
   });
 
   it('takes credentials only as one API key with something in it', async () => {

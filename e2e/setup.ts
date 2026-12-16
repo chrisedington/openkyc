@@ -1,4 +1,7 @@
 import { expect, type Page } from '@playwright/test';
+// The checklist's own function, to show what a production server, with no sample data, would say.
+import { assessReadiness } from '../packages/core/src/readiness.ts';
+import type { ModelPlan } from '../packages/core/src/providers.ts';
 import { expectAccessible } from './accessibility.ts';
 import { maybeShot } from './helpers.ts';
 
@@ -75,10 +78,96 @@ export async function expectSetupBeforeScreening(page: Page): Promise<void> {
   await expect(page.getByTestId('provider-switch-opensanctions')).toBeDisabled();
   await maybeShot(page, '01d-providers-summary-desktop.png', { fullPage: false });
 
+  await registerWithoutItsKey(page);
+  await asInProduction(page);
+
   // From the card, the screening action leads to the lists page.
   await casesWithReadiness(page);
   await page.getByTestId('setup-check-action-screening').click();
   await expect(page).toHaveURL(/\/lists$/);
+}
+
+/** Companies House turned on without a key is not asked, and a register that answers still says so. */
+async function registerWithoutItsKey(page: Page): Promise<void> {
+  const companiesHouse = (enabled: boolean) =>
+    page.request.put('/api/v1/providers', {
+      data: { family: 'registry', provider: 'uk-companies-house', enabled, settings: {} },
+    });
+  expect((await companiesHouse(true)).ok()).toBe(true);
+  try {
+    await casesWithReadiness(page);
+    await expect(page.getByTestId('setup-check-registries')).toHaveAttribute('data-state', 'automatic');
+    await expect(page.getByTestId('setup-check-registries')).toContainText(
+      'UK Companies House is on but has no API key, so it is not asked.',
+    );
+    await expect(page.getByTestId('setup-check-action-registries')).toHaveAttribute(
+      'href',
+      '/providers#provider-uk-companies-house',
+    );
+    await expect(page.getByTestId('setup-check-key-registries')).toHaveAttribute(
+      'href',
+      'https://developer.company-information.service.gov.uk/manage-applications',
+    );
+    await page.getByTestId('setup-check-action-registries').click();
+    await expect(page.getByTestId('provider-uk-companies-house')).toBeInViewport();
+  } finally {
+    expect((await companiesHouse(false)).ok()).toBe(true);
+  }
+}
+
+interface ProvidersBody {
+  configured: Array<{
+    family: string;
+    provider: string;
+    enabled: boolean;
+    hasCredentials: boolean;
+    settings: Record<string, unknown>;
+  }>;
+  models: ModelPlan;
+  sanctionsIndexCount: number;
+  readiness: unknown;
+}
+
+/**
+ * The e2e server runs in development, where sample registers and news answer. A production server
+ * has neither until someone turns a source on: its card sends business cases' registers and the news
+ * search to a person, and the New verification dialog warns of both for a business.
+ */
+async function asInProduction(page: Page): Promise<void> {
+  await page.route('**/api/v1/providers', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as ProvidersBody;
+    body.readiness = assessReadiness({
+      providers: body.configured.map((row) => ({ ...row, hasKey: row.hasCredentials })),
+      listEntries: body.sanctionsIndexCount,
+      models: body.models,
+      fixtures: false,
+      deploymentMode: 'self_hosted',
+    });
+    await route.fulfill({ response, json: body });
+  });
+  try {
+    await casesWithReadiness(page);
+    for (const id of ['registries', 'news']) {
+      await expect(page.getByTestId(`setup-check-${id}`)).toHaveAttribute('data-state', 'person');
+    }
+    await expect(page.getByTestId('setup-check-action-registries')).toHaveText(/Turn on a register/);
+    await expect(page.getByTestId('setup-check-action-news')).toHaveText(/Turn on GDELT/);
+    await expectAccessible(page, 'setup card (production)', CARD);
+    await maybeShot(page, '01e-setup-card-production-desktop.png');
+
+    await page.getByTestId('new-case-button').click();
+    await page.getByTestId('choose-kyb').click();
+    await expect(page.getByTestId('new-case-setup-warning-registries')).toContainText(
+      'No company register is on',
+    );
+    await expect(page.getByTestId('new-case-setup-warning-screening')).toBeVisible();
+    await expectAccessible(page, 'new case warning (business)', '[data-testid="new-case-setup-warning"]');
+    await maybeShot(page, '01f-new-case-warning-business-desktop.png', { fullPage: false });
+    await page.getByTestId('cancel-new-case-button').click();
+  } finally {
+    await page.unroute('**/api/v1/providers');
+  }
 }
 
 /** Once a list is imported, screening has a source: the card and the warning go. */
