@@ -65,15 +65,21 @@ function ProtectedApp() {
     [],
   );
 
+  // Read again after a change in Settings. Only a session or a membership that has gone takes the
+  // page away: a refusal because the browser changed hands is the notice's to handle, and a read
+  // that fails for another reason leaves the page, and the change it confirms, as they are.
   const refreshMe = useCallback(async () => {
     try {
-      const data = await apiFetch<MePayload>('/api/security/me');
-      setMe(data);
-    } catch {
-      setMe(null);
-      setNeedsSetup(await instanceNeedsSetup());
-    } finally {
-      setChecked(true);
+      setMe(await apiFetch<MePayload>('/api/security/me'));
+    } catch (e: unknown) {
+      if (!(e instanceof ApiError)) return;
+      if (e.code === 'no_workspace') {
+        setMe(null);
+        setNoWorkspace(true);
+      } else if (e.status === 401) {
+        setMe(null);
+        setNeedsSetup(await instanceNeedsSetup());
+      }
     }
   }, []);
 

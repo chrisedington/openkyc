@@ -160,6 +160,29 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(menu).not.toContainText('Duarte');
     await page.keyboard.press('Escape');
 
+    // After a change in Settings, the page reads who is signed in. Refused because the browser has
+    // changed hands, that read leaves the page to the notice, not to the sign-in page.
+    await page.goto('/settings');
+    // Loaded first, so the refusal below is for the read after the change, not for the page's own.
+    await expect(page.getByTestId('step-up-confirm-button')).toBeEnabled();
+    await page.route(
+      '**/api/security/me',
+      (route) =>
+        route.fulfill({
+          status: 409,
+          json: { error: 'account_changed', message: 'Someone else signed in to this browser.' },
+        }),
+      { times: 1 },
+    );
+    await page.getByTestId('step-up-confirm-button').click();
+    await expect(page.getByTestId('account-changed')).toBeVisible();
+    await expect(page).toHaveURL(/\/settings$/);
+    // Opened again, the console is whoever is signed in now: here, still Kofi.
+    await page.getByTestId('account-changed-reload').click();
+    await expect(page).toHaveURL(/\/cases$/);
+    await expect(page.getByTestId('account-changed')).toBeHidden();
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Mensah Remit');
+
     // In another tab of the same browser, someone else signs in. Nothing on Kofi's page is theirs:
     // its next request is refused, and the page can only open again for whoever is signed in now.
     const other = await context.newPage();
