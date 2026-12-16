@@ -23,6 +23,13 @@ const WIDTHS = [
   { name: 'phone', width: 390, height: 844 },
 ];
 
+/**
+ * Time for the whole scan: a sign-in, then up to five seconds for each page, the two cases
+ * included, at each width. It grows with the pages, so adding one cannot push the scan past a
+ * fixed limit; a page that hangs still fails on its own wait.
+ */
+export const SCAN_TIMEOUT_MS = 15_000 + (PAGES.length + 2) * WIDTHS.length * 5_000;
+
 const scan = async (page: Page, path: string) => {
   await page.goto(path);
   await page.waitForLoadState('networkidle');
