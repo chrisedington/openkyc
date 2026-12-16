@@ -1,5 +1,5 @@
-import { AlertCircle, ArrowRight, Braces, RotateCcw, RotateCw, ScrollText } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Braces, RotateCcw, ScrollText } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { isAdminRole, PolicyConfigSchema, type PolicyConfig } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
@@ -11,6 +11,8 @@ import { PolicyRules } from '../components/policy/PolicyRules.tsx';
 import type { ProvidersResponse } from '../components/providers/types.ts';
 import { apiFetch } from '../lib/api.ts';
 import { useDrafts } from '../lib/use-drafts.ts';
+import { useSavedList } from '../lib/use-saved-list.ts';
+import { SavedListState } from '../components/SavedListState.tsx';
 
 interface PolicyRow {
   id: string;
@@ -21,30 +23,15 @@ interface PolicyRow {
   config: PolicyConfig;
 }
 
-type Load = { status: 'loading' } | { status: 'failed' } | { status: 'ready' };
+const pickPolicies = (response: { policies: PolicyRow[] }) => response.policies;
 
 /** The workspace's policies, each edited as a draft and published as a new version. */
 export function PoliciesPage({ me }: { me: MePayload }) {
-  const [list, setList] = useState<PolicyRow[]>([]);
-  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const { list, setList, load, reload } = useSavedList('/api/v1/policies', pickPolicies);
   // Fields hold their text as typed; a new key remounts them after a discard or a publish.
   const [resets, setResets] = useState(0);
   const { busy, notice, publish } = usePublish();
   const canEdit = isAdminRole(me.user.role);
-
-  const fetchList = useCallback(
-    () =>
-      apiFetch<{ policies: PolicyRow[] }>('/api/v1/policies')
-        .then((res) => {
-          setList(res.policies);
-          setLoad({ status: 'ready' });
-        })
-        .catch(() => setLoad({ status: 'failed' })),
-    [],
-  );
-  useEffect(() => {
-    void fetchList();
-  }, [fetchList]);
 
   // How many models can judge, for the rule that asks for two or more, as the investigation counts
   // them: a model set up that cannot be asked counts as none. Read again when the page comes back into
@@ -111,44 +98,18 @@ export function PoliciesPage({ me }: { me: MePayload }) {
         cases keep the one they started with.
       </p>
 
-      {load.status === 'failed' && (
-        <div
-          role="alert"
-          data-testid="policies-load-error"
-          className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-declined-soft px-4 py-3 text-[13px] text-declined"
-        >
-          <span className="flex items-center gap-2">
-            <AlertCircle size={14} /> Policies could not be loaded.
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setLoad({ status: 'loading' });
-              void fetchList();
-            }}
-            data-testid="policies-retry"
-            className="btn-press flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-800"
-          >
-            <RotateCw size={13} /> Try again
-          </button>
-        </div>
-      )}
+      <div className="mt-6">
+        <SavedListState load={load} what="Policies" testId="policies" onRetry={() => void reload()} />
+      </div>
 
-      {load.status === 'loading' && (
-        <div aria-busy className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
-          <div className="surface-card h-32 animate-pulse" />
-          <div className="surface-card h-96 animate-pulse" />
-        </div>
-      )}
-
-      {load.status === 'ready' && list.length === 0 && (
+      {load === 'ready' && list.length === 0 && (
         <p className="surface-card mt-6 p-6 text-[13px] text-ink-500" data-testid="policies-empty">
           This workspace has no policies yet. Each new workspace gets one for people and one for businesses;
           publish one through the API to start again.
         </p>
       )}
 
-      {load.status === 'ready' && list.length > 0 && (
+      {load === 'ready' && list.length > 0 && (
         <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
           <div className="surface-card space-y-1.5 self-start p-3">
             {list.map((p) => (

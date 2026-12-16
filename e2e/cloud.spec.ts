@@ -85,8 +85,47 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page.getByRole('heading', { name: 'Create another workspace' })).toBeVisible();
     await expect(page.getByTestId('new-workspace-your-name')).toHaveCount(0);
     await nameWorkspace(page, 'Duarte Labs');
-    await page.getByTestId('workspace-switcher').click();
-    await expect(page.getByTestId('workspace-menu')).toContainText('Duarte Payments');
+
+    // Switching leaves the page: an edit not yet published asks first, as a link does, and the other
+    // workspace then opens afresh, with nothing from this one on screen.
+    await page.goto('/flows');
+    const name = page.getByTestId('workflow-name-input');
+    await page.getByTestId('select-workflow-kyc-standard').click();
+    await name.fill('Duarte Labs KYC');
+    const switchTo = async (workspace: string) => {
+      await page.getByTestId('workspace-switcher').click();
+      await page
+        .getByTestId('workspace-menu')
+        .getByRole('button', { name: new RegExp(workspace) })
+        .click();
+    };
+    await switchTo('Duarte Payments');
+    await page.getByTestId('leave-guard-stay').click();
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Labs');
+    await expect(name).toHaveValue('Duarte Labs KYC');
+    // Back while the switch is under way waits for it, so the console never names one workspace
+    // while the session is in the other.
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    await page.route('**/api/security/switch-workspace', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.clock.install();
+    await switchTo('Duarte Payments');
+    await page.getByTestId('leave-guard-leave').click();
+    await expect(page.getByTestId('switch-workspace')).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(page.getByTestId('switch-workspace-held')).toBeVisible();
+    // A switch that does not settle offers a way on rather than holding the person there.
+    await page.clock.fastForward(8_000);
+    await expect(page.getByTestId('switch-workspace-open-console')).toBeVisible();
+    release();
+    await expect(page).toHaveURL(/\/cases$/);
+    await page.unroute('**/api/security/switch-workspace');
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Payments');
+    await page.getByTestId('nav-flows').click();
+    await page.getByTestId('select-workflow-kyc-standard').click();
+    await expect(name).not.toHaveValue('Duarte Labs KYC');
   });
 
   test('someone who signs in with no workspace is offered one, and sees only their own', async ({
