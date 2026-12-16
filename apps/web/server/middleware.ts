@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import type { Context, MiddlewareHandler } from 'hono';
 import { hashSecret, type ApiScope, type TenantRole } from '@openkyc/core';
-import { apiKeys, members, sessions, stepUpConfirmations, type DbRuntime } from '@openkyc/db';
+import { apiKeys, members, sessions, stepUpConfirmations, type DbRuntime, type OpenKycDb } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
 
@@ -334,9 +334,12 @@ async function resolveSession(
   };
 }
 
-/** True when the signed-in person confirmed their identity in the last five minutes. */
-export async function hasRecentStepUp(runtime: DbRuntime, authCtx: SessionAuth): Promise<boolean> {
-  const [recent] = await runtime.db
+/** True when the signed-in person confirmed their identity in this session in the last five minutes. */
+export async function hasRecentStepUp(
+  db: OpenKycDb,
+  authCtx: { userId: string; sessionId: string },
+): Promise<boolean> {
+  const [recent] = await db
     .select({ id: stepUpConfirmations.id })
     .from(stepUpConfirmations)
     .where(
@@ -398,7 +401,7 @@ export function createGuard(runtime: DbRuntime, auth: OpenKycAuth) {
       if (rule.roles && !rule.roles.includes(session.role)) {
         return c.json({ error: 'forbidden', message: 'Your role does not allow this action.' }, 403);
       }
-      if (rule.stepUp && !(await hasRecentStepUp(runtime, session))) {
+      if (rule.stepUp && !(await hasRecentStepUp(runtime.db, session))) {
         return c.json({ error: 'step_up_required', message: 'Confirm it is you to continue.' }, 403);
       }
       c.set('auth', session);

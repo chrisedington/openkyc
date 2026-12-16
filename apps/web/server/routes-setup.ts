@@ -243,7 +243,7 @@ export function registerSetupAndSecurityRoutes(
           .from(accounts)
           .where(eq(accounts.userId, authCtx.userId))
       : [];
-    const stepUpActive = await hasRecentStepUp(runtime, authCtx);
+    const stepUpActive = await hasRecentStepUp(runtime.db, authCtx);
 
     return c.json({
       user: {
