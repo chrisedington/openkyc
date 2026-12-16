@@ -173,7 +173,9 @@ function parseResponse<T>(status: number, text: string, sentBy: number): T {
     data = {};
   }
   const change = status === 409 && typeof data['error'] === 'string' ? CHANGES[data['error']] : undefined;
-  if (change && sentBy === consoleGeneration) {
+  // Only a console holds reads for the person's choice. A page outside one, such as the form that
+  // names a new workspace, handles the refusal itself: nothing there would ever release a hold.
+  if (change && sentBy === consoleGeneration && shownConsole) {
     // A refused write stops the console as a refused read does.
     void holdReads();
     for (const listener of sessionChangedListeners) listener(change);

@@ -220,4 +220,19 @@ describe('requests refused because someone else signed in on the browser', () =>
     await Promise.resolve();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('hold nothing on a page outside the console, which handles the refusal itself', async () => {
+    // As on the form that names a new workspace, whose own check finds the account has changed.
+    const { fetch } = fakeFetch([someoneElse, ok]);
+    vi.stubGlobal('fetch', fetch);
+    const notices = vi.fn();
+    api.onSessionChanged(notices);
+    await expect(api.apiFetch('/api/signup/workspace', { method: 'POST', body: '{}' })).rejects.toMatchObject(
+      { code: ACCOUNT_CHANGED },
+    );
+    expect(notices).not.toHaveBeenCalled();
+    expect(api.choosingWorkspace()).toBe(false);
+    // The page reads the account now signed in, and the read goes at once.
+    await expect(api.apiFetch('/api/signup/context')).resolves.toEqual({ ok: true });
+  });
 });
