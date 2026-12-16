@@ -216,6 +216,17 @@ function signUpFromEnv(
 }
 
 /**
+ * How a sign-in code reaches the person: by email; in the server log, where development and tests
+ * show it; or not at all, on a production server with no mail server, whose log never shows one.
+ */
+export type CodeDelivery = 'email' | 'log' | 'none';
+
+export function codeDelivery(config: ServerConfig): CodeDelivery {
+  if (!(config.mail instanceof LogMailAdapter)) return 'email';
+  return config.mail.showsMessages ? 'log' : 'none';
+}
+
+/**
  * The ways someone invited to a workspace can prove they own the invited address. With neither, an
  * invitation could never be accepted, so none is sent.
  */
@@ -224,10 +235,10 @@ export function inviteeSignIn(config: ServerConfig): {
   google: boolean;
   emailed: boolean;
 } {
-  const emailed = !(config.mail instanceof LogMailAdapter);
+  const delivery = codeDelivery(config);
   return {
-    emailed,
-    emailCode: emailed || (config.mail instanceof LogMailAdapter && config.mail.showsMessages),
+    emailed: delivery === 'email',
+    emailCode: delivery !== 'none',
     google: Boolean(config.googleClientId && config.googleClientSecret),
   };
 }

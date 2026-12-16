@@ -54,6 +54,31 @@ test.describe.serial('Cloud sign-up', () => {
     await nameWorkspace(page, 'Duarte Payments', 'Inês Duarte');
     await maybeShot(page, 'cloud-first-cases.png', { fullPage: false });
 
+    // She has no password: a sensitive change points her to confirming with the sign-in she just made.
+    await page.goto('/settings?tab=workspace');
+    await page.getByTestId('workspace-privacy-url').fill('https://duarte-payments.example/privacy');
+    await page.getByTestId('workspace-save').click();
+    await expect(page.getByTestId('step-up-confirm-button')).toBeFocused();
+    await page.getByTestId('step-up-confirm-button').click();
+    await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
+    await page.getByTestId('workspace-save').click();
+    await expect(page.getByTestId('workspace-saved')).toBeVisible();
+    // When the five minutes run out, a refused save brings the confirmation back and puts her on it.
+    await page.route('**/api/v1/workspace', (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'step_up_required', message: 'Confirm it is you to continue.' }),
+          })
+        : route.continue(),
+    );
+    await page.getByTestId('workspace-privacy-url').fill('https://duarte-payments.example/privacy-policy');
+    await page.getByTestId('workspace-save').click();
+    await expect(page.getByTestId('step-up-unlocked')).toBeHidden();
+    await expect(page.getByTestId('step-up-confirm-button')).toBeFocused();
+    await page.unroute('**/api/v1/workspace');
+
     // Another starts from the switcher, opens in its place, and both stay on the switcher.
     await page.getByTestId('workspace-switcher').click();
     await page.getByTestId('new-workspace-link').click();
@@ -86,6 +111,9 @@ test.describe.serial('Cloud sign-up', () => {
       await route.continue();
     });
     await page.clock.install();
+    // Time stands still until the test moves it, so a slow browser cannot pass the eight seconds
+    // after which the page offers a way on, before the test has looked for the held message.
+    await page.clock.pauseAt(Date.now() + 1_000);
     await switchTo('Duarte Payments');
     await page.getByTestId('leave-guard-leave').click();
     await expect(page.getByTestId('switch-workspace')).toBeVisible();
@@ -93,6 +121,7 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page.getByTestId('switch-workspace-held')).toBeVisible();
     // A switch that does not settle offers a way on rather than holding the person there.
     await page.clock.fastForward(8_000);
+    await page.clock.resume();
     await expect(page.getByTestId('switch-workspace-open-console')).toBeVisible();
     release();
     await expect(page).toHaveURL(/\/cases$/);
@@ -122,5 +151,24 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(menu).toContainText('Mensah Remit');
     await expect(menu).not.toContainText('Duarte');
     await context.close();
+  });
+
+  test('a server that cannot deliver sign-in codes says so, and opens on the password', async ({ page }) => {
+    // As a production server with no mail server answers: its log never shows a code either.
+    await page.route('**/api/setup/status', async (route) => {
+      const response = await route.fetch();
+      const status = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({
+        response,
+        json: { ...status, claimed: true, codeDelivery: 'none', passwordLoginEnabled: true },
+      });
+    });
+    await page.goto('/login');
+    await expect(page.getByTestId('login-password-input')).toBeVisible();
+    await page.getByTestId('tab-email-code').click();
+    await expect(page.getByTestId('login-no-codes')).toContainText('no mail server is set up');
+    await expect(page.getByTestId('login-no-codes')).toContainText('Sign in with your password');
+    await expect(page.getByTestId('login-email-input')).toHaveCount(0);
+    await maybeShot(page, 'login-no-codes.png', { fullPage: false });
   });
 });

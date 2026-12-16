@@ -9,7 +9,8 @@ export interface SetupStatus {
   registrationMode: string;
   passwordLoginEnabled: boolean;
   googleEnabled: boolean;
-  mailTransport: string;
+  /** How a sign-in code reaches the person: by email, in the server log (development), or not at all. */
+  codeDelivery: 'email' | 'log' | 'none';
   /** Cloud mode with registration open: anyone may create an account and a workspace. */
   signUpOpen?: boolean;
 }

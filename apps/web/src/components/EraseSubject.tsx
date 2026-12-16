@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { EraseSubjectResponse, SubjectListItem } from '@openkyc/core/browser';
-import { ApiError, apiFetch, authClient, confirmIdentity } from '../lib/api.ts';
+import { ApiError, apiFetch, confirmIdentity } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
+import { SignInAgainButton } from './SignInAgainButton.tsx';
 
 /**
  * The inline form that erases a person's or business's data. It says what goes and what stays
@@ -29,7 +30,6 @@ export function EraseSubjectForm({
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; signInAgain: boolean } | null>(null);
-  const navigate = useNavigate();
   const askPassword = !identityConfirmed && hasPassword;
   const ready = reason.trim().length >= 3 && (!askPassword || password.length > 0);
 
@@ -172,17 +172,10 @@ export function EraseSubjectForm({
         <div className="flex flex-wrap items-center gap-3" role="alert" data-testid="erase-error">
           <p className="text-[13px] text-declined">{error.message}</p>
           {error.signInAgain && (
-            <button
-              type="button"
-              onClick={async () => {
-                await authClient.signOut();
-                navigate('/login');
-              }}
-              data-testid="erase-sign-in-again"
+            <SignInAgainButton
+              testId="erase-sign-in-again"
               className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white"
-            >
-              Sign in again
-            </button>
+            />
           )}
         </div>
       )}
