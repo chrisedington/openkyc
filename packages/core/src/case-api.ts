@@ -24,7 +24,10 @@ export const CaseMetadataSchema = z
     z.union([z.string().max(500), z.number(), z.boolean(), z.null()]),
   )
   .refine((value) => Object.keys(value).length <= 50, 'At most 50 keys.')
-  .refine((value) => JSON.stringify(value).length <= 8192, 'At most 8 KB in all.');
+  .refine(
+    (value) => new TextEncoder().encode(JSON.stringify(value)).byteLength <= 8192,
+    'At most 8 KB in all.',
+  );
 export type CaseMetadata = z.infer<typeof CaseMetadataSchema>;
 
 // Crockford base32 without I, L, O and U: easy to read aloud and to type from a screenshot.

@@ -39,5 +39,7 @@ describe('case API helpers', () => {
     expect(CaseMetadataSchema.safeParse(keys(51, 1)).success).toBe(false);
     expect(CaseMetadataSchema.safeParse(keys(16, 'x'.repeat(500))).success).toBe(true);
     expect(CaseMetadataSchema.safeParse(keys(17, 'x'.repeat(500))).success).toBe(false);
+    // 8 KB means bytes: 16 values of 500 three-byte characters are about 24 KB.
+    expect(CaseMetadataSchema.safeParse(keys(16, '漢'.repeat(500))).success).toBe(false);
   });
 });
