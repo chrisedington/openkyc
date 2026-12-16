@@ -24,6 +24,7 @@ const input = (over: Partial<ReadinessInput> = {}): ReadinessInput => {
     models: planModels(providers),
     fixtures: false,
     deploymentMode: 'self_hosted',
+    ipLocation: 'DB-IP Lite 2026-12',
     ...over,
   };
 };
@@ -217,6 +218,14 @@ describe('the setup checklist', () => {
     // A self-hosted server needs its reading models, so it does not say there is nothing to set up.
     expect(readinessOf(selfHosted, 'documents')?.reason).not.toContain('nothing to set up');
     expect(readinessOf(selfHosted, 'device')?.reason).toContain('There is nothing to set up.');
+    expect(readinessOf(selfHosted, 'device')?.source).toBe(
+      'Built-in checks and DB-IP Lite 2026-12, on this server',
+    );
+    // A server without the IP database still runs the device check, and says what it leaves out.
+    const noDatabase = readinessOf(assessReadiness(input({ ipLocation: null })), 'device');
+    expect(noDatabase).toMatchObject({ state: 'automatic', source: 'Built-in checks, on this server' });
+    expect(noDatabase?.hint).toContain('pnpm ip-data:fetch, then restart the server');
+    expect(noDatabase?.reason).not.toContain('nothing to set up');
     // What the workspace sets up stays the workspace's, in the cloud too.
     expect(readinessOf(cloud, 'screening')).toMatchObject({ operator: false, action: { page: 'lists' } });
   });

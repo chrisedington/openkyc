@@ -143,6 +143,7 @@ async function asInProduction(page: Page): Promise<void> {
       models: body.models,
       fixtures: false,
       deploymentMode: 'self_hosted',
+      ipLocation: null,
     });
     await route.fulfill({ response, json: body });
   });

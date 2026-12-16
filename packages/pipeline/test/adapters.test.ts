@@ -256,6 +256,7 @@ describe('the setup checklist and the investigation', () => {
           models: planModels(setups),
           fixtures,
           deploymentMode: 'self_hosted',
+          ipLocation: null,
         });
         const automatic = (id: 'screening' | 'registries' | 'news') =>
           readinessOf(readiness, id)?.state === 'automatic';

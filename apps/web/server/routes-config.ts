@@ -20,6 +20,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
+import { sharedIpLocator } from '@openkyc/adapters';
 import { apiKeyOf, readCredentials } from '@openkyc/pipeline';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
@@ -122,6 +123,7 @@ export function registerConfigRoutes(
         models,
         fixtures: config.pipeline.allowFixtures,
         deploymentMode: config.deploymentMode,
+        ipLocation: sharedIpLocator().open(),
       }),
     });
   });

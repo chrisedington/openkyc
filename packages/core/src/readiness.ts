@@ -63,6 +63,8 @@ export interface ReadinessInput {
   /** Development's stand-in registry and news data, as the investigation's options allow it. */
   fixtures: boolean;
   deploymentMode: DeploymentMode;
+  /** The IP location database's edition, such as DB-IP Lite 2026-12, or null when none is installed. */
+  ipLocation: string | null;
 }
 
 const plural = (n: number, one: string, many: string) =>
@@ -300,9 +302,15 @@ export function assessReadiness(input: ReadinessInput): CheckReadiness[] {
     serverCheck(cloud, {
       id: 'device',
       label: 'Device and network',
-      source: 'Built-in checks',
-      reason:
-        'The browser, the device and the network address are checked for automation, private networks and reuse across cases.',
+      source: input.ipLocation ? `Built-in checks and ${input.ipLocation}` : 'Built-in checks',
+      reason: input.ipLocation
+        ? 'The browser, the device and the network address are checked for automation, private networks and reuse across cases, and the address is placed on a map. Nothing is sent to another service.'
+        : 'The browser, the device and the network address are checked for automation, private networks and reuse across cases.',
+      ...(input.ipLocation
+        ? {}
+        : {
+            hint: "Without an IP location database, the network address is not placed and its distance from the applicant's country is not measured. Run pnpm ip-data:fetch, then restart the server.",
+          }),
     }),
     serverCheck(cloud, {
       id: 'documents',
