@@ -1,0 +1,45 @@
+import { useCallback, useRef, useState } from 'react';
+import type { TextModelList, TextModelOption } from '@openkyc/core/browser';
+import { apiFetch, ApiError } from '../../lib/api.ts';
+
+export type ModelListState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; models: TextModelOption[] }
+  | { status: 'error'; message: string };
+
+export interface ModelList {
+  state: ModelListState;
+  /** Reads the list the first time something needs it; later calls change nothing. */
+  load: () => void;
+  /** Reads it again after it failed. */
+  retry: () => void;
+}
+
+/**
+ * The models one provider offers, read when a picker is first used or the recommended setup is
+ * filled in, and shared by every picker in the row.
+ */
+export function useModelList(provider: string, providerLabel: string): ModelList {
+  const [state, setState] = useState<ModelListState>({ status: 'idle' });
+  const asked = useRef(false);
+  const read = useCallback(() => {
+    asked.current = true;
+    setState({ status: 'loading' });
+    apiFetch<TextModelList>(`/api/v1/providers/${encodeURIComponent(provider)}/models`).then(
+      (list) => setState({ status: 'ready', models: list.models }),
+      (error: unknown) =>
+        setState({
+          status: 'error',
+          message:
+            error instanceof ApiError && error.status === 502
+              ? error.message
+              : `${providerLabel}'s list of models did not load. Type a model id instead.`,
+        }),
+    );
+  }, [provider, providerLabel]);
+  const load = useCallback(() => {
+    if (!asked.current) read();
+  }, [read]);
+  return { state, load, retry: read };
+}
