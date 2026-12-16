@@ -5,6 +5,7 @@ import {
   evaluatePolicy,
   evaluateQuestionnaire,
   evaluateWorkflowBranches,
+  sessionOrigin,
   validateRecommendationCitations,
   type AgentRecommendation,
   type CheckKind,
@@ -154,7 +155,7 @@ export async function runCaseInvestigation(
       status: devStatus,
       detail:
         deviceIpReport.warnings.length === 0
-          ? `${deviceIpReport.browser} on ${deviceIpReport.os} · clean network`
+          ? `${deviceIpReport.browser} on ${deviceIpReport.os} · ${sessionOrigin(deviceIpReport)}`
           : (deviceIpReport.warnings[0] ?? 'Network signal flagged'),
       evidenceIds: [devEv.id],
       riskPoints: deviceIpReport.riskPoints,

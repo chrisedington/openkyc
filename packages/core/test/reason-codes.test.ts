@@ -107,7 +107,6 @@ describe('device and IP reason codes', () => {
       distanceToAddressKm: 2000,
       duplicateFingerprintCaseIds: ['case_other'],
       duplicateIpCaseIds: ['case_a', 'case_b', 'case_c'],
-      ipLookupFailed: true,
     });
     expect(deviceIpReasonCodes(report)).toEqual([
       'IP_VPN_OR_PROXY',
@@ -117,9 +116,8 @@ describe('device and IP reason codes', () => {
       'IP_FAR_FROM_ADDRESS',
       'DEVICE_SEEN_ON_OTHER_CASES',
       'IP_SEEN_ON_OTHER_CASES',
-      'PROVIDER_UNREACHABLE',
     ]);
-    expect(report.warnings).toHaveLength(8);
+    expect(report.warnings).toHaveLength(7);
   });
 
   it('still gives a code for a warning only another adapter understands', () => {

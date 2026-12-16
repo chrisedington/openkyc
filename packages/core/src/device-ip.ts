@@ -25,13 +25,41 @@ export const DeviceIpSnapshotSchema = z.object({
   distanceToAddressKm: z.number().nullable().default(null),
   duplicateFingerprintCaseIds: z.array(z.string()).default([]),
   duplicateIpCaseIds: z.array(z.string()).default([]),
-  /** A configured IP lookup service did not answer, so VPN and location checks did not run. */
-  ipLookupFailed: z.boolean().optional(),
+  /** Whether the address was placed: absent on reports taken before addresses were looked up. */
+  locationStatus: z.enum(['found', 'not_found', 'private', 'unavailable']).optional(),
+  /** The database that placed it, which a page showing the place must credit. */
+  locationSource: z.string().optional(),
   riskPoints: z.number().min(0).max(100).default(0),
   warnings: z.array(z.string()).default([]),
   capturedAt: z.string(),
 });
 export type DeviceIpSnapshot = z.infer<typeof DeviceIpSnapshotSchema>;
+
+/** Where an address was placed, kept from the first lookup so a later run agrees with it. */
+export type DeviceIpPlace = Pick<
+  DeviceIpSnapshot,
+  | 'countryCode'
+  | 'region'
+  | 'city'
+  | 'latitude'
+  | 'longitude'
+  | 'asn'
+  | 'isp'
+  | 'locationStatus'
+  | 'locationSource'
+>;
+
+export function placeOf(report: DeviceIpSnapshot): DeviceIpPlace {
+  const { countryCode, region, city, latitude, longitude, asn, isp, locationStatus, locationSource } = report;
+  return { countryCode, region, city, latitude, longitude, asn, isp, locationStatus, locationSource };
+}
+
+/** Networks run by hosting companies, where a person applying from home or a phone rarely is. */
+const DATA_CENTRE_NETWORK =
+  /\b(amazon|google cloud|google llc|digitalocean|hetzner|ovh|linode|akamai connected cloud|vultr|choopa|contabo|scaleway|oracle cloud)\b/i;
+
+export const isDataCentreNetwork = (network: string | undefined): boolean =>
+  network !== undefined && DATA_CENTRE_NETWORK.test(network);
 
 export function parseUserAgent(ua: string): {
   browser: string;
@@ -187,13 +215,23 @@ const DEVICE_IP_RULES: ReadonlyArray<{
     applies: (s) => !s.isPrivateIp && s.duplicateIpCaseIds.length >= 3,
     warning: (s) => `Public IP seen across ${s.duplicateIpCaseIds.length} other cases.`,
   },
-  {
-    code: 'PROVIDER_UNREACHABLE',
-    riskPoints: 0,
-    applies: (s) => s.ipLookupFailed === true,
-    warning: () => 'The IP lookup service did not answer, so VPN and location checks did not run.',
-  },
 ];
+
+/** Where a session came from, in the few words a check's one-line summary has room for. */
+export function sessionOrigin(report: DeviceIpSnapshot): string {
+  switch (report.locationStatus) {
+    case 'found': {
+      const where = [report.city, report.countryCode].filter(Boolean).join(', ');
+      return where ? `IP in ${where}` : 'IP located';
+    }
+    case 'private':
+      return 'private network';
+    case 'not_found':
+      return 'IP not in the location database';
+    default:
+      return 'IP not located';
+  }
+}
 
 export function evaluateDeviceIpRisk(snapshot: DeviceIpSignals): DeviceIpSnapshot {
   const found = DEVICE_IP_RULES.filter((rule) => rule.applies(snapshot));

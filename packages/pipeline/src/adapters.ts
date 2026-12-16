@@ -161,15 +161,13 @@ export async function buildTenantAdapters(
       ? new ConsensusDecisionAdapter(judges)
       : (onlyJudge ?? new DeterministicDecisionAdapter());
 
-  const deviceCfg = enabled.find((c) => c.family === 'device_ip');
   return {
     registries,
     screening,
     media,
     decisionModel,
     llm,
-    deviceIp: new BuiltinDeviceIpAdapter({
-      geoLookupUrl: deviceCfg ? stringSetting(deviceCfg.settings, 'geoLookupUrl') : undefined,
-    }),
+    // The address was placed when the applicant submitted; the investigation reuses that place.
+    deviceIp: new BuiltinDeviceIpAdapter(),
   };
 }

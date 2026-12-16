@@ -1,6 +1,7 @@
 import type {
   DecisionModelAdapter,
   DeviceIpAdapter,
+  DeviceIpInput,
   MediaSearchAdapter,
   ModelAdapter,
   RegistryAdapter,
@@ -89,15 +90,8 @@ export interface CaseInvestigationInput {
     template: QuestionnaireTemplate;
     answers: QuestionnaireAnswers;
   };
-  deviceIpInput?: {
-    ipAddress: string;
-    userAgent: string;
-    fingerprintHash?: string;
-    timezone?: string;
-    language?: string;
-    duplicateFingerprintCaseIds?: string[];
-    duplicateIpCaseIds?: string[];
-  };
+  /** The document and address countries come from the case, not from the stored report. */
+  deviceIpInput?: Omit<DeviceIpInput, 'documentCountry' | 'addressCountry'>;
   websiteHtmlOverride?: string;
   policy: PolicyConfig;
   workflow: WorkflowDefinition;

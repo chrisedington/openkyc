@@ -1,6 +1,12 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { identityImages, type CaseInvestigationInput, type SubmittedDocumentInput } from '@openkyc/agents';
-import { livenessStateAt, type BusinessProfile, type LivenessState, type PersonProfile } from '@openkyc/core';
+import {
+  livenessStateAt,
+  placeOf,
+  type BusinessProfile,
+  type LivenessState,
+  type PersonProfile,
+} from '@openkyc/core';
 import {
   cases,
   deviceIpReports,
@@ -188,6 +194,7 @@ export async function loadInvestigationInput(
             duplicateFingerprintCaseIds: device.report.duplicateFingerprintCaseIds,
             timezone: device.report.timezone,
             language: device.report.language,
+            placed: device.report.locationStatus ? placeOf(device.report) : undefined,
           }
         : undefined,
       policy: caseRow.policySnapshot,
