@@ -93,17 +93,21 @@ export async function codeUsable(
   email: string,
 ): Promise<boolean> {
   const address = email.trim().toLowerCase();
-  const [account] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(sql`lower(${users.email}) = ${address}`)
-    .limit(1);
-  if (account) return true;
-  try {
-    await assertSignUpAllowed(db, registrationMode, { email: address, emailVerified: true });
-    return true;
-  } catch (error) {
-    if (error instanceof SignUpRefused) return false;
-    throw error;
-  }
+  // Both questions are asked of every address, so the time the answer takes does not depend on
+  // which of them settles it.
+  const [accounts, mayJoin] = await Promise.all([
+    db
+      .select({ id: users.id })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${address}`)
+      .limit(1),
+    assertSignUpAllowed(db, registrationMode, { email: address, emailVerified: true }).then(
+      () => true,
+      (error: unknown) => {
+        if (error instanceof SignUpRefused) return false;
+        throw error;
+      },
+    ),
+  ]);
+  return accounts.length > 0 || mayJoin;
 }
