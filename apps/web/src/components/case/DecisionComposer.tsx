@@ -65,7 +65,7 @@ const MODES: Record<
   },
   rerun: {
     title: 'Run the checks again',
-    hint: 'The identity photos are read again and every check runs with the providers set up now, as for a fresh submission. The new results replace these. Matches someone reviewed stay as they are, and the run is in the audit log.',
+    hint: 'The identity photos are read again and every check runs with the providers set up now, as for a fresh submission. The results replace these, and the case comes back to the queue for a person. Matches someone reviewed stay unless their list entry has changed.',
     label: 'Reason (optional)',
     confirm: 'Run the checks again',
     danger: false,
