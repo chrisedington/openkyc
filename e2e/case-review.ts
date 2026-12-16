@@ -182,68 +182,20 @@ export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<
   await page.setViewportSize({ width: 1440, height: 900 });
 }
 
-/** A senior reviewer, on a phone, sees why the decision waits for them and returns it with a reason. */
-export async function returnAsSecondReviewer(page: Page, caseUrl: string): Promise<void> {
-  await page.goto(caseUrl);
-  await expect(page.getByTestId('case-second-approval-reasons')).toContainText('self-declared PEP status');
-  await expect(page.getByTestId('second-reviewer-nobody')).toHaveCount(0);
-  await visibleAction(page, 'second-approval-disagree').click();
-  await page.getByTestId('decision-reason-input').fill('Please ask for proof of address first.');
-  await maybeShot(page, '10g5-second-reviewer-return-mobile.png', { fullPage: false });
-  await page.getByTestId('confirm-decision-button').click();
-  await expect(page.getByTestId('case-banner-second-approval')).toBeHidden();
-}
-
-/**
- * Back with the case the second reviewer returned: at phone width the reviewer sees the second
- * reviewer is there now, asks the applicant for more, and finally withdraws the case.
- */
-export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<void> {
-  await page.goto(caseUrl);
-  const row = queueRow(page);
-  // At phone width the actions follow the reader in a bar at the bottom.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await visibleAction(page, 'approve-case-button').click();
-  await expect(page.getByTestId('second-reviewer-note')).toContainText('self-declared PEP status');
-  await expect(page.getByTestId('second-reviewer-nobody')).toHaveCount(0);
-  await maybeShot(page, '10g6-second-reviewer-note-mobile.png', { fullPage: false });
-  await page.getByTestId('decision-reason-input').press('Escape');
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await maybeShot(page, '10h-person-case-top-mobile.png', { fullPage: false });
-  await page.getByTestId('case-section-identity').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('approve-case-button-dock')).toBeVisible();
-  await maybeShot(page, '10i-person-identity-mobile.png', { fullPage: false });
-
-  // Asking for more: the reviewer picks the steps to redo and writes to the applicant.
-  await page.getByTestId('request-info-button-dock').click();
-  await expect(page.getByTestId('decision-composer')).toHaveAttribute('data-mode', 'request_info');
-  await page.locator('label', { has: page.getByTestId('rfi-step-proof_of_address') }).click();
-  await expect(page.getByTestId('rfi-step-proof_of_address')).toBeChecked();
-  await page
-    .getByTestId('decision-reason-input')
-    .fill('Please send a clearer photo of your passport and a recent utility bill.');
-  await maybeShot(page, '10j-request-info-mobile.png', { fullPage: false });
-  await page.getByTestId('confirm-decision-button').click();
-  await expect(page.getByTestId('case-banner-waiting')).toContainText('identity document, proof of address');
-  await expect(page.getByTestId('case-notice')).toContainText('Request sent');
-
-  // Withdrawing closes the case with a reason; nothing is erased.
-  await page.getByTestId('withdraw-case-button').click();
-  await page.getByTestId('decision-reason-input').fill('Applicant asked us to stop.');
-  await page.getByTestId('confirm-decision-button').click();
-  await expect(page.getByTestId('case-banner-final')).toContainText('Withdrawn');
-  await expect(page.getByTestId('case-banner-final')).toContainText('Applicant asked us to stop.');
-  await expect(page.getByTestId('withdraw-case-button')).toBeHidden();
-  // With nothing else waiting, the banner says so instead of offering a next case.
-  await expect(page.getByTestId('queue-clear')).toBeVisible();
-  await page.getByTestId('case-banner-final').scrollIntoViewIfNeeded();
-  await maybeShot(page, '10k-case-withdrawn-mobile.png', { fullPage: false });
-  await page.getByTestId('back-to-queue').click();
-  // On a phone the status sits under the name; its column is hidden.
-  await expect(row.getByText('Withdrawn').filter({ visible: true })).toHaveCount(1);
-  await maybeShot(page, '10l-queue-mobile.png', { fullPage: false });
-  await page.setViewportSize({ width: 1440, height: 900 });
-}
+const isCaseList = (value: unknown): value is { cases: { id: string; referenceCode: string }[] } =>
+  typeof value === 'object' &&
+  value !== null &&
+  'cases' in value &&
+  Array.isArray(value.cases) &&
+  value.cases.every(
+    (row: unknown) =>
+      typeof row === 'object' &&
+      row !== null &&
+      'id' in row &&
+      typeof row.id === 'string' &&
+      'referenceCode' in row &&
+      typeof row.referenceCode === 'string',
+  );
 
 /**
  * A refresh still out for one case is dropped once the page moves to another, so the page never shows
@@ -251,9 +203,10 @@ export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<
  */
 export async function aRefreshForAnotherCaseIsDropped(page: Page): Promise<void> {
   const list = await page.request.get('/api/v1/cases?limit=2');
-  const { cases } = (await list.json()) as { cases: { id: string; referenceCode: string }[] };
-  const [here, there] = cases;
-  if (!here || !there) throw new Error('Two cases are needed.');
+  expect(list.status()).toBe(200);
+  const body: unknown = await list.json();
+  const [here, there] = isCaseList(body) ? body.cases : [];
+  if (!here || !there) throw new Error(`Expected two cases, got: ${JSON.stringify(body).slice(0, 200)}`);
   const casePage = page.getByTestId('case-detail-page');
   // The other case first, then this one through the queue, so going back two steps returns to the
   // other case on the same page.
@@ -264,21 +217,23 @@ export async function aRefreshForAnotherCaseIsDropped(page: Page): Promise<void>
   await expect(casePage).toContainText(here.referenceCode);
 
   // Saving a note refreshes the case; that refresh is held until the page has moved on.
-  const refresh = (request: Request) =>
-    request.method() === 'GET' && request.url().endsWith(`/api/v1/cases/${here.id}`);
-  const outcome = new Promise<'answered' | 'cancelled'>((resolve) => {
-    page.on('requestfinished', (request) => refresh(request) && resolve('answered'));
-    page.on('requestfailed', (request) => refresh(request) && resolve('cancelled'));
-  });
+  let refresh: Request | null = null;
+  let settle: (result: 'answered' | 'cancelled') => void = () => {};
+  const outcome = new Promise<'answered' | 'cancelled'>((resolve) => (settle = resolve));
+  const answered = (request: Request) => request === refresh && settle('answered');
+  const cancelled = (request: Request) => request === refresh && settle('cancelled');
+  page.on('requestfinished', answered);
+  page.on('requestfailed', cancelled);
   let arrived = () => {};
   const reached = new Promise<void>((resolve) => (arrived = resolve));
   let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
+  const gate = new Promise<void>((resolve) => (release = resolve));
   await page.route(
     `**/api/v1/cases/${here.id}`,
     async (route) => {
+      refresh = route.request();
       arrived();
-      await held;
+      await gate;
       await route.continue().catch(() => undefined);
     },
     { times: 1 },
@@ -292,6 +247,8 @@ export async function aRefreshForAnotherCaseIsDropped(page: Page): Promise<void>
   release();
   // The refresh for the case left behind was cancelled, not answered into the case on screen.
   expect(await outcome).toBe('cancelled');
+  page.off('requestfinished', answered);
+  page.off('requestfailed', cancelled);
   await page.unroute(`**/api/v1/cases/${here.id}`);
   await expect(casePage).toContainText(there.referenceCode);
   await expect(casePage).not.toContainText(here.referenceCode);
