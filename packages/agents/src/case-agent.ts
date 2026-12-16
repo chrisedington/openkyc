@@ -182,14 +182,11 @@ export async function runCaseInvestigation(
     const birthYear = input.person.dateOfBirth
       ? Number.parseInt(input.person.dateOfBirth.slice(0, 4), 10)
       : undefined;
-    // What the application leaves out comes from the identity document, so a listed person is not
-    // missed for want of the nationality or birth year that would confirm the match.
-    const holder = docRes.documentHolder;
     screeningTargets.push({
       name: input.person.fullName,
       kind: 'person',
-      birthYear: birthYear !== undefined && Number.isFinite(birthYear) ? birthYear : holder?.birthYear,
-      nationality: input.person.nationality?.trim() || holder?.nationality,
+      birthYear: Number.isFinite(birthYear) ? birthYear : undefined,
+      nationality: input.person.nationality,
       role: 'Applicant',
     });
   }

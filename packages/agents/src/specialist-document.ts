@@ -5,7 +5,6 @@ import {
   parseZaIdNumber,
   validateMrz,
   type CheckReasonCode,
-  type MrzValidationResult,
   type CheckResult,
   type MrzProfileField,
   type RecommendationClaim,
@@ -259,32 +258,13 @@ function unreadDocument(readings: DocumentReading[], qualityProblems: string[]):
   );
 }
 
-/** What an identity document says about its holder, for screening them. */
-export interface DocumentHolder {
-  nationality?: string;
-  birthYear?: number;
-}
-
-/**
- * The holder's nationality and birth year from a machine-readable zone whose check digits all hold,
- * so a misread zone never stands in for what the application left out.
- */
-function holderFrom(mrz: MrzValidationResult): DocumentHolder | undefined {
-  if (!mrz.checkDigitsValid) return undefined;
-  const birthYear = mrz.birthDate ? Number.parseInt(mrz.birthDate.slice(0, 4), 10) : Number.NaN;
-  return {
-    nationality: mrz.nationality ?? undefined,
-    birthYear: Number.isFinite(birthYear) ? birthYear : undefined,
-  };
-}
-
 function idDocumentCheck(
   input: CaseInvestigationInput,
   adapters: AgentAdapters,
   ledger: EvidenceLedger,
   sides: SubmittedDocumentInput[],
   now: Date,
-): Promise<{ check: CheckResult; claim: RecommendationClaim; country?: string; holder?: DocumentHolder }> {
+): Promise<{ check: CheckResult; claim: RecommendationClaim; country?: string }> {
   return (async () => {
     const readings = sides.flatMap((s) => (s.reading ? [s.reading] : []));
     const qualityProblems = [...new Set(readings.flatMap((r) => r.qualityProblems))];
@@ -306,7 +286,6 @@ function idDocumentCheck(
     const { country, ...result } = outcome;
     return {
       country,
-      holder: withMrz ? holderFrom(validateMrz(withMrz.mrzLines, now)) : undefined,
       check: {
         id: `chk_id_${randomUUID().slice(0, 8)}`,
         kind: 'id_document',
@@ -330,26 +309,19 @@ export async function runDocumentSpecialist(
   input: CaseInvestigationInput,
   adapters: AgentAdapters,
   ledger: EvidenceLedger,
-): Promise<{
-  checks: CheckResult[];
-  claims: RecommendationClaim[];
-  documentCountry?: string;
-  documentHolder?: DocumentHolder;
-}> {
+): Promise<{ checks: CheckResult[]; claims: RecommendationClaim[]; documentCountry?: string }> {
   const now = input.now ?? new Date();
   const checks: CheckResult[] = [];
   const claims: RecommendationClaim[] = [];
   let documentCountry: string | undefined;
-  let documentHolder: DocumentHolder | undefined;
 
   const sides = input.documents.filter((d) => d.kind === 'id_document');
   if (sides.length > 0) {
     const t0 = Date.now();
-    const { check, claim, country, holder } = await idDocumentCheck(input, adapters, ledger, sides, now);
+    const { check, claim, country } = await idDocumentCheck(input, adapters, ledger, sides, now);
     checks.push(check);
     claims.push(claim);
     documentCountry = country;
-    documentHolder = holder;
     ledger.addTrace({
       kind: 'decision_model',
       specialist: 'document',
@@ -367,5 +339,5 @@ export async function runDocumentSpecialist(
   const address = proofOfAddressCheck(input, ledger);
   if (address) checks.push(address);
 
-  return { checks, claims, documentCountry, documentHolder };
+  return { checks, claims, documentCountry };
 }
