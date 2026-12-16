@@ -273,7 +273,12 @@ function serverCheck(
     businessOnly: false,
     operator: cloud,
     source: cloud ? `${check.source}, run by this service's operator` : `${check.source}, on this server`,
-    reason: `${check.reason} ${cloud ? "This service's operator runs it: there is nothing to set up." : 'There is nothing to set up.'}`,
+    // Where the server needs something, the hint says what, so it does not also say there is nothing.
+    reason: cloud
+      ? `${check.reason} This service's operator runs it: there is nothing to set up.`
+      : check.hint
+        ? check.reason
+        : `${check.reason} There is nothing to set up.`,
     action: null,
     ...(check.hint && !cloud ? { hint: check.hint } : {}),
   };

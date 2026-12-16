@@ -214,6 +214,9 @@ describe('the setup checklist', () => {
       expect(readinessOf(selfHosted, id)).toMatchObject({ operator: false });
     }
     expect(readinessOf(selfHosted, 'documents')?.hint).toContain('pnpm models:fetch');
+    // A self-hosted server needs its reading models, so it does not say there is nothing to set up.
+    expect(readinessOf(selfHosted, 'documents')?.reason).not.toContain('nothing to set up');
+    expect(readinessOf(selfHosted, 'device')?.reason).toContain('There is nothing to set up.');
     // What the workspace sets up stays the workspace's, in the cloud too.
     expect(readinessOf(cloud, 'screening')).toMatchObject({ operator: false, action: { page: 'lists' } });
   });
