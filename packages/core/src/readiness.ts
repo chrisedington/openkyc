@@ -219,7 +219,7 @@ function models(plan: ModelPlan): CheckReadiness {
     businessOnly: false,
     operator: false,
   } as const;
-  const unavailable = plan.judges.filter(
+  const first = plan.judges.find(
     (j): j is Extract<PlannedJudge, { kind: 'unavailable' }> => j.kind === 'unavailable',
   );
   const judging = plan.judges.filter((j) => j.kind !== 'unavailable').map(judgeLabel);
@@ -239,7 +239,6 @@ function models(plan: ModelPlan): CheckReadiness {
     ? `${summary} writes the reviewer summaries`
     : 'a built-in summary describes each case';
 
-  const [first] = unavailable;
   if (first) {
     return {
       ...base,

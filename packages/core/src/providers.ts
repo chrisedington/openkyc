@@ -153,7 +153,11 @@ export type RegistryProvider = (typeof REGISTRY_PROVIDERS)[number];
 const isRegistryProvider = (provider: string): provider is RegistryProvider =>
   (REGISTRY_PROVIDERS as readonly string[]).includes(provider);
 /** Registers that answer without a key. */
-const KEYLESS_REGISTRIES: readonly RegistryProvider[] = ['gleif', 'france-annuaire', 'eu-vies-vat'];
+const KEYLESS_REGISTRIES: ReadonlySet<RegistryProvider> = new Set([
+  'gleif',
+  'france-annuaire',
+  'eu-vies-vat',
+]);
 
 /** What screens a workspace's names: its own lists, or OpenSanctions in their place. */
 export type ScreeningSource =
@@ -191,7 +195,7 @@ export function planSources(configs: readonly ProviderSetup[], options: { fixtur
   for (const cfg of on.filter((c) => c.family === 'registry')) {
     const { provider } = cfg;
     if (!isRegistryProvider(provider)) continue;
-    if (cfg.hasKey || KEYLESS_REGISTRIES.includes(provider)) registries.push(provider);
+    if (cfg.hasKey || KEYLESS_REGISTRIES.has(provider)) registries.push(provider);
     else registriesWithoutKey.push(provider);
   }
   if (options.fixtures) registries.push('fixture');
