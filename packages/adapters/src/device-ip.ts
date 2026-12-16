@@ -13,7 +13,9 @@ import type { IpLocator } from './ip-location.ts';
 /** Where an address is, from the locator; with none, the place is reported as not looked up. */
 function placeAddress(ip: string, locator: IpLocator | undefined): DeviceIpPlace {
   if (isPrivateOrLoopbackIp(ip)) return { locationStatus: 'private' };
-  const found = locator?.locate(ip) ?? { status: 'unavailable' as const };
+  // A process given no locator, like the worker, cannot say whether the server has a database.
+  if (!locator) return {};
+  const found = locator.locate(ip);
   if (found.status === 'unavailable') return { locationStatus: 'unavailable' };
   if (found.status === 'not_found') return { locationStatus: 'not_found', locationSource: found.source };
   const { network, ...place } = found.location;

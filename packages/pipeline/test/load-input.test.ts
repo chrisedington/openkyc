@@ -29,10 +29,11 @@ function workerTx(deviceReport: Record<string, unknown>): { runtime: DbRuntime; 
   const tx = {
     select: () => ({
       from: (table: unknown) => ({
-        where: () => ({
-          limit: async () => rows.get(table) ?? [],
-          orderBy: async () => rows.get(table) ?? [],
-        }),
+        where: () => {
+          const found = async () => rows.get(table) ?? [];
+          // A read may be awaited after orderBy, or cut short with limit after it.
+          return { limit: found, orderBy: () => Object.assign(found(), { limit: found }) };
+        },
       }),
     }),
   } as unknown as TenantTx;

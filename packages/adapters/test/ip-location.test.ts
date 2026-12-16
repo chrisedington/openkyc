@@ -134,15 +134,22 @@ describe('placing the applicant’s address', () => {
       userAgent: SAFARI_ON_IOS,
     });
     expect(notFound).toMatchObject({ locationStatus: 'not_found', locationSource: 'DB-IP Lite 2026-12' });
-    const noDatabase = await new BuiltinDeviceIpAdapter().analyze({
-      ipAddress: '203.0.113.50',
-      userAgent: SAFARI_ON_IOS,
-    });
+    const noDatabase = await new BuiltinDeviceIpAdapter({
+      locator: localIpLocator(join(tmpdir(), 'openkyc-no-ip-data')),
+    }).analyze({ ipAddress: '203.0.113.50', userAgent: SAFARI_ON_IOS });
     expect(noDatabase.locationStatus).toBe('unavailable');
     expect(noDatabase.countryCode).toBeUndefined();
   });
 
-  it('says nothing of the database when it was given no loc', async () => {
+  it('says nothing of the database when it was given no locator, as in the worker', async () => {
+    const report = await new BuiltinDeviceIpAdapter().analyze({
+      ipAddress: '203.0.113.50',
+      userAgent: SAFARI_ON_IOS,
+    });
+    expect(report.locationStatus).toBeUndefined();
+  });
+
+  it('measures no distance to the country the address is in', async () => {
     const locator = fakeLocator({ '203.0.113.9': found('Utopia Mobile') });
     const report = await new BuiltinDeviceIpAdapter({ locator }).analyze({
       ipAddress: '203.0.113.9',

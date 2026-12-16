@@ -168,6 +168,7 @@ export async function loadInvestigationInput(
     .select()
     .from(deviceIpReports)
     .where(and(eq(deviceIpReports.caseId, caseId), eq(deviceIpReports.tenantId, tenantId)))
+    .orderBy(desc(deviceIpReports.capturedAt))
     .limit(1);
 
   const isPerson = caseRow.subjectType === 'person';
