@@ -147,6 +147,7 @@ export function evaluateConditionGroup(
 export interface QuestionnaireEvaluation {
   valid: boolean;
   missingRequiredFieldIds: string[];
+  invalidFieldIds: string[];
   visibleFieldIds: string[];
   riskPoints: number;
   requiresReview: boolean;
@@ -160,13 +161,41 @@ export interface QuestionnaireEvaluation {
   }>;
 }
 
+function isEmptyAnswer(value: QuestionnaireAnswers[string]): boolean {
+  return (
+    value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+  );
+}
+
+function answerMatchesField(field: QuestionField, value: QuestionnaireAnswers[string]): boolean {
+  if (field.type === 'number') return typeof value === 'number' && Number.isFinite(value);
+  if (field.type === 'boolean' || field.type === 'statement') return typeof value === 'boolean';
+  if (field.type === 'multi_choice') {
+    return (
+      Array.isArray(value) &&
+      value.every(
+        (item) => typeof item === 'string' && (!field.options || field.options.some((o) => o.value === item)),
+      )
+    );
+  }
+  return typeof value === 'string' && (!field.options || field.options.some((o) => o.value === value));
+}
+
 export function evaluateQuestionnaire(
   template: QuestionnaireTemplate,
   answers: QuestionnaireAnswers,
 ): QuestionnaireEvaluation {
   const missingRequiredFieldIds: string[] = [];
+  const invalidFieldIds: string[] = [];
   const visibleFieldIds: string[] = [];
   let riskPoints = 0;
+
+  for (const section of template.sections) {
+    for (const field of section.fields) {
+      const value = answers[field.id];
+      if (!isEmptyAnswer(value) && !answerMatchesField(field, value)) invalidFieldIds.push(field.id);
+    }
+  }
 
   for (const section of template.sections) {
     if (!evaluateConditionGroup(section.visibility, answers)) continue;
@@ -175,8 +204,7 @@ export function evaluateQuestionnaire(
       visibleFieldIds.push(field.id);
 
       const value = answers[field.id];
-      const isEmpty =
-        value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+      const isEmpty = isEmptyAnswer(value);
 
       if (field.required && field.type !== 'statement' && isEmpty) {
         missingRequiredFieldIds.push(field.id);
@@ -219,8 +247,9 @@ export function evaluateQuestionnaire(
   }
 
   return {
-    valid: missingRequiredFieldIds.length === 0,
+    valid: missingRequiredFieldIds.length === 0 && invalidFieldIds.length === 0,
     missingRequiredFieldIds,
+    invalidFieldIds,
     visibleFieldIds,
     riskPoints: Math.min(100, riskPoints),
     requiresReview,

@@ -327,8 +327,12 @@ export function registerApplicantRoutes(
     if (!evaluation.ok) {
       return c.json(
         {
-          error: 'missing_required_fields',
+          error:
+            evaluation.result.invalidFieldIds.length > 0
+              ? 'invalid_field_answers'
+              : 'missing_required_fields',
           missingFields: evaluation.result.missingRequiredFieldIds,
+          invalidFields: evaluation.result.invalidFieldIds,
         },
         400,
       );
