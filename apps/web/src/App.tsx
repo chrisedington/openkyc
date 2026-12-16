@@ -154,8 +154,11 @@ function ProtectedApp() {
           <WorkspaceChangedNotice
             workspace={me.tenant}
             onContinued={() => {
-              setSessionChange(null);
-              void refreshMe();
+              // Never clears the stop for someone else's sign-in, whatever answers first.
+              setSessionChange((now) => (now === 'account' ? now : null));
+              // Reading who is signed in checks the session stayed where the page is: a refusal brings
+              // the notice back, and a read that fails for any other reason leaves the page as it is.
+              void apiFetch<MePayload>('/api/security/me').then(setMe, () => undefined);
             }}
           />
         )

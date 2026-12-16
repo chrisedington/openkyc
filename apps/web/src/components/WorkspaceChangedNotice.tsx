@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiFetch, currentHold, workspaceRestored } from '../lib/api.ts';
 import { BlockingDialog } from './BlockingDialog.tsx';
 
@@ -20,6 +20,15 @@ export function WorkspaceChangedNotice({
   const continueButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // An answer that lands after this notice was replaced, such as by the notice that someone else
+  // signed in, must neither release reads nor dismiss what replaced it.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   const continueHere = async () => {
     setBusy(true);
@@ -33,9 +42,11 @@ export function WorkspaceChangedNotice({
         // A request that never answers would otherwise leave both choices disabled for good.
         signal: AbortSignal.timeout(SWITCH_TIMEOUT_MS),
       });
+      if (!shown.current) return;
       workspaceRestored(hold);
       onContinued();
     } catch (e) {
+      if (!shown.current) return;
       setError(
         e instanceof ApiError
           ? e.message

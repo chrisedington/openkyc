@@ -21,10 +21,16 @@ export function BlockingDialog({
 
   useEffect(() => {
     const el = dialog.current;
-    if (el && !el.open) {
-      el.showModal();
-      initialFocus.current?.focus();
-    }
+    if (!el || el.open) return;
+    const before = document.activeElement;
+    el.showModal();
+    initialFocus.current?.focus();
+    // Taking an open dialog off the page does not hand focus back as closing it does, so it is
+    // handed back here, to where the person was when the dialog opened.
+    return () => {
+      if (el.open) el.close();
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
   }, [initialFocus]);
 
   return (

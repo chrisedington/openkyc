@@ -73,7 +73,8 @@ export async function staleTabIsStopped(page: Page, here: string, there: string)
   const thereId = await sessionWorkspace(other);
 
   // Publishing from the first tab now would land in the other workspace, so it is refused.
-  await page.getByTestId('publish-workflow-button').click();
+  const publish = page.getByTestId('publish-workflow-button');
+  await publish.click();
   const notice = page.getByTestId('workspace-changed');
   await expect(notice).toBeVisible();
   await expect(notice).toContainText(here);
@@ -110,20 +111,26 @@ export async function staleTabIsStopped(page: Page, here: string, there: string)
   await expect(page.getByTestId('workspace-changed-open-other')).toBeEnabled();
   await expect(name).toHaveValue(`${here} KYC`);
 
+  // The read that checks the move fails this time, as on a dropped connection: the page stays as it is.
+  await page.route('**/api/security/me', (route) => route.abort('internetdisconnected'), { times: 1 });
   await page.getByTestId('workspace-changed-continue').click();
   await expect(notice).toBeHidden();
   await expect(name).toHaveValue(`${here} KYC`);
   await expect(page.getByTestId('workflow-unpublished')).toBeVisible();
-  await page.getByTestId('publish-workflow-button').click();
+  await publish.click();
   await expect(page.getByTestId('workflow-saved-banner')).toContainText('Published');
   await expect(page.getByTestId('workflow-unpublished')).toBeHidden();
 
   // The other tab, still showing the other workspace, is stopped in turn when it opens a page. Once
   // it moves back, the page it could not read fills in where it is.
-  await other.getByTestId('nav-flows').click();
+  // From the keyboard, so focus is on the link in every browser; it goes back there after the choice.
+  const flows = other.getByTestId('nav-flows');
+  await flows.focus();
+  await other.keyboard.press('Enter');
   await expect(other.getByTestId('workspace-changed')).toContainText(there);
   await other.getByTestId('workspace-changed-continue').click();
   await expect(other.getByTestId('workspace-changed')).toBeHidden();
+  await expect(flows).toBeFocused();
   await expect(other.getByTestId('select-workflow-kyc-standard')).toBeVisible();
   await expect(other.getByTestId('workflows-load-error')).toHaveCount(0);
   await expect(other.getByTestId('workspace-switcher')).toContainText(there);
