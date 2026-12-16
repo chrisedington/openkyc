@@ -30,7 +30,7 @@ const LISTED = [
   model('example/plain-chat', 'Plain Chat', 32_000, { input: 0.1, output: 0.2 }, false),
   model('anthropic/claude-opus-5.5', 'Claude Opus 5.5', 1_000_000, { input: 4, output: 20 }, true),
   model('openai/gpt-6.3-astra', 'GPT-6.3 Astra', 1_050_000, { input: 8, output: 40 }, true),
-  model('anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5', 1_000_000, { input: 2, output: 10 }, true),
+  model('google/gemini-4-carbon', 'Gemini 4 Carbon', 1_048_576, { input: 4, output: 20 }, true),
 ];
 
 const listing = (provider: TextModelList['provider'], models: TextModelOption[]): TextModelList => ({
@@ -187,7 +187,7 @@ async function chooseModelsFromTheList(page: Page) {
   for (const [i, id] of [
     'anthropic/claude-opus-5.5',
     'openai/gpt-6.3-astra',
-    'anthropic/claude-sonnet-5.5',
+    'google/gemini-4-carbon',
   ].entries())
     await expect(page.getByTestId(`provider-judge-${p}-${i}`)).toHaveValue(id);
   await expect(page.getByTestId(`provider-recommended-missing-${p}`)).toHaveCount(0);
@@ -197,6 +197,7 @@ async function chooseModelsFromTheList(page: Page) {
     '1M context · $4 in · $20 out per 1M',
   );
   await expect(page.getByTestId(`provider-judge-${p}-1-chosen`)).toContainText('GPT-6.3 Astra');
+  await expect(page.getByTestId(`provider-judge-${p}-2-chosen`)).toContainText('Gemini 4 Carbon');
   await summary.focus();
   await expect(page.getByTestId(`provider-model-${p}-chosen`)).toBeHidden();
   await summary.blur();
@@ -224,7 +225,7 @@ async function chooseModelsFromTheList(page: Page) {
   await expect(page.getByTestId('provider-judge-openrouter-0-chosen')).toHaveCount(0);
   await page.getByTestId('provider-recommended-use-openrouter').click();
   await expect(page.getByTestId('provider-recommended-missing-openrouter')).toContainText(
-    'OpenRouter does not list anthropic/claude-sonnet-5.5 today',
+    'OpenRouter does not list google/gemini-4-carbon today',
   );
 }
 

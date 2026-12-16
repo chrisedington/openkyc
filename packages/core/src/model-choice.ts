@@ -34,12 +34,12 @@ export interface RecommendedModels {
 
 const RECOMMENDED: RecommendedModels = {
   summary: 'anthropic/claude-opus-5.5',
-  // Three judges from two vendors, so one vendor's blind spot does not decide alone.
-  judges: ['anthropic/claude-opus-5.5', 'openai/gpt-6.3-astra', 'anthropic/claude-sonnet-5.5'],
+  // Three judges from three vendors, so no one vendor's blind spot decides alone.
+  judges: ['anthropic/claude-opus-5.5', 'openai/gpt-6.3-astra', 'google/gemini-4-carbon'],
   names: {
     'anthropic/claude-opus-5.5': 'Claude Opus 5.5',
     'openai/gpt-6.3-astra': 'GPT-6.3 Astra',
-    'anthropic/claude-sonnet-5.5': 'Claude Sonnet 5.5',
+    'google/gemini-4-carbon': 'Gemini 4 Carbon',
   },
 };
 
