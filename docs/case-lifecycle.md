@@ -47,10 +47,10 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | `ready_for_review` | `claimed` | `in_review` | reviewer | reviewer has the role for this queue |
 | `ready_for_review` | `api_decided` | `approved` / `declined` | API key, for a person the business names | policy allows API decisions (and approvals, for an approval); written reason; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; an approval has no possible or confirmed sanctions match, a finished investigation and finished screening; neither the policy nor the case's rules need a second approver |
 | `ready_for_review` | `api_decided` | `awaiting_second_approval` | API key, for a person the business names | as above; the policy or the case's rules need a second approver |
-| `in_review` | `released` | `ready_for_review` | reviewer | |
+| `in_review` | `released` | `ready_for_review` | reviewer | the reviewer who holds the claim, when one does |
 | `in_review` | `claim_expired` | `ready_for_review` | scheduler | |
-| `in_review` | `information_requested` | `awaiting_applicant` | reviewer | written reason |
-| `in_review` | `decided` | `approved` / `declined` | reviewer | written reason; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; neither the policy nor the case's rules need a second approver |
+| `in_review` | `information_requested` | `awaiting_applicant` | reviewer | the reviewer who holds the claim, when one does; written reason |
+| `in_review` | `decided` | `approved` / `declined` | reviewer | the reviewer who holds the claim, when one does; written reason; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; neither the policy nor the case's rules need a second approver |
 | `in_review` | `decided` | `awaiting_second_approval` | reviewer | as above; the policy or the case's rules need a second approver |
 | `awaiting_second_approval` | `confirmed` | `approved` / `declined` | second approver | not the first reviewer |
 | `awaiting_second_approval` | `disagreed` | `in_review` | second approver | written reason; returns to the first reviewer and clears the proposed decline reason |

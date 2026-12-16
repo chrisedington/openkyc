@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import {
   FINAL_CASE_STATES,
   transition,
@@ -108,7 +108,18 @@ export async function applyCaseTransition(
         : current.dataRetainedUntil,
       updatedAt: now,
     })
-    .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId), eq(cases.state, expectedState)))
+    .where(
+      and(
+        eq(cases.id, caseId),
+        eq(cases.tenantId, tenantId),
+        eq(cases.state, expectedState),
+        expectedState === 'in_review'
+          ? current.claimedByUserId
+            ? eq(cases.claimedByUserId, current.claimedByUserId)
+            : isNull(cases.claimedByUserId)
+          : undefined,
+      ),
+    )
     .returning({ id: cases.id });
 
   if (updated.length === 0) {

@@ -212,7 +212,7 @@ export const TRANSITION_TABLE: readonly TransitionRow[] = [
     event: 'released',
     to: 'ready_for_review',
     allowedActors: ['reviewer'],
-    description: 'Reviewer releases claim back to queue',
+    description: 'The reviewer holding the claim releases it back to the queue',
   },
   {
     from: 'in_review',
@@ -226,21 +226,22 @@ export const TRANSITION_TABLE: readonly TransitionRow[] = [
     event: 'information_requested',
     to: 'awaiting_applicant',
     allowedActors: ['reviewer'],
-    description: 'Reviewer requests more information with written reason',
+    description: 'The reviewer holding the claim requests more information with a written reason',
   },
   {
     from: 'in_review',
     event: 'decided',
     to: 'approved_or_declined',
     allowedActors: ['reviewer'],
-    description: 'Reviewer decides with written reason; no second approval needed',
+    description: 'The reviewer holding the claim decides with a written reason; no second approval needed',
   },
   {
     from: 'in_review',
     event: 'decided',
     to: 'awaiting_second_approval',
     allowedActors: ['reviewer'],
-    description: 'Reviewer decides with written reason; policy requires a second approver',
+    description:
+      'The reviewer holding the claim decides with a written reason; policy requires a second approver',
   },
   {
     from: 'awaiting_second_approval',

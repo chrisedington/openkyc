@@ -180,6 +180,47 @@ describe('Case lifecycle state machine', () => {
     expect(rfi.ok && rfi.state).toBe('awaiting_applicant');
   });
 
+  it('reserves a claimed case for the reviewer who holds it', () => {
+    const current = makeCase({ state: 'in_review', claimedByUserId: 'u-1' });
+    const other = { kind: 'reviewer', userId: 'u-2', role: 'reviewer' } as const;
+    for (const event of [
+      { type: 'released' },
+      { type: 'information_requested', reason: 'Need a clearer specimen.' },
+      { type: 'decided', outcome: 'approved', reason: 'Specimen checks complete.' },
+    ] as const) {
+      const denied = transition(current, event, other, now);
+      expect(denied.ok).toBe(false);
+      if (!denied.ok) expect(denied.code).toBe('claimed_by_reviewer');
+    }
+    const released = transition(
+      current,
+      { type: 'released' },
+      { kind: 'reviewer', userId: 'u-1', role: 'reviewer' },
+      now,
+    );
+    expect(released.ok && released.state).toBe('ready_for_review');
+  });
+
+  it('lets any reviewer take on a case that nobody holds', () => {
+    // A second approver disagreed with a decision made through the API: there is no first reviewer.
+    const disagreed = transition(
+      makeCase({ state: 'awaiting_second_approval', firstReviewerUserId: null, pendingOutcome: 'approved' }),
+      { type: 'disagreed', reason: 'The specimen address does not match the register.' },
+      { kind: 'reviewer', userId: 'u-2', role: 'senior_reviewer' },
+      now,
+    );
+    expect(disagreed.ok && disagreed.state).toBe('in_review');
+    if (!disagreed.ok) return;
+    expect(disagreed.claimedByUserId).toBeNull();
+    const asked = transition(
+      makeCase({ state: 'in_review', claimedByUserId: disagreed.claimedByUserId }),
+      { type: 'information_requested', reason: 'Need a clearer specimen.' },
+      { kind: 'reviewer', userId: 'u-3', role: 'reviewer' },
+      now,
+    );
+    expect(asked.ok && asked.state).toBe('awaiting_applicant');
+  });
+
   it('enforces four-eyes second approval by a different senior reviewer', () => {
     const first = transition(
       makeCase({ state: 'in_review', claimedByUserId: 'u-1' }),
@@ -279,7 +320,7 @@ describe('Case lifecycle state machine', () => {
     ]);
 
     const declined = transition(
-      makeCase({ state: 'in_review' }),
+      makeCase({ state: 'in_review', claimedByUserId: reviewer.userId }),
       {
         type: 'decided',
         outcome: 'declined',
