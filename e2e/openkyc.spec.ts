@@ -33,6 +33,7 @@ import { publishKeepsTheEditor } from './publishing.ts';
 import { editorsWaitForSavedVersions } from './saved-versions.ts';
 import { expectRetentionPage } from './retention.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
+import { expectSetupBeforeScreening, expectSetupDoneOnceScreening } from './setup.ts';
 
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
   test('1. First-owner setup claim -> sanctions CSV import -> KYB hosted flow -> recursive UBO & sanctions review -> approval -> audit chain', async ({
@@ -54,9 +55,11 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
     await expect(page.getByTestId('app-shell')).toBeVisible();
 
+    await expectSetupBeforeScreening(page);
     await importListFromConsole(page, 'EU Consolidated Sanctions (Fixture)', [
       '1001,Daniel Reyes,individual,EU-FIXTURE-LIST,CO,1961',
     ]);
+    await expectSetupDoneOnceScreening(page);
     // Before any case is open, so turning a model on for a moment changes no investigation.
     await expectProviderSaveKeepsSettings(page);
 

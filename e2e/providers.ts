@@ -155,6 +155,9 @@ export async function expectProvidersReadOnly(page: Page) {
   await expect(page.getByTestId('provider-switch-ollama')).toBeDisabled();
   await expect(page.getByTestId('provider-model-ollama')).toHaveCount(0);
   await expect(page.getByTestId('provider-key-openrouter')).toHaveCount(0);
+  // What each check uses is for everyone; where a key is made is for whoever can save one.
+  await expect(page.getByTestId('providers-readiness')).toBeVisible();
+  await expect(page.getByTestId('provider-link-openrouter')).toHaveCount(0);
   await expect(page.getByTestId('providers-lists-link')).toHaveText(/^See lists · /);
   await maybeShot(page, '14i-providers-reviewer-mobile.png');
 }
