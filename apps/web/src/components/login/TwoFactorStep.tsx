@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { authClient } from '../../lib/api.ts';
 
+const NOT_CHECKED = 'The code could not be checked. Check your connection and try again.';
 const ALREADY_SIGNED_IN =
   'Another tab signed this browser in meanwhile, so the code was not used. Sign out in that tab to finish here, or reload this page to use that sign-in.';
 
@@ -33,9 +34,9 @@ export function TwoFactorStep({
       // While the browser holds a session, Better Auth checks the code against that session, not
       // this sign-in, and would spend a recovery code on it. Another tab may have signed in since,
       // so nothing is sent until that tab's session is gone.
-      const { data: held } = await authClient.getSession();
-      if (held?.session) {
-        onError(ALREADY_SIGNED_IN);
+      const { data: held, error: lookup } = await authClient.getSession();
+      if (lookup || held?.session) {
+        onError(lookup ? NOT_CHECKED : ALREADY_SIGNED_IN);
         return;
       }
       const { error } = useRecovery
@@ -50,7 +51,7 @@ export function TwoFactorStep({
         );
       } else onSignedIn();
     } catch {
-      onError('The code could not be checked. Check your connection and try again.');
+      onError(NOT_CHECKED);
     } finally {
       setBusy(false);
     }

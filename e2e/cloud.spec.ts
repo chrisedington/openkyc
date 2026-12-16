@@ -208,6 +208,15 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page.getByTestId('totp-submit-button')).toBeEnabled();
     expect(checks).toBe(1);
 
+    // Nor is it sent when the browser's session cannot be looked up first.
+    await page.route('**/api/auth/get-session', (route) =>
+      route.fulfill({ status: 503, json: { message: 'Unavailable' } }),
+    );
+    await page.getByTestId('totp-submit-button').click();
+    await expect(page.getByTestId('login-error')).toContainText('could not be checked');
+    expect(checks).toBe(1);
+    await page.unroute('**/api/auth/get-session');
+
     // Once another tab has signed the browser in, the code is not sent: it would be checked
     // against that session instead, and a recovery code spent on it.
     await page.route('**/api/auth/get-session', (route) =>
