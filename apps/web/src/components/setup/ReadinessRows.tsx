@@ -96,8 +96,8 @@ export function ReadinessRow(props: {
     >
       <Icon size={16} className={`mt-0.5 shrink-0 ${color}`} aria-hidden />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-          <div className="min-w-0">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <h3 className="text-[13px] font-medium text-ink-950">
               {check.label}
               {check.businessOnly && <span className="font-normal text-ink-500"> · business cases</span>}
@@ -106,7 +106,9 @@ export function ReadinessRow(props: {
               {check.source}
             </p>
           </div>
-          <StateChip check={check} />
+          <span className="shrink-0">
+            <StateChip check={check} />
+          </span>
         </div>
         {detailed && (
           <div className="mt-1.5 space-y-2">
