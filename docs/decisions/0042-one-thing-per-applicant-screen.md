@@ -1,4 +1,4 @@
-# 0042. One thing per applicant screen, and the notice in layers
+# 0042. One action per applicant screen, and the notice in layers
 
 Status: accepted
 Date: 2026-12-16
@@ -9,9 +9,8 @@ The hosted flow said too much. The notice opened with a list and five paragraphs
 
 ## Decision
 
-- **A step is a heading and the step.** A heading names the step, with a lead only where the step needs one (company details). The card shows a drawing of what to photograph and one line on how. Notes on what happens to a file are left to the notice.
+- **The steps keep their explanations.** After a first version cut them, the maintainer preferred each step's lead, the card's title and instructions, the selfie's tips and the notes on what happens to a file, so they stay. What changed on the steps is their buttons.
 - **One button at a time.** The step's own button (Take a photo, Choose a file, Start camera) does the asking. Continue appears only once the step can go on, and on an optional step Skip for now stands in for it in a quieter style. Back is an arrow in the header.
-- **Tips when they help.** The selfie's tips show after a try fails, not before the first.
 - **The notice is shown in layers** (version 3 of `consentNotice`, shorter in its title, lead and list):
   - The first layer is what the person will be asked for, then the sentence they agree to, directly above the button that agrees.
   - The rest of the notice (the face, screening, device details, retention and the business's privacy policy) is under "How your data is used", on the same screen, one tap away.
@@ -20,6 +19,6 @@ The hosted flow said too much. The notice opened with a list and five paragraphs
 
 ## Consequences
 
-- Each screen has one clear next action, and the flow fits a phone screen without scrolling on most steps.
+- Each screen has one clear next action.
 - A person who wants the detail before agreeing opens "How your data is used". Someone who agrees without opening it has still been shown the full notice on that screen.
 - Removing the checkbox is a judgement on what explicit agreement needs: a specific statement and a separate action to agree to it. A business that wants a tick box for its own reasons would need it back, and a change here gets a maintainer's review, like the rest of consent.
