@@ -43,6 +43,9 @@ export function WorkspaceChangedNotice({
         signal: AbortSignal.timeout(SWITCH_TIMEOUT_MS),
       });
       if (!shown.current) return;
+      // Should a resumed read be refused again before this notice closes, it stays open, and both
+      // choices must work for that refusal too.
+      setBusy(false);
       workspaceRestored(hold);
       onContinued();
     } catch (e) {
