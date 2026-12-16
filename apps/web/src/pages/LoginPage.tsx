@@ -1,6 +1,7 @@
 import { Fingerprint, KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { TwoFactorStep } from '../components/login/TwoFactorStep.tsx';
 import { Logo } from '../components/Logo.tsx';
 import { apiFetch, authClient } from '../lib/api.ts';
 import { safeNextPath } from '../lib/next-path.ts';
@@ -18,7 +19,6 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
   const [password, setPassword] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
-  const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -108,26 +108,6 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     }
   };
 
-  const handleVerifyTotp = async (e: FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setBusy(true);
-    try {
-      const { error: tfErr } = await authClient.twoFactor.verifyTotp({
-        code: totpCode.trim(),
-        trustDevice: true,
-      });
-      if (tfErr) {
-        setError(tfErr.message ?? 'Invalid authenticator code.');
-      } else {
-        onAuthenticated();
-        navigate(next);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handlePasskeySignIn = async () => {
     setError('');
     setBusy(true);
@@ -164,7 +144,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
         </h1>
         <p className="mt-1 text-[13.5px] text-ink-500">
           {mode === '2fa'
-            ? 'Enter the 6-digit code from your authenticator app.'
+            ? 'One more step: a code from your authenticator app, or one of your recovery codes.'
             : creating
               ? 'Enter your work email and we will send a 6-digit code. There is no password to set up.'
               : 'Phishing-resistant passkeys, emailed sign-in codes, or workspace credentials.'}
@@ -188,32 +168,13 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
         )}
 
         {mode === '2fa' ? (
-          <form onSubmit={handleVerifyTotp} className="mt-6 space-y-4">
-            <div>
-              <label className="block text-[12px] font-medium text-ink-700" htmlFor="totp-code">
-                Authenticator code
-              </label>
-              <input
-                id="totp-code"
-                data-testid="totp-code-input"
-                inputMode="numeric"
-                maxLength={6}
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                placeholder="000000"
-                required
-                className="mt-1 w-full rounded-lg border border-border px-3 py-2.5 text-center font-mono text-[18px] tracking-[0.25em] text-ink-950"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              data-testid="totp-submit-button"
-              className="btn-press w-full rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800"
-            >
-              Verify code
-            </button>
-          </form>
+          <TwoFactorStep
+            onError={setError}
+            onSignedIn={() => {
+              onAuthenticated();
+              navigate(next);
+            }}
+          />
         ) : (
           <>
             {!creating && (

@@ -50,7 +50,7 @@ describe('the second factor after a sign-in code', () => {
     // Turned on as Settings does it: the password, then a code from the app.
     const enabled = await post('/api/auth/two-factor/enable', cookie, { password: TEST_MEMBER_PASSWORD });
     expect(enabled.status).toBe(200);
-    const { totpURI } = (await enabled.json()) as { totpURI: string };
+    const { totpURI, backupCodes } = (await enabled.json()) as { totpURI: string; backupCodes: string[] };
     const secret = new URL(totpURI).searchParams.get('secret') ?? '';
     const activated = await post('/api/auth/two-factor/verify-totp', cookieFrom(enabled) || cookie, {
       code: authenticatorCode(secret),
@@ -60,17 +60,29 @@ describe('the second factor after a sign-in code', () => {
     // A sign-in code alone gives no session: the authenticator is asked for.
     const mail = t.server.config.mail;
     if (!(mail instanceof LogMailAdapter)) throw new Error('Tests expect the log mailer.');
-    await t.server.auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
-    const otp = mail.sent.findLast((m) => m.to === email)?.text.match(/code (\d{6})/)?.[1] ?? '';
-    const byCode = await post('/api/auth/sign-in/email-otp', '', { email, otp });
-    expect(byCode.status).toBe(200);
-    expect(await byCode.json()).toMatchObject({ twoFactorRedirect: true });
-    const pending = cookieFrom(byCode);
-    expect(await signedIn(pending)).toBe(false);
+    const signInByCode = async () => {
+      await t.server.auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+      const otp = mail.sent.findLast((m) => m.to === email)?.text.match(/code (\d{6})/)?.[1] ?? '';
+      const byCode = await post('/api/auth/sign-in/email-otp', '', { email, otp });
+      expect(byCode.status).toBe(200);
+      expect(await byCode.json()).toMatchObject({ twoFactorRedirect: true });
+      const pending = cookieFrom(byCode);
+      expect(await signedIn(pending)).toBe(false);
+      return pending;
+    };
 
     // With a code from the app, the sign-in completes.
-    const done = await post('/api/auth/two-factor/verify-totp', pending, { code: authenticatorCode(secret) });
+    const done = await post('/api/auth/two-factor/verify-totp', await signInByCode(), {
+      code: authenticatorCode(secret),
+    });
     expect(done.status).toBe(200);
     expect(await signedIn(cookieFrom(done))).toBe(true);
+
+    // Without the app, a recovery code completes it instead, so losing the app locks no one out.
+    const recovered = await post('/api/auth/two-factor/verify-backup-code', await signInByCode(), {
+      code: backupCodes[0],
+    });
+    expect(recovered.status).toBe(200);
+    expect(await signedIn(cookieFrom(recovered))).toBe(true);
   });
 });

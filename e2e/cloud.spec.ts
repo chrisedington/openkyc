@@ -143,6 +143,10 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByTestId('login-info')).toHaveCount(0);
     await maybeShot(page, 'login-code-then-authenticator.png', { fullPage: false });
+    // Without the app, one of the recovery codes shown at set-up takes its place.
+    await page.getByTestId('two-factor-use-recovery').click();
+    await expect(page.getByLabel('Recovery code')).toBeVisible();
+    await maybeShot(page, 'login-code-then-recovery.png', { fullPage: false });
     await context.close();
   });
 });
