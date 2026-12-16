@@ -221,6 +221,18 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     ).rejects.toThrow(/503/);
   });
 
+  it('screens nothing with OpenSanctions’ hosted service until it has a key, as the service refuses every request without one', async () => {
+    expect(await new OpenSanctionsAdapter().coverage()).toEqual({
+      ready: false,
+      detail: "OpenSanctions' hosted service needs an API key, and none is saved.",
+    });
+    expect((await new OpenSanctionsAdapter({ apiKey: 'os-key' }).coverage()).ready).toBe(true);
+    // A yente server of the workspace's own needs no key.
+    expect((await new OpenSanctionsAdapter({ baseUrl: 'https://yente.example.com' }).coverage()).ready).toBe(
+      true,
+    );
+  });
+
   it('runs GDELT media, deterministic decision model, model extractor, device IP, local storage, and log mail', async () => {
     const gdeltFetch = mockFetch({
       'https://api.gdeltproject.org/api/v2/doc/doc': {

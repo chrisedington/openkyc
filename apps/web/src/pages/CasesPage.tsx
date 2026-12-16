@@ -2,54 +2,26 @@ import type { CaseListItem, CaseListPage } from '@openkyc/core';
 import { AlertCircle, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { isAdminRole } from '@openkyc/core/browser';
+import type { MePayload } from '../components/AppShell.tsx';
 import { NewCaseModal } from '../components/NewCaseModal.tsx';
 import { SearchField } from '../components/SearchField.tsx';
+import { SetupCard } from '../components/setup/SetupCard.tsx';
 import { CaseRow, QUEUE_COLUMNS, SkeletonRows } from '../components/queue/CaseRow.tsx';
+import { ALL, QUEUES } from '../components/queue/queue-copy.ts';
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
 import { useDebouncedValue } from '../lib/use-debounced-value.ts';
 import { useLiveRefresh } from '../lib/use-live-refresh.ts';
 import { usePagedList, type Page } from '../lib/use-paged-list.ts';
+import { useReadiness } from '../lib/use-readiness.ts';
 
 type SubjectFilter = '' | 'person' | 'business';
 
-const QUEUES: Record<string, { title: string; about: string; emptyTitle: string; emptyAbout: string }> = {
-  needs_review: {
-    title: 'Needs review',
-    about: 'Checks have finished on these cases. Each waits for a person to decide.',
-    emptyTitle: 'Nothing needs review',
-    emptyAbout:
-      'A case lands here when its checks finish and a person has to decide. New verifications wait on the applicant first.',
-  },
-  assigned: {
-    title: 'Assigned to me',
-    about: 'Cases you have started deciding.',
-    emptyTitle: 'Nothing is assigned to you',
-    emptyAbout: 'A case becomes yours when you start a decision or a request for information on it.',
-  },
-  waiting: {
-    title: 'Waiting on applicant',
-    about: 'The applicant has not finished the hosted flow, or is redoing a step you asked for.',
-    emptyTitle: 'No one to wait on',
-    emptyAbout: 'Cases wait here while the applicant finishes the hosted flow or redoes a step.',
-  },
-  high_risk: {
-    title: 'High risk',
-    about: 'Open cases the checks scored high risk, whatever stage they are at.',
-    emptyTitle: 'No open high-risk cases',
-    emptyAbout: 'A case shows here while it is open, if its checks scored it high risk.',
-  },
-};
-
-const ALL = {
-  title: 'Verification cases',
-  about: 'Every case in this workspace, the most recently changed first.',
-  emptyTitle: 'No verifications yet',
-  emptyAbout: 'Start a KYC or KYB verification to get a link for the applicant.',
-};
-
-export function CasesPage() {
+export function CasesPage({ me }: { me: MePayload }) {
   const [params, setParams] = useSearchParams();
+  const { checks: readiness, refresh: refreshReadiness } = useReadiness();
+  const canManage = isAdminRole(me.user.role);
   const queue = params.get('queue') ?? '';
   // One person's or business's cases, opened from the directory. The URL carries the id, never the name.
   const subjectId = params.get('subject') ?? '';
@@ -58,6 +30,11 @@ export function CasesPage() {
   const search = useDebouncedValue(query.trim(), 250);
   const [typeFilter, setTypeFilter] = useState<SubjectFilter>('');
   const [modalOpen, setModalOpen] = useState(false);
+  // The dialog warns from the workspace's setup as it is now, not as it was when the page opened.
+  const openNewCase = () => {
+    refreshReadiness();
+    setModalOpen(true);
+  };
   const searchRef = useRef<HTMLInputElement>(null);
 
   const fetchPage = useCallback(
@@ -117,7 +94,8 @@ export function CasesPage() {
     });
 
   return (
-    <div className="p-4 sm:p-6">
+    // Whether the setup has been read, so a test can tell no card from a card not yet decided.
+    <div className="p-4 sm:p-6" data-testid="cases-page" data-readiness={readiness ? 'read' : 'reading'}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="heading-balance text-[20px] font-semibold tracking-tight text-ink-950">
@@ -127,13 +105,21 @@ export function CasesPage() {
         </div>
         <button
           type="button"
-          onClick={() => setModalOpen(true)}
+          onClick={openNewCase}
           data-testid="new-case-button"
           className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
         >
           <Plus size={15} strokeWidth={2} /> New verification
         </button>
       </div>
+
+      {readiness && shown && (
+        <SetupCard
+          checks={readiness}
+          canManage={canManage}
+          startFolded={shown.items.length > 0 || filtered}
+        />
+      )}
 
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
         <SearchField
@@ -235,7 +221,7 @@ export function CasesPage() {
                 <p className="mx-auto mt-1 max-w-md text-[13px] text-ink-500">{copy.emptyAbout}</p>
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
+                  onClick={openNewCase}
                   data-testid="empty-new-case-button"
                   className="btn-press mt-4 inline-flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
                 >
@@ -293,7 +279,14 @@ export function CasesPage() {
         )}
       </div>
 
-      {modalOpen && <NewCaseModal onClose={() => setModalOpen(false)} onCreated={list.reload} />}
+      {modalOpen && (
+        <NewCaseModal
+          onClose={() => setModalOpen(false)}
+          onCreated={list.reload}
+          readiness={readiness}
+          canManage={canManage}
+        />
+      )}
     </div>
   );
 }

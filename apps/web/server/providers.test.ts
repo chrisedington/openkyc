@@ -177,8 +177,12 @@ describe('saving a provider', () => {
     // The address of a self-hosted server is for admins.
     expect(text).not.toContain('yente.internal');
     const body = JSON.parse(text) as {
+      configured: Array<{ provider: string; keyNeeded: boolean }>;
       models: { judges: Array<{ id: string; kind: string }>; summary: unknown };
     };
+    // Whether it needs a key comes from the address the member is not sent: a yente server needs none.
+    expect(body.configured.find((r) => r.provider === 'opensanctions')?.keyNeeded).toBe(false);
+    expect(body.configured.find((r) => r.provider === 'openrouter')?.keyNeeded).toBe(true);
     expect(body.models.judges.map((j) => [j.id, j.kind])).toEqual([
       ['judge:ollama:llama3.2', 'text'],
       ['judge:openrouter:vendor/e', 'text'],
@@ -259,6 +263,56 @@ describe('saving a provider', () => {
     } finally {
       logged.mockRestore();
     }
+  });
+
+  it('tells every member what each check uses, from its own workspace only', async () => {
+    type Check = { id: string; state: string; keyPage?: { url: string } };
+    const readinessFor = async (cookie: string) =>
+      ((await (await t.request('/api/v1/providers', withAuth({ cookie }))).json()) as { readiness: Check[] })
+        .readiness;
+    const screening = async (cookie: string) =>
+      (await readinessFor(cookie)).find((c) => c.id === 'screening');
+
+    const l = await workspace('Setup L');
+    const m = await workspace('Setup M');
+    expect(await screening(l.reviewer)).toMatchObject({ state: 'person' });
+
+    // Another workspace's list screens nothing here.
+    const imported = await t.request(
+      '/api/v1/sanctions/import',
+      withAuth(
+        { cookie: m.admin },
+        {
+          method: 'POST',
+          body: { sourceList: 'Invented list', csv: 'id,name\n1,Invented Person' },
+        },
+      ),
+    );
+    expect(imported.status).toBe(200);
+    expect(await screening(m.reviewer)).toMatchObject({ state: 'automatic' });
+    expect(await screening(l.reviewer)).toMatchObject({ state: 'person' });
+
+    // OpenSanctions' hosted service, on without a key, screens nothing, and says where a key is made.
+    await save(l.admin, { family: 'screening', provider: 'opensanctions', enabled: true, settings: {} });
+    expect(await screening(l.reviewer)).toMatchObject({
+      state: 'person',
+      keyPage: { url: 'https://www.opensanctions.org/account/' },
+    });
+    expect(await readinessFor(l.reviewer)).toEqual(await readinessFor(l.admin));
+
+    // A self-hosted yente needs no key, and its address stays with the admins.
+    const yente = 'https://yente.internal.example.com';
+    await save(l.admin, {
+      family: 'screening',
+      provider: 'opensanctions',
+      enabled: true,
+      settings: { baseUrl: yente },
+    });
+    expect(await screening(l.reviewer)).toMatchObject({ state: 'automatic' });
+    const seenBy = async (cookie: string) =>
+      (await t.request('/api/v1/providers', withAuth({ cookie }))).text();
+    expect(await seenBy(l.admin)).toContain('yente.internal');
+    expect(await seenBy(l.reviewer)).not.toContain('yente.internal');
   });
 
   it('takes credentials only as one API key with something in it', async () => {

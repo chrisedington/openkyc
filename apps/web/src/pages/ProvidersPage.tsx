@@ -1,13 +1,15 @@
 import { AlertCircle, Info } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
-import { isAdminRole } from '@openkyc/core/browser';
+import { Link, useLocation } from 'react-router';
+import { isAdminRole, screensWithOpenSanctions, type CatalogEntry } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
 import { ModelPlanNote, type PolicyForPlan } from '../components/providers/ModelPlanNote.tsx';
 import { ProviderRow } from '../components/providers/ProviderRow.tsx';
-import type { CatalogEntry, ProviderSave, ProvidersResponse } from '../components/providers/types.ts';
+import { ReadinessSummary } from '../components/setup/ReadinessSummary.tsx';
+import type { ProviderSave, ProvidersResponse } from '../components/providers/types.ts';
 import { StatusChip } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
+import { useWindowFocus } from '../lib/use-window-focus.ts';
 
 type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProvidersResponse };
 
@@ -58,17 +60,30 @@ function Skeleton() {
   );
 }
 
+const readProviders = () => apiFetch<ProvidersResponse>('/api/v1/providers');
+
 export function ProvidersPage({ me }: { me: MePayload }) {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const canManage = isAdminRole(me.user.role);
 
   const refresh = useCallback(
     () =>
-      apiFetch<ProvidersResponse>('/api/v1/providers').then(
+      readProviders().then(
         (data) => setLoad({ status: 'ready', data }),
         () => setLoad({ status: 'error' }),
       ),
     [],
+  );
+  // Another admin, or this one in another tab, may change the providers while this page is open.
+  // Read them again on coming back; a read that fails then keeps what is shown, and edits not yet
+  // saved stay in their rows.
+  useWindowFocus(
+    useCallback(() => {
+      readProviders().then(
+        (data) => setLoad({ status: 'ready', data }),
+        () => undefined,
+      );
+    }, []),
   );
   // Policies, to warn where a change of models leaves one short of the judges it asks for. Without
   // them the page still works; it only cannot warn.
@@ -85,6 +100,13 @@ export function ProvidersPage({ me }: { me: MePayload }) {
     await apiFetch('/api/v1/providers', { method: 'PUT', body: JSON.stringify(body) });
     await refresh();
   };
+
+  // A link to one provider, such as from the setup checklist, lands on its row once the page has loaded.
+  const { hash } = useLocation();
+  const loaded = load.status === 'ready';
+  useEffect(() => {
+    if (loaded && hash.startsWith('#provider-')) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [loaded, hash]);
 
   return (
     <div className="max-w-4xl space-y-6 p-4 sm:p-6" data-testid="providers-page">
@@ -125,7 +147,16 @@ export function ProvidersPage({ me }: { me: MePayload }) {
         </div>
       )}
       {load.status === 'ready' && (
-        <Sections data={load.data} policies={policies} canManage={canManage} onSave={save} />
+        <>
+          <ReadinessSummary checks={load.data.readiness} canManage={canManage} />
+          <Sections
+            data={load.data}
+            policies={policies}
+            canManage={canManage}
+            cloud={me.deploymentMode === 'cloud'}
+            onSave={save}
+          />
+        </>
       )}
     </div>
   );
@@ -135,13 +166,15 @@ function Sections(props: {
   data: ProvidersResponse;
   policies: readonly PolicyForPlan[];
   canManage: boolean;
+  /** A cloud service: Ollama is its operator's server, so there is nothing for a workspace to download. */
+  cloud: boolean;
   onSave: (body: ProviderSave) => Promise<void>;
 }) {
   const { catalog, configured, models, sanctionsIndexCount } = props.data;
   const savedOf = (item: CatalogEntry) =>
     configured.find((c) => c.family === item.family && c.provider === item.provider);
-  const nameOf = (provider: string) => catalog.find((c) => c.provider === provider)?.name ?? provider;
-  const openSanctionsOn = configured.some((c) => c.provider === 'opensanctions' && c.enabled);
+  const openSanctionsOn = screensWithOpenSanctions(configured);
+  const showLink = (item: CatalogEntry) => props.canManage && !(props.cloud && item.provider === 'ollama');
 
   return (
     <>
@@ -150,9 +183,7 @@ function Sections(props: {
         if (items.length === 0) return null;
         return (
           <Section key={section.title} title={section.title} intro={section.intro}>
-            {section.title === 'Models' && (
-              <ModelPlanNote plan={models} nameOf={nameOf} policies={props.policies} />
-            )}
+            {section.title === 'Models' && <ModelPlanNote plan={models} policies={props.policies} />}
             {items.map((item) =>
               item.provider === 'local-sanctions' ? (
                 // The workspace's own lists screen whenever OpenSanctions is off; there is nothing to turn on.
@@ -163,9 +194,16 @@ function Sections(props: {
                   onSave={props.onSave}
                   status={
                     openSanctionsOn ? (
-                      <StatusChip size="xs">Not in use</StatusChip>
+                      <StatusChip size="xs" testId="providers-lists-status">
+                        Not in use
+                      </StatusChip>
+                    ) : sanctionsIndexCount === 0 ? (
+                      // In use, but with nothing in it nothing is screened.
+                      <StatusChip tone="review" size="xs" testId="providers-lists-status">
+                        Empty
+                      </StatusChip>
                     ) : (
-                      <StatusChip tone="approved" size="xs">
+                      <StatusChip tone="approved" size="xs" testId="providers-lists-status">
                         In use
                       </StatusChip>
                     )
@@ -187,6 +225,7 @@ function Sections(props: {
                   item={item}
                   saved={savedOf(item)}
                   canManage={props.canManage}
+                  showLink={showLink(item)}
                   onSave={props.onSave}
                 />
               ),

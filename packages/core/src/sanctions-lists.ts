@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+/** The columns a list file names in its first row. `id` and `name` are needed; the rest are optional. */
+export const SANCTIONS_CSV_COLUMNS = ['id', 'name', 'type', 'program', 'nationality', 'birth_year'] as const;
+export const REQUIRED_SANCTIONS_CSV_COLUMNS = ['id', 'name'] as const satisfies ReadonlyArray<
+  (typeof SANCTIONS_CSV_COLUMNS)[number]
+>;
+
 /** A list file to import under a name. Importing under a name again replaces that list. */
 export const ImportSanctionsListSchema = z.object({
   sourceList: z.string().trim().min(1).max(120),

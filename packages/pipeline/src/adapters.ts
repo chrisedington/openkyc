@@ -24,7 +24,7 @@ import {
   type ScreeningAdapter,
 } from '@openkyc/adapters';
 import type { AgentAdapters } from '@openkyc/agents';
-import { planModels, type TextModelProvider } from '@openkyc/core';
+import { oneSetupPerProvider, planModels, planSources, type TextModelProvider } from '@openkyc/core';
 import { apiKeyOf, readCredentials } from './provider-credentials.ts';
 import {
   getOrCreateTenantDek,
@@ -69,11 +69,6 @@ function localSanctions(db: OpenKycDb, tenantId: string): ScreeningAdapter {
   });
 }
 
-function stringSetting(settings: Record<string, unknown>, key: string): string | undefined {
-  const value = settings[key];
-  return typeof value === 'string' && value.trim() ? value : undefined;
-}
-
 /**
  * Resolves a tenant's configured providers from its encrypted settings. No hosted vendor is
  * required: screening falls back to the local sanctions index, and the decision and language
@@ -87,60 +82,66 @@ export async function buildTenantAdapters(
 ): Promise<AgentAdapters> {
   const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
   const rows = await tx.select().from(providerConfigs).where(eq(providerConfigs.tenantId, tenantId));
-  const enabled = rows.filter((r) => r.enabled);
   // Each row's key is read once, so one that cannot be read is logged once.
   const apiKeys = new Map(
     rows.map((r) => [r.id, apiKeyOf(readCredentials(runtime.crypto, dek, tenantId, r))]),
   );
   const apiKeyFor = (row: { id: string }): string | undefined => apiKeys.get(row.id);
 
-  const registries: RegistryAdapter[] = [];
-  for (const cfg of enabled.filter((c) => c.family === 'registry')) {
-    const apiKey = apiKeyFor(cfg);
-    if (cfg.provider === 'uk-companies-house' && apiKey) {
-      registries.push(new UkCompaniesHouseAdapter({ apiKey }));
-    } else if (cfg.provider === 'gleif') {
-      registries.push(new GleifAdapter());
-    } else if (cfg.provider === 'france-annuaire') {
-      registries.push(new FranceEntreprisesAdapter());
-    } else if (cfg.provider === 'eu-vies-vat') {
-      registries.push(new EuViesVatAdapter());
+  // Which sources run comes from planSources, the same function the setup checklist reads, and
+  // each provider's key comes from the row the plans chose for it.
+  const setups = oneSetupPerProvider(
+    rows.map((r) => ({
+      id: r.id,
+      family: r.family,
+      provider: r.provider,
+      enabled: r.enabled,
+      hasKey: Boolean(apiKeyFor(r)),
+      settings: r.settings,
+    })),
+  );
+  const keys = new Map(setups.map((s) => [`${s.family}:${s.provider}`, apiKeyFor(s)]));
+  const keyOf = (family: string, provider: string) => keys.get(`${family}:${provider}`);
+  const sources = planSources(setups, { fixtures: options.allowFixtures });
+
+  const registries = sources.registries.map((source): RegistryAdapter => {
+    switch (source) {
+      // The plan names Companies House only when it has a key.
+      case 'uk-companies-house':
+        return new UkCompaniesHouseAdapter({ apiKey: keyOf('registry', source) ?? '' });
+      case 'gleif':
+        return new GleifAdapter();
+      case 'france-annuaire':
+        return new FranceEntreprisesAdapter();
+      case 'eu-vies-vat':
+        return new EuViesVatAdapter();
+      case 'fixture':
+        return new FixtureRegistryAdapter();
     }
-  }
-  if (options.allowFixtures) registries.push(new FixtureRegistryAdapter());
+  });
 
-  const openSanctions = enabled.find((c) => c.family === 'screening' && c.provider === 'opensanctions');
-  const screening: ScreeningAdapter = openSanctions
-    ? new OpenSanctionsAdapter({
-        baseUrl: stringSetting(openSanctions.settings, 'baseUrl'),
-        apiKey: apiKeyFor(openSanctions),
-      })
-    : localSanctions(runtime.db, tenantId);
+  const screening: ScreeningAdapter =
+    sources.screening.kind === 'opensanctions'
+      ? new OpenSanctionsAdapter({
+          baseUrl: sources.screening.baseUrl,
+          apiKey: keyOf('screening', 'opensanctions'),
+        })
+      : localSanctions(runtime.db, tenantId);
 
-  const gdelt = enabled.find((c) => c.family === 'media' && c.provider === 'gdelt-media');
-  const media: MediaSearchAdapter | null = gdelt
-    ? new GdeltMediaAdapter()
-    : options.allowFixtures
-      ? new FixtureMediaAdapter()
-      : null;
+  const media: MediaSearchAdapter | null =
+    sources.media === 'gdelt-media'
+      ? new GdeltMediaAdapter()
+      : sources.media === 'fixture'
+        ? new FixtureMediaAdapter()
+        : null;
 
   // Who judges and who summarises comes from planModels, the same function the Providers page shows.
-  const keys = new Map(rows.map((r) => [`${r.family}:${r.provider}`, apiKeyFor(r)]));
-  const keyOf = (family: string, provider: string) => keys.get(`${family}:${provider}`);
   // The plan only names a hosted provider that has a key, so the empty fallback is never sent.
   const textModel = (provider: TextModelProvider, modelId: string): AiSdkModelConfig =>
     provider === 'ollama'
       ? { provider, modelId }
       : { provider, modelId, apiKey: keyOf('model', provider) ?? '' };
-  const plan = planModels(
-    rows.map((r) => ({
-      family: r.family,
-      provider: r.provider,
-      enabled: r.enabled,
-      hasKey: Boolean(keyOf(r.family, r.provider)),
-      settings: r.settings,
-    })),
-  );
+  const plan = planModels(setups);
   const judges = plan.judges.map((judge): DecisionModelAdapter => {
     if (judge.kind === 'unavailable') return new UnavailableDecisionAdapter(judge.id, judge.why);
     if (judge.kind === 'jev') {

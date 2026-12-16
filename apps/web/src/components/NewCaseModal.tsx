@@ -1,10 +1,23 @@
-import { Building2, Check, Copy, ExternalLink, UserRound, X } from 'lucide-react';
+import { Building2, UserRound, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import type { CheckReadiness } from '@openkyc/core/browser';
 import { apiFetch, ApiError } from '../lib/api.ts';
+import { CreatedLink, type CreatedCase } from './new-case/CreatedLink.tsx';
+import { SetupWarning } from './new-case/SetupWarning.tsx';
 
-export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+export function NewCaseModal({
+  onClose,
+  onCreated,
+  readiness,
+  canManage,
+}: {
+  onClose: () => void;
+  onCreated: () => void;
+  /** What each check uses, to warn of the ones that will go to a person. Null while it loads. */
+  readiness: readonly CheckReadiness[] | null;
+  canManage: boolean;
+}) {
   const [subjectType, setSubjectType] = useState<'person' | 'business'>('person');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -16,13 +29,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
   const [declaredActivity, setDeclaredActivity] = useState('');
   const [creating, setCreating] = useState(false);
   const [createErr, setCreateErr] = useState('');
-  const [createdResult, setCreatedResult] = useState<{
-    id: string;
-    referenceCode: string;
-    applicantUrl: string;
-    qrDataUrl: string;
-  } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [createdResult, setCreatedResult] = useState<CreatedCase | null>(null);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -77,6 +84,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             data-testid="close-new-case-modal"
             className="rounded-lg p-1 text-ink-500 hover:bg-ink-100 hover:text-ink-700"
           >
@@ -85,57 +93,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
         </div>
 
         {createdResult ? (
-          <div className="mt-5 space-y-4">
-            <p className="text-[13px] text-ink-600">
-              Share this hosted verification link or QR code with your applicant. The flow asks only what your
-              workflow requires.
-            </p>
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-ink-50/70 p-4">
-              <img
-                src={createdResult.qrDataUrl}
-                alt="Applicant verification QR code"
-                className="size-40 rounded-lg bg-white p-2 outline outline-1 outline-black/10"
-              />
-              <code
-                data-testid="created-applicant-url"
-                className="w-full truncate rounded-lg border border-border bg-white px-3 py-2 font-mono text-[12px] text-ink-800"
-              >
-                {createdResult.applicantUrl}
-              </code>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                data-testid="copy-applicant-url"
-                onClick={() => {
-                  navigator.clipboard.writeText(createdResult.applicantUrl);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1800);
-                }}
-                className="btn-press flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-ink-950 py-2 text-[13px] font-medium text-white"
-              >
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? 'Copied' : 'Copy link'}
-              </button>
-              <a
-                href={createdResult.applicantUrl}
-                target="_blank"
-                rel="noreferrer"
-                data-testid="open-applicant-url"
-                className="btn-press flex items-center justify-center gap-1.5 rounded-xl border border-border bg-white px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
-              >
-                Open flow <ExternalLink size={13} />
-              </a>
-              <Link
-                to={`/cases/${createdResult.id}`}
-                onClick={onClose}
-                data-testid="open-created-case"
-                className="btn-press flex items-center justify-center rounded-xl border border-border bg-white px-4 py-2 text-[13px] font-medium text-brand hover:bg-brand-soft"
-              >
-                View case {createdResult.referenceCode}
-              </Link>
-            </div>
-          </div>
+          <CreatedLink created={createdResult} onClose={onClose} />
         ) : (
           <form onSubmit={handleCreate} className="mt-5 space-y-4">
             {createErr && (
@@ -176,6 +134,8 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
                 </div>
               </button>
             </div>
+
+            <SetupWarning readiness={readiness} subjectType={subjectType} canManage={canManage} />
 
             {subjectType === 'person' ? (
               <>
@@ -256,6 +216,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
                   <label className="block text-[12px] font-medium text-ink-700">Website (optional)</label>
                   <input
                     type="url"
+                    data-testid="new-case-business-website"
                     value={website}
                     onChange={(e) => setWebsite(e.target.value)}
                     placeholder="https://kestrelmoor.example.com"
@@ -267,6 +228,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
                     Declared business activity
                   </label>
                   <input
+                    data-testid="new-case-business-activity"
                     value={declaredActivity}
                     onChange={(e) => setDeclaredActivity(e.target.value)}
                     placeholder="Wholesale B2B logistics across UK and EU"
@@ -280,6 +242,7 @@ export function NewCaseModal({ onClose, onCreated }: { onClose: () => void; onCr
               <button
                 type="button"
                 onClick={onClose}
+                data-testid="cancel-new-case-button"
                 className="rounded-xl border border-border px-4 py-2 text-[13px] font-medium text-ink-700 hover:bg-ink-50"
               >
                 Cancel

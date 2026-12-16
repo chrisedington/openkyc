@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConsensusDecisionAdapter, DecisionModelUnavailableError } from '@openkyc/adapters';
+import { assessReadiness, planModels, readinessOf, type ProviderSetup } from '@openkyc/core';
 import { getOrCreateTenantDek, organizations, providerConfigs, withTenant } from '@openkyc/db';
 import { createTestDatabase, type TestDatabase } from '@openkyc/db/testing';
 import { buildTenantAdapters, pipelineOptionsFromEnv } from '../src/index.ts';
@@ -16,7 +17,7 @@ interface SavedProvider {
 }
 
 // A workspace of its own with these providers saved, and the adapters an investigation would use.
-async function adaptersWith(testDb: TestDatabase, providers: SavedProvider[]) {
+async function adaptersWith(testDb: TestDatabase, providers: SavedProvider[], allowFixtures = false) {
   const { runtime } = testDb;
   const tenantId = `org_judge_${randomUUID().slice(0, 8)}`;
   await runtime.db.insert(organizations).values({ id: tenantId, name: 'Judges Co', slug: tenantId });
@@ -35,7 +36,7 @@ async function adaptersWith(testDb: TestDatabase, providers: SavedProvider[]) {
           (p.apiKey ? runtime.crypto.encryptJson(dek, tenantId, { apiKey: p.apiKey }) : null),
       });
     }
-    return buildTenantAdapters(runtime, tx, tenantId, { allowFixtures: false });
+    return buildTenantAdapters(runtime, tx, tenantId, { allowFixtures });
   });
 }
 
@@ -74,6 +75,19 @@ describe('provider resolution', () => {
     );
     expect(development.registries.map((r) => r.descriptor.id)).toContain('fixture-registry');
     expect(development.media).not.toBeNull();
+  });
+
+  // Two first saves at once can leave two rows for one provider. A stale copy, off and without a
+  // key, must not take the key from the row that is on, whichever the database returns last.
+  it('uses the key of the row turned on when a provider was saved twice', async () => {
+    const adapters = await adaptersWith(testDb, [
+      { family: 'registry', provider: 'uk-companies-house', apiKey: 'ch-key' },
+      { family: 'registry', provider: 'uk-companies-house', enabled: false },
+      { family: 'screening', provider: 'opensanctions', apiKey: 'os-key' },
+      { family: 'screening', provider: 'opensanctions', enabled: false },
+    ]);
+    expect(adapters.registries.map((r) => r.descriptor.id)).toEqual(['uk-companies-house']);
+    expect(await adapters.screening.coverage()).toMatchObject({ ready: true });
   });
 });
 
@@ -201,4 +215,69 @@ describe('a saved key that cannot be read', () => {
       logged.mockRestore();
     }
   });
+});
+
+describe('the setup checklist and the investigation', () => {
+  let testDb: TestDatabase;
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+  });
+
+  afterAll(async () => {
+    await testDb?.drop();
+  });
+
+  // The checklist reads the saved settings; the investigation builds adapters from them. Whatever
+  // is saved, a check the checklist calls automatic has a source in the investigation, and one it
+  // sends to a person has none. The workspace has no list, so only OpenSanctions can screen.
+  const saved: Record<string, SavedProvider[]> = {
+    nothing: [],
+    'keyless registers and news': [
+      { family: 'registry', provider: 'gleif' },
+      { family: 'registry', provider: 'eu-vies-vat' },
+      { family: 'media', provider: 'gdelt-media' },
+    ],
+    'Companies House without a key': [{ family: 'registry', provider: 'uk-companies-house' }],
+    'Companies House with a key': [{ family: 'registry', provider: 'uk-companies-house', apiKey: 'ch-key' }],
+    'hosted OpenSanctions without a key': [{ family: 'screening', provider: 'opensanctions' }],
+    'hosted OpenSanctions with a key': [{ family: 'screening', provider: 'opensanctions', apiKey: 'os-key' }],
+    'OpenSanctions on a server of its own': [
+      { family: 'screening', provider: 'opensanctions', settings: { baseUrl: 'https://yente.example.com' } },
+    ],
+    'everything turned off': [
+      { family: 'registry', provider: 'gleif', enabled: false },
+      { family: 'media', provider: 'gdelt-media', enabled: false },
+      { family: 'screening', provider: 'opensanctions', enabled: false, apiKey: 'os-key' },
+    ],
+  };
+
+  for (const fixtures of [false, true]) {
+    for (const [name, providers] of Object.entries(saved)) {
+      it(`agree on ${name}${fixtures ? ', with development samples' : ''}`, async () => {
+        const adapters = await adaptersWith(testDb, providers, fixtures);
+        const setups: ProviderSetup[] = providers.map((p) => ({
+          family: p.family,
+          provider: p.provider,
+          enabled: p.enabled ?? true,
+          hasKey: Boolean(p.apiKey),
+          settings: p.settings ?? {},
+        }));
+        const readiness = assessReadiness({
+          providers: setups,
+          listEntries: 0,
+          models: planModels(setups),
+          fixtures,
+          deploymentMode: 'self_hosted',
+          ipLocation: null,
+        });
+        const automatic = (id: 'screening' | 'registries' | 'news') =>
+          readinessOf(readiness, id)?.state === 'automatic';
+
+        expect(automatic('screening')).toBe((await adapters.screening.coverage()).ready);
+        expect(automatic('registries')).toBe(adapters.registries.length > 0);
+        expect(automatic('news')).toBe(adapters.media !== null);
+      });
+    }
+  }
 });

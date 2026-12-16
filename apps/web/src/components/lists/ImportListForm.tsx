@@ -1,13 +1,17 @@
 import { useId, useState, type FormEvent, type Ref } from 'react';
 import { CheckCircle2, FileUp, Loader2 } from 'lucide-react';
-import type { SanctionsImportResponse, SanctionsListView } from '@openkyc/core/browser';
+import {
+  SANCTIONS_CSV_COLUMNS,
+  type SanctionsImportResponse,
+  type SanctionsListView,
+} from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { plural } from '../../lib/text.ts';
 
 /** The server refuses anything bigger, so say so before reading the file. */
 const MAX_BYTES = 5_000_000;
 const TEMPLATE =
-  'id,name,type,program,nationality,birth_year\n' +
+  `${SANCTIONS_CSV_COLUMNS.join(',')}\n` +
   '1001,Invented Person,individual,FIXTURE,UTO,1961\n' +
   '1002,Invented Trading Co,entity,FIXTURE,,\n';
 

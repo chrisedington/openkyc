@@ -1,18 +1,11 @@
-import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { JudgeModelIdsSchema } from '@openkyc/core/browser';
+import { JudgeModelIdsSchema, keyNeededToTurnOn, type CatalogEntry } from '@openkyc/core/browser';
 import { ApiError } from '../../lib/api.ts';
 import { StatusChip } from '../StatusChip.tsx';
 import { Switch } from '../Switch.tsx';
 import { JudgingModels } from './JudgingModels.tsx';
-import {
-  listSetting,
-  textSetting,
-  type CatalogEntry,
-  type JudgeRow,
-  type ProviderSave,
-  type SavedProvider,
-} from './types.ts';
+import { listSetting, textSetting, type JudgeRow, type ProviderSave, type SavedProvider } from './types.ts';
 
 const FIELD =
   'w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-[12px] text-ink-900 transition-colors placeholder:text-ink-500 hover:border-border-strong focus:border-brand disabled:bg-ink-50 disabled:text-ink-500';
@@ -58,11 +51,13 @@ export function ProviderRow(props: {
   /** Shown in place of the switch, for a provider that is not turned on or off here. */
   control?: ReactNode;
   status?: ReactNode;
+  /** Offer the page where the provider's key is made, or where it is downloaded. */
+  showLink?: boolean;
 }) {
   const { item, saved, canManage } = props;
   const { provider } = item;
   const enabled = saved?.enabled ?? false;
-  const keyMissing = item.requiresKey && !saved?.hasCredentials;
+  const keyMissing = (saved ? saved.keyNeeded : keyNeededToTurnOn(item)) && !saved?.hasCredentials;
   const isModel = item.family === 'model';
 
   const [key, setKey] = useState('');
@@ -137,7 +132,11 @@ export function ProviderRow(props: {
   };
 
   return (
-    <div className="px-4 py-4 sm:px-5" data-testid={`provider-${provider}`}>
+    <div
+      className="scroll-mt-20 px-4 py-4 sm:px-5"
+      id={`provider-${provider}`}
+      data-testid={`provider-${provider}`}
+    >
       <div
         className={
           props.control
@@ -163,7 +162,25 @@ export function ProviderRow(props: {
                   </StatusChip>
                 )))}
           </div>
-          <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-500">{item.description}</p>
+          <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-500">
+            {item.description}
+            {props.showLink && item.link && (
+              <>
+                {' '}
+                <a
+                  href={item.link.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-testid={`provider-link-${provider}`}
+                  className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap text-brand underline-offset-4 hover:underline"
+                >
+                  {item.link.label}
+                  <ExternalLink size={11} aria-hidden />
+                  <span className="sr-only">(opens in a new tab)</span>
+                </a>
+              </>
+            )}
+          </p>
           {canManage && saved?.keyUnreadable ? (
             <p
               className="mt-1.5 flex items-start gap-1.5 text-[12px] text-review"

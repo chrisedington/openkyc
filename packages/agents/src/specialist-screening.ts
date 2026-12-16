@@ -67,9 +67,17 @@ export async function runScreeningAndMediaSpecialist(
       detail: `Screening did not run: ${notRun}`,
       evidenceIds: [screenEv.id],
       riskPoints: 0,
-      warnings: ['Sanctions screening did not run. Import a list on the Screening lists page.'],
+      warnings: [
+        coverage.ready
+          ? 'Sanctions screening did not run: the case named no one to screen.'
+          : 'Sanctions screening did not run: no screening source was set up. Set one up on the Providers or Screening lists page.',
+      ],
       reasonCodes: [coverage.ready ? 'NO_NAME_TO_SCREEN' : 'PROVIDER_NOT_CONFIGURED'],
-      data: { notRun: coverage.ready ? 'no_names' : 'list_not_loaded', screenedCount: 0, matchCount: 0 },
+      data: {
+        notRun: coverage.ready ? 'no_names' : 'provider_not_configured',
+        screenedCount: 0,
+        matchCount: 0,
+      },
     });
   } else {
     const failedNames: string[] = [];

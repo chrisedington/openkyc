@@ -3,6 +3,7 @@ import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
 import { returnAsSecondReviewer } from './case-review.ts';
 import { expectListsReadOnly } from './lists.ts';
 import { expectProvidersReadOnly } from './providers.ts';
+import { memberIsToldToAskAnAdmin } from './setup.ts';
 import { expectPublishingForAdmins } from './publishing.ts';
 import { setUpWithoutPassword } from './two-factor.ts';
 
@@ -116,6 +117,7 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   await expect(nina.getByTestId('two-factor-confirm-first')).toHaveCount(0);
   // Without a password, she sets up an authenticator app on her confirmation instead.
   await setUpWithoutPassword(nina);
+  await memberIsToldToAskAnAdmin(page, nina);
   await expectListsReadOnly(nina, 'EU Consolidated Sanctions (Fixture)');
   await expectProvidersReadOnly(nina);
   await expectPublishingForAdmins(nina);

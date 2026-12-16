@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import {
   CONSENSUS_MIN_MODELS,
   consensusReviewReason,
+  judgeLabel,
+  providerName,
   type ModelPlan,
   type PlannedJudge,
   type PolicyConfig,
@@ -13,16 +15,6 @@ export interface PolicyForPlan {
   slug: string;
   name: string;
   config: PolicyConfig;
-}
-
-/** A judge as a reviewer would name it: the model, and the provider it is reached through. */
-export function judgeLabel(judge: PlannedJudge, nameOf: (provider: string) => string): string {
-  if (judge.kind === 'jev') return nameOf(judge.provider);
-  if (judge.kind === 'text') return `${judge.modelId} via ${nameOf(judge.provider)}`;
-  const prefix = `judge:${judge.provider}:`;
-  return judge.id.startsWith(prefix)
-    ? `${judge.id.slice(prefix.length)} via ${nameOf(judge.provider)}`
-    : nameOf(judge.provider);
 }
 
 function judgesSentence(labels: string[]): string {
@@ -39,11 +31,9 @@ function judgesSentence(labels: string[]): string {
  */
 export function ModelPlanNote({
   plan,
-  nameOf,
   policies,
 }: {
   plan: ModelPlan;
-  nameOf: (provider: string) => string;
   /** The workspace's policies, to say which would send every case to a person with this plan. */
   policies: readonly PolicyForPlan[];
 }) {
@@ -57,15 +47,13 @@ export function ModelPlanNote({
     <div className="space-y-2.5 px-4 py-4 sm:px-5" data-testid="model-plan">
       <p className="flex items-start gap-2.5 text-[13px] leading-relaxed text-ink-800">
         <Scale size={15} className="mt-0.5 shrink-0 text-brand" aria-hidden />
-        <span data-testid="model-plan-judges">
-          {judgesSentence(plan.judges.map((j) => judgeLabel(j, nameOf)))}
-        </span>
+        <span data-testid="model-plan-judges">{judgesSentence(plan.judges.map((j) => judgeLabel(j)))}</span>
       </p>
       <p className="flex items-start gap-2.5 text-[13px] leading-relaxed text-ink-800">
         <FileText size={15} className="mt-0.5 shrink-0 text-brand" aria-hidden />
         <span data-testid="model-plan-summary">
           {plan.summary
-            ? `${plan.summary.modelId} via ${nameOf(plan.summary.provider)} writes reviewer summaries.`
+            ? `${plan.summary.modelId} via ${providerName(plan.summary.provider)} writes reviewer summaries.`
             : 'The built-in summary describes each case for reviewers. Set a summary model under a text model to have one write it.'}
         </span>
       </p>
@@ -77,8 +65,8 @@ export function ModelPlanNote({
         >
           <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />
           <span>
-            {judgeLabel(judge, nameOf)} cannot be asked: {judge.why}. Until that is fixed, every check that
-            needs a judgment goes to a person.
+            {judgeLabel(judge)} cannot be asked: {judge.why}. Until that is fixed, every check that needs a
+            judgment goes to a person.
           </span>
         </p>
       ))}

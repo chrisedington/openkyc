@@ -1,13 +1,4 @@
-import type { ModelPlan } from '@openkyc/core/browser';
-
-export interface CatalogEntry {
-  family: string;
-  provider: string;
-  name: string;
-  costTier: string;
-  requiresKey: boolean;
-  description: string;
-}
+import type { CatalogEntry, CheckReadiness, ModelPlan } from '@openkyc/core/browser';
 
 export interface SavedProvider {
   family: string;
@@ -16,6 +7,8 @@ export interface SavedProvider {
   hasCredentials: boolean;
   /** A key is saved but cannot be read, so it counts as none. Sent to admins only. */
   keyUnreadable?: boolean;
+  /** Whether it needs a key to be turned on, from every saved setting, some of which members are not sent. */
+  keyNeeded: boolean;
   settings: Record<string, unknown>;
 }
 
@@ -24,6 +17,8 @@ export interface ProvidersResponse {
   configured: SavedProvider[];
   models: ModelPlan;
   sanctionsIndexCount: number;
+  /** What each check uses, worked out on the server from every saved setting. */
+  readiness: CheckReadiness[];
 }
 
 /** The body of PUT /api/v1/providers. Settings are replaced whole. */

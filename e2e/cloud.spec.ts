@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
 import { E2E_CLOUD_PORT, E2E_SETUP_TOKEN } from './settings.ts';
+import { cloudWorkspaceSetsUpScreening } from './setup.ts';
 import { staleTabIsStopped, switchWorkspace } from './stale-tab.ts';
 import { turnOnTwoFactor } from './two-factor.ts';
 
@@ -55,6 +56,7 @@ test.describe.serial('Cloud sign-up', () => {
 
     await nameWorkspace(page, 'Duarte Payments', 'Inês Duarte');
     await maybeShot(page, 'cloud-first-cases.png', { fullPage: false });
+    await cloudWorkspaceSetsUpScreening(page);
 
     // She has no password: a sensitive change points her to confirming with the sign-in she just made.
     await page.goto('/settings?tab=workspace');

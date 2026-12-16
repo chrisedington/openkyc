@@ -1,7 +1,7 @@
 import { AlertCircle, ArrowLeft, ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { isOpenScreeningStatus, REVIEWER_ROLES } from '@openkyc/core/browser';
+import { isAdminRole, isOpenScreeningStatus, REVIEWER_ROLES } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
 import { AgentTracePanel } from '../components/case/AgentTracePanel.tsx';
 import { ActionButtons, CaseHeader, caseAbilities } from '../components/case/CaseHeader.tsx';
@@ -13,6 +13,7 @@ import { EvidenceLightboxProvider } from '../components/case/EvidenceLightbox.ts
 import { EvidenceSection } from '../components/case/EvidenceSection.tsx';
 import { IdentitySection, identityContent } from '../components/case/IdentitySection.tsx';
 import { NotesSection } from '../components/case/NotesSection.tsx';
+import { NotSetUpBanner } from '../components/case/NotSetUpBanner.tsx';
 import { PropertiesSection, propertiesOf } from '../components/case/PropertiesSection.tsx';
 import { ActivitySection, QuestionnaireSection } from '../components/case/RecordSections.tsx';
 import { ScreeningSection } from '../components/case/ScreeningSection.tsx';
@@ -306,6 +307,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
               {notice}
             </p>
           )}
+          <NotSetUpBanner checks={d.checks} canManage={isAdminRole(me.user.role)} />
           <SummarySection data={d} investigating={investigating} onCite={cite} />
           <PropertiesSection data={d} />
           {business && <CompanySection caseId={id} data={d} />}
