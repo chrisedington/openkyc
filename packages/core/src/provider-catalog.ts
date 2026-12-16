@@ -1,4 +1,4 @@
-import type { PlannedJudge } from './providers.ts';
+import { isHostedOpenSanctions, type PlannedJudge } from './providers.ts';
 
 /** A page outside OpenKYC where a provider's key is made, or where it is installed. */
 export interface ProviderLink {
@@ -146,4 +146,14 @@ export function judgeLabel(judge: PlannedJudge): string {
   return judge.id.startsWith(prefix)
     ? `${judge.id.slice(prefix.length)} via ${providerName(judge.provider)}`
     : providerName(judge.provider);
+}
+
+/**
+ * Whether a provider needs a saved key before it can be turned on. OpenSanctions' hosted service
+ * does; a yente server of the workspace's own answers without one.
+ */
+export function keyNeededToTurnOn(entry: CatalogEntry, settings: Record<string, unknown> = {}): boolean {
+  if (entry.provider !== 'opensanctions') return entry.requiresKey;
+  const baseUrl = settings['baseUrl'];
+  return isHostedOpenSanctions(typeof baseUrl === 'string' ? baseUrl : undefined);
 }

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isHostedOpenSanctions, planSources, type ProviderSetup } from '../src/index.ts';
+import {
+  isHostedOpenSanctions,
+  keyNeededToTurnOn,
+  planSources,
+  PROVIDER_CATALOG,
+  type ProviderSetup,
+} from '../src/index.ts';
 
 const setup = (over: Partial<ProviderSetup> & Pick<ProviderSetup, 'family' | 'provider'>): ProviderSetup => ({
   enabled: true,
@@ -57,5 +63,28 @@ describe('where each check gets its data', () => {
     expect(planSources([gdelt], { fixtures: true }).media).toBe('gdelt-media');
     expect(planSources([], { fixtures: true }).media).toBe('fixture');
     expect(planSources([{ ...gdelt, enabled: false }], { fixtures: false }).media).toBeNull();
+  });
+});
+
+describe('whether a provider needs a key before it is turned on', () => {
+  const entry = (provider: string) => {
+    const found = PROVIDER_CATALOG.find((e) => e.provider === provider);
+    if (!found) throw new Error(`No catalog entry for ${provider}.`);
+    return found;
+  };
+
+  it('asks for a key for hosted OpenSanctions, but not for a yente server of the workspace', () => {
+    expect(keyNeededToTurnOn(entry('opensanctions'))).toBe(true);
+    expect(keyNeededToTurnOn(entry('opensanctions'), { baseUrl: 'https://api.opensanctions.org' })).toBe(
+      true,
+    );
+    expect(keyNeededToTurnOn(entry('opensanctions'), { baseUrl: 'https://yente.example.com' })).toBe(false);
+  });
+
+  it('follows the catalog for every other provider', () => {
+    expect(keyNeededToTurnOn(entry('uk-companies-house'), { baseUrl: 'https://yente.example.com' })).toBe(
+      true,
+    );
+    expect(keyNeededToTurnOn(entry('gdelt-media'))).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { JudgeModelIdsSchema, type CatalogEntry } from '@openkyc/core/browser';
+import { JudgeModelIdsSchema, keyNeededToTurnOn, type CatalogEntry } from '@openkyc/core/browser';
 import { ApiError } from '../../lib/api.ts';
 import { StatusChip } from '../StatusChip.tsx';
 import { Switch } from '../Switch.tsx';
@@ -57,7 +57,7 @@ export function ProviderRow(props: {
   const { item, saved, canManage } = props;
   const { provider } = item;
   const enabled = saved?.enabled ?? false;
-  const keyMissing = item.requiresKey && !saved?.hasCredentials;
+  const keyMissing = keyNeededToTurnOn(item, saved?.settings) && !saved?.hasCredentials;
   const isModel = item.family === 'model';
 
   const [key, setKey] = useState('');
