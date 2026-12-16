@@ -271,32 +271,36 @@ export function registerSetupAndSecurityRoutes(
     });
   });
 
-  app.post('/api/security/switch-workspace', guard({ sessionOnly: true }), async (c) => {
-    const authCtx = sessionAuth(c);
-    if (!authCtx.userId || !authCtx.sessionId) {
-      return c.json({ error: 'session_required' }, 400);
-    }
-    const body = z
-      .object({ organizationId: z.string().min(1) })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'validation_error' }, 400);
+  app.post(
+    '/api/security/switch-workspace',
+    guard({ sessionOnly: true, choosesWorkspace: true }),
+    async (c) => {
+      const authCtx = sessionAuth(c);
+      if (!authCtx.userId || !authCtx.sessionId) {
+        return c.json({ error: 'session_required' }, 400);
+      }
+      const body = z
+        .object({ organizationId: z.string().min(1) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'validation_error' }, 400);
 
-    const [membership] = await runtime.db
-      .select()
-      .from(members)
-      .where(and(eq(members.userId, authCtx.userId), eq(members.organizationId, body.data.organizationId)))
-      .limit(1);
-    if (!membership) {
-      return c.json({ error: 'forbidden', message: 'Not a member of that workspace.' }, 403);
-    }
+      const [membership] = await runtime.db
+        .select()
+        .from(members)
+        .where(and(eq(members.userId, authCtx.userId), eq(members.organizationId, body.data.organizationId)))
+        .limit(1);
+      if (!membership) {
+        return c.json({ error: 'forbidden', message: 'Not a member of that workspace.' }, 403);
+      }
 
-    await runtime.db
-      .update(sessions)
-      .set({ activeOrganizationId: membership.organizationId })
-      .where(eq(sessions.id, authCtx.sessionId));
+      await runtime.db
+        .update(sessions)
+        .set({ activeOrganizationId: membership.organizationId })
+        .where(eq(sessions.id, authCtx.sessionId));
 
-    return c.json({ ok: true, tenantId: membership.organizationId, role: membership.role });
-  });
+      return c.json({ ok: true, tenantId: membership.organizationId, role: membership.role });
+    },
+  );
 
   app.post(
     '/api/security/confirm',

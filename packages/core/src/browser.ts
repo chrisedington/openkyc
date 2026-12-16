@@ -5,6 +5,7 @@ export * from './reason-labels.ts';
 export * from './branding.ts';
 export * from './consent.ts';
 export * from './team.ts';
+export * from './workspace-binding.ts';
 export * from './state-machine.ts';
 export * from './mrz.ts';
 export * from './check-findings.ts';

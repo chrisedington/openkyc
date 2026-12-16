@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WORKSPACE_HEADER } from '@openkyc/core';
 import { loadServerConfig } from './config.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
@@ -53,6 +54,18 @@ describe('writes from another site', () => {
       withAuth({ apiKey }, { method: 'POST', body: {} }),
     );
     expect(await errorOf(fromIntegration)).not.toBe('cross_origin');
+  });
+
+  it('lets a console on a trusted origin name the workspace it shows', async () => {
+    const preflight = await t.request('/api/v1/cases', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://verify.openkyc.dev',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': `content-type,${WORKSPACE_HEADER}`,
+      },
+    });
+    expect(preflight.headers.get('access-control-allow-headers')?.toLowerCase()).toContain(WORKSPACE_HEADER);
   });
 });
 

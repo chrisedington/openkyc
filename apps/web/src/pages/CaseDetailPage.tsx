@@ -18,14 +18,17 @@ import { Section, SectionNav, type SectionLink } from '../components/case/Sectio
 import { SummarySection } from '../components/case/SummarySection.tsx';
 import { isClosed, type CaseDetailPayload } from '../components/case/types.ts';
 import { ApiError, apiFetch } from '../lib/api.ts';
+import { usePolling } from '../lib/use-live-refresh.ts';
 
 type Load =
   | { state: 'loading' }
   | { state: 'failed'; message: string; notFound: boolean }
   | { state: 'ready'; data: CaseDetailPayload };
 
-const fetchCase = (id: string): Promise<Load> =>
-  apiFetch<CaseDetailPayload>(`/api/v1/cases/${id}`).then(
+const LOADING: Load = { state: 'loading' };
+
+const fetchCase = (id: string, signal?: AbortSignal): Promise<Load> =>
+  apiFetch<CaseDetailPayload>(`/api/v1/cases/${id}`, { signal }).then(
     (data) => ({ state: 'ready', data }),
     (e: unknown) => ({
       state: 'failed',
@@ -64,7 +67,13 @@ function CaseSkeleton() {
 
 export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (crumbs: string[]) => void }) {
   const { id = '' } = useParams();
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  // What was loaded, and for which case. A result for another case is never shown at this one's
+  // address, where its notes and actions would go to the case in the address.
+  const [loaded, setLoaded] = useState<{ id: string; load: Load }>({ id, load: LOADING });
+  const load = loaded.id === id ? loaded.load : LOADING;
+  // The requests made for the case on screen, cancelled when the page moves to another case, so a
+  // refresh held while the person chose a workspace is dropped rather than sent again.
+  const requests = useRef<{ id: string; controller: AbortController } | null>(null);
   const [composing, setComposing] = useState<ComposerMode | null>(null);
   const [openEvidence, setOpenEvidence] = useState<string | null>(null);
   const [showTrace, setShowTrace] = useState(false);
@@ -74,19 +83,27 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const [headerInView, setHeaderInView] = useState(true);
 
   const reload = useCallback(async () => {
-    const next = await fetchCase(id);
+    const current = requests.current;
+    // A refresh asked for by a case no longer on screen, such as by a note saved just before the
+    // page moved on, is not sent.
+    if (current?.id !== id) return;
+    const { signal } = current.controller;
+    const next = await fetchCase(id, signal);
+    if (signal.aborted) return;
     // Keep showing the case if a refresh fails; the next action reports its own error.
-    setLoad((prev) => (next.state === 'ready' || prev.state !== 'ready' ? next : prev));
+    setLoaded((prev) => ({
+      id,
+      load: next.state === 'ready' || prev.id !== id || prev.load.state !== 'ready' ? next : prev.load,
+    }));
   }, [id]);
 
   useEffect(() => {
-    let active = true;
-    fetchCase(id).then((next) => {
-      if (active) setLoad(next);
+    const opened = new AbortController();
+    requests.current = { id, controller: opened };
+    void fetchCase(id, opened.signal).then((next) => {
+      if (!opened.signal.aborted) setLoaded({ id, load: next });
     });
-    return () => {
-      active = false;
-    };
+    return () => opened.abort();
   }, [id]);
 
   const data = load.state === 'ready' ? load.data : null;
@@ -105,12 +122,8 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
     if (data) onCrumbs?.(['Cases', data.case.referenceCode]);
   }, [data, onCrumbs]);
 
-  useEffect(() => {
-    const every = caseState ? POLL_MS[caseState] : undefined;
-    if (!every) return;
-    const timer = window.setInterval(() => void reload(), every);
-    return () => window.clearInterval(timer);
-  }, [caseState, reload]);
+  const poll = useCallback(() => void reload(), [reload]);
+  usePolling(poll, caseState ? POLL_MS[caseState] : undefined);
 
   // Once the header's buttons scroll away, a smaller copy follows the reader.
   useEffect(() => {
@@ -164,7 +177,8 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const exportCase = async () => {
     setExporting(true);
     try {
-      const bundle = await apiFetch<Record<string, unknown>>(`/api/v1/cases/${id}/export`);
+      // Recorded in the audit log, so it runs only when asked: never held and sent again later.
+      const bundle = await apiFetch<Record<string, unknown>>(`/api/v1/cases/${id}/export`, { action: true });
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }),
       );
@@ -193,7 +207,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
             <button
               type="button"
               onClick={() => {
-                setLoad({ state: 'loading' });
+                setLoaded({ id, load: LOADING });
                 void reload();
               }}
               data-testid="case-retry"

@@ -3,6 +3,7 @@ import { Check, Copy, Loader2, Send, Trash2, Webhook } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { timeAgo } from '../../lib/time.ts';
+import { usePolling } from '../../lib/use-live-refresh.ts';
 import { WebhookDeliveryLog, attemptSummary, stateLabel } from './WebhookDeliveryLog.tsx';
 
 /** How long a test waits for the worker before saying it has not been sent. */
@@ -38,13 +39,7 @@ export function WebhookSettings(props: { meRole: string; stepUpOk: boolean; onSt
   }, [isAdmin, version]);
 
   // Deliveries arrive from the worker on their own; keep the log current while it is on screen.
-  useEffect(() => {
-    if (!isAdmin) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') setVersion((v) => v + 1);
-    }, REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [isAdmin]);
+  usePolling(refresh, isAdmin ? REFRESH_MS : undefined, true);
 
   if (!isAdmin) {
     return (
@@ -240,15 +235,13 @@ function EndpointRow(props: {
   const { onChanged } = props;
 
   // While a test waits for the worker, look again every second; stop after a while and say why.
+  const waiting = test !== null && !testDone && !test.timedOut;
+  usePolling(onChanged, waiting ? 1000 : undefined);
   useEffect(() => {
     if (!test || testDone || test.timedOut) return;
-    const poll = window.setInterval(onChanged, 1000);
     const stop = window.setTimeout(() => setTest({ ...test, timedOut: true }), TEST_WAIT_MS);
-    return () => {
-      window.clearInterval(poll);
-      window.clearTimeout(stop);
-    };
-  }, [test, testDone, onChanged]);
+    return () => window.clearTimeout(stop);
+  }, [test, testDone]);
 
   const sendTest = async () => {
     setBusy('test');
