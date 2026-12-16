@@ -110,7 +110,7 @@ describe('reading a PDF’s text', () => {
   it.runIf(process.platform === 'linux')(
     'stops a small file that inflates past the memory cap',
     async () => {
-      // A stream that inflates to a few MB is read: what stops the large one is its size.
+      // A stream that inflates to a few MB is read, far from the cap: what stops the large one is its size.
       expect(await readPdfLines(await deflateBombPdf(8))).toEqual({ status: 'not_read', why: 'no_text' });
       const bomb = await deflateBombPdf(2048);
       expect(bomb.byteLength).toBeLessThan(PDF_LIMITS.maxBytes);

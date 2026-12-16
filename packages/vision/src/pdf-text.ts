@@ -9,11 +9,13 @@ export const PDF_LIMITS = {
   maxPages: 4,
   timeoutMs: 8000,
   /**
-   * Address space for the reading process. Bun and Node reserve most of it before running
-   * anything; the rest is what a file can make the reader allocate. Measured on Linux: Bun reads a
-   * stream that inflates to 256 MB and is stopped before 2 GB; Node, under the tests, reads 64 MB.
+   * Writable memory for the reading process (`ulimit -d`). It counts what the reader can write to,
+   * not the address space Bun and Node reserve and never touch, which differs by processor and
+   * version: under an address-space cap, Bun on x86-64 failed on a file of a few MB. Measured on
+   * x86-64 and arm64 Linux, Bun and Node alike read a stream that inflates to 64 MB and are stopped
+   * before 2 GB.
    */
-  memoryMb: 1536,
+  memoryMb: 1024,
   /** Four pages of capped lines come to well under this. */
   maxOutputBytes: 1024 * 1024,
 } as const;
@@ -34,7 +36,7 @@ const isPdf = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes.suba
 /**
  * The reading process: this runtime (Bun in the image, Node under the tests) running the reader
  * script, with nothing from the server's environment but PATH, so no database address or key
- * reaches a parser of untrusted files. On Linux, where the image runs, `ulimit -v` caps its memory
+ * reaches a parser of untrusted files. On Linux, where the image runs, `ulimit -d` caps its memory
  * and an allocation past the cap fails inside it. macOS does not enforce that limit, so there only
  * the time limit applies.
  */
@@ -47,7 +49,7 @@ function startReader(script: string, maxPages: number, memoryMb: number) {
   return process.platform === 'linux'
     ? spawn(
         '/bin/sh',
-        ['-c', `ulimit -v ${memoryMb * 1024} && exec "$0" "$@"`, process.execPath, ...args],
+        ['-c', `ulimit -d ${memoryMb * 1024} && exec "$0" "$@"`, process.execPath, ...args],
         options,
       )
     : spawn(process.execPath, args, options);

@@ -22,11 +22,12 @@ A PDF is complex input that the applicant controls. Parsing one on the request p
   - **5 MB.** A bill or statement with a text layer is far smaller. A scan is larger but has no text to read. Uploads may still be 12 MB, and a larger PDF goes to a person.
   - **The first 4 pages.** A bill states its addressee and date at the start.
   - **8 seconds**, after which the process is killed, so a file built to make the reader spin cannot hold the job.
-  - **1,536 MB of address space**, set with `ulimit -v` on Linux.
-    - Bun and Node reserve most of it before they run anything. The rest is what a file can make the reader allocate, and an allocation past it fails inside the reader.
-    - At 1,280 MB, Bun could not read a stream that inflates to 32 MB, too tight for a real statement.
-    - At 1,536 MB, measured in the image: Bun reads a stream that inflates to 256 MB. A 2 MB file that inflates to 2 GB comes back `unreadable` within a second, and the worker's own memory does not move.
-    - macOS does not enforce `ulimit -v`, so on a Mac only the time limit applies. The image runs Linux, and the test with that file runs on Linux only.
+  - **1,024 MB of writable memory**, set with `ulimit -d` on Linux. An allocation past it fails inside the reader.
+    - It counts the memory the reader can write to. It does not count the address space a runtime reserves and never touches.
+    - An address-space cap (`ulimit -v`) was tried first and dropped. Each runtime reserves a different amount of address space on each kind of processor. Under 1,536 MB of address space, Bun on x86-64 failed on a file that inflates to 8 MB, while on arm64 it read 256 MB.
+    - Measured at 1,024 MB on GitHub's x86-64 runners and on arm64, with Bun and Node: each reads a stream that inflates to 64 MB, and each stops a 2 MB file that inflates to 2 GB within 3 seconds, as `unreadable`. Bun needs about 5 seconds for 64 MB, inside the 8-second limit. A real statement inflates to far less.
+    - The vision self-check (`packages/vision/scripts/self-check.ts`) reads a text PDF and, on Linux, makes sure that file is stopped. CI runs it in the image, and it is run on the server after a build, so a runtime that changes how it uses memory fails there first.
+    - macOS does not enforce `ulimit -d`, so on a Mac only the time limit applies. The image runs Linux, and the test with that file runs on Linux only.
   - **One file at a time** in each worker process, so several hostile files sent together cannot add up.
   - **Nothing from the server's environment but `PATH`**, so no database address or key reaches a parser of untrusted files.
   - **An answer of at most 1 MB**, checked against the shape the reader writes.
