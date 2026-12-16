@@ -1,13 +1,4 @@
-import type { ModelPlan } from '@openkyc/core/browser';
-
-export interface CatalogEntry {
-  family: string;
-  provider: string;
-  name: string;
-  costTier: string;
-  requiresKey: boolean;
-  description: string;
-}
+import type { CatalogEntry, CheckReadiness, ModelPlan } from '@openkyc/core/browser';
 
 export interface SavedProvider {
   family: string;
@@ -24,6 +15,8 @@ export interface ProvidersResponse {
   configured: SavedProvider[];
   models: ModelPlan;
   sanctionsIndexCount: number;
+  /** What each check uses, worked out on the server from every saved setting. */
+  readiness: CheckReadiness[];
 }
 
 /** The body of PUT /api/v1/providers. Settings are replaced whole. */
