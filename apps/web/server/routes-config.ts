@@ -4,10 +4,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import {
   ADMIN_ROLES,
+  assessReadiness,
   isAdminRole,
   isTextModelProvider,
   needsApiKey,
   planModels,
+  PROVIDER_CATALOG,
   TextModelSettingsSchema,
 } from '@openkyc/core';
 import {
@@ -25,103 +27,6 @@ import { createGuard, sessionAuth, userIdOf, type AppVariables } from './middlew
 import { registerOpsRoutes } from './routes-ops.ts';
 import { registerSanctionsRoutes } from './routes-sanctions.ts';
 import { registerVersionRoutes } from './routes-versions.ts';
-
-const PROVIDER_CATALOG = [
-  {
-    family: 'registry',
-    provider: 'uk-companies-house',
-    name: 'UK Companies House',
-    costTier: 'free',
-    requiresKey: true,
-    description:
-      "The UK's official register: company profiles, officers and people with significant control.",
-  },
-  {
-    family: 'registry',
-    provider: 'gleif',
-    name: 'GLEIF LEI register',
-    costTier: 'free',
-    requiresKey: false,
-    description:
-      'Looks up Legal Entity Identifiers and the parent companies they name, worldwide. No key needed.',
-  },
-  {
-    family: 'registry',
-    provider: 'france-annuaire',
-    name: 'Annuaire des Entreprises (France)',
-    costTier: 'free',
-    requiresKey: false,
-    description: "France's official register of companies by SIREN and SIRET. No key needed.",
-  },
-  {
-    family: 'registry',
-    provider: 'eu-vies-vat',
-    name: 'EU VIES VAT check',
-    costTier: 'free',
-    requiresKey: false,
-    description: 'Checks an EU VAT number with the official VIES service. No key needed.',
-  },
-  {
-    family: 'screening',
-    provider: 'local-sanctions',
-    name: 'Your screening lists',
-    costTier: 'free',
-    requiresKey: false,
-    description: 'The sanctions, PEP and watch lists your admins import. Used whenever OpenSanctions is off.',
-  },
-  {
-    family: 'screening',
-    provider: 'opensanctions',
-    name: 'OpenSanctions',
-    costTier: 'low_cost',
-    requiresKey: false,
-    description:
-      "Screens names against OpenSanctions' sanctions, PEP and watch lists, through its hosted service or your own yente server.",
-  },
-  {
-    family: 'media',
-    provider: 'gdelt-media',
-    name: 'GDELT news search',
-    costTier: 'free',
-    requiresKey: false,
-    description:
-      'Searches the free GDELT news index for reports about each person and business. No key needed.',
-  },
-  {
-    family: 'decision_model',
-    provider: 'typesafe-jev',
-    name: 'TypeSafe Jev',
-    costTier: 'low_cost',
-    requiresKey: true,
-    description: 'A decision model that answers the judgment questions with calibrated probabilities.',
-  },
-  {
-    family: 'model',
-    provider: 'openrouter',
-    name: 'OpenRouter',
-    costTier: 'low_cost',
-    requiresKey: true,
-    description:
-      "Many vendors' models through one key. A model here can write reviewer summaries, judge, or both.",
-  },
-  {
-    family: 'model',
-    provider: 'vercel_ai_gateway',
-    name: 'Vercel AI Gateway',
-    costTier: 'low_cost',
-    requiresKey: true,
-    description:
-      'OpenAI, Anthropic, Google and other models through one key. Can write summaries, judge, or both.',
-  },
-  {
-    family: 'model',
-    provider: 'ollama',
-    name: 'Ollama',
-    costTier: 'free',
-    requiresKey: false,
-    description: 'Open-weights models on a server you run. Case data goes only to that server.',
-  },
-] as const;
 
 /** What a member who is not an admin sees of a saved provider: whether it is on, and its models. */
 function memberView(row: {
@@ -202,11 +107,22 @@ export function registerConfigRoutes(
       .from(sanctionsEntries)
       .where(eq(sanctionsEntries.tenantId, authCtx.tenantId));
     const admin = isAdminRole(authCtx.role);
+    const setups = rows.map((r) => ({ ...r, hasKey: r.hasCredentials }));
+    const models = planModels(setups);
+    const sanctionsIndexCount = sanctions?.count ?? 0;
     return c.json({
       catalog: PROVIDER_CATALOG,
       configured: admin ? rows : rows.map(memberView),
-      models: planModels(rows.map((r) => ({ ...r, hasKey: r.hasCredentials }))),
-      sanctionsIndexCount: sanctions?.count ?? 0,
+      models,
+      sanctionsIndexCount,
+      // From every saved setting, before a member's view leaves some out; it names no address or key.
+      readiness: assessReadiness({
+        providers: setups,
+        listEntries: sanctionsIndexCount,
+        models,
+        fixtures: config.pipeline.allowFixtures,
+        deploymentMode: config.deploymentMode,
+      }),
     });
   });
 

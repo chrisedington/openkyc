@@ -261,6 +261,42 @@ describe('saving a provider', () => {
     }
   });
 
+  it('tells every member what each check uses, from its own workspace only', async () => {
+    type Check = { id: string; state: string; keyPage?: { url: string } };
+    const readinessFor = async (cookie: string) =>
+      ((await (await t.request('/api/v1/providers', withAuth({ cookie }))).json()) as { readiness: Check[] })
+        .readiness;
+    const screening = async (cookie: string) =>
+      (await readinessFor(cookie)).find((c) => c.id === 'screening');
+
+    const l = await workspace('Setup L');
+    const m = await workspace('Setup M');
+    expect(await screening(l.reviewer)).toMatchObject({ state: 'person' });
+
+    // Another workspace's list screens nothing here.
+    const imported = await t.request(
+      '/api/v1/sanctions/import',
+      withAuth(
+        { cookie: m.admin },
+        {
+          method: 'POST',
+          body: { sourceList: 'Invented list', csv: 'id,name\n1,Invented Person' },
+        },
+      ),
+    );
+    expect(imported.status).toBe(200);
+    expect(await screening(m.reviewer)).toMatchObject({ state: 'automatic' });
+    expect(await screening(l.reviewer)).toMatchObject({ state: 'person' });
+
+    // OpenSanctions' hosted service, on without a key, screens nothing, and says where a key is made.
+    await save(l.admin, { family: 'screening', provider: 'opensanctions', enabled: true, settings: {} });
+    expect(await screening(l.reviewer)).toMatchObject({
+      state: 'person',
+      keyPage: { url: 'https://www.opensanctions.org/account/' },
+    });
+    expect(await readinessFor(l.reviewer)).toEqual(await readinessFor(l.admin));
+  });
+
   it('takes credentials only as one API key with something in it', async () => {
     const k = await workspace('Judges K');
     const refused: Record<string, string>[] = [{}, { apiKey: '   ' }, { apiKey: 'k', token: 't' }];
