@@ -1,6 +1,7 @@
 import { Fingerprint, Laptop, ShieldCheck } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { hasPassword, type MePayload } from '../components/AppShell.tsx';
 import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
 import { ApiKeysTab } from '../components/SettingsIntegrationsTabs.tsx';
@@ -40,6 +41,12 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
 
   // Security / Step-up / 2FA state
   const [stepUpOk, setStepUpOk] = useState(me.security.stepUpActive);
+  // A change refused for want of confirmation brings the form back, even if the banner still said
+  // confirmed (the five minutes ran out), and puts the person on it.
+  const needStepUp = () => {
+    flushSync(() => setStepUpOk(false));
+    focusStepUp();
+  };
   const [totpPassword, setTotpPassword] = useState('');
   const [totpSetup, setTotpSetup] = useState<{ qr: string; backupCodes: string[]; code: string } | null>(
     null,
@@ -349,14 +356,14 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
       )}
 
       {tab === 'webhooks' && (
-        <WebhookSettings meRole={me.user.role} stepUpOk={stepUpOk} onStepUpNeeded={focusStepUp} />
+        <WebhookSettings meRole={me.user.role} stepUpOk={stepUpOk} onStepUpNeeded={needStepUp} />
       )}
 
       {tab === 'workspace' && (
         <WorkspaceSettings
           meRole={me.user.role}
           stepUpOk={stepUpOk}
-          onStepUpNeeded={focusStepUp}
+          onStepUpNeeded={needStepUp}
           onSaved={onRefreshMe}
         />
       )}
@@ -366,7 +373,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
           meUserId={me.user.id}
           meRole={me.user.role}
           stepUpOk={stepUpOk}
-          onStepUpNeeded={focusStepUp}
+          onStepUpNeeded={needStepUp}
         />
       )}
     </div>

@@ -63,6 +63,21 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
     await page.getByTestId('workspace-save').click();
     await expect(page.getByTestId('workspace-saved')).toBeVisible();
+    // When the five minutes run out, a refused save brings the confirmation back and puts her on it.
+    await page.route('**/api/v1/workspace', (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({
+            status: 403,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'step_up_required', message: 'Confirm it is you to continue.' }),
+          })
+        : route.continue(),
+    );
+    await page.getByTestId('workspace-privacy-url').fill('https://duarte-payments.example/privacy-policy');
+    await page.getByTestId('workspace-save').click();
+    await expect(page.getByTestId('step-up-unlocked')).toBeHidden();
+    await expect(page.getByTestId('step-up-confirm-button')).toBeFocused();
+    await page.unroute('**/api/v1/workspace');
 
     // Another starts from the switcher, opens in its place, and both stay on the switcher.
     await page.getByTestId('workspace-switcher').click();
