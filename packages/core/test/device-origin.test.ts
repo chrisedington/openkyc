@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isDataCentreNetwork, placeOf, sessionOrigin, type DeviceIpSnapshot } from '../src/index.ts';
+import {
+  distanceToCountryKm,
+  isDataCentreNetwork,
+  placeOf,
+  sessionOrigin,
+  type DeviceIpSnapshot,
+} from '../src/index.ts';
 
 const report = (over: Partial<DeviceIpSnapshot>): DeviceIpSnapshot => ({
   ipAddress: '203.0.113.9',
@@ -52,5 +58,27 @@ describe('where a session came from', () => {
     for (const network of ['Utopia Mobile', 'Vodacom', undefined]) {
       expect([network, isDataCentreNetwork(network)]).toEqual([network, false]);
     }
+  });
+});
+
+describe('measuring how far an address is from a country', () => {
+  const perth = { countryCode: 'AU', latitude: -31.95, longitude: 115.86 };
+
+  it('is none when the address is in that country, whichever way the country is written', () => {
+    expect(distanceToCountryKm(perth, 'AU')).toBe(0);
+    expect(distanceToCountryKm(perth, 'aus')).toBe(0);
+    expect(distanceToCountryKm({ countryCode: 'GB' }, 'UK')).toBe(0);
+  });
+
+  it('measures from the address to the middle of another country', () => {
+    expect(distanceToCountryKm(perth, 'GBR')).toBeGreaterThan(14_000);
+    // An older report has only the address's country, so its middle stands in for the point.
+    expect(distanceToCountryKm({ countryCode: 'US' }, 'GB')).toBeGreaterThan(6_000);
+  });
+
+  it('is unknown when either country is not one it has a middle for', () => {
+    expect(distanceToCountryKm(perth, 'UTO')).toBeNull();
+    expect(distanceToCountryKm(perth, undefined)).toBeNull();
+    expect(distanceToCountryKm({ countryCode: 'BR' }, 'GB')).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, Globe, Laptop, MapPin, Shield, Wifi } from 'lucide-react';
 import type { DeviceIpSnapshot } from '@openkyc/core/browser';
 import { StatusChip } from '../StatusChip.tsx';
-import { networkText, placeText } from './device-place.ts';
+import { distanceText, networkText, placeText } from './device-place.ts';
 
 export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
   if (!report) {
@@ -165,17 +165,13 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
             <div className="rounded-xl bg-ink-50 p-3.5">
               <p className="text-[11.5px] text-ink-500">IP ↔ Document country</p>
               <p className="mt-1 font-mono text-[18px] font-semibold text-ink-950 tabular">
-                {report.distanceToDocumentKm !== null
-                  ? `${report.distanceToDocumentKm.toLocaleString()} km`
-                  : '—'}
+                {distanceText(report.distanceToDocumentKm)}
               </p>
             </div>
             <div className="rounded-xl bg-ink-50 p-3.5">
               <p className="text-[11.5px] text-ink-500">IP ↔ Declared address</p>
               <p className="mt-1 font-mono text-[18px] font-semibold text-ink-950 tabular">
-                {report.distanceToAddressKm !== null
-                  ? `${report.distanceToAddressKm.toLocaleString()} km`
-                  : '—'}
+                {distanceText(report.distanceToAddressKm)}
               </p>
             </div>
           </div>

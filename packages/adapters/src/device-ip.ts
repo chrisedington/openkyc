@@ -1,7 +1,6 @@
 import {
-  countryCentroid,
+  distanceToCountryKm,
   evaluateDeviceIpRisk,
-  haversineDistanceKm,
   isDataCentreNetwork,
   isPrivateOrLoopbackIp,
   parseUserAgent,
@@ -42,17 +41,8 @@ export class BuiltinDeviceIpAdapter implements DeviceIpAdapter {
     const ua = parseUserAgent(input.userAgent);
     const isPrivateIp = isPrivateOrLoopbackIp(input.ipAddress);
     const place = input.placed ?? placeAddress(input.ipAddress, this.locator);
-    const { countryCode, latitude, longitude } = place;
-
-    const ipCoords =
-      latitude !== undefined && longitude !== undefined
-        ? { lat: latitude, lon: longitude }
-        : countryCentroid(countryCode);
-    const docCoords = countryCentroid(input.documentCountry);
-    const addrCoords = countryCentroid(input.addressCountry);
-
-    const distanceToDocumentKm = ipCoords && docCoords ? haversineDistanceKm(ipCoords, docCoords) : null;
-    const distanceToAddressKm = ipCoords && addrCoords ? haversineDistanceKm(ipCoords, addrCoords) : null;
+    const distanceToDocumentKm = distanceToCountryKm(place, input.documentCountry);
+    const distanceToAddressKm = distanceToCountryKm(place, input.addressCountry);
 
     return evaluateDeviceIpRisk({
       ipAddress: input.ipAddress,

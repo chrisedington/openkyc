@@ -143,26 +143,56 @@ export function haversineDistanceKm(
   return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))));
 }
 
-const COUNTRY_CENTROIDS: Record<string, { lat: number; lon: number }> = {
-  GB: { lat: 54.0, lon: -2.0 },
-  UK: { lat: 54.0, lon: -2.0 },
-  US: { lat: 39.8, lon: -98.5 },
-  NL: { lat: 52.1, lon: 5.3 },
-  DE: { lat: 51.2, lon: 10.4 },
-  FR: { lat: 46.2, lon: 2.2 },
-  ES: { lat: 40.4, lon: -3.7 },
-  IE: { lat: 53.4, lon: -8.2 },
-  CA: { lat: 56.1, lon: -106.3 },
-  AU: { lat: -25.3, lon: 133.8 },
-  SG: { lat: 1.35, lon: 103.8 },
-  ZA: { lat: -30.6, lon: 22.9 },
-  NG: { lat: 9.1, lon: 8.7 },
-  CH: { lat: 46.8, lon: 8.2 },
+type Point = { lat: number; lon: number };
+
+/** Keyed by alpha-2. A document's zone names its country in alpha-3, so each also has that code. */
+const COUNTRIES: Record<string, Point & { alpha3: string }> = {
+  GB: { alpha3: 'GBR', lat: 54.0, lon: -2.0 },
+  US: { alpha3: 'USA', lat: 39.8, lon: -98.5 },
+  NL: { alpha3: 'NLD', lat: 52.1, lon: 5.3 },
+  DE: { alpha3: 'DEU', lat: 51.2, lon: 10.4 },
+  FR: { alpha3: 'FRA', lat: 46.2, lon: 2.2 },
+  ES: { alpha3: 'ESP', lat: 40.4, lon: -3.7 },
+  IE: { alpha3: 'IRL', lat: 53.4, lon: -8.2 },
+  CA: { alpha3: 'CAN', lat: 56.1, lon: -106.3 },
+  AU: { alpha3: 'AUS', lat: -25.3, lon: 133.8 },
+  SG: { alpha3: 'SGP', lat: 1.35, lon: 103.8 },
+  ZA: { alpha3: 'ZAF', lat: -30.6, lon: 22.9 },
+  NG: { alpha3: 'NGA', lat: 9.1, lon: 8.7 },
+  CH: { alpha3: 'CHE', lat: 46.8, lon: 8.2 },
 };
 
-export function countryCentroid(code: string | undefined): { lat: number; lon: number } | null {
+/** The alpha-2 code for a country written as alpha-2, alpha-3 or the common UK, if it is listed. */
+function listedCountry(code: string | undefined): string | null {
   if (!code) return null;
-  return COUNTRY_CENTROIDS[code.toUpperCase()] ?? null;
+  const upper = code.toUpperCase();
+  if (upper === 'UK') return 'GB';
+  if (upper in COUNTRIES) return upper;
+  return Object.keys(COUNTRIES).find((key) => COUNTRIES[key]?.alpha3 === upper) ?? null;
+}
+
+/**
+ * How far the IP address is from a country: none when it is in that country, else from the
+ * address's point (or its country's middle) to the middle of the other. Null when either is unknown.
+ * The other side is only ever known as a country, so a person in Perth with an Australian address
+ * is 0 km away, not the 1,900 km from Perth to the middle of Australia.
+ */
+export function distanceToCountryKm(
+  ip: { countryCode?: string; latitude?: number; longitude?: number },
+  country: string | undefined,
+): number | null {
+  const other = listedCountry(country);
+  const target = other ? COUNTRIES[other] : undefined;
+  if (!other || !target) return null;
+  const ipCountry = listedCountry(ip.countryCode) ?? ip.countryCode?.toUpperCase();
+  if (ipCountry === other) return 0;
+  const from: Point | undefined =
+    ip.latitude !== undefined && ip.longitude !== undefined
+      ? { lat: ip.latitude, lon: ip.longitude }
+      : ipCountry
+        ? COUNTRIES[ipCountry]
+        : undefined;
+  return from ? haversineDistanceKm(from, target) : null;
 }
 
 type DeviceIpSignals = Omit<DeviceIpSnapshot, 'riskPoints' | 'warnings'>;

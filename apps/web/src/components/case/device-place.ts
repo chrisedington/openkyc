@@ -69,6 +69,12 @@ export function placeText(report: DeviceIpSnapshot): PlaceText {
 }
 
 /** Who runs the network, or why that is not known. */
+/** A distance cell: none means the address is in that country, null that it could not be measured. */
+export function distanceText(km: number | null): string {
+  if (km === null) return '—';
+  return km === 0 ? 'Same country' : `${km.toLocaleString()} km`;
+}
+
 export function networkText(report: DeviceIpSnapshot): string {
   if (report.isp) return report.isp;
   if (report.isPrivateIp) return 'Private or local network';

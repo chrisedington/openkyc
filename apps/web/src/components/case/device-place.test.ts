@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceIpSnapshot } from '@openkyc/core/browser';
-import { countryName, networkText, placeText } from './device-place.ts';
+import { countryName, distanceText, networkText, placeText } from './device-place.ts';
 
 const report = (over: Partial<DeviceIpSnapshot>): DeviceIpSnapshot => ({
   ipAddress: '203.0.113.9',
@@ -58,5 +58,13 @@ describe('wording where an applicant connected from', () => {
     expect(networkText(report({ isPrivateIp: true }))).toBe('Private or local network');
     expect(networkText(report({ locationStatus: 'found' }))).toBe('Network owner unknown');
     expect(networkText(report({}))).toBe('Network not looked up');
+  });
+
+  it('says an address in the same country is in it, rather than 0 km away', () => {
+    expect([distanceText(0), distanceText(8348), distanceText(null)]).toEqual([
+      'Same country',
+      `${(8348).toLocaleString()} km`,
+      '—',
+    ]);
   });
 });

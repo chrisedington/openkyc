@@ -141,4 +141,19 @@ describe('placing the applicant’s address', () => {
     expect(noDatabase.locationStatus).toBe('unavailable');
     expect(noDatabase.countryCode).toBeUndefined();
   });
+
+  it('says nothing of the database when it was given no loc', async () => {
+    const locator = fakeLocator({ '203.0.113.9': found('Utopia Mobile') });
+    const report = await new BuiltinDeviceIpAdapter({ locator }).analyze({
+      ipAddress: '203.0.113.9',
+      userAgent: SAFARI_ON_IOS,
+      addressCountry: 'ZA',
+      documentCountry: 'GBR',
+    });
+    expect(report.distanceToAddressKm).toBe(0);
+    expect(report.distanceToDocumentKm).toBeGreaterThan(9000);
+    expect(report.warnings).toEqual([
+      'IP location is ~' + report.distanceToDocumentKm + ' km from document issuing country.',
+    ]);
+  });
 });
