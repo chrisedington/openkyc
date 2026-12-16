@@ -28,7 +28,7 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import type { OpenKycAuth } from './auth.ts';
-import type { ServerConfig } from './config.ts';
+import { codeDelivery, type ServerConfig } from './config.ts';
 import {
   createGuard,
   createRateLimiter,
@@ -107,7 +107,7 @@ export function registerSetupAndSecurityRoutes(
       registrationMode: config.registrationMode,
       passwordLoginEnabled: !config.disablePasswordLogin,
       googleEnabled: Boolean(config.googleClientId && config.googleClientSecret),
-      mailTransport: config.mail.descriptor.id,
+      codeDelivery: codeDelivery(config),
       devDemoHint: config.appEnv !== 'production',
       signUpOpen: config.signUp.open,
     });

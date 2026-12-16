@@ -58,7 +58,10 @@ export class LogMailAdapter implements MailAdapter {
   };
 
   readonly sent: MailMessage[] = [];
-  /** Whether the log shows what each message says, sign-in codes included. Never in production. */
+  /**
+   * Whether the log shows each message's subject and opening, sign-in codes included. Never in
+   * production: a subject can hold a code or the name of the person sending an invitation.
+   */
   readonly showsMessages: boolean;
 
   constructor(options: { showMessages?: boolean } = {}) {
@@ -70,8 +73,9 @@ export class LogMailAdapter implements MailAdapter {
     console.info(
       JSON.stringify({
         event: 'mail.log_transport',
-        subject: message.subject,
-        ...(this.showsMessages ? { preview: message.text.slice(0, 240) } : {}),
+        ...(this.showsMessages
+          ? { subject: message.subject, preview: message.text.slice(0, 240) }
+          : { note: 'Not sent: no mail server is configured.' }),
       }),
     );
     return { delivered: false, transport: 'log' };

@@ -12,6 +12,7 @@ import {
   unsteadyFaceHints,
 } from './announcements.ts';
 import { finishBusinessSteps, stayHereKeepsThePage } from './business-applicant.ts';
+import { ownerConfirmsIdentity } from './step-up.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
@@ -269,12 +270,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await maybeShot(page, '12-questionnaire-builder-desktop.png');
 
     // Settings: step-up, an API key, then webhooks
-    await page.goto('/settings');
-    await expect(page.getByTestId('settings-page')).toBeVisible();
-    await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
-    await page.getByTestId('step-up-confirm-button').click();
-    await expect(page.getByText('Identity confirmed for the next 5 minutes.')).toBeVisible();
-    await maybeShot(page, '13-settings-security-desktop.png');
+    await ownerConfirmsIdentity(page);
     await brandWorkspace(page);
 
     await page.getByTestId('settings-tab-api_keys').click();

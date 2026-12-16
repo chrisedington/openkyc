@@ -90,7 +90,7 @@ The first owner invites everyone else from **Settings → Team**. Each invitatio
 
 Invitations need one of those two ways in:
 
-- **Email** (`SMTP_HOST` and the other `SMTP_*` settings): the invitation and the sign-in codes are emailed. With `SMTP_USER` and `SMTP_PASS` set, the relay must use TLS: port 465, or STARTTLS on 587. OpenKYC will not send a password over an unencrypted connection.
+- **Email** (`SMTP_HOST` and the other `SMTP_*` settings): the invitation and the sign-in codes are emailed. With `SMTP_USER` and `SMTP_PASS` set, the relay must use TLS: port 465, or STARTTLS on 587. OpenKYC will not send a password over an unencrypted connection. A sign-in code goes only to an address that has an account, has a pending invitation, or may sign up. Asking again within 10 minutes resends the same code; after that a new one is issued, so no code lives past 20 minutes. One address gets at most 5 codes an hour from any one client, and 20 in all; past that, whoever asks is told to wait, whether or not the address has an account. Passwords are not reset by email: someone who forgot theirs signs in with an emailed code instead.
 - **Google** (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`): without email, the console shows each invitation link to pass on yourself, and the person signs in with the Google account for the invited address.
 
 With neither, a production server writes no sign-in codes anywhere, so the Team tab explains this instead of offering invitations. Outside production, the codes appear in the server log.

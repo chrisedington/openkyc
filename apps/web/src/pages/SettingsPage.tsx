@@ -1,23 +1,18 @@
-import { Fingerprint, Laptop, Lock, ShieldCheck } from 'lucide-react';
+import { Fingerprint, Laptop, ShieldCheck } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
-import type { MePayload } from '../components/AppShell.tsx';
+import { flushSync } from 'react-dom';
+import { hasPassword, type MePayload } from '../components/AppShell.tsx';
+import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
 import { ApiKeysTab } from '../components/SettingsIntegrationsTabs.tsx';
 import { TeamSettings } from '../components/settings/TeamSettings.tsx';
 import { WebhookSettings } from '../components/settings/WebhookSettings.tsx';
 import { WorkspaceSettings } from '../components/settings/WorkspaceSettings.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
-import { ApiError, apiFetch, authClient, confirmIdentity } from '../lib/api.ts';
+import { ApiError, apiFetch, authClient } from '../lib/api.ts';
 
 const SETTINGS_TABS = ['security', 'workspace', 'team', 'api_keys', 'webhooks'] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
-
-/** Brings the step-up password box into view and puts the cursor in it. */
-function focusStepUp() {
-  const input = document.querySelector<HTMLInputElement>('[data-testid="step-up-password-input"]');
-  input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  input?.focus({ preventScroll: true });
-}
 
 interface SessionRow {
   id: string;
@@ -45,8 +40,13 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
   const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
 
   // Security / Step-up / 2FA state
-  const [stepUpPassword, setStepUpPassword] = useState('');
   const [stepUpOk, setStepUpOk] = useState(me.security.stepUpActive);
+  // A change refused for want of confirmation brings the form back, even if the banner still said
+  // confirmed (the five minutes ran out), and puts the person on it.
+  const needStepUp = () => {
+    flushSync(() => setStepUpOk(false));
+    focusStepUp();
+  };
   const [totpPassword, setTotpPassword] = useState('');
   const [totpSetup, setTotpSetup] = useState<{ qr: string; backupCodes: string[]; code: string } | null>(
     null,
@@ -87,20 +87,6 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
       active = false;
     };
   }, [isAdmin]);
-
-  const confirmStepUp = async () => {
-    setErr('');
-    setMsg('');
-    try {
-      await confirmIdentity(stepUpPassword);
-      setStepUpOk(true);
-      setStepUpPassword('');
-      setMsg('Identity confirmed for the next 5 minutes.');
-      onRefreshMe();
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : 'Confirmation failed.');
-    }
-  };
 
   const handleAddPasskey = async () => {
     setErr('');
@@ -194,43 +180,16 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
       {err && <div className="rounded-xl bg-declined-soft px-4 py-2.5 text-[13px] text-declined">{err}</div>}
       {msg && <div className="rounded-xl bg-approved-soft px-4 py-2.5 text-[13px] text-approved">{msg}</div>}
 
-      {/* Step-up confirmation banner for sensitive changes */}
-      <div className="surface-card flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="flex items-center gap-2.5">
-          <Lock size={16} className={stepUpOk ? 'text-approved' : 'text-review'} />
-          <div>
-            <p className="font-medium text-ink-950">
-              {stepUpOk
-                ? 'Sensitive actions unlocked (5-minute window)'
-                : 'Confirm identity for sensitive changes'}
-            </p>
-            <p className="text-[12px] text-ink-500">
-              Needed to change how the workspace presents itself, create API keys and webhooks, and manage the
-              team.
-            </p>
-          </div>
-        </div>
-        {!stepUpOk && (
-          <div className="flex items-center gap-2">
-            <input
-              type="password"
-              value={stepUpPassword}
-              onChange={(e) => setStepUpPassword(e.target.value)}
-              placeholder="Current password"
-              data-testid="step-up-password-input"
-              className="rounded-lg border border-border px-3 py-1.5 text-[13px]"
-            />
-            <button
-              type="button"
-              onClick={confirmStepUp}
-              data-testid="step-up-confirm-button"
-              className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white"
-            >
-              Confirm
-            </button>
-          </div>
-        )}
-      </div>
+      <StepUpBanner
+        active={stepUpOk}
+        hasPassword={hasPassword(me)}
+        onConfirmed={() => {
+          setStepUpOk(true);
+          setErr('');
+          setMsg('Identity confirmed for the next 5 minutes.');
+          onRefreshMe();
+        }}
+      />
 
       {tab === 'security' && (
         <div className="grid gap-5 lg:grid-cols-2">
@@ -397,14 +356,14 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
       )}
 
       {tab === 'webhooks' && (
-        <WebhookSettings meRole={me.user.role} stepUpOk={stepUpOk} onStepUpNeeded={focusStepUp} />
+        <WebhookSettings meRole={me.user.role} stepUpOk={stepUpOk} onStepUpNeeded={needStepUp} />
       )}
 
       {tab === 'workspace' && (
         <WorkspaceSettings
           meRole={me.user.role}
           stepUpOk={stepUpOk}
-          onStepUpNeeded={focusStepUp}
+          onStepUpNeeded={needStepUp}
           onSaved={onRefreshMe}
         />
       )}
@@ -414,7 +373,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
           meUserId={me.user.id}
           meRole={me.user.role}
           stepUpOk={stepUpOk}
-          onStepUpNeeded={focusStepUp}
+          onStepUpNeeded={needStepUp}
         />
       )}
     </div>

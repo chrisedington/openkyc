@@ -1,21 +1,66 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, formCsrfMiddleware } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { organization } from 'better-auth/plugins/organization';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { passkey } from '@better-auth/passkey';
 import { appUrl } from '@openkyc/core';
+import { and, eq, lt, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import type { OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
-import { assertSignUpAllowed, SignUpRefused } from './signup-policy.ts';
+import { createWindowCounter, rateLimitKey } from './middleware.ts';
+import {
+  assertSignUpAllowed,
+  codeRequestAllowed,
+  CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR,
+  codeUsable,
+  CODES_PER_ADDRESS_PER_HOUR,
+  SignUpRefused,
+} from './signup-policy.ts';
 
 /** Header the server sets from the real client address; any client-sent value is replaced. */
 export const CLIENT_IP_HEADER = 'x-openkyc-client-ip';
 
+/** The one endpoint that emails a code; the others that would are closed in app.ts. */
+const CODE_ENDPOINT = '/email-otp/send-verification-otp';
+const CODE_SIGN_IN_ENDPOINT = '/sign-in/email-otp';
+const CODE_LIFETIME_SECONDS = 600;
+const CodeRequestSchema = z.object({ email: z.string(), type: z.string() });
+const CodeSignInSchema = z.object({ email: z.string() });
+
+/**
+ * Keeps a code from living past twice its lifetime from when it was first issued. Renewing a code
+ * sets its expiry from the moment of renewal, so a renewal that lands just as the code turns ten
+ * minutes old would otherwise carry it a little past twenty.
+ */
+export async function capCodeLifetime(db: OpenKycDb, identifier: string): Promise<void> {
+  const { verifications } = schema;
+  await db
+    .update(verifications)
+    .set({
+      expiresAt: sql`least(${verifications.expiresAt}, ${verifications.createdAt} + make_interval(secs => ${2 * CODE_LIFETIME_SECONDS}))`,
+    })
+    .where(eq(verifications.identifier, identifier));
+}
+
+/** A mail failure's code (such as EAUTH or ETLS) for the log, never its message, which can name the recipient. */
+function mailErrorCode(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string') {
+    return error.code;
+  }
+  return error instanceof Error ? error.name : 'unknown';
+}
+
 export function createAuth(db: OpenKycDb, config: ServerConfig) {
   const parsedOrigin = new URL(config.appUrl);
+  const hour = 60 * 60 * 1000;
+  const codeCounts = {
+    perClient: createWindowCounter({ max: CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, windowMs: hour }),
+    perAddress: createWindowCounter({ max: CODES_PER_ADDRESS_PER_HOUR, windowMs: hour }),
+  };
 
   return betterAuth({
     appName: 'OpenKYC',
@@ -70,6 +115,85 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         '/two-factor/verify-totp': { window: 300, max: 10 },
       },
     },
+    hooks: {
+      // Runs once a code is issued or renewed: however the renewal was timed, the code lives no
+      // more than twenty minutes from when it was first issued.
+      after: createAuthMiddleware(async (ctx) => {
+        // Signing in again from a browser that still holds a session, as "Sign in again" does, ends
+        // the session it held: the new one replaces it rather than joining it. Runs before the
+        // two-factor plugin's hook, which takes the browser's session away while a code is awaited.
+        const created = ctx.context.newSession;
+        if (created) {
+          const held = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          if (held && held !== created.session.token) {
+            const previous = await ctx.context.internalAdapter.findSession(held);
+            if (previous?.user.id === created.user.id) await ctx.context.internalAdapter.deleteSession(held);
+          }
+        }
+        if (ctx.path !== CODE_ENDPOINT) return;
+        const body = CodeRequestSchema.safeParse(ctx.body);
+        if (!body.success) return;
+        await capCodeLifetime(db, `${body.data.type}-otp-${body.data.email.toLowerCase()}`);
+      }),
+      // Runs before a code is issued or reused, so a refused request changes no code at all.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === CODE_SIGN_IN_ENDPOINT) {
+          // Capped again as a code is used, so a renewal whose own cap never ran still ends on time.
+          const body = CodeSignInSchema.safeParse(ctx.body);
+          if (body.success) await capCodeLifetime(db, `sign-in-otp-${body.data.email.toLowerCase()}`);
+          return;
+        }
+        if (ctx.path !== CODE_ENDPOINT) return;
+        // The endpoint's own check on where the request came from, run here first: an answer below
+        // that skips the endpoint must not reach a request the endpoint would refuse, or the
+        // refusal would mark the addresses that have accounts.
+        await formCsrfMiddleware(ctx);
+        const body = CodeRequestSchema.safeParse(ctx.body);
+        if (!body.success) return;
+        // Only sign-in codes are used. Any other type is refused before the account lookup, so the
+        // answer is the same for every address.
+        if (body.data.type !== 'sign-in') {
+          throw new APIError('BAD_REQUEST', {
+            message: 'Only sign-in codes are sent.',
+            code: 'UNSUPPORTED_CODE',
+          });
+        }
+        // Better Auth's own check on the address, made first, so a malformed one gets one answer
+        // whoever it names.
+        const address = body.data.email.toLowerCase();
+        if (!z.email().safeParse(address).success) {
+          throw new APIError('BAD_REQUEST', {
+            message: 'Enter a valid email address.',
+            code: 'INVALID_EMAIL',
+          });
+        }
+        const client = rateLimitKey(ctx.headers?.get(CLIENT_IP_HEADER) ?? 'server');
+        if (!codeRequestAllowed(address, client, codeCounts)) {
+          // Every address is counted alike, so this answer says nothing about who has an account.
+          console.info(JSON.stringify({ event: 'auth.code_withheld', reason: 'too_many_codes' }));
+          throw new APIError('TOO_MANY_REQUESTS', {
+            message:
+              'Too many codes were asked for this address in the last hour. Use a code you already have, or try again later.',
+            code: 'TOO_MANY_CODES',
+          });
+        }
+        // Reusing a code renews its expiry; a code first issued over 10 minutes ago is replaced instead.
+        // One delete that checks the age itself, so a request running alongside can never remove
+        // the replacement another has just issued and emailed.
+        const issuedBefore = new Date(Date.now() - CODE_LIFETIME_SECONDS * 1000);
+        await db
+          .delete(schema.verifications)
+          .where(
+            and(
+              eq(schema.verifications.identifier, `${body.data.type}-otp-${address}`),
+              lt(schema.verifications.createdAt, issuedBefore),
+            ),
+          );
+      }),
+    },
     databaseHooks: {
       user: {
         create: {
@@ -90,6 +214,9 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       },
     },
     advanced: {
+      // Better Auth skips its origin checks when it detects a test run; this keeps them on, so tests
+      // run the checks production does.
+      disableOriginCheck: false,
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       useSecureCookies: config.appUrl.startsWith('https://'),
       cookiePrefix: 'openkyc',
@@ -101,17 +228,32 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
     plugins: [
       emailOTP({
         otpLength: 6,
-        expiresIn: 600,
+        expiresIn: CODE_LIFETIME_SECONDS,
+        // Asking again resends the code already issued, so no one else's request can void the one
+        // a person is about to type. The hook below keeps a reused code from living past 20 minutes.
+        resendStrategy: 'reuse',
         async sendVerificationOTP({ email, otp, type }) {
+          // Every address within the limits has a code stored, so guessing at one answers alike
+          // whoever it names; only an address that can use the code is emailed it.
+          if (!(await codeUsable(db, config.registrationMode, email))) {
+            console.info(JSON.stringify({ event: 'auth.code_withheld', reason: 'no_account' }));
+            return;
+          }
           const subject =
             type === 'sign-in'
               ? `Your OpenKYC sign-in code: ${otp}`
               : `Your OpenKYC verification code: ${otp}`;
-          await config.mail.send({
-            to: email,
-            subject,
-            text: `Use code ${otp} to continue signing in to OpenKYC. This code expires in 10 minutes.`,
-          });
+          // Not awaited: waiting on the mail server only when a code is sent would let the response
+          // time show which addresses have accounts.
+          void config.mail
+            .send({
+              to: email,
+              subject,
+              text: `Use code ${otp} to continue signing in to OpenKYC. This code expires in 10 minutes.`,
+            })
+            .catch((error: unknown) => {
+              console.error(JSON.stringify({ event: 'auth.code_send_failed', error: mailErrorCode(error) }));
+            });
         },
       }),
       twoFactor({

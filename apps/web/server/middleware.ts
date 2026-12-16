@@ -188,15 +188,66 @@ export function rateLimitKey(raw: string): string {
 }
 
 /**
- * Fixed-window limiter keyed on route and client address. State is per process, which matches
- * the single web container of a self-hosted deployment. The map is bounded: expired windows are
- * pruned at most once a second, and when it is still full the oldest window is dropped. Sending
- * new clients to a shared window instead would let a flood lock everyone new out; an attacker
- * with more addresses than the map holds is beyond what an in-process limiter can stop.
+ * Counts events in fixed windows per key, and says whether each is within `max`. State is per
+ * process, which matches the single web container of a self-hosted deployment.
+ *
+ * Windows under their limit and windows at it are kept apart, each up to `capacity` keys, and
+ * expired windows are pruned at most once a second. When the first set is full its oldest window
+ * is dropped: sending new keys to a shared window instead would let a flood lock everyone new out.
+ * A key at its limit is kept until its window ends, so new keys cannot reset a key that is held
+ * back, and whether a key is held back does not depend on what else was counted. Only when
+ * `capacity` keys are held back at once, which takes `capacity * max` events in one window, is the
+ * key held back longest dropped.
  */
-export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) {
-  const MAX_BUCKETS = 50_000;
+export function createWindowCounter(options: { max: number; windowMs: number; capacity?: number }) {
+  const capacity = options.capacity ?? 50_000;
+  type Bucket = { count: number; resetAt: number };
+  /** Windows under their limit, oldest first. */
+  const open = new Map<string, Bucket>();
+  /** Windows at their limit, in the order they reached it. */
+  const full = new Map<string, Bucket>();
+  let lastPrune = 0;
 
+  /** Makes room for one more key in `windows`, pruning expired windows first. */
+  function makeRoom(windows: Map<string, Bucket>, now: number) {
+    if (windows.size >= capacity && now - lastPrune >= 1000) {
+      lastPrune = now;
+      for (const set of [open, full]) for (const [k, b] of set) if (b.resetAt <= now) set.delete(k);
+    }
+    while (windows.size >= capacity) {
+      const oldest = windows.keys().next().value;
+      if (oldest === undefined) break;
+      windows.delete(oldest);
+    }
+  }
+
+  function bucketFor(key: string, now: number): Bucket {
+    const existing = open.get(key) ?? full.get(key);
+    if (existing && existing.resetAt > now) return existing;
+    open.delete(key);
+    full.delete(key);
+    makeRoom(open, now);
+    const fresh = { count: 0, resetAt: now + options.windowMs };
+    open.set(key, fresh);
+    return fresh;
+  }
+
+  /** Counts one more event for `key`. */
+  return (key: string, now = Date.now()): { allowed: boolean; resetAt: number } => {
+    const bucket = bucketFor(key, now);
+    bucket.count += 1;
+    if (bucket.count >= options.max && open.delete(key)) {
+      makeRoom(full, now);
+      full.set(key, bucket);
+    }
+    return { allowed: bucket.count <= options.max, resetAt: bucket.resetAt };
+  };
+}
+
+export type WindowCounter = ReturnType<typeof createWindowCounter>;
+
+/** Fixed-window limiter keyed on route and client address, by default. */
+export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) {
   return (options: {
     name: string;
     max: number;
@@ -204,33 +255,12 @@ export function createRateLimiter(config: Pick<ServerConfig, 'trustProxyHops'>) 
     /** What the limit is per; the client's address unless given. */
     keyOf?: (c: Context) => string;
   }): MiddlewareHandler => {
-    const buckets = new Map<string, { count: number; resetAt: number }>();
-    let lastPrune = 0;
-
-    function bucketFor(key: string, now: number): { count: number; resetAt: number } {
-      const existing = buckets.get(key);
-      if (existing && existing.resetAt > now) return existing;
-      buckets.delete(key);
-      if (buckets.size >= MAX_BUCKETS && now - lastPrune >= 1000) {
-        lastPrune = now;
-        for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
-      }
-      while (buckets.size >= MAX_BUCKETS) {
-        const oldest = buckets.keys().next().value;
-        if (oldest === undefined) break;
-        buckets.delete(oldest);
-      }
-      const fresh = { count: 0, resetAt: now + options.windowMs };
-      buckets.set(key, fresh);
-      return fresh;
-    }
-
+    const count = createWindowCounter(options);
     return async (c, next) => {
       const now = Date.now();
-      const bucket = bucketFor(options.keyOf?.(c) ?? rateLimitKey(clientIp(c, config)), now);
-      bucket.count += 1;
-      if (bucket.count > options.max) {
-        c.header('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+      const { allowed, resetAt } = count(options.keyOf?.(c) ?? rateLimitKey(clientIp(c, config)), now);
+      if (!allowed) {
+        c.header('Retry-After', String(Math.ceil((resetAt - now) / 1000)));
         return c.json({ error: 'rate_limited', message: 'Too many requests. Please wait a moment.' }, 429);
       }
       await next();
