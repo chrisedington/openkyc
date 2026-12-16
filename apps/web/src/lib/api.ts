@@ -66,9 +66,21 @@ export function showConsole(identity: ConsoleIdentity | null): void {
 /** Whether the console is waiting for the person to choose a workspace, so live views hold off. */
 export const choosingWorkspace = (): boolean => held !== null;
 
-/** The session is back in the workspace on screen: reads held since it moved are sent again. */
-export function workspaceRestored(): void {
-  settleHeld(true);
+/** Reads held for the person's choice, named when they make it. */
+export interface HeldReads {
+  readonly promise: Promise<boolean>;
+}
+
+/** The reads held now, if any. */
+export const currentHold = (): HeldReads | null => held;
+
+/**
+ * The session is back in the workspace on screen: the reads held under `hold`, named as the person
+ * chose, are sent again. An answer that lands after its console closed, or after another hold took
+ * its place, releases nothing.
+ */
+export function workspaceRestored(hold: HeldReads | null): void {
+  if (hold !== null && hold === held) settleHeld(true);
 }
 
 /** Calls `listener` whenever the server refuses a request because the session changed under it. */

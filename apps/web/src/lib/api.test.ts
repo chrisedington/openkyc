@@ -43,7 +43,7 @@ describe('reads refused because another tab moved the session', () => {
     await vi.waitFor(() => expect(api.choosingWorkspace()).toBe(true));
     expect(fetch).toHaveBeenCalledTimes(1);
 
-    api.workspaceRestored();
+    api.workspaceRestored(api.currentHold());
     await expect(read).resolves.toEqual({ ok: true });
     expect(sent).toEqual(['ws_labs', 'ws_labs']);
     expect(accounts).toEqual(['u_amara', 'u_amara']);
@@ -59,13 +59,13 @@ describe('reads refused because another tab moved the session', () => {
       code: WORKSPACE_CHANGED,
     });
     expect(api.choosingWorkspace()).toBe(true);
-    api.workspaceRestored();
+    api.workspaceRestored(api.currentHold());
     expect(api.choosingWorkspace()).toBe(false);
     await expect(api.apiFetch('/api/v1/cases/c_1/export', { action: true })).rejects.toMatchObject({
       code: WORKSPACE_CHANGED,
     });
     expect(api.choosingWorkspace()).toBe(true);
-    api.workspaceRestored();
+    api.workspaceRestored(api.currentHold());
     expect(api.choosingWorkspace()).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -108,7 +108,7 @@ describe('reads refused because another tab moved the session', () => {
     const own = api.apiFetch('/api/v1/workflows');
     await vi.waitFor(() => expect(notices).toHaveBeenCalledTimes(1));
     expect(notices).toHaveBeenCalledWith('workspace');
-    api.workspaceRestored();
+    api.workspaceRestored(api.currentHold());
     await expect(own).resolves.toEqual({ ok: true });
   });
 
@@ -127,6 +127,31 @@ describe('reads refused because another tab moved the session', () => {
     expect(api.choosingWorkspace()).toBe(false);
   });
 
+  it('are not released by a late answer to Continue from a console that has closed', async () => {
+    const { fetch } = fakeFetch([refused, refused, ok]);
+    vi.stubGlobal('fetch', fetch);
+    api.showConsole({ workspace: 'ws_labs', account: 'u_amara' });
+    const first = api.apiFetch('/api/v1/workflows');
+    await vi.waitFor(() => expect(api.choosingWorkspace()).toBe(true));
+    // The person presses Continue: the answer is for the reads held now.
+    const chosen = api.currentHold();
+
+    // Before it lands, that console closes, and the next one is refused in turn.
+    api.showConsole(null);
+    await expect(first).rejects.toMatchObject({ code: WORKSPACE_CHANGED });
+    api.showConsole({ workspace: 'ws_payments', account: 'u_amara' });
+    const second = api.apiFetch('/api/v1/cases');
+    await vi.waitFor(() => expect(api.choosingWorkspace()).toBe(true));
+
+    api.workspaceRestored(chosen);
+    await Promise.resolve();
+    expect(api.choosingWorkspace()).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    api.workspaceRestored(api.currentHold());
+    await expect(second).resolves.toEqual({ ok: true });
+  });
+
   it('are dropped when the view that asked has closed', async () => {
     const { fetch } = fakeFetch([refused]);
     vi.stubGlobal('fetch', fetch);
@@ -136,7 +161,7 @@ describe('reads refused because another tab moved the session', () => {
     await vi.waitFor(() => expect(api.choosingWorkspace()).toBe(true));
 
     opened.abort();
-    api.workspaceRestored();
+    api.workspaceRestored(api.currentHold());
     await expect(read).rejects.toMatchObject({ code: WORKSPACE_CHANGED });
     expect(fetch).toHaveBeenCalledTimes(1);
   });

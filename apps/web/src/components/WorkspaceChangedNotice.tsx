@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ApiError, apiFetch, workspaceRestored } from '../lib/api.ts';
+import { ApiError, apiFetch, currentHold, workspaceRestored } from '../lib/api.ts';
 import { BlockingDialog } from './BlockingDialog.tsx';
 
 /** How long moving back may take before the person can choose again. */
@@ -24,6 +24,8 @@ export function WorkspaceChangedNotice({
   const continueHere = async () => {
     setBusy(true);
     setError('');
+    // The reads this choice is for: a late answer must not release a later console's.
+    const hold = currentHold();
     try {
       await apiFetch('/api/security/switch-workspace', {
         method: 'POST',
@@ -31,7 +33,7 @@ export function WorkspaceChangedNotice({
         // A request that never answers would otherwise leave both choices disabled for good.
         signal: AbortSignal.timeout(SWITCH_TIMEOUT_MS),
       });
-      workspaceRestored();
+      workspaceRestored(hold);
       onContinued();
     } catch (e) {
       setError(
