@@ -4,6 +4,7 @@ import {
   type CaseState,
   type DeclineReason,
   type DeviceIpSnapshot,
+  type MetadataValue,
   type PolicyConfig,
   type QuestionnaireAnswers,
   type QuestionnaireTemplate,
@@ -98,6 +99,8 @@ export interface CaseDetailPayload {
     secondApprovalReasons: string[];
     /** When the case's personal data was removed, by erasure or at the end of its retention period. */
     dataRemovedAt: string | null;
+    /** What the business's system sent with the case; shown as its properties. */
+    metadata: Record<string, MetadataValue>;
     createdAt: string;
     updatedAt: string;
   };
@@ -105,6 +108,8 @@ export interface CaseDetailPayload {
     id: string;
     kind: string;
     displayName: string;
+    /** The business's own reference for this person or company. */
+    externalRef: string | null;
     jurisdiction: string | null;
     registrationNumber: string | null;
     lei: string | null;

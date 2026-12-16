@@ -1,13 +1,4 @@
-/** "registrationNumber" and "registration_number" both read "Registration number". */
-export const humanizeKey = (key: string) => {
-  const words = key
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .trim()
-    .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
+import { labelFromKey } from '@openkyc/core/browser';
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -74,7 +65,7 @@ export function DataView({ value, depth = 0 }: { value: unknown; depth?: number 
       <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
         {entries.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-[12px] text-ink-500">{humanizeKey(k)}</dt>
+            <dt className="text-[12px] text-ink-500">{labelFromKey(k)}</dt>
             <dd className="min-w-0 text-[12.5px] break-words text-ink-900">
               <DataView value={v} depth={depth + 1} />
             </dd>

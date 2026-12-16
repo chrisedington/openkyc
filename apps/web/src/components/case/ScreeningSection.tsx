@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
-import { isOpenScreeningStatus, screeningAnswers } from '@openkyc/core/browser';
+import { isOpenScreeningStatus, screeningAnswers, labelFromKey } from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { LikelyNotAMatch, matchStatusOf } from '../screening/match-status.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 import { CheckHeading } from './CheckStatus.tsx';
-import { humanizeKey } from './DataView.tsx';
 import { ModelAnswers } from './ModelAnswers.tsx';
 import { Section } from './Section.tsx';
 import { isClosed, type CaseDetailPayload, type ScreeningMatchRow } from './types.ts';
@@ -116,7 +115,7 @@ function MatchCard({
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2.5">
         <Party
-          label={match.subjectRole ? humanizeKey(match.subjectRole) : 'Subject'}
+          label={match.subjectRole ? labelFromKey(match.subjectRole) : 'Subject'}
           name={match.subjectName}
           year={match.subjectBirthYear}
           nationality={match.subjectNationality}

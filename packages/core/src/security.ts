@@ -1,24 +1,9 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { mayReachAddress } from './outbound-address.ts';
+import { isProductionAppUrl } from './web-address.ts';
 
 const DEV_DEFAULT_APP_URL = 'http://localhost:3000';
-
-/**
- * Whether an APP_URL is acceptable in production: https, or plain http on this machine only
- * (localhost or 127.0.0.1), for trying out a local install.
- */
-export function isProductionAppUrl(url: string): boolean {
-  try {
-    const { protocol, hostname } = new URL(url);
-    return (
-      protocol === 'https:' ||
-      (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1'))
-    );
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Single helper for all absolute URLs leaving the server (webhooks, emails,

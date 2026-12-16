@@ -1,8 +1,8 @@
+import { labelFromKey } from '@openkyc/core/browser';
 import { useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { plural } from '../../lib/text.ts';
 import { AuditCheckButton, AuditCheckResult, useAuditCheck } from '../AuditVerify.tsx';
-import { humanizeKey } from './DataView.tsx';
 import { Section } from './Section.tsx';
 import { isClosed, type CaseDetailPayload } from './types.ts';
 
@@ -35,7 +35,8 @@ const ACTION_LABELS: Record<string, string> = {
   'retention.case_data_removed': 'Personal data removed at the end of its retention period',
 };
 
-const actionLabel = (action: string) => ACTION_LABELS[action] ?? humanizeKey(action.replace(/^[a-z]+\./, ''));
+const actionLabel = (action: string) =>
+  ACTION_LABELS[action] ?? labelFromKey(action.replace(/^[a-z]+\./, ''));
 
 export function QuestionnaireSection({ data }: { data: CaseDetailPayload }) {
   const qr = data.questionnaireResponse;
@@ -184,7 +185,7 @@ export function ActivitySection({ caseId, data }: { caseId: string; data: CaseDe
                   </time>
                 </div>
                 <p className="text-[12px] text-ink-500">
-                  {humanizeKey(ev.actorKind)}
+                  {labelFromKey(ev.actorKind)}
                   {ev.newState && ev.previousState !== ev.newState
                     ? ` · now ${ev.newState.replace(/_/g, ' ')}`
                     : ''}
