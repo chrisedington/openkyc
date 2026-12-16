@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
 import { E2E_CLOUD_PORT, E2E_SETUP_TOKEN } from './settings.ts';
+import { staleTabIsStopped, switchWorkspace } from './stale-tab.ts';
 import { turnOnTwoFactor } from './two-factor.ts';
 
 // Cloud mode: a person signs up with an emailed code, names a workspace and lands in it. Each
@@ -93,14 +94,7 @@ test.describe.serial('Cloud sign-up', () => {
     const name = page.getByTestId('workflow-name-input');
     await page.getByTestId('select-workflow-kyc-standard').click();
     await name.fill('Duarte Labs KYC');
-    const switchTo = async (workspace: string) => {
-      await page.getByTestId('workspace-switcher').click();
-      await page
-        .getByTestId('workspace-menu')
-        .getByRole('button', { name: new RegExp(workspace) })
-        .click();
-    };
-    await switchTo('Duarte Payments');
+    await switchWorkspace(page, 'Duarte Payments');
     await page.getByTestId('leave-guard-stay').click();
     await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Labs');
     await expect(name).toHaveValue('Duarte Labs KYC');
@@ -115,7 +109,7 @@ test.describe.serial('Cloud sign-up', () => {
     // Time stands still until the test moves it, so a slow browser cannot pass the eight seconds
     // after which the page offers a way on, before the test has looked for the held message.
     await page.clock.pauseAt(Date.now() + 1_000);
-    await switchTo('Duarte Payments');
+    await switchWorkspace(page, 'Duarte Payments');
     await page.getByTestId('leave-guard-leave').click();
     await expect(page.getByTestId('switch-workspace')).toBeVisible();
     await page.evaluate(() => history.back());
@@ -124,13 +118,27 @@ test.describe.serial('Cloud sign-up', () => {
     await page.clock.fastForward(8_000);
     await page.clock.resume();
     await expect(page.getByTestId('switch-workspace-open-console')).toBeVisible();
-    release();
+    // Taking it, the console opens in the workspace the session is still in. When the switch lands
+    // later, the console's next request is refused, and the notice offers the workspace now in use.
+    await page.getByTestId('switch-workspace-open-console').click();
     await expect(page).toHaveURL(/\/cases$/);
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Labs');
+    const switched = page.waitForResponse('**/api/security/switch-workspace');
+    release();
+    await switched;
     await page.unroute('**/api/security/switch-workspace');
+    // Whichever request comes next is refused: the console's own first load if it was still out,
+    // or else its refresh on coming back into view, which waits if the notice is already open.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.getByTestId('workspace-changed')).toContainText('Duarte Labs');
+    await page.getByTestId('workspace-changed-open-other').click();
+    await expect(page.getByTestId('workspace-changed')).toBeHidden();
     await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte Payments');
     await page.getByTestId('nav-flows').click();
     await page.getByTestId('select-workflow-kyc-standard').click();
     await expect(name).not.toHaveValue('Duarte Labs KYC');
+
+    await staleTabIsStopped(page, 'Duarte Payments', 'Duarte Labs');
   });
 
   test('someone who signs in with no workspace is offered one, and sees only their own', async ({
@@ -151,6 +159,49 @@ test.describe.serial('Cloud sign-up', () => {
     const menu = page.getByTestId('workspace-menu');
     await expect(menu).toContainText('Mensah Remit');
     await expect(menu).not.toContainText('Duarte');
+    await page.keyboard.press('Escape');
+
+    // After a change in Settings, the page reads who is signed in. Refused because the browser has
+    // changed hands, that read leaves the page to the notice, not to the sign-in page.
+    await page.goto('/settings');
+    // Loaded first, so the refusal below is for the read after the change, not for the page's own.
+    await expect(page.getByTestId('step-up-confirm-button')).toBeEnabled();
+    await page.route(
+      '**/api/security/me',
+      (route) =>
+        route.fulfill({
+          status: 409,
+          json: { error: 'account_changed', message: 'Someone else signed in to this browser.' },
+        }),
+      { times: 1 },
+    );
+    await page.getByTestId('step-up-confirm-button').click();
+    await expect(page.getByTestId('account-changed')).toBeVisible();
+    await expect(page).toHaveURL(/\/settings$/);
+    // Opened again, the console is whoever is signed in now: here, still Kofi.
+    await page.getByTestId('account-changed-reload').click();
+    await expect(page).toHaveURL(/\/cases$/);
+    await expect(page.getByTestId('account-changed')).toBeHidden();
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Mensah Remit');
+
+    // In another tab of the same browser, someone else signs in. Nothing on Kofi's page is theirs:
+    // its next request is refused, and the page can only open again for whoever is signed in now.
+    const other = await context.newPage();
+    await other.goto('/cases');
+    await other.getByTestId('sign-out-button').click();
+    await expect(other).toHaveURL(/\/login/);
+    await proveAddress(other, 'ines.duarte@example.com');
+    await expect(other.getByTestId('workspace-switcher')).toContainText('Duarte');
+    await other.close();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const notice = page.getByTestId('account-changed');
+    await expect(notice).toBeVisible();
+    await expect(page.getByTestId('workspace-changed')).toHaveCount(0);
+    await expectAccessible(page, 'someone else signed in');
+    await maybeShot(page, 'cloud-account-changed.png', { fullPage: false });
+    await page.getByTestId('account-changed-reload').click();
+    await expect(notice).toBeHidden();
+    await expect(page.getByTestId('workspace-switcher')).toContainText('Duarte');
     await context.close();
   });
 

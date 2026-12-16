@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 
 /** A case action, in the header at the top of the page or in the bar that replaces it further down. */
@@ -72,7 +72,64 @@ export async function reviewPersonCase(page: Page): Promise<string> {
   await page.setViewportSize({ width: 390, height: 844 });
   await maybeShot(page, '10g4-second-approval-waiting-mobile.png', { fullPage: false });
   await page.setViewportSize({ width: 1440, height: 900 });
+  await anEvidenceOpenIsNotRepeated(page);
   return page.url();
+}
+
+/**
+ * Opening a source is recorded in the audit log under whoever opens it, so an open refused because
+ * the browser moved to another workspace is not sent again once the reviewer chooses: they open it
+ * again themselves, as whoever the browser is then signed in as.
+ */
+async function anEvidenceOpenIsNotRepeated(page: Page): Promise<void> {
+  const item = page.getByTestId('evidence-item-1');
+  await item.scrollIntoViewIfNeeded();
+  await expect(item).toHaveAttribute('aria-expanded', 'false');
+  const evidenceOpen = /\/api\/v1\/cases\/[^/]+\/evidence\/[^/]+$/;
+  let opens = 0;
+  const count = (request: Request) => {
+    if (request.method() === 'GET' && evidenceOpen.test(request.url())) opens += 1;
+  };
+  page.on('request', count);
+  await page.route(
+    evidenceOpen,
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          error: 'workspace_changed',
+          message: 'This browser moved to another workspace in another tab.',
+        },
+      }),
+    { times: 1 },
+  );
+  await item.click();
+  await expect(page.getByTestId('workspace-changed')).toBeVisible();
+  await page.getByTestId('workspace-changed-continue').click();
+  await expect(page.getByTestId('workspace-changed')).toBeHidden();
+  const openAgain = page.getByTestId('evidence-open-again-1');
+  await expect(openAgain).toBeVisible();
+  expect(opens).toBe(1);
+  await maybeShot(page, '10g5a-evidence-open-again-desktop.png', { fullPage: false });
+  const photo = page.getByTestId('evidence-detail-1').getByTestId('evidence-photo-1').locator('img');
+  await photo.evaluate((img) => {
+    img.dataset['kept'] = 'yes';
+  });
+  const reopened = page.waitForResponse((r) => r.request().method() === 'GET' && evidenceOpen.test(r.url()));
+  await openAgain.click();
+  expect((await reopened).status()).toBe(200);
+  // Opened again by hand, the source is shown in full.
+  const detail = page.getByTestId('evidence-detail-1');
+  await expect(detail).not.toContainText('Opening…');
+  await expect(detail).not.toContainText('another workspace');
+  await expect(detail.locator('dl').first()).toBeVisible();
+  await expect(openAgain).toHaveCount(0);
+  expect(opens).toBe(2);
+  // Only the source is asked for again. The photo already shown stays as it is: a new one would be
+  // fetched, and its opening recorded, again.
+  await expect(photo).toHaveAttribute('data-kept', 'yes');
+  page.off('request', count);
+  await item.click();
 }
 
 /** A senior reviewer, on a phone, sees why the decision waits for them and returns it with a reason. */
@@ -136,4 +193,76 @@ export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<
   await expect(row.getByText('Withdrawn').filter({ visible: true })).toHaveCount(1);
   await maybeShot(page, '10l-queue-mobile.png', { fullPage: false });
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+const isCaseList = (value: unknown): value is { cases: { id: string; referenceCode: string }[] } =>
+  typeof value === 'object' &&
+  value !== null &&
+  'cases' in value &&
+  Array.isArray(value.cases) &&
+  value.cases.every(
+    (row: unknown) =>
+      typeof row === 'object' &&
+      row !== null &&
+      'id' in row &&
+      typeof row.id === 'string' &&
+      'referenceCode' in row &&
+      typeof row.referenceCode === 'string',
+  );
+
+/**
+ * A refresh still out for one case is dropped once the page moves to another, so the page never shows
+ * one case at another's address, where a note would be saved to the case in the address.
+ */
+export async function aRefreshForAnotherCaseIsDropped(page: Page): Promise<void> {
+  const list = await page.request.get('/api/v1/cases?limit=2');
+  expect(list.status()).toBe(200);
+  const body: unknown = await list.json();
+  const [here, there] = isCaseList(body) ? body.cases : [];
+  if (!here || !there) throw new Error(`Expected two cases, got: ${JSON.stringify(body).slice(0, 200)}`);
+  const casePage = page.getByTestId('case-detail-page');
+  // The other case first, then this one through the queue, so going back two steps returns to the
+  // other case on the same page.
+  await page.goto(`/cases/${there.id}`);
+  await expect(casePage).toContainText(there.referenceCode);
+  await page.getByTestId('nav-cases').click();
+  await page.getByTestId(`case-row-${here.referenceCode}`).click();
+  await expect(casePage).toContainText(here.referenceCode);
+
+  // Saving a note refreshes the case; that refresh is held until the page has moved on.
+  let refresh: Request | null = null;
+  let settle: (result: 'answered' | 'cancelled') => void = () => {};
+  const outcome = new Promise<'answered' | 'cancelled'>((resolve) => (settle = resolve));
+  const answered = (request: Request) => request === refresh && settle('answered');
+  const cancelled = (request: Request) => request === refresh && settle('cancelled');
+  page.on('requestfinished', answered);
+  page.on('requestfailed', cancelled);
+  let arrived = () => {};
+  const reached = new Promise<void>((resolve) => (arrived = resolve));
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    `**/api/v1/cases/${here.id}`,
+    async (route) => {
+      refresh = route.request();
+      arrived();
+      await gate;
+      await route.continue().catch(() => undefined);
+    },
+    { times: 1 },
+  );
+  await page.getByTestId('case-note-input').fill('Invented note: checked the address against the file.');
+  await page.getByTestId('add-note-button').click();
+  await reached;
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL(new RegExp(`/cases/${there.id}$`));
+  await expect(casePage).toContainText(there.referenceCode);
+  release();
+  // The refresh for the case left behind was cancelled, not answered into the case on screen.
+  expect(await outcome).toBe('cancelled');
+  page.off('requestfinished', answered);
+  page.off('requestfailed', cancelled);
+  await page.unroute(`**/api/v1/cases/${here.id}`);
+  await expect(casePage).toContainText(there.referenceCode);
+  await expect(casePage).not.toContainText(here.referenceCode);
 }
