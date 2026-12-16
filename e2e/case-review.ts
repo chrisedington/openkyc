@@ -72,7 +72,114 @@ export async function reviewPersonCase(page: Page): Promise<string> {
   await page.setViewportSize({ width: 390, height: 844 });
   await maybeShot(page, '10g4-second-approval-waiting-mobile.png', { fullPage: false });
   await page.setViewportSize({ width: 1440, height: 900 });
+  await anEvidenceOpenIsNotRepeated(page);
   return page.url();
+}
+
+/**
+ * Opening a source is recorded in the audit log under whoever opens it, so an open refused because
+ * the browser moved to another workspace is not sent again once the reviewer chooses: they open it
+ * again themselves, as whoever the browser is then signed in as.
+ */
+async function anEvidenceOpenIsNotRepeated(page: Page): Promise<void> {
+  const item = page.getByTestId('evidence-item-1');
+  await item.scrollIntoViewIfNeeded();
+  await expect(item).toHaveAttribute('aria-expanded', 'false');
+  const evidenceOpen = /\/api\/v1\/cases\/[^/]+\/evidence\/[^/]+$/;
+  let opens = 0;
+  const count = (request: Request) => {
+    if (request.method() === 'GET' && evidenceOpen.test(request.url())) opens += 1;
+  };
+  page.on('request', count);
+  await page.route(
+    evidenceOpen,
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          error: 'workspace_changed',
+          message: 'This browser moved to another workspace in another tab.',
+        },
+      }),
+    { times: 1 },
+  );
+  await item.click();
+  await expect(page.getByTestId('workspace-changed')).toBeVisible();
+  await page.getByTestId('workspace-changed-continue').click();
+  await expect(page.getByTestId('workspace-changed')).toBeHidden();
+  const openAgain = page.getByTestId('evidence-open-again-1');
+  await expect(openAgain).toBeVisible();
+  expect(opens).toBe(1);
+  await maybeShot(page, '10g5a-evidence-open-again-desktop.png', { fullPage: false });
+  await openAgain.click();
+  await expect(openAgain).toBeHidden();
+  await expect(page.getByTestId('evidence-detail-1')).not.toContainText('another workspace');
+  expect(opens).toBe(2);
+  page.off('request', count);
+  await item.click();
+}
+
+/** A senior reviewer, on a phone, sees why the decision waits for them and returns it with a reason. */
+export async function returnAsSecondReviewer(page: Page, caseUrl: string): Promise<void> {
+  await page.goto(caseUrl);
+  await expect(page.getByTestId('case-second-approval-reasons')).toContainText('self-declared PEP status');
+  await expect(page.getByTestId('second-reviewer-nobody')).toHaveCount(0);
+  await visibleAction(page, 'second-approval-disagree').click();
+  await page.getByTestId('decision-reason-input').fill('Please ask for proof of address first.');
+  await maybeShot(page, '10g5-second-reviewer-return-mobile.png', { fullPage: false });
+  await page.getByTestId('confirm-decision-button').click();
+  await expect(page.getByTestId('case-banner-second-approval')).toBeHidden();
+}
+
+/**
+ * Back with the case the second reviewer returned: at phone width the reviewer sees the second
+ * reviewer is there now, asks the applicant for more, and finally withdraws the case.
+ */
+export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<void> {
+  await page.goto(caseUrl);
+  const row = queueRow(page);
+  // At phone width the actions follow the reader in a bar at the bottom.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visibleAction(page, 'approve-case-button').click();
+  await expect(page.getByTestId('second-reviewer-note')).toContainText('self-declared PEP status');
+  await expect(page.getByTestId('second-reviewer-nobody')).toHaveCount(0);
+  await maybeShot(page, '10g6-second-reviewer-note-mobile.png', { fullPage: false });
+  await page.getByTestId('decision-reason-input').press('Escape');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await maybeShot(page, '10h-person-case-top-mobile.png', { fullPage: false });
+  await page.getByTestId('case-section-identity').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('approve-case-button-dock')).toBeVisible();
+  await maybeShot(page, '10i-person-identity-mobile.png', { fullPage: false });
+
+  // Asking for more: the reviewer picks the steps to redo and writes to the applicant.
+  await page.getByTestId('request-info-button-dock').click();
+  await expect(page.getByTestId('decision-composer')).toHaveAttribute('data-mode', 'request_info');
+  await page.locator('label', { has: page.getByTestId('rfi-step-proof_of_address') }).click();
+  await expect(page.getByTestId('rfi-step-proof_of_address')).toBeChecked();
+  await page
+    .getByTestId('decision-reason-input')
+    .fill('Please send a clearer photo of your passport and a recent utility bill.');
+  await maybeShot(page, '10j-request-info-mobile.png', { fullPage: false });
+  await page.getByTestId('confirm-decision-button').click();
+  await expect(page.getByTestId('case-banner-waiting')).toContainText('identity document, proof of address');
+  await expect(page.getByTestId('case-notice')).toContainText('Request sent');
+
+  // Withdrawing closes the case with a reason; nothing is erased.
+  await page.getByTestId('withdraw-case-button').click();
+  await page.getByTestId('decision-reason-input').fill('Applicant asked us to stop.');
+  await page.getByTestId('confirm-decision-button').click();
+  await expect(page.getByTestId('case-banner-final')).toContainText('Withdrawn');
+  await expect(page.getByTestId('case-banner-final')).toContainText('Applicant asked us to stop.');
+  await expect(page.getByTestId('withdraw-case-button')).toBeHidden();
+  // With nothing else waiting, the banner says so instead of offering a next case.
+  await expect(page.getByTestId('queue-clear')).toBeVisible();
+  await page.getByTestId('case-banner-final').scrollIntoViewIfNeeded();
+  await maybeShot(page, '10k-case-withdrawn-mobile.png', { fullPage: false });
+  await page.getByTestId('back-to-queue').click();
+  // On a phone the status sits under the name; its column is hidden.
+  await expect(row.getByText('Withdrawn').filter({ visible: true })).toHaveCount(1);
+  await maybeShot(page, '10l-queue-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
 }
 
 /** A senior reviewer, on a phone, sees why the decision waits for them and returns it with a reason. */

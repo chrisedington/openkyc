@@ -9,15 +9,38 @@ import type { CaseDetailPayload, EvidenceRow } from './types.ts';
 type Loaded =
   { state: 'loading' } | { state: 'ready'; payload: unknown } | { state: 'failed'; message: string };
 
+/** Opens one source again from the start each time the reviewer asks. */
 function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: EvidenceRow }) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <EvidenceOpening
+      key={attempt}
+      caseId={caseId}
+      evidence={evidence}
+      onOpenAgain={() => setAttempt((n) => n + 1)}
+    />
+  );
+}
+
+function EvidenceOpening({
+  caseId,
+  evidence,
+  onOpenAgain,
+}: {
+  caseId: string;
+  evidence: EvidenceRow;
+  onOpenAgain: () => void;
+}) {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
 
   useEffect(() => {
-    // Opening a source is recorded in the audit log, so a read still waiting when the panel closes
-    // is dropped rather than sent later.
+    // Opening a source is recorded in the audit log under whoever opens it, so it is sent only when
+    // the reviewer opens it: never held and sent later, when the browser may be signed in as someone
+    // else, and dropped if the panel closes while it is out.
     const opened = new AbortController();
     apiFetch<{ evidence: { payload: unknown } }>(`/api/v1/cases/${caseId}/evidence/${evidence.id}`, {
       signal: opened.signal,
+      action: true,
     })
       .then(
         (res): Loaded => ({ state: 'ready', payload: res.evidence.payload }),
@@ -59,7 +82,17 @@ function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: Eviden
           <Loader2 size={13} className="animate-spin" /> Opening…
         </p>
       ) : loaded.state === 'failed' ? (
-        <p className="text-declined">{loaded.message}</p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <p className="text-declined">{loaded.message}</p>
+          <button
+            type="button"
+            data-testid={`evidence-open-again-${evidence.citationNumber}`}
+            onClick={onOpenAgain}
+            className="btn-press rounded-lg border border-border bg-white px-2.5 py-1 text-[12px] font-medium text-ink-700 transition-colors hover:bg-ink-50"
+          >
+            Open again
+          </button>
+        </div>
       ) : (
         <DataView value={shown} />
       )}
