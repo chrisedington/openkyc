@@ -1,0 +1,69 @@
+import { ArrowRight, PlugZap } from 'lucide-react';
+import { Link } from 'react-router';
+import type { CheckRow } from './types.ts';
+
+/** What a check that found no source says, and where an admin sets one up. */
+const NOT_SET_UP: Record<string, { text: string; to: string; label: string }> = {
+  sanctions_pep: {
+    text: 'Screening did not run: no screening source was set up when this case was checked.',
+    to: '/lists',
+    label: 'Set up screening',
+  },
+  company_registry: {
+    text: "The register check did not run: no company register covering this company's country was on when this case was checked.",
+    to: '/providers#provider-gleif',
+    label: 'Turn on a register',
+  },
+  adverse_media: {
+    text: 'The news search did not run: no news source was on when this case was checked.',
+    to: '/providers#provider-gdelt-media',
+    label: 'Turn on a news source',
+  },
+};
+
+/**
+ * Names the checks on this case that did not run because nothing was set up for them, from the
+ * case's own reason codes: what was set up when it was checked, not what is set up now.
+ */
+export function NotSetUpBanner({ checks, canManage }: { checks: readonly CheckRow[]; canManage: boolean }) {
+  const notRun = checks.flatMap((check) => {
+    const copy = NOT_SET_UP[check.kind];
+    return copy && check.reasonCodes.includes('PROVIDER_NOT_CONFIGURED')
+      ? [{ kind: check.kind, ...copy }]
+      : [];
+  });
+  if (notRun.length === 0) return null;
+  return (
+    <section
+      className="fade-in flex gap-3 rounded-xl bg-review-soft/70 px-4 py-3.5"
+      aria-label="Checks that did not run"
+      data-testid="case-not-set-up"
+    >
+      <PlugZap size={17} className="mt-0.5 shrink-0 text-review" aria-hidden />
+      <div className="min-w-0 space-y-2 text-[13px] leading-relaxed text-ink-800">
+        <ul className="space-y-1.5">
+          {notRun.map((item) => (
+            <li key={item.kind} data-testid={`case-not-set-up-${item.kind}`}>
+              <span className="font-medium text-ink-950">{item.text}</span>{' '}
+              {canManage && (
+                <Link
+                  to={item.to}
+                  data-testid={`case-not-set-up-link-${item.kind}`}
+                  className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap text-ink-950 underline decoration-ink-950/30 underline-offset-2 hover:decoration-ink-950"
+                >
+                  {item.label}
+                  <ArrowRight size={12} aria-hidden />
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="text-[12.5px] text-ink-600">
+          A person needs to do {notRun.length === 1 ? 'this check' : 'these checks'} by hand on this case. A
+          source set up now is used for cases checked from then on.
+          {!canManage && ' Ask an admin of this workspace to set one up.'}
+        </p>
+      </div>
+    </section>
+  );
+}
