@@ -57,9 +57,13 @@ export async function createCase(
     // A named flow or policy is any of its versions: the case gets the newest.
     const wfRow = await newestVersion(tx, workflows, tenantId, pickOf(data.workflowId, data.subjectType));
     if (data.workflowId && !wfRow) return { ok: false as const, notFound: 'workflow' as const };
+    if (wfRow && wfRow.subjectType !== data.subjectType)
+      return { ok: false as const, notFound: 'workflow' as const };
     const policyId = data.policyId ?? wfRow?.policyId ?? undefined;
     const polRow = await newestVersion(tx, policies, tenantId, pickOf(policyId, data.subjectType));
     if (data.policyId && !polRow) return { ok: false as const, notFound: 'policy' as const };
+    if (polRow && polRow.subjectType !== data.subjectType)
+      return { ok: false as const, notFound: 'policy' as const };
 
     const isBusiness = data.subjectType === 'business';
     const workflowDef = wfRow

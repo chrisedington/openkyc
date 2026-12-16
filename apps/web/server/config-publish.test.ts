@@ -324,6 +324,49 @@ describe('publishing', () => {
     expect((await open({ policyId: theirPolicy.id })).status).toBe(404);
   });
 
+  it('refuses a published flow or policy for the other subject type', async () => {
+    const personFlow = await forPeople<WorkflowDefinition>(ws, 'workflows');
+    const personPolicy = await forPeople<PolicyConfig>(ws, 'policies');
+    const businessFlow = (await listed<WorkflowDefinition>(ws, 'workflows')).find(
+      (row) => row.subjectType === 'business',
+    );
+    const businessPolicy = (await listed<PolicyConfig>(ws, 'policies')).find(
+      (row) => row.subjectType === 'business',
+    );
+    if (!businessFlow || !businessPolicy) throw new Error('No business versions.');
+    const open = (subjectType: 'person' | 'business', extra: Record<string, string>) =>
+      t.request(
+        '/api/v1/cases',
+        withAuth(
+          { apiKey: ws.key },
+          {
+            method: 'POST',
+            body: {
+              subjectType,
+              ...(subjectType === 'person'
+                ? { person: { fullName: 'Invented Applicant' } }
+                : { business: { legalName: 'Specimen Company', jurisdiction: 'GBR' } }),
+              ...extra,
+            },
+          },
+        ),
+      );
+    expect((await open('business', { policyId: personPolicy.id })).status).toBe(404);
+    expect((await open('business', { workflowId: personFlow.id })).status).toBe(404);
+    expect((await open('person', { policyId: businessPolicy.id })).status).toBe(404);
+    expect((await open('person', { workflowId: businessFlow.id })).status).toBe(404);
+    expect(
+      (await open('business', { policyId: businessPolicy.id, workflowId: businessFlow.id })).status,
+    ).toBe(201);
+
+    const mismatchedFlow = await publish<WorkflowDefinition>(ws, 'workflows', {
+      ...personFlow.definition,
+      slug: 'person-flow-with-business-policy',
+      policyId: businessPolicy.id,
+    });
+    expect((await open('person', { workflowId: mismatchedFlow.id })).status).toBe(404);
+  });
+
   it('takes a signed-in admin: neither a key nor a reviewer can publish', async () => {
     const { cookie: reviewer } = await t.signInMember(ws.tenant, 'reviewer');
     for (const kind of ['workflows', 'policies', 'questionnaires'] as const) {
