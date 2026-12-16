@@ -48,11 +48,11 @@ export async function declineWithAReason(page: Page, browser: Browser): Promise<
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.getByTestId('confirm-decision-button').click();
-  const final = page.getByTestId('case-banner-final');
-  await expect(final).toContainText('Declined');
-  await expect(final.getByTestId('case-decline-reason')).toContainText('Ownership or control unclear');
+  const waiting = page.getByTestId('case-banner-second-approval');
+  await expect(waiting).toContainText('Proposed: decline');
+  await expect(waiting.getByTestId('case-decline-reason')).toContainText('Ownership or control unclear');
   await page.evaluate(() => window.scrollTo(0, 0));
-  await maybeShot(page, '25c-case-declined-desktop.png', { fullPage: false });
+  await maybeShot(page, '25c-case-decline-awaiting-second-desktop.png', { fullPage: false });
 }
 
 /**
