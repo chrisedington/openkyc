@@ -6,7 +6,7 @@ import { DeclineReasonPicker } from './DeclineReasonPicker.tsx';
 import { SecondReviewerNote } from './SecondReviewerNote.tsx';
 
 export type ComposerMode =
-  'approve' | 'decline' | 'request_info' | 'withdraw' | 'second_confirm' | 'second_disagree';
+  'approve' | 'decline' | 'request_info' | 'withdraw' | 'second_confirm' | 'second_disagree' | 'rerun';
 
 const RFI_STEPS = [
   ['id_document', 'Identity document'],
@@ -63,6 +63,14 @@ const MODES: Record<
     confirm: 'Return for review',
     danger: true,
   },
+  rerun: {
+    title: 'Run the checks again',
+    hint: 'The identity photos are read again and every check runs with the providers set up now, as for a fresh submission. The new results replace these. Matches someone reviewed stay as they are, and the run is in the audit log.',
+    label: 'Reason (optional)',
+    confirm: 'Run the checks again',
+    danger: false,
+    optional: true,
+  },
 };
 
 function request(
@@ -87,6 +95,8 @@ function request(
       return post('second-approval', { action: 'confirmed', ...(reason ? { reason } : {}) });
     case 'second_disagree':
       return post('second-approval', { action: 'disagreed', reason });
+    case 'rerun':
+      return post('rerun', reason ? { reason } : {});
   }
 }
 

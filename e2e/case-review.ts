@@ -31,6 +31,7 @@ export async function reviewPersonCase(page: Page): Promise<string> {
   await expect(row.locator('[data-queue-row]')).toBeFocused();
   await reasons.click();
   await expect(page.getByTestId('case-detail-page')).toBeVisible();
+  await runChecksAgain(page);
 
   // The reviewer sees the applicant's photos beside what was read from them.
   await page.getByTestId('case-section-link-identity').click();
@@ -150,6 +151,36 @@ async function browseThePhotos(page: Page): Promise<void> {
   await expect(viewer).toBeHidden();
   await expect(selfie).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+/**
+ * An owner runs the checks again on the queued case, as for a fresh submission: the photos are read
+ * again, the case comes back to the queue, and the first run's sources fold away below the latest.
+ */
+async function runChecksAgain(page: Page): Promise<void> {
+  await page.getByTestId('rerun-case-button').click();
+  await expect(page.getByTestId('decision-composer')).toHaveAttribute('data-mode', 'rerun');
+  await expect(page.getByTestId('decision-composer')).toContainText('read again');
+  await page.getByTestId('decision-reason-input').fill('Screening was set up after the case arrived.');
+  await maybeShot(page, '09d-run-checks-again-desktop.png', { fullPage: false });
+  await page.getByTestId('confirm-decision-button').click();
+  await expect(page.getByTestId('case-notice')).toContainText('Checks started again');
+  // Back in the queue once the run finishes; this server runs it before answering.
+  await expect(page.getByTestId('case-banner-investigating')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId('rerun-case-button')).toBeVisible();
+  await expect(page.getByTestId('activity-list')).toContainText('Checks run again');
+  await expect(page.getByTestId('activity-list')).toContainText('Identity photos read again');
+  const earlier = page.getByTestId('evidence-earlier-toggle');
+  await earlier.scrollIntoViewIfNeeded();
+  await expect(earlier).toContainText('from before the checks ran again');
+  // The tab counts the latest run's sources, not the ones folded away.
+  const shown = await page.locator('[data-testid="evidence-list"] > [id^="evidence-"]').count();
+  await expect(page.getByTestId('case-section-link-evidence')).toContainText(String(shown));
+  await earlier.click();
+  await expect(earlier).toHaveAttribute('aria-expanded', 'true');
+  await maybeShot(page, '09e-sources-earlier-run-desktop.png', { fullPage: false });
+  await earlier.click();
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 /**

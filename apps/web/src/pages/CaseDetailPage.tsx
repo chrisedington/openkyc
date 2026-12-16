@@ -141,9 +141,10 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
 
   const canAct = (REVIEWER_ROLES as readonly string[]).includes(me.user.role);
   const canConfirm = canConfirmSecondApproval(me.user.role);
+  const canManage = isAdminRole(me.user.role);
   const abilities = useMemo(
-    () => (data ? caseAbilities(data, me.user.id, canAct, canConfirm) : null),
-    [data, me.user.id, canAct, canConfirm],
+    () => (data ? caseAbilities(data, me.user.id, canAct, canConfirm, canManage) : null),
+    [data, me.user.id, canAct, canConfirm, canManage],
   );
 
   const compose = useCallback((mode: ComposerMode | null) => {
@@ -239,7 +240,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const hasStep = (kind: string) => d.case.workflowSnapshot.steps.some((s) => s.kind === kind);
   const openMatches = d.screeningMatches.filter((m) => isOpenScreeningStatus(m.status)).length;
   const investigating = d.case.state === 'investigating';
-  const ab = abilities ?? caseAbilities(d, me.user.id, canAct, canConfirm);
+  const ab = abilities ?? caseAbilities(d, me.user.id, canAct, canConfirm, canManage);
 
   const links: SectionLink[] = [
     { id: 'summary', label: 'Summary' },
@@ -251,7 +252,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
       ? [{ id: 'questionnaire', label: 'Questionnaire' }]
       : []),
     ...(d.deviceIpReport || (hasStep('device_ip') && !closed) ? [{ id: 'device', label: 'Device' }] : []),
-    { id: 'evidence', label: 'Sources', badge: d.evidence.length },
+    { id: 'evidence', label: 'Sources', badge: d.evidence.filter((ev) => !ev.earlierRun).length },
     { id: 'notes', label: 'Notes', badge: d.notes.length },
     { id: 'activity', label: 'Activity' },
     { id: 'trace', label: 'Agent trace' },
@@ -274,7 +275,9 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
                 ? 'Request sent. The applicant sees your message the next time they open their link.'
                 : mode === 'withdraw'
                   ? 'Case withdrawn.'
-                  : '',
+                  : mode === 'rerun'
+                    ? 'Checks started again. Their results appear here when they finish.'
+                    : '',
             );
             void reload();
           }}
@@ -307,7 +310,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
               {notice}
             </p>
           )}
-          <NotSetUpBanner checks={d.checks} canManage={isAdminRole(me.user.role)} />
+          <NotSetUpBanner checks={d.checks} canManage={canManage} />
           <SummarySection data={d} investigating={investigating} onCite={cite} />
           <PropertiesSection data={d} />
           {business && <CompanySection caseId={id} data={d} />}

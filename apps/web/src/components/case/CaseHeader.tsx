@@ -1,4 +1,14 @@
-import { Building2, Check, CheckCircle2, Clock, Download, Loader2, UserRound, XCircle } from 'lucide-react';
+import {
+  Building2,
+  Check,
+  CheckCircle2,
+  Clock,
+  Download,
+  Loader2,
+  RotateCw,
+  UserRound,
+  XCircle,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   DECLINE_REASON_COPY,
@@ -17,6 +27,8 @@ export interface CaseAbilities {
   decide: boolean;
   secondApprove: boolean;
   withdraw: boolean;
+  /** An owner or admin may run the checks again on a case waiting in the queue. */
+  rerun: boolean;
   /** The reviewer proposed the outcome a second reviewer must confirm. */
   ownProposal: boolean;
 }
@@ -26,6 +38,7 @@ export function caseAbilities(
   userId: string | undefined,
   canAct: boolean,
   canConfirm: boolean,
+  canManage: boolean,
 ) {
   const { state, firstReviewerUserId } = data.case;
   const ownProposal = state === 'awaiting_second_approval' && !!userId && firstReviewerUserId === userId;
@@ -33,6 +46,7 @@ export function caseAbilities(
     decide: canAct && (state === 'ready_for_review' || state === 'in_review'),
     secondApprove: canConfirm && state === 'awaiting_second_approval' && !ownProposal,
     withdraw: canAct && !isClosed(state),
+    rerun: canManage && state === 'ready_for_review' && !data.case.dataRemovedAt,
     ownProposal,
   } satisfies CaseAbilities;
 }
@@ -360,6 +374,16 @@ export function CaseHeader({
             >
               {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Export
             </button>
+            {abilities.rerun && (
+              <button
+                type="button"
+                onClick={() => onCompose('rerun')}
+                data-testid="rerun-case-button"
+                className="btn-press flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-ink-600 hover:bg-ink-100"
+              >
+                <RotateCw size={13} /> Run checks again
+              </button>
+            )}
             {abilities.withdraw && (
               <button
                 type="button"
