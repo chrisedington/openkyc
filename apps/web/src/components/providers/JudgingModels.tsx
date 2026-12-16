@@ -1,20 +1,21 @@
 import { Plus, X } from 'lucide-react';
-import { useRef } from 'react';
-import { MAX_JUDGE_MODELS } from '@openkyc/core/browser';
-import type { JudgeRow } from './types.ts';
-
-const FIELD =
-  'w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-[12px] text-ink-900 transition-colors placeholder:text-ink-500 hover:border-border-strong focus:border-brand disabled:bg-ink-50 disabled:text-ink-500';
+import { useId } from 'react';
+import { MAX_JUDGE_MODELS, type TextModelProvider } from '@openkyc/core/browser';
+import { exampleId } from './model-format.ts';
+import { ModelPicker } from './ModelPicker.tsx';
+import { freshJudgeKey, type JudgeRow } from './types.ts';
+import type { ModelList } from './useModelList.ts';
 
 /** The models a text-model provider asks to judge, up to three. A blank row is dropped on save. */
 export function JudgingModels(props: {
-  provider: string;
+  provider: TextModelProvider;
   rows: JudgeRow[];
   onChange: (rows: JudgeRow[]) => void;
   error?: string;
+  list: ModelList;
 }) {
-  const { provider, rows } = props;
-  const added = useRef(0);
+  const { provider, rows, list } = props;
+  const helpId = useId();
   const full = rows.length >= MAX_JUDGE_MODELS;
   return (
     <div className="space-y-1.5" data-testid={`provider-judges-${provider}`}>
@@ -24,24 +25,25 @@ export function JudgingModels(props: {
           {rows.length} of {MAX_JUDGE_MODELS}
         </span>
       </div>
-      <p className="text-[12px] leading-relaxed text-ink-500">
-        Each one answers the judgment questions for every case. With other judges, the most cautious answer
-        counts.
+      <p id={helpId} className="text-[12px] leading-relaxed text-ink-500">
+        Each one answers the yes-or-no questions inside the checks of every case. With several judges, the
+        most cautious answer counts.
       </p>
       {rows.length > 0 && (
         <ul className="space-y-1.5">
           {rows.map((row, index) => (
-            <li key={row.key} className="flex items-center gap-1.5">
-              <input
-                type="text"
+            <li key={row.key} className="flex items-start gap-1.5">
+              <ModelPicker
                 value={row.value}
-                aria-label={`Judging model ${index + 1}`}
-                placeholder="Model id, e.g. openai/gpt-4o-mini"
-                onChange={(e) =>
-                  props.onChange(rows.map((r) => (r.key === row.key ? { ...r, value: e.target.value } : r)))
+                label={`Judging model ${index + 1}`}
+                describedBy={helpId}
+                example={exampleId(provider)}
+                onChange={(value) =>
+                  props.onChange(rows.map((r) => (r.key === row.key ? { ...r, value } : r)))
                 }
-                data-testid={`provider-judge-${provider}-${index}`}
-                className={FIELD}
+                list={list.state}
+                onUse={list.load}
+                testId={`provider-judge-${provider}-${index}`}
               />
               <button
                 type="button"
@@ -68,10 +70,7 @@ export function JudgingModels(props: {
       {!full && (
         <button
           type="button"
-          onClick={() => {
-            added.current += 1;
-            props.onChange([...rows, { key: `new-${added.current}`, value: '' }]);
-          }}
+          onClick={() => props.onChange([...rows, { key: freshJudgeKey(rows), value: '' }])}
           data-testid={`provider-judge-add-${provider}`}
           className="btn-press inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium text-brand transition-colors hover:bg-brand-soft"
         >

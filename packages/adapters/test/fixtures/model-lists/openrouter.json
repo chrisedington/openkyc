@@ -1,0 +1,34 @@
+{
+  "data": [
+    {
+      "id": "anthropic/claude-opus-5.5",
+      "canonical_slug": "anthropic/claude-opus-5.5",
+      "name": "Anthropic: Claude Opus 5.5",
+      "context_length": 1000000,
+      "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] },
+      "pricing": { "prompt": "0.000004", "completion": "0.00002", "input_cache_read": "0.0000002" },
+      "supported_parameters": ["max_tokens", "response_format", "structured_outputs", "tools"]
+    },
+    {
+      "id": "openai/gpt-6.3-astra",
+      "name": "OpenAI: GPT-6.3 Astra",
+      "context_length": 400000,
+      "pricing": { "prompt": "0.0000025", "completion": "0.000015" },
+      "supported_parameters": ["response_format", "structured_outputs"]
+    },
+    {
+      "id": "openrouter/auto",
+      "name": "Auto Router",
+      "context_length": 2000000,
+      "pricing": { "prompt": "-1", "completion": "-1" },
+      "supported_parameters": ["max_tokens"]
+    },
+    {
+      "id": "example/no-parameters",
+      "name": "Example: No Parameters Listed",
+      "context_length": null,
+      "pricing": { "prompt": "0", "completion": "0" }
+    },
+    { "name": "Missing its id" }
+  ]
+}

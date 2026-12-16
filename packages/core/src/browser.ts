@@ -35,6 +35,7 @@ export type {
 export * from './webhook-deliveries.ts';
 export * from './providers.ts';
 export * from './provider-catalog.ts';
+export * from './model-choice.ts';
 export * from './readiness.ts';
 export {
   REQUIRED_SANCTIONS_CSV_COLUMNS,

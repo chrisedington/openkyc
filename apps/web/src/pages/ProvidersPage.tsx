@@ -32,14 +32,17 @@ const SECTIONS: Array<{ title: string; intro: string; families: string[] }> = [
   { title: 'Models', intro: '', families: ['decision_model', 'model'] },
 ];
 
-function Section(props: { title: string; intro?: string; children: ReactNode }) {
+function Section(props: { title: string; intro?: string; clip?: boolean; children: ReactNode }) {
   return (
     <section className="space-y-2">
       <div>
         <h2 className="font-mono text-[10.5px] text-ink-500 uppercase">{props.title}</h2>
         {props.intro && <p className="mt-0.5 text-[12.5px] text-ink-500">{props.intro}</p>}
       </div>
-      <div className="surface-card divide-y divide-border overflow-hidden">{props.children}</div>
+      {/* The model lists open over the card's edge, so the Models card does not clip. */}
+      <div className={`surface-card divide-y divide-border ${props.clip === false ? '' : 'overflow-hidden'}`}>
+        {props.children}
+      </div>
     </section>
   );
 }
@@ -182,7 +185,12 @@ function Sections(props: {
         const items = catalog.filter((c) => section.families.includes(c.family));
         if (items.length === 0) return null;
         return (
-          <Section key={section.title} title={section.title} intro={section.intro}>
+          <Section
+            key={section.title}
+            title={section.title}
+            intro={section.intro}
+            clip={section.title !== 'Models'}
+          >
             {section.title === 'Models' && <ModelPlanNote plan={models} policies={props.policies} />}
             {items.map((item) =>
               item.provider === 'local-sanctions' ? (

@@ -1,30 +1,24 @@
 import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { JudgeModelIdsSchema, keyNeededToTurnOn, type CatalogEntry } from '@openkyc/core/browser';
+import {
+  isTextModelProvider,
+  JudgeModelIdsSchema,
+  keyNeededToTurnOn,
+  type CatalogEntry,
+} from '@openkyc/core/browser';
 import { ApiError } from '../../lib/api.ts';
 import { StatusChip } from '../StatusChip.tsx';
 import { Switch } from '../Switch.tsx';
-import { JudgingModels } from './JudgingModels.tsx';
+import { Field, FIELD_CLASS } from './Field.tsx';
+import { ModelFields } from './ModelFields.tsx';
+import { readsListAtOnce } from './model-format.ts';
 import { listSetting, textSetting, type JudgeRow, type ProviderSave, type SavedProvider } from './types.ts';
-
-const FIELD =
-  'w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-[12px] text-ink-900 transition-colors placeholder:text-ink-500 hover:border-border-strong focus:border-brand disabled:bg-ink-50 disabled:text-ink-500';
 
 type SaveState =
   | { status: 'idle' }
   | { status: 'saving' }
   | { status: 'saved' }
   | { status: 'error'; message: string; field?: 'judges' };
-
-function Field(props: { label: string; help?: string; children: ReactNode }) {
-  return (
-    <label className="block space-y-1">
-      <span className="block text-[12px] font-medium text-ink-800">{props.label}</span>
-      {props.children}
-      {props.help && <span className="block text-[12px] leading-relaxed text-ink-500">{props.help}</span>}
-    </label>
-  );
-}
 
 /** Settings with one key set, or removed when the value is blank. */
 function withSetting(settings: Record<string, unknown>, key: string, value: string | string[]) {
@@ -58,7 +52,7 @@ export function ProviderRow(props: {
   const { provider } = item;
   const enabled = saved?.enabled ?? false;
   const keyMissing = (saved ? saved.keyNeeded : keyNeededToTurnOn(item)) && !saved?.hasCredentials;
-  const isModel = item.family === 'model';
+  const isModel = item.family === 'model' && isTextModelProvider(provider);
 
   const [key, setKey] = useState('');
   const [summary, setSummary] = useState<string | null>(null);
@@ -216,55 +210,50 @@ export function ProviderRow(props: {
       {hasFields && (
         <form onSubmit={(e) => void save(e)} className="mt-3.5">
           <fieldset className="min-w-0 space-y-3.5">
-            {(item.requiresKey || showModels) && (
+            {item.requiresKey && (
               <div className="grid gap-3 sm:grid-cols-2">
-                {item.requiresKey && (
-                  <Field label="API key" help="Stored encrypted. It is never shown again.">
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      value={key}
-                      onChange={(e) => {
-                        setKey(e.target.value);
-                        edited();
-                      }}
-                      placeholder={
-                        saved?.hasCredentials ? 'Saved · type a new key to replace it' : 'Paste the key'
-                      }
-                      data-testid={`provider-key-${provider}`}
-                      className={FIELD}
-                    />
-                  </Field>
-                )}
-                {showModels && (
-                  <Field
-                    label="Summary model"
-                    help="Writes the case summary reviewers read. Leave empty to judge only."
-                  >
-                    <input
-                      type="text"
-                      value={summary ?? savedSummary}
-                      onChange={(e) => {
-                        setSummary(e.target.value);
-                        edited();
-                      }}
-                      placeholder={provider === 'ollama' ? 'e.g. llama3.2' : 'e.g. openai/gpt-4o-mini'}
-                      data-testid={`provider-model-${provider}`}
-                      className={FIELD}
-                    />
-                  </Field>
-                )}
+                <Field label="API key" help="Stored encrypted. It is never shown again.">
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={key}
+                    onChange={(e) => {
+                      setKey(e.target.value);
+                      edited();
+                    }}
+                    placeholder={
+                      saved?.hasCredentials ? 'Saved · type a new key to replace it' : 'Paste the key'
+                    }
+                    data-testid={`provider-key-${provider}`}
+                    className={FIELD_CLASS}
+                  />
+                </Field>
               </div>
             )}
-            {showModels && (
-              <JudgingModels
+            {showModels && isTextModelProvider(provider) && (
+              <ModelFields
+                // Switching the provider on or off reads its list afresh: a cloud server offers
+                // Ollama's list only to a workspace that has Ollama on.
+                key={enabled ? 'on' : 'off'}
                 provider={provider}
-                rows={shownJudges}
-                onChange={(rows) => {
+                providerName={item.name}
+                summary={summary ?? savedSummary}
+                onSummary={(value) => {
+                  setSummary(value);
+                  edited();
+                }}
+                judges={shownJudges}
+                onJudges={(rows) => {
                   setJudges(rows);
                   edited();
                 }}
-                error={state.status === 'error' && state.field === 'judges' ? state.message : undefined}
+                judgesError={state.status === 'error' && state.field === 'judges' ? state.message : undefined}
+                dirty={dirty}
+                readAtOnce={readsListAtOnce({
+                  requiresKey: item.requiresKey,
+                  enabled,
+                  savedModels: savedJudges.length + (savedSummary ? 1 : 0),
+                })}
               />
             )}
             {showSave && (

@@ -13,6 +13,8 @@ import {
   oneSetupPerProvider,
   planModels,
   PROVIDER_CATALOG,
+  providerName,
+  type TextModelList,
   TextModelSettingsSchema,
 } from '@openkyc/core';
 import {
@@ -23,7 +25,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
-import { sharedIpLocator } from '@openkyc/adapters';
+import { ModelCatalogUnavailable, sharedIpLocator } from '@openkyc/adapters';
 import { apiKeyOf, readCredentials } from '@openkyc/pipeline';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
@@ -135,6 +137,71 @@ export function registerConfigRoutes(
       }),
     });
   });
+
+  // The models a provider offers, for an admin choosing them. The lists are public, so the request
+  // carries no key and no case data, and every workspace gets the same answer.
+  app.get(
+    '/api/v1/providers/:provider/models',
+    guard({ sessionOnly: true, roles: ADMIN_ROLES }),
+    async (c) => {
+      const provider = c.req.param('provider');
+      if (!isTextModelProvider(provider)) {
+        return c.json({ error: 'not_found', message: 'That provider has no models to choose.' }, 404);
+      }
+      // A cloud service's Ollama is its operator's, shared by every workspace: only a workspace
+      // that uses it sees what it holds. Self-hosted, the admin is the operator.
+      if (provider === 'ollama' && config.deploymentMode === 'cloud') {
+        const { tenantId } = sessionAuth(c);
+        const [ollama] = await withTenant(runtime.db, tenantId, (tx) =>
+          tx
+            .select({ enabled: providerConfigs.enabled })
+            .from(providerConfigs)
+            .where(
+              and(
+                eq(providerConfigs.tenantId, tenantId),
+                eq(providerConfigs.family, 'model'),
+                eq(providerConfigs.provider, 'ollama'),
+              ),
+            )
+            .limit(1),
+        );
+        if (!ollama?.enabled) {
+          return c.json(
+            {
+              error: 'models_not_offered',
+              message:
+                'Turn Ollama on for this workspace to choose from its models. Until then, type a model id.',
+            },
+            404,
+          );
+        }
+      }
+      try {
+        const { models, fetchedAt } = await config.modelCatalog.list(provider);
+        const body: TextModelList = { provider, models, fetchedAt: fetchedAt.toISOString() };
+        return c.json(body);
+      } catch (error) {
+        if (!(error instanceof ModelCatalogUnavailable)) throw error;
+        const name = providerName(provider);
+        if (error.reason === 'off') {
+          return c.json(
+            {
+              error: 'models_off',
+              message: `This server does not read ${name}'s list of models. Type a model id instead.`,
+            },
+            503,
+          );
+        }
+        return c.json(
+          {
+            error: 'models_unavailable',
+            message: `${name} did not send its list of models. Type a model id instead.`,
+          },
+          502,
+        );
+      }
+    },
+  );
 
   app.put('/api/v1/providers', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
     const authCtx = sessionAuth(c);
