@@ -19,6 +19,7 @@ import { Section, SectionNav, type SectionLink } from '../components/case/Sectio
 import { SummarySection } from '../components/case/SummarySection.tsx';
 import { isClosed, type CaseDetailPayload } from '../components/case/types.ts';
 import { ApiError, apiFetch } from '../lib/api.ts';
+import { modalDialogOpen } from '../lib/dialog.ts';
 import { usePolling } from '../lib/use-live-refresh.ts';
 
 type Load =
@@ -44,9 +45,6 @@ const POLL_MS: Partial<Record<string, number>> = { investigating: 3000, awaiting
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-
-/** A modal dialog, such as the photo viewer, has the keyboard: the page behind it takes no shortcuts. */
-const dialogOpen = () => document.querySelector('dialog:modal') !== null;
 
 function CaseSkeleton() {
   return (
@@ -155,7 +153,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   useEffect(() => {
     if (!abilities) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || composing || dialogOpen()) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || composing || modalDialogOpen()) return;
       const key = e.key.toLowerCase();
       if (abilities.decide && (key === 'a' || key === 'd' || key === 'r')) {
         e.preventDefault();

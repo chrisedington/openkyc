@@ -22,6 +22,7 @@ import {
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { apiFetch, authClient } from '../lib/api.ts';
+import { modalDialogOpen } from '../lib/dialog.ts';
 import { useLiveRefresh } from '../lib/use-live-refresh.ts';
 import { openWorkspace } from '../pages/SwitchWorkspacePage.tsx';
 import { Logo } from './Logo.tsx';
@@ -88,6 +89,7 @@ export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: stri
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (modalDialogOpen()) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
