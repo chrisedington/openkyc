@@ -1,16 +1,50 @@
 import { sameCountry } from './countries.ts';
+
+// Legal forms written in other scripts, dropped as the Latin ones are: two companies are not alike
+// because both are limited companies. JavaScript's \b only sees ASCII letters, so these go by token.
+const OTHER_SCRIPT_LEGAL_FORMS = new Set([
+  // Russia, Belarus, Kazakhstan, Ukraine
+  'ооо',
+  'оао',
+  'зао',
+  'пао',
+  'ао',
+  'нао',
+  'одо',
+  'тоо',
+  'тов',
+  'пат',
+  'прат',
+  'ип',
+  // Bulgaria, Serbia, North Macedonia
+  'оод',
+  'еоод',
+  'ад',
+  'еад',
+  'доо',
+  'дооел',
+  // Greece
+  'αε',
+  'επε',
+  'ικε',
+]);
+
 export function normalizeEntityName(raw: string): string {
   return raw
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, '')
+    .replace(/[\u02bb\u02bc\ua78b\ua78c]/gi, ' ')
     .toLowerCase()
     .replace(
       /\b(ltd|limited|llc|inc|incorporated|corp|corporation|plc|bv|b\.v\.|gmbh|sarl|sas|ag|sa)\b/g,
       ' ',
     )
-    .replace(/[^a-z0-9\s]+/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s]+/gu, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .split(' ')
+    .filter((token) => !OTHER_SCRIPT_LEGAL_FORMS.has(token))
+    .join(' ');
 }
 
 export function jaroWinklerSimilarity(aRaw: string, bRaw: string): number {
@@ -84,17 +118,49 @@ export interface NameMatchScore {
   nationalityMatch: boolean | null;
 }
 
+function scriptForms(raw: string): string[] {
+  const full = normalizeEntityName(raw);
+  const tokens: string[] = [];
+  for (const token of full.split(' ')) {
+    let segment = '';
+    let script: 'latin' | 'other' | undefined;
+    for (const character of token) {
+      const nextScript = /\p{L}/u.test(character)
+        ? /\p{Script=Latin}/u.test(character)
+          ? 'latin'
+          : 'other'
+        : undefined;
+      if (script && nextScript && nextScript !== script) {
+        tokens.push(segment);
+        segment = '';
+      }
+      segment += character;
+      if (nextScript) script = nextScript;
+    }
+    if (segment) tokens.push(segment);
+  }
+  const hasNonLatinScript = (token: string) => /\p{L}/u.test(token) && !/\p{Script=Latin}/u.test(token);
+  const latin = tokens.filter((token) => !hasNonLatinScript(token)).join(' ');
+  return [full, /\p{Script=Latin}/u.test(latin) ? latin : '', tokens.filter(hasNonLatinScript).join(' ')];
+}
+
 export function scoreWatchlistCandidate(
   query: { name: string; birthYear?: number; nationality?: string },
   candidate: { name: string; aliases?: string[]; birthYear?: number; nationality?: string },
 ): NameMatchScore {
   const names = [candidate.name, ...(candidate.aliases ?? [])];
+  const queryForms = scriptForms(query.name);
   let best = 0;
   for (const candName of names) {
-    const jw = jaroWinklerSimilarity(query.name, candName);
-    const tok = tokenOverlapSimilarity(query.name, candName);
-    const combined = jw * 0.55 + tok * 0.45;
-    if (combined > best) best = combined;
+    const candidateForms = scriptForms(candName);
+    for (const [index, queryForm] of queryForms.entries()) {
+      const candidateForm = candidateForms[index];
+      if (!queryForm || !candidateForm) continue;
+      const jw = jaroWinklerSimilarity(queryForm, candidateForm);
+      const tok = tokenOverlapSimilarity(queryForm, candidateForm);
+      const combined = jw * 0.55 + tok * 0.45;
+      if (combined > best) best = combined;
+    }
   }
 
   let birthYearDelta: number | null = null;
