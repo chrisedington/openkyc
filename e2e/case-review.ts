@@ -158,6 +158,11 @@ async function browseThePhotos(page: Page): Promise<void> {
  * again, the case comes back to the queue, and the first run's sources fold away below the latest.
  */
 async function runChecksAgain(page: Page): Promise<void> {
+  // On a phone the action sits with the case's other header actions.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('rerun-case-button')).toBeVisible();
+  await maybeShot(page, '09c2-run-checks-again-mobile.png', { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByTestId('rerun-case-button').click();
   await expect(page.getByTestId('decision-composer')).toHaveAttribute('data-mode', 'rerun');
   await expect(page.getByTestId('decision-composer')).toContainText('read again');
