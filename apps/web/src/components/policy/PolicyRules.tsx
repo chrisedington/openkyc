@@ -159,7 +159,7 @@ export function PolicyRules(props: {
         ) : (
           <PolicyNumber
             title="Proof of address no older than"
-            help="A person checks every proof of address, and the case tells them to refuse one older than this."
+            help="One dated before this goes to a person. The date in a PDF is read automatically; on a photo or a scan, the person checks it."
             unit="days"
             limit={L.proofOfAddressMaxAgeDays}
             value={p.proofOfAddressMaxAgeDays}

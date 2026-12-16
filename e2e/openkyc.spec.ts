@@ -229,6 +229,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     // Proof of address is optional in the starter workflow.
     await expect(mobilePage.getByTestId('step-poa')).toBeVisible();
     await expect(mobilePage.getByTestId('applicant-next-button')).toHaveText(/Skip for now/);
+    await expect(mobilePage.getByTestId('capture-proof_of_address-note')).toContainText('under 5 MB');
+    await maybeShot(mobilePage, '10e2-applicant-proof-of-address-mobile.png');
     await nextStep(mobilePage, 'questionnaire');
 
     // Conditional questions: 'crypto' reveals its details, a public role (a second reviewer's case) its role.
