@@ -2,8 +2,9 @@ import { useLocation, useNavigate } from 'react-router';
 
 /**
  * Opens the sign-in page, with a way back to this page, for someone whose sign-in is too old to
- * confirm them. The session in use stays until a new sign-in replaces it, so someone whose emailed
- * code does not arrive can still use the console.
+ * confirm them. The session in use stays until a new sign-in passes its first factor, so someone
+ * whose emailed code does not arrive can still use the console. For someone with an authenticator
+ * app it ends there, as the app is asked for: Better Auth clears the session cookie at that step.
  */
 export function SignInAgainButton({ testId, className }: { testId: string; className: string }) {
   const { pathname, search } = useLocation();
