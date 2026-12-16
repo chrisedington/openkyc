@@ -7,6 +7,7 @@ import { readAddressProof } from './address-proof.ts';
 import { verifyFaces } from './face-verification.ts';
 import { loadInvestigationInput } from './load-input.ts';
 import { persistInvestigation } from './persist.ts';
+import { rereadIdentityPhotos } from './reread-documents.ts';
 
 /** What an investigation needs from the process running it. */
 export interface PipelineDeps {
@@ -18,6 +19,21 @@ export interface PipelineDeps {
 export type InvestigationOutcome =
   | { status: 'completed'; state: string; riskLevel: string }
   | { status: 'skipped'; reason: 'not_investigating' };
+
+/**
+ * An investigation as its job asks for it, in the worker or inline: a run of the checks again
+ * reads the identity photos afresh first (decision 0041).
+ */
+export async function runInvestigation(
+  deps: PipelineDeps,
+  tenantId: string,
+  caseId: string,
+  options: { rereadDocuments?: boolean } = {},
+): Promise<InvestigationOutcome & { photosReread?: number }> {
+  const reread = options.rereadDocuments ? await rereadIdentityPhotos(deps, tenantId, caseId) : undefined;
+  const outcome = await investigateCase(deps, tenantId, caseId);
+  return reread ? { ...outcome, photosReread: reread.reread } : outcome;
+}
 
 /**
  * Investigates a submitted case and moves it on through the state machine. Provider calls run
@@ -61,9 +77,9 @@ export async function investigateCase(
       .for('update');
     if (locked?.state !== 'investigating') return { status: 'skipped', reason: 'not_investigating' } as const;
 
-    await persistInvestigation(
+    const matches = await persistInvestigation(
       tx,
-      { tenantId, caseId, evidenceCount: prepared.loaded.evidenceCount, tags: prepared.loaded.tags },
+      { tenantId, caseId, tags: prepared.loaded.tags },
       output,
       (value) => runtime.crypto.encryptJson(loaded.dek, tenantId, value),
     );
@@ -75,8 +91,10 @@ export async function investigateCase(
         type: 'investigation_completed',
         allChecksPassed: output.allChecksPassed,
         riskLevel: output.riskLevel,
-        possibleMatchCount: output.screeningMatches.length,
-        confirmedSanctionsCount: 0,
+        // Every match still open, this run's and any a person escalated, and every one confirmed: a
+        // case run again after a reviewer confirmed a match is never approved on its own.
+        possibleMatchCount: matches.open,
+        confirmedSanctionsCount: matches.confirmed,
         reviewReasons: output.reviewReasons,
       },
       { kind: 'worker' },

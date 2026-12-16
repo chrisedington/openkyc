@@ -87,6 +87,8 @@ export function makeSuccess(
     declineReason?: DeclineReason | null;
     incomplete?: boolean;
     reason?: string;
+    /** For a run of the checks again: the identity photos are read afresh first. */
+    rereadDocuments?: boolean;
     extraEffects?: TransitionEffect[];
     auditMetadata?: Record<string, unknown>;
   } = {},
@@ -106,7 +108,12 @@ export function makeSuccess(
       timer: 'investigation_timeout',
       runAtIso: addMinutes(now, t.investigationMinutes),
     });
-    effects.push({ type: 'enqueue_job', jobType: 'case.investigate', caseId: current.id });
+    effects.push({
+      type: 'enqueue_job',
+      jobType: 'case.investigate',
+      caseId: current.id,
+      ...(overrides.rereadDocuments ? { rereadDocuments: true as const } : {}),
+    });
   } else if (nextState === 'ready_for_review') {
     effects.push({ type: 'schedule_timer', timer: 'review_sla', runAtIso: addHours(now, t.reviewSlaHours) });
   } else if (nextState === 'in_review') {

@@ -33,8 +33,9 @@ import type { OpenKycAuth } from './auth.ts';
 import { countQueues, listCases } from './case-list.ts';
 import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
-import { listedEvidence, openChecks, shownDeviceReport } from './case-records.ts';
+import { listedEvidence, openChecks, shownDeviceReport, withEarlierRuns } from './case-records.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
+import { registerCaseRerunRoutes } from './routes-case-rerun.ts';
 import { INVALID_CURSOR } from './keyset.ts';
 import { listScreening } from './screening-list.ts';
 import { listSubjects } from './subject-list.ts';
@@ -215,14 +216,15 @@ export function registerCaseRoutes(
       return {
         case: { ...caseRow, applicantTokenHash: undefined },
         subject: subjectRow ? { ...subjectRow, encryptedProfile: undefined, profile } : null,
-        evidence: listedEvidence(evRows),
+        evidence: withEarlierRuns(listedEvidence(evRows), runRows[0]?.id),
         checks: openedChecks,
         ownershipNodes: ownRows,
         screeningMatches: matchRows,
         questionnaireResponse: qRows[0] ?? null,
         deviceIpReport: shownDeviceReport(openedChecks, devRows[0]?.report),
         agentRun: runRows[0] ?? null,
-        agentTraces: traceRows.map((t) => t.step),
+        // The latest run's steps only: each run numbers its own from the start.
+        agentTraces: traceRows.filter((t) => t.runId === runRows[0]?.id).map((t) => t.step),
         recommendation: recRows[0]?.payload ?? null,
         decisions: decRows,
         notes: noteRows,
@@ -259,6 +261,7 @@ export function registerCaseRoutes(
   });
 
   registerCaseActionRoutes(app, runtime, auth, config);
+  registerCaseRerunRoutes(app, runtime, auth, config);
   registerCaseDecisionRoutes(app, runtime, auth);
   registerEvidenceFileRoutes(app, runtime, auth, config);
 }

@@ -24,7 +24,6 @@ import { isUploadSlot, parseReading, type UploadSlot } from './read-document.ts'
 
 export interface LoadedCase {
   input: CaseInvestigationInput;
-  evidenceCount: number;
   tags: string[];
   /** Present when the applicant took the liveness challenge; compared outside the transaction. */
   faceInputs?: FaceInputs;
@@ -67,6 +66,23 @@ function latestDocuments(
     else bySlot.set(slot, document);
   }
   return [...bySlot.values(), ...corporate];
+}
+
+/**
+ * Whether every file the applicant sent for the checks to read is still stored. Retention and an
+ * erasure remove them, and a run without them would replace what was read with "nothing was sent".
+ */
+export async function applicantFilesStored(tx: TenantTx, tenantId: string, caseId: string): Promise<boolean> {
+  const [caseRow] = await tx
+    .select({ removedAt: cases.dataRemovedAt })
+    .from(cases)
+    .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)));
+  if (!caseRow || caseRow.removedAt) return false;
+  const rows = await tx
+    .select({ metadata: evidence.metadata, storageKey: evidence.storageKey })
+    .from(evidence)
+    .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)));
+  return rows.every((row) => !isUploadSlot(row.metadata['slot']) || row.storageKey !== null);
 }
 
 async function loadFaceInputs(
@@ -185,7 +201,6 @@ export async function loadInvestigationInput(
     dek,
     faceInputs,
     addressProofFile,
-    evidenceCount: caseEvidence.length,
     tags: caseRow.tags,
     input: {
       caseId,

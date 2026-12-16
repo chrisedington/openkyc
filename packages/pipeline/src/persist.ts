@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { CaseInvestigationOutput } from '@openkyc/agents';
+import { isOpenScreeningStatus } from '@openkyc/core';
 import {
   agentRuns,
   agentTraces,
@@ -19,27 +20,48 @@ export type Seal = (value: unknown) => string;
 const sealIfAny = (seal: Seal, value: Record<string, unknown>) =>
   Object.keys(value).length > 0 ? seal(value) : null;
 
+/** A screening match as one run finds it again: the same name against the same list entry. */
+const matchKey = (m: { subjectName: string; listName: string; matchedName: string }) =>
+  [m.subjectName, m.listName, m.matchedName].map((part) => part.trim().toLowerCase()).join('\u0000');
+
+/** The case's screening matches once a run is written: those still open, and those confirmed. */
+export interface PersistedMatches {
+  open: number;
+  confirmed: number;
+}
+
 /**
  * Writes an investigation's findings for a case, replacing the checks and ownership of earlier runs.
  * What checks found and what evidence says about the person are sealed before they are stored.
+ * Screening matches nobody has reviewed are replaced too; one a person confirmed, dismissed or
+ * escalated stays, and is not added again when this run finds it. Each run's evidence names the
+ * run, so a page can show the latest run's sources and keep the earlier ones on record.
  */
 export async function persistInvestigation(
   tx: TenantTx,
-  scope: { tenantId: string; caseId: string; evidenceCount: number; tags: string[] },
+  scope: { tenantId: string; caseId: string; tags: string[] },
   output: CaseInvestigationOutput,
   seal: Seal,
-): Promise<void> {
+): Promise<PersistedMatches> {
   const { tenantId, caseId } = scope;
+  const runId = `run_${randomUUID().slice(0, 12)}`;
   if (output.evidence.length > 0) {
+    // Numbered on from the case's highest, read here: an upload or another run may have added some.
+    const [last] = await tx
+      .select({ n: sql<number>`coalesce(max(${evidence.citationNumber}), 0)` })
+      .from(evidence)
+      .where(and(eq(evidence.caseId, caseId), eq(evidence.tenantId, tenantId)));
+    const after = Number(last?.n ?? 0);
     await tx.insert(evidence).values(
       output.evidence.map((ev, idx) => ({
         id: ev.id,
         tenantId,
         caseId,
-        citationNumber: scope.evidenceCount + idx + 1,
+        citationNumber: after + idx + 1,
         kind: ev.kind,
         title: ev.title,
         source: ev.source,
+        metadata: { runId },
         encryptedPayload: sealIfAny(seal, ev.metadata),
         fetchedAt: new Date(ev.fetchedAt),
       })),
@@ -89,9 +111,22 @@ export async function persistInvestigation(
     );
   }
 
-  if (output.screeningMatches.length > 0) {
+  const ofCase = and(eq(screeningMatches.caseId, caseId), eq(screeningMatches.tenantId, tenantId));
+  await tx.delete(screeningMatches).where(and(ofCase, eq(screeningMatches.status, 'pending')));
+  const reviewed = await tx
+    .select({
+      status: screeningMatches.status,
+      subjectName: screeningMatches.subjectName,
+      listName: screeningMatches.listName,
+      matchedName: screeningMatches.matchedName,
+    })
+    .from(screeningMatches)
+    .where(ofCase);
+  const known = new Set(reviewed.map(matchKey));
+  const fresh = output.screeningMatches.filter((m) => !known.has(matchKey(m)));
+  if (fresh.length > 0) {
     await tx.insert(screeningMatches).values(
-      output.screeningMatches.map((m) => ({
+      fresh.map((m) => ({
         id: m.id,
         tenantId,
         caseId,
@@ -115,7 +150,6 @@ export async function persistInvestigation(
     );
   }
 
-  const runId = `run_${randomUUID().slice(0, 12)}`;
   await tx.insert(agentRuns).values({
     id: runId,
     tenantId,
@@ -158,4 +192,9 @@ export async function persistInvestigation(
       updatedAt: new Date(),
     })
     .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)));
+
+  return {
+    open: fresh.length + reviewed.filter((m) => isOpenScreeningStatus(m.status)).length,
+    confirmed: reviewed.filter((m) => m.status === 'confirmed_match').length,
+  };
 }

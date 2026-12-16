@@ -66,3 +66,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0038](0038-setup-checklist-warns-never-blocks.md) | A workspace's setup checklist warns, never blocks, and reads the investigation's own rules | Accepted |
 | [0039](0039-case-properties-from-metadata.md) | A case's properties are its metadata, shown by what each value looks like | Accepted |
 | [0040](0040-proof-of-address-pdfs-read-in-the-worker.md) | Proof of address PDFs are read in the worker | Accepted |
+| [0041](0041-run-the-checks-again.md) | Running a case's checks again | Accepted |

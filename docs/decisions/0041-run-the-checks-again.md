@@ -1,0 +1,32 @@
+# 0041. Running a case's checks again
+
+Status: accepted
+Date: 2026-12-16
+
+## Context
+
+A case is investigated once, when it is submitted. If a provider was set up afterwards, or the document reader got better, a case already in the queue kept results that no longer reflected what the server could do. A real case showed this: its passport photo was read before the reader handled phone photos, and it was screened before any screening source was on. The only way to get a fresh read was to open a new case and have the applicant start again.
+
+The lifecycle had no way back from `ready_for_review` to `investigating`. A second run was also only half supported. It happened when an applicant resubmitted after a request for information. It replaced the checks, but added a second copy of every screening match and every source, and mixed both runs' steps in the trace.
+
+## Decision
+
+- **A new event, `rerun_requested`, moves a case from `ready_for_review` to `investigating`.** It goes through the transition function like every other move. The usual effects apply: timers, the job, the audit entry, and a `case.status_changed` webhook with `trigger: "rerun_requested"`.
+  - Only an owner or admin may send it. It applies only to a case waiting in the queue, never one a reviewer holds or one already decided. A reason is optional and kept on the audit entry.
+  - It is refused while any applicant file the checks read has been removed by retention or an erasure. A run without the files would replace what was read with "nothing was sent".
+- **The identity photos are read afresh first.** The job carries `rereadDocuments`, so a retried job reads again too.
+  - The newest photo for each side is read outside any transaction with the current reader.
+  - The new readings are written in one short transaction that first confirms the case is still being investigated. Each replacement is recorded as `case.documents_reread`.
+  - A photo whose file is gone, or a reading that could not be made because the models are missing, leaves the stored reading as it was.
+- **Every investigation, a re-run or a resubmission, replaces the previous run's findings without losing what a person did.**
+  - Checks and the ownership tree are replaced, as before.
+  - Screening matches nobody reviewed are replaced. A match a person confirmed, dismissed or escalated stays, and is not added again when the run finds it.
+  - The transition counts the matches still open and the ones confirmed, rather than the run's own matches. So a case run again after a reviewer confirmed a match is never approved automatically.
+  - Each run's evidence names the run in its metadata (`runId`), and new evidence is numbered on from the case's highest number. The case page shows the latest run's sources and trace; earlier runs' sources stay on record, folded under the latest. Migration 0027 names the run for evidence written before this, matching each run and its evidence by the transaction time both were written at.
+
+## Consequences
+
+- An admin can bring a queued case up to date with one action, and the audit log says who did it, why and when.
+- An integrator sees the status go from `in_review` to `processing` and back. It is the same webhook as any other status change.
+- A re-run calls the configured providers again, at their usual cost.
+- Nothing is deleted. Earlier runs' sources, traces and recommendations stay in the database and in the case export.
