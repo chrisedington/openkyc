@@ -27,7 +27,17 @@ export function registerCaseRerunRoutes(
   app.post('/api/v1/cases/:id/rerun', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
     const authCtx = sessionAuth(c);
     const caseId = c.req.param('id');
-    const parsed = RerunSchema.safeParse(await c.req.json().catch(() => ({})));
+    // No body means no reason; a body that is not JSON is refused rather than read as none.
+    const text = await c.req.text();
+    let body: unknown = {};
+    if (text.trim()) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return c.json({ error: 'validation_error', message: 'The body is not valid JSON.' }, 400);
+      }
+    }
+    const parsed = RerunSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
     const moved = await withTenant(runtime.db, authCtx.tenantId, async (tx) =>

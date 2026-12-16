@@ -162,9 +162,18 @@ describe('running a case’s checks again', () => {
     expect((await rerun(ws.admin, noSelfie)).status).toBe(409);
   });
 
-  it('takes no more than a short reason', async () => {
+  it('takes no more than a short reason, refuses a body that is not JSON, and needs none', async () => {
     const ws = await workspace('Rerun F');
     const caseId = await queuedCase(ws);
     expect((await rerun(ws.admin, caseId, { reason: 'x'.repeat(1001) })).status).toBe(400);
+    const send = (body?: string) =>
+      t.request(`/api/v1/cases/${caseId}/rerun`, {
+        method: 'POST',
+        headers: { Cookie: ws.admin, 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body }),
+      });
+    expect((await send('{"reason":')).status).toBe(400);
+    expect(await stateOf(ws.tenantId, caseId)).toBe('ready_for_review');
+    expect((await send()).status).toBe(200);
   });
 });
