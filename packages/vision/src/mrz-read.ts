@@ -2,6 +2,7 @@ import { correctMrzOcr, type MrzCorrection } from '@openkyc/core';
 import sharp from 'sharp';
 import { createWorker, PSM, type Line, type Worker } from 'tesseract.js';
 import type { NormalisedImage } from './image.ts';
+import { mrzZoneLines } from './mrz-lines.ts';
 import { MODEL_REGISTRY, modelsDir, verifiedModel } from './models-registry.ts';
 
 const WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
@@ -33,20 +34,15 @@ function serialised<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-const looksLikeMrz = (text: string) => {
-  const compact = text.replace(/\s/g, '');
-  return compact.length >= 25 && (compact.match(/</g) ?? []).length >= 2;
-};
-
 export interface MrzRead extends MrzCorrection {
   /** The lines as OCR returned them, before correction. */
   rawLines: string[];
 }
 
 /**
- * Reads the machine-readable zone from a photo of a passport or ID card. A first pass finds lines
- * that look like an MRZ; the second crops them with a margin, straightens them by their baseline,
- * enlarges them and reads them as one block. Returns null when no MRZ could be read.
+ * Reads the machine-readable zone from a photo of a passport or ID card. A first pass finds the
+ * zone's lines; the second crops them with a margin, straightens them by their baseline, enlarges
+ * them and reads them as one block. Returns null when no MRZ could be read.
  */
 export function readMrz(image: NormalisedImage): Promise<MrzRead | null> {
   return serialised(async () => {
@@ -60,7 +56,7 @@ export function readMrz(image: NormalisedImage): Promise<MrzRead | null> {
       await ocr.setParameters({ tessedit_char_whitelist: WHITELIST, tessedit_pageseg_mode: PSM.AUTO });
       const first = await ocr.recognize(page.data, {}, { blocks: true });
       const lines: Line[] = (first.data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines));
-      const mrz = lines.filter((l) => looksLikeMrz(l.text));
+      const mrz = mrzZoneLines(lines);
       if (mrz.length < 2) continue;
 
       const x0 = Math.min(...mrz.map((l) => l.bbox.x0));
