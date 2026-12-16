@@ -26,3 +26,27 @@ export function priceText(price: TextModelOption['pricePerMillion']): string | n
   if (price.input === 0 && price.output === 0) return 'Free';
   return `${dollars(price.input)} in · ${dollars(price.output)} out per 1M`;
 }
+
+/** A model's context window and price on one line, or nothing when the provider gives neither. */
+export function modelDetails(model: TextModelOption): string {
+  return [contextText(model.contextWindow), priceText(model.pricePerMillion)].filter(Boolean).join(' · ');
+}
+
+/** The listed model a field's value names, so the field can show it by name. */
+export function chosenModel(models: readonly TextModelOption[], value: string): TextModelOption | undefined {
+  const id = value.trim();
+  return id ? models.find((m) => m.id === id) : undefined;
+}
+
+/**
+ * Whether a row reads its provider's list as soon as its model fields show, so saved models show
+ * by name. A provider with a key does; Ollama, which needs none, does once it is on or has models,
+ * so an instance without an Ollama server is not told so on every visit.
+ */
+export function readsListAtOnce(row: {
+  requiresKey: boolean;
+  enabled: boolean;
+  savedModels: number;
+}): boolean {
+  return row.requiresKey || row.enabled || row.savedModels > 0;
+}

@@ -191,6 +191,15 @@ async function chooseModelsFromTheList(page: Page) {
   ].entries())
     await expect(page.getByTestId(`provider-judge-${p}-${i}`)).toHaveValue(id);
   await expect(page.getByTestId(`provider-recommended-missing-${p}`)).toHaveCount(0);
+  // A listed model shows by name, its id beside it and its context and price beneath; the value stays the id.
+  await expect(page.getByTestId(`provider-model-${p}-chosen`)).toContainText('Claude Opus 5.5');
+  await expect(page.getByTestId(`provider-model-${p}-details`)).toContainText(
+    '1M context · $4 in · $20 out per 1M',
+  );
+  await expect(page.getByTestId(`provider-judge-${p}-1-chosen`)).toContainText('GPT-6.3 Astra');
+  await summary.focus();
+  await expect(page.getByTestId(`provider-model-${p}-chosen`)).toBeHidden();
+  await summary.blur();
   await maybeShot(page, '02o-providers-recommended-desktop.png', { fullPage: false });
   await page.setViewportSize({ width: 390, height: 844 });
   await summary.click();
@@ -210,6 +219,9 @@ async function chooseModelsFromTheList(page: Page) {
   );
   await page.getByTestId('provider-models-retry-openrouter').click();
   await expect(page.getByTestId('provider-models-unavailable-openrouter')).toHaveCount(0);
+  // An id the list lacks shows as typed.
+  await expect(page.getByTestId('provider-judge-openrouter-0')).toHaveValue('vendor/judge');
+  await expect(page.getByTestId('provider-judge-openrouter-0-chosen')).toHaveCount(0);
   await page.getByTestId('provider-recommended-use-openrouter').click();
   await expect(page.getByTestId('provider-recommended-missing-openrouter')).toContainText(
     'OpenRouter does not list anthropic/claude-sonnet-5.5 today',

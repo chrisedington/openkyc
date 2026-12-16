@@ -6,6 +6,7 @@ import { StatusChip } from '../StatusChip.tsx';
 import { Switch } from '../Switch.tsx';
 import { Field, FIELD_CLASS } from './Field.tsx';
 import { ModelFields } from './ModelFields.tsx';
+import { readsListAtOnce } from './model-format.ts';
 import { listSetting, textSetting, type JudgeRow, type ProviderSave, type SavedProvider } from './types.ts';
 
 type SaveState =
@@ -240,6 +241,11 @@ export function ProviderRow(props: {
                 }}
                 judgesError={state.status === 'error' && state.field === 'judges' ? state.message : undefined}
                 dirty={dirty}
+                readAtOnce={readsListAtOnce({
+                  requiresKey: item.requiresKey,
+                  enabled,
+                  savedModels: savedJudges.length + (savedSummary ? 1 : 0),
+                })}
               />
             )}
             {showSave && (

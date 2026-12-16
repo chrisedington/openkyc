@@ -33,7 +33,7 @@ export function JudgingModels(props: {
       {rows.length > 0 && (
         <ul className="space-y-1.5">
           {rows.map((row, index) => (
-            <li key={row.key} className="flex items-center gap-1.5">
+            <li key={row.key} className="flex items-start gap-1.5">
               <ModelPicker
                 value={row.value}
                 label={`Judging model ${index + 1}`}

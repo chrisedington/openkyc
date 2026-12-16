@@ -3,7 +3,7 @@ import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { matchingModels, type TextModelOption } from '@openkyc/core/browser';
 import { StatusChip } from '../StatusChip.tsx';
 import { FIELD_CLASS } from './Field.tsx';
-import { contextText, priceText } from './model-format.ts';
+import { chosenModel, modelDetails } from './model-format.ts';
 import type { ModelListState } from './useModelList.ts';
 
 // Enough to scroll through; typing narrows the rest.
@@ -16,7 +16,8 @@ type Choice = { kind: 'typed'; id: string } | { kind: 'model'; model: TextModelO
 /**
  * A model id field that offers the provider's models as it is typed in: an ARIA combobox with a
  * listbox. What is typed is the value, so an id the list does not have can still be saved, and
- * while the list cannot be read the field is a plain one.
+ * while the list cannot be read the field is a plain one. A listed model shows by name while the
+ * field is not being edited, with its id beside it and its context and price beneath.
  */
 export function ModelPicker(props: {
   value: string;
@@ -39,12 +40,17 @@ export function ModelPicker(props: {
   // Null until something is typed: the list then shows every model, the current one first.
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
+  const [editing, setEditing] = useState(false);
+  const chosenId = useId();
 
   const { list } = props;
   const listable = list.status !== 'error';
   const typed = props.value.trim();
   const models = list.status === 'ready' ? list.models : NO_MODELS;
-  const current = models.find((m) => m.id === typed);
+  const current = chosenModel(models, typed);
+  const describedBy = [props.describedBy, current && chosenId].filter(Boolean).join(' ') || undefined;
+  // Shown by name until the field is edited; the value stays the id either way.
+  const byName = current !== undefined && !editing;
 
   const choices = useMemo<Choice[]>(() => {
     const found = matchingModels(models, query ?? '');
@@ -123,109 +129,140 @@ export function ModelPicker(props: {
 
   const expanded = open && listable;
   return (
-    <div className="relative min-w-0 flex-1">
-      <input
-        id={props.inputId}
-        type="text"
-        role={listable ? 'combobox' : undefined}
-        aria-expanded={listable ? expanded : undefined}
-        aria-controls={listable ? listId : undefined}
-        aria-autocomplete={listable ? 'list' : undefined}
-        aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
-        aria-labelledby={props.labelledBy}
-        aria-label={props.label}
-        aria-describedby={props.describedBy}
-        autoComplete="off"
-        spellCheck={false}
-        value={props.value}
-        placeholder={listable ? 'Search models or type an id' : `Model id, e.g. ${props.example}`}
-        onFocus={props.onUse}
-        onClick={() => !open && listable && show(null)}
-        onBlur={close}
-        onKeyDown={onKeyDown}
-        onChange={(e) => {
-          props.onChange(e.target.value);
-          if (listable) show(e.target.value);
-        }}
-        data-testid={props.testId}
-        className={FIELD_CLASS}
-      />
-      {listable && (
-        <div
-          hidden={!expanded}
-          className="surface-float fade-in absolute inset-x-0 top-full z-20 mt-1 overflow-hidden border border-border"
-          data-testid={`${props.testId}-popup`}
-          // Keeps the field focused while the list is scrolled or clicked.
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {!expanded ? null : list.status !== 'ready' ? (
-            <p role="status" className="flex items-center gap-2 px-3 py-2.5 text-[12.5px] text-ink-500">
-              <Loader2 size={13} className="animate-spin" aria-hidden />
-              Loading the models…
-            </p>
-          ) : (
-            choices.length === 0 && (
-              <p role="status" className="px-3 py-2.5 text-[12.5px] text-ink-500">
-                {models.length === 0
-                  ? 'The provider lists no models.'
-                  : 'No model matches. Clear the field to see them all.'}
-              </p>
-            )
-          )}
-          <ul
-            role="listbox"
-            id={listId}
-            aria-label="Models"
-            className="max-h-72 overflow-y-auto overscroll-contain p-1"
+    <div className="min-w-0 flex-1">
+      <div className="relative">
+        <input
+          id={props.inputId}
+          type="text"
+          role={listable ? 'combobox' : undefined}
+          aria-expanded={listable ? expanded : undefined}
+          aria-controls={listable ? listId : undefined}
+          aria-autocomplete={listable ? 'list' : undefined}
+          aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
+          aria-labelledby={props.labelledBy}
+          aria-label={props.label}
+          aria-describedby={describedBy}
+          autoComplete="off"
+          spellCheck={false}
+          value={props.value}
+          placeholder={listable ? 'Search models or type an id' : `Model id, e.g. ${props.example}`}
+          onFocus={() => {
+            setEditing(true);
+            props.onUse();
+          }}
+          onClick={() => !open && listable && show(null)}
+          onBlur={() => {
+            setEditing(false);
+            close();
+          }}
+          onKeyDown={onKeyDown}
+          onChange={(e) => {
+            props.onChange(e.target.value);
+            if (listable) show(e.target.value);
+          }}
+          data-testid={props.testId}
+          className={`${FIELD_CLASS} ${byName ? 'text-transparent!' : ''}`}
+        />
+        {byName && (
+          // What the field holds, for the eye; a screen reader hears the id and the line beneath.
+          <span
+            aria-hidden
+            data-testid={`${props.testId}-chosen`}
+            className="pointer-events-none absolute inset-0 flex items-center gap-2 overflow-hidden px-[13px] forced-colors:hidden"
           >
-            {expanded &&
-              choices.map((choice, index) => (
-                <li
-                  key={choice.kind === 'model' ? choice.model.id : 'typed'}
-                  id={optionId(index)}
-                  role="option"
-                  aria-selected={index === active}
-                  onMouseMove={() => index !== active && setActive(index)}
-                  onClick={() => choose(choice)}
-                  data-testid={
-                    choice.kind === 'model'
-                      ? `${props.testId}-option-${choice.model.id}`
-                      : `${props.testId}-use-typed`
-                  }
-                  className={`cursor-pointer rounded-lg px-2.5 py-2 ${index === active ? 'bg-ink-50' : ''}`}
-                >
-                  {choice.kind === 'typed' ? (
-                    <span className="flex items-center gap-2 text-[12.5px] text-ink-800">
-                      <CornerDownLeft size={13} className="shrink-0 text-ink-500" aria-hidden />
-                      <span className="min-w-0 truncate">
-                        Use <span className="font-mono text-[12px] text-ink-950">{choice.id}</span> as typed
-                      </span>
-                    </span>
-                  ) : (
-                    <ModelOption
-                      model={choice.model}
-                      current={choice.model === current}
-                      unsuitable={choice.model.structuredOutput === false}
-                    />
-                  )}
-                </li>
-              ))}
-          </ul>
-          {expanded && choices.some((c) => c.kind === 'model' && c.model.structuredOutput === false) && (
-            <p
-              className="border-t border-border px-3 py-1.5 text-[11.5px] text-ink-500"
-              data-testid={`${props.testId}-unsuitable-note`}
+            <span className="max-w-[70%] shrink-0 truncate text-[12.5px] font-medium text-ink-950">
+              {current.name}
+            </span>
+            <span className="min-w-0 truncate font-mono text-[11px] text-ink-500">{current.id}</span>
+          </span>
+        )}
+        {listable && (
+          <div
+            hidden={!expanded}
+            className="surface-float fade-in absolute inset-x-0 top-full z-20 mt-1 overflow-hidden border border-border"
+            data-testid={`${props.testId}-popup`}
+            // Keeps the field focused while the list is scrolled or clicked.
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {!expanded ? null : list.status !== 'ready' ? (
+              <p role="status" className="flex items-center gap-2 px-3 py-2.5 text-[12.5px] text-ink-500">
+                <Loader2 size={13} className="animate-spin" aria-hidden />
+                Loading the models…
+              </p>
+            ) : (
+              choices.length === 0 && (
+                <p role="status" className="px-3 py-2.5 text-[12.5px] text-ink-500">
+                  {models.length === 0
+                    ? 'The provider lists no models.'
+                    : 'No model matches. Clear the field to see them all.'}
+                </p>
+              )
+            )}
+            <ul
+              role="listbox"
+              id={listId}
+              aria-label="Models"
+              className="max-h-72 overflow-y-auto overscroll-contain p-1"
             >
-              Unsuitable models cannot answer in the fixed shape OpenKYC asks for, so they cannot judge or
-              write the summary.
-            </p>
-          )}
-          {expanded && matched > SHOWN && (
-            <p className="border-t border-border px-3 py-1.5 text-[11.5px] text-ink-500">
-              {SHOWN} of {matched.toLocaleString()} shown. Type to narrow the list.
-            </p>
-          )}
-        </div>
+              {expanded &&
+                choices.map((choice, index) => (
+                  <li
+                    key={choice.kind === 'model' ? choice.model.id : 'typed'}
+                    id={optionId(index)}
+                    role="option"
+                    aria-selected={index === active}
+                    onMouseMove={() => index !== active && setActive(index)}
+                    onClick={() => choose(choice)}
+                    data-testid={
+                      choice.kind === 'model'
+                        ? `${props.testId}-option-${choice.model.id}`
+                        : `${props.testId}-use-typed`
+                    }
+                    className={`cursor-pointer rounded-lg px-2.5 py-2 ${index === active ? 'bg-ink-50' : ''}`}
+                  >
+                    {choice.kind === 'typed' ? (
+                      <span className="flex items-center gap-2 text-[12.5px] text-ink-800">
+                        <CornerDownLeft size={13} className="shrink-0 text-ink-500" aria-hidden />
+                        <span className="min-w-0 truncate">
+                          Use <span className="font-mono text-[12px] text-ink-950">{choice.id}</span> as typed
+                        </span>
+                      </span>
+                    ) : (
+                      <ModelOption
+                        model={choice.model}
+                        current={choice.model === current}
+                        unsuitable={choice.model.structuredOutput === false}
+                      />
+                    )}
+                  </li>
+                ))}
+            </ul>
+            {expanded && choices.some((c) => c.kind === 'model' && c.model.structuredOutput === false) && (
+              <p
+                className="border-t border-border px-3 py-1.5 text-[11.5px] text-ink-500"
+                data-testid={`${props.testId}-unsuitable-note`}
+              >
+                Unsuitable models cannot answer in the fixed shape OpenKYC asks for, so they cannot judge or
+                write the summary.
+              </p>
+            )}
+            {expanded && matched > SHOWN && (
+              <p className="border-t border-border px-3 py-1.5 text-[11.5px] text-ink-500">
+                {SHOWN} of {matched.toLocaleString()} shown. Type to narrow the list.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      {current && (
+        <p
+          id={chosenId}
+          className="mt-1 truncate text-[11.5px] text-ink-500 tabular-nums"
+          data-testid={`${props.testId}-details`}
+        >
+          <span className="sr-only">{current.name}. </span>
+          {modelDetails(current)}
+        </p>
       )}
     </div>
   );
@@ -233,7 +270,7 @@ export function ModelPicker(props: {
 
 function ModelOption(props: { model: TextModelOption; current: boolean; unsuitable: boolean }) {
   const { model } = props;
-  const details = [contextText(model.contextWindow), priceText(model.pricePerMillion)].filter(Boolean);
+  const details = modelDetails(model);
   return (
     <span className="flex items-start gap-2">
       <span className="min-w-0 flex-1">
@@ -248,9 +285,7 @@ function ModelOption(props: { model: TextModelOption; current: boolean; unsuitab
           )}
         </span>
         <span className="block truncate font-mono text-[11px] text-ink-500">{model.id}</span>
-        {details.length > 0 && (
-          <span className="block text-[11px] text-ink-500 tabular-nums">{details.join(' · ')}</span>
-        )}
+        {details && <span className="block text-[11px] text-ink-500 tabular-nums">{details}</span>}
       </span>
       {props.current && (
         <>

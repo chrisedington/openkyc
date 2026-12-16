@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, RotateCw, Sparkles } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { RECOMMENDED_MODELS, type RecommendedModels, type TextModelProvider } from '@openkyc/core/browser';
 import { Field } from './Field.tsx';
 import { JudgingModels } from './JudgingModels.tsx';
@@ -22,9 +22,15 @@ export function ModelFields(props: {
   judgesError?: string;
   /** Whether anything is changed and not yet saved. */
   dirty: boolean;
+  /** Read the provider's list now, so saved models show by name, rather than when a field is used. */
+  readAtOnce: boolean;
 }) {
-  const { provider } = props;
+  const { provider, readAtOnce } = props;
   const list = useModelList(provider, props.providerName);
+  const { load } = list;
+  useEffect(() => {
+    if (readAtOnce) load();
+  }, [readAtOnce, load]);
   const preset = RECOMMENDED_MODELS[provider];
   // Set by the recommended setup, and cleared by the next change made by hand.
   const [filled, setFilled] = useState(false);
