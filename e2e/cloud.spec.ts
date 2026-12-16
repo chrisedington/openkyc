@@ -97,7 +97,9 @@ test.describe.serial('Cloud sign-up', () => {
     release();
     await switched;
     await page.unroute('**/api/security/switch-workspace');
-    await page.getByTestId('nav-flows').click();
+    // Whichever request comes next is refused: the console's own first load if it was still out,
+    // or else its refresh on coming back into view, which waits if the notice is already open.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect(page.getByTestId('workspace-changed')).toContainText('Duarte Labs');
     await page.getByTestId('workspace-changed-open-other').click();
     await expect(page.getByTestId('workspace-changed')).toBeHidden();
