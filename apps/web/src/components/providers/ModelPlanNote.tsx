@@ -1,4 +1,5 @@
-import { AlertTriangle, ArrowRight, FileText, Scale } from 'lucide-react';
+import { AlertTriangle, ArrowRight, FileText, Scale, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   CONSENSUS_MIN_MODELS,
@@ -19,10 +20,25 @@ export interface PolicyForPlan {
 
 function judgesSentence(labels: string[]): string {
   if (labels.length === 0) {
-    return 'The built-in rules make the judgments: whether a screening hit is the same person, whether a document looks altered, whether a website shows the declared business, and whether news is about the subject. Turn on Jev, or list judging models under a text model, to have models make them.';
+    return 'The built-in rules make the judgments. Turn on Jev, or list judging models under a text model, to have models make them.';
   }
   if (labels.length === 1) return `${labels[0]} makes the judgments.`;
   return `${labels.length} models judge together: ${labels.join(', ')}. The most cautious answer counts, so any one of them can send a check to a person.`;
+}
+
+/** One of the two jobs: what it is, and what does it in this workspace now. */
+function Job(props: { icon: LucideIcon; title: string; what: string; children: ReactNode; testId: string }) {
+  const Icon = props.icon;
+  return (
+    <div className="space-y-1.5 rounded-lg border border-border px-3 py-2.5" data-testid={props.testId}>
+      <h4 className="flex items-center gap-2 text-[13px] font-medium text-ink-950">
+        <Icon size={15} className="shrink-0 text-brand" aria-hidden />
+        {props.title}
+      </h4>
+      <p className="text-[12.5px] leading-relaxed text-ink-600">{props.what}</p>
+      <p className="text-[12.5px] leading-relaxed text-ink-900">{props.children}</p>
+    </div>
+  );
 }
 
 /**
@@ -45,18 +61,29 @@ export function ModelPlanNote({
   const shortOfJudges = policies.filter((p) => consensusReviewReason(p.config, judging) !== null);
   return (
     <div className="space-y-2.5 px-4 py-4 sm:px-5" data-testid="model-plan">
-      <p className="flex items-start gap-2.5 text-[13px] leading-relaxed text-ink-800">
-        <Scale size={15} className="mt-0.5 shrink-0 text-brand" aria-hidden />
-        <span data-testid="model-plan-judges">{judgesSentence(plan.judges.map((j) => judgeLabel(j)))}</span>
-      </p>
-      <p className="flex items-start gap-2.5 text-[13px] leading-relaxed text-ink-800">
-        <FileText size={15} className="mt-0.5 shrink-0 text-brand" aria-hidden />
-        <span data-testid="model-plan-summary">
-          {plan.summary
-            ? `${plan.summary.modelId} via ${providerName(plan.summary.provider)} writes reviewer summaries.`
-            : 'The built-in summary describes each case for reviewers. Set a summary model under a text model to have one write it.'}
-        </span>
-      </p>
+      <h3 className="text-[13px] font-medium text-ink-950">Two jobs a model can do</h3>
+      <div className="grid gap-2.5 md:grid-cols-2">
+        <Job
+          icon={Scale}
+          title="Judging"
+          testId="model-plan-job-judging"
+          what="Answers the yes-or-no questions inside checks: is a screening hit the same person, does a document look altered, does a website show the business the applicant declared, is a news story about them. A judgment can send a check to a person. It never approves or declines a case. With several judges, the most cautious answer counts."
+        >
+          <span data-testid="model-plan-judges">{judgesSentence(plan.judges.map((j) => judgeLabel(j)))}</span>
+        </Job>
+        <Job
+          icon={FileText}
+          title="Summary"
+          testId="model-plan-job-summary"
+          what="Writes the short summary reviewers read at the top of each case. It decides nothing."
+        >
+          <span data-testid="model-plan-summary">
+            {plan.summary
+              ? `${plan.summary.modelId} via ${providerName(plan.summary.provider)} writes reviewer summaries.`
+              : 'The built-in summary describes each case for reviewers. Set a summary model under a text model to have one write it.'}
+          </span>
+        </Job>
+      </div>
       {unavailable.map((judge) => (
         <p
           key={judge.id}
