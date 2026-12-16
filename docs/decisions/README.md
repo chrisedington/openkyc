@@ -61,3 +61,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0033](0033-cloud-sign-up.md) | In cloud mode, people sign up and create their own workspaces | Accepted |
 | [0034](0034-api-writes-only-from-trusted-pages.md) | API writes are accepted only from the console's own pages | Accepted |
 | [0035](0035-console-names-its-workspace.md) | The console names the workspace it shows on every request | Accepted |
+| [0036](0036-second-factor-without-a-password.md) | People without a password can use an authenticator app, and the operator can take it away | Accepted |

@@ -19,10 +19,10 @@ import {
   members,
   organizations,
   passkeys,
+  secondFactorOn,
   sessions,
   setupTokens,
   stepUpConfirmations,
-  twoFactors,
   users,
   withTenant,
   type DbRuntime,
@@ -231,19 +231,14 @@ export function registerSetupAndSecurityRoutes(
     const userPasskeys = authCtx.userId
       ? await runtime.db.select().from(passkeys).where(eq(passkeys.userId, authCtx.userId))
       : [];
-    const userTwoFactor = authCtx.userId
-      ? await runtime.db
-          .select({ id: twoFactors.id })
-          .from(twoFactors)
-          .where(eq(twoFactors.userId, authCtx.userId))
-      : [];
+    const twoFactorEnabled = authCtx.userId ? await secondFactorOn(runtime.db, authCtx.userId) : false;
     const userAccounts = authCtx.userId
       ? await runtime.db
           .select({ id: accounts.id, providerId: accounts.providerId })
           .from(accounts)
           .where(eq(accounts.userId, authCtx.userId))
       : [];
-    const stepUpActive = await hasRecentStepUp(runtime, authCtx);
+    const stepUpActive = await hasRecentStepUp(runtime.db, authCtx);
 
     return c.json({
       user: {
@@ -255,7 +250,7 @@ export function registerSetupAndSecurityRoutes(
       tenant: org ?? null,
       workspaces: userWorkspaces,
       security: {
-        twoFactorEnabled: userTwoFactor.length > 0,
+        twoFactorEnabled,
         passkeys: userPasskeys.map((p) => ({
           id: p.id,
           name: p.name ?? 'Security key',

@@ -1,6 +1,12 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware, formCsrfMiddleware } from 'better-auth/api';
+import {
+  APIError,
+  createAuthMiddleware,
+  formCsrfMiddleware,
+  getSessionFromCtx,
+  isAPIError,
+} from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { organization } from 'better-auth/plugins/organization';
 import { twoFactor } from 'better-auth/plugins/two-factor';
@@ -8,10 +14,16 @@ import { passkey } from '@better-auth/passkey';
 import { appUrl } from '@openkyc/core';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { OpenKycDb } from '@openkyc/db';
+import { forgetTrustedBrowsers, secondFactorOn, type OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
 import { createWindowCounter, rateLimitKey } from './middleware.ts';
+import {
+  refuseUnconfirmedChange,
+  SECOND_FACTOR_CHANGES,
+  SECOND_FACTOR_OFF,
+  SECOND_FACTOR_SET_UP,
+} from './second-factor-changes.ts';
 import {
   assertSignUpAllowed,
   codeRequestAllowed,
@@ -77,6 +89,8 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
     issuer: 'OpenKYC',
     totpOptions: { digits: 6, period: 30 },
     backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: 'encrypted' },
+    // Someone without a password can set one up too: they confirm it is them instead (see below).
+    allowPasswordless: true,
   });
   askSecondFactorAfterCodes(secondFactor);
 
@@ -150,6 +164,10 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
             const previous = await ctx.context.internalAdapter.findSession(held);
             if (previous?.user.id === created.user.id) await ctx.context.internalAdapter.deleteSession(held);
           }
+          // Turned off: no browser trusted before may skip a second factor set up again later.
+          if (ctx.path === SECOND_FACTOR_OFF && !isAPIError(ctx.context.returned)) {
+            await forgetTrustedBrowsers(db, created.user.id);
+          }
         }
         if (ctx.path !== CODE_ENDPOINT) return;
         const body = CodeRequestSchema.safeParse(ctx.body);
@@ -158,6 +176,24 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       }),
       // Runs before a code is issued or reused, so a refused request changes no code at all.
       before: createAuthMiddleware(async (ctx) => {
+        if (SECOND_FACTOR_CHANGES.has(ctx.path)) {
+          // Without a session, the endpoint refuses on its own.
+          const signedIn = await getSessionFromCtx(ctx, { disableRefresh: true });
+          if (!signedIn) return;
+          const credential = await ctx.context.internalAdapter.findCredentialAccount(signedIn.user.id);
+          await refuseUnconfirmedChange(db, {
+            userId: signedIn.user.id,
+            sessionId: signedIn.session.id,
+            hasPassword: Boolean(credential?.password),
+          });
+          // Set up from off: no browser trusted before may skip the new factor. Forgetting them as it
+          // was turned off is not enough, since a sign-in at that moment can renew a browser's trust
+          // after they are forgotten. While it is off, Better Auth trusts and renews no browser.
+          if (ctx.path === SECOND_FACTOR_SET_UP && !(await secondFactorOn(db, signedIn.user.id))) {
+            await forgetTrustedBrowsers(db, signedIn.user.id);
+          }
+          return;
+        }
         if (ctx.path === CODE_SIGN_IN_ENDPOINT) {
           // Capped again as a code is used, so a renewal whose own cap never ran still ends on time.
           const body = CodeSignInSchema.safeParse(ctx.body);
