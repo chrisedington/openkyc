@@ -9,8 +9,9 @@ import { MODEL_REGISTRY, modelsDir, verifiedModel } from './models-registry.ts';
 const WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
 /** Tilts tried in turn: a phone photo of a page is rarely level. */
 const ANGLES = [0, -5, 5, -10, 10];
-/** Then the page turned a quarter each way, as a passport lying sideways in an upright photo is. */
-const TURNS = [90, 270];
+/** Then the page turned a quarter each way, as a passport lying sideways in an upright photo is,
+ * and upside down. */
+const TURNS = [90, 270, 180];
 
 let workerPromise: Promise<Worker> | null = null;
 let queue: Promise<unknown> = Promise.resolve();

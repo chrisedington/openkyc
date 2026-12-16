@@ -39,6 +39,12 @@ describe('reading documents', () => {
     expect(read?.lines).toEqual([...ICAO_SPECIMEN_MRZ_TD3]);
   }, 60_000);
 
+  it('reads the MRZ of a specimen passport photographed upside down', async () => {
+    const upsideDown = await sharp(fixture('specimen-passport-photo')).rotate(180).toBuffer();
+    const read = await readMrz((await normaliseUpload(upsideDown)).jpeg);
+    expect(read?.lines).toEqual([...ICAO_SPECIMEN_MRZ_TD3]);
+  }, 60_000);
+
   it('finds no MRZ on a photo of a face', async () => {
     expect(await readMrz(await upload('person-a-selfie-front'))).toBeNull();
   }, 30_000);
