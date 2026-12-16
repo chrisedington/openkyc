@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 
 /** A case action, in the header at the top of the page or in the bar that replaces it further down. */
@@ -136,4 +136,56 @@ export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<
   await expect(row.getByText('Withdrawn').filter({ visible: true })).toHaveCount(1);
   await maybeShot(page, '10l-queue-mobile.png', { fullPage: false });
   await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+/**
+ * A refresh still out for one case is dropped once the page moves to another, so the page never shows
+ * one case at another's address, where a note would be saved to the case in the address.
+ */
+export async function aRefreshForAnotherCaseIsDropped(page: Page): Promise<void> {
+  const list = await page.request.get('/api/v1/cases?limit=2');
+  const { cases } = (await list.json()) as { cases: { id: string; referenceCode: string }[] };
+  const [here, there] = cases;
+  if (!here || !there) throw new Error('Two cases are needed.');
+  const casePage = page.getByTestId('case-detail-page');
+  // The other case first, then this one through the queue, so going back two steps returns to the
+  // other case on the same page.
+  await page.goto(`/cases/${there.id}`);
+  await expect(casePage).toContainText(there.referenceCode);
+  await page.getByTestId('nav-cases').click();
+  await page.getByTestId(`case-row-${here.referenceCode}`).click();
+  await expect(casePage).toContainText(here.referenceCode);
+
+  // Saving a note refreshes the case; that refresh is held until the page has moved on.
+  const refresh = (request: Request) =>
+    request.method() === 'GET' && request.url().endsWith(`/api/v1/cases/${here.id}`);
+  const outcome = new Promise<'answered' | 'cancelled'>((resolve) => {
+    page.on('requestfinished', (request) => refresh(request) && resolve('answered'));
+    page.on('requestfailed', (request) => refresh(request) && resolve('cancelled'));
+  });
+  let arrived = () => {};
+  const reached = new Promise<void>((resolve) => (arrived = resolve));
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    `**/api/v1/cases/${here.id}`,
+    async (route) => {
+      arrived();
+      await held;
+      await route.continue().catch(() => undefined);
+    },
+    { times: 1 },
+  );
+  await page.getByTestId('case-note-input').fill('Invented note: checked the address against the file.');
+  await page.getByTestId('add-note-button').click();
+  await reached;
+  await page.evaluate(() => history.go(-2));
+  await expect(page).toHaveURL(new RegExp(`/cases/${there.id}$`));
+  await expect(casePage).toContainText(there.referenceCode);
+  release();
+  // The refresh for the case left behind was cancelled, not answered into the case on screen.
+  expect(await outcome).toBe('cancelled');
+  await page.unroute(`**/api/v1/cases/${here.id}`);
+  await expect(casePage).toContainText(there.referenceCode);
+  await expect(casePage).not.toContainText(here.referenceCode);
 }

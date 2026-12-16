@@ -24,8 +24,10 @@ type Load =
   | { state: 'failed'; message: string; notFound: boolean }
   | { state: 'ready'; data: CaseDetailPayload };
 
-const fetchCase = (id: string): Promise<Load> =>
-  apiFetch<CaseDetailPayload>(`/api/v1/cases/${id}`).then(
+const LOADING: Load = { state: 'loading' };
+
+const fetchCase = (id: string, signal?: AbortSignal): Promise<Load> =>
+  apiFetch<CaseDetailPayload>(`/api/v1/cases/${id}`, { signal }).then(
     (data) => ({ state: 'ready', data }),
     (e: unknown) => ({
       state: 'failed',
@@ -64,7 +66,13 @@ function CaseSkeleton() {
 
 export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (crumbs: string[]) => void }) {
   const { id = '' } = useParams();
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  // What was loaded, and for which case. A result for another case is never shown at this one's
+  // address, where its notes and actions would go to the case in the address.
+  const [loaded, setLoaded] = useState<{ id: string; load: Load }>({ id, load: LOADING });
+  const load = loaded.id === id ? loaded.load : LOADING;
+  // The requests made for the case on screen, cancelled when the page moves to another case, so a
+  // refresh held while the person chose a workspace is dropped rather than sent again.
+  const requests = useRef<{ id: string; controller: AbortController } | null>(null);
   const [composing, setComposing] = useState<ComposerMode | null>(null);
   const [openEvidence, setOpenEvidence] = useState<string | null>(null);
   const [showTrace, setShowTrace] = useState(false);
@@ -74,19 +82,27 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const [headerInView, setHeaderInView] = useState(true);
 
   const reload = useCallback(async () => {
-    const next = await fetchCase(id);
+    const current = requests.current;
+    // A refresh asked for by a case no longer on screen, such as by a note saved just before the
+    // page moved on, is not sent.
+    if (current?.id !== id) return;
+    const { signal } = current.controller;
+    const next = await fetchCase(id, signal);
+    if (signal.aborted) return;
     // Keep showing the case if a refresh fails; the next action reports its own error.
-    setLoad((prev) => (next.state === 'ready' || prev.state !== 'ready' ? next : prev));
+    setLoaded((prev) => ({
+      id,
+      load: next.state === 'ready' || prev.id !== id || prev.load.state !== 'ready' ? next : prev.load,
+    }));
   }, [id]);
 
   useEffect(() => {
-    let active = true;
-    fetchCase(id).then((next) => {
-      if (active) setLoad(next);
+    const opened = new AbortController();
+    requests.current = { id, controller: opened };
+    void fetchCase(id, opened.signal).then((next) => {
+      if (!opened.signal.aborted) setLoaded({ id, load: next });
     });
-    return () => {
-      active = false;
-    };
+    return () => opened.abort();
   }, [id]);
 
   const data = load.state === 'ready' ? load.data : null;
@@ -194,7 +210,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
             <button
               type="button"
               onClick={() => {
-                setLoad({ state: 'loading' });
+                setLoaded({ id, load: LOADING });
                 void reload();
               }}
               data-testid="case-retry"

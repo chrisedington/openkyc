@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { askAgainAndWithdraw, reviewPersonCase } from './case-review.ts';
+import { aRefreshForAnotherCaseIsDropped, askAgainAndWithdraw, reviewPersonCase } from './case-review.ts';
 import { contextWithCamera } from './camera.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
@@ -392,6 +392,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('cases-load-more').click();
     await expect(rows).toHaveCount(55);
     await expect(page.getByTestId('cases-load-more')).toHaveCount(0);
+    await aRefreshForAnotherCaseIsDropped(page);
 
     // The high-risk queue holds open cases only: the decided ones need no one.
     await page.goto('/cases?queue=high_risk');
