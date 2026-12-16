@@ -27,17 +27,29 @@ const catalog: ModelCatalog = {
   },
 };
 
-async function workspace(name: string) {
-  const { tenantId } = await t.createTenant(name);
+async function workspace(name: string, server: TestServer = t) {
+  const { tenantId } = await server.createTenant(name);
   return {
     tenantId,
-    admin: (await t.signInMember(tenantId, 'admin')).cookie,
-    reviewer: (await t.signInMember(tenantId, 'reviewer')).cookie,
+    admin: (await server.signInMember(tenantId, 'admin')).cookie,
+    reviewer: (await server.signInMember(tenantId, 'reviewer')).cookie,
   };
 }
 
-const models = (cookie: string, provider: string) =>
-  t.request(`/api/v1/providers/${provider}/models`, withAuth({ cookie }));
+const models = (cookie: string, provider: string, server: TestServer = t) =>
+  server.request(`/api/v1/providers/${provider}/models`, withAuth({ cookie }));
+
+const saveOllama = (server: TestServer, cookie: string, enabled: boolean) =>
+  server.request(
+    '/api/v1/providers',
+    withAuth(
+      { cookie },
+      {
+        method: 'PUT',
+        body: { family: 'model', provider: 'ollama', enabled, settings: { judgeModelIds: ['judge-a'] } },
+      },
+    ),
+  );
 
 beforeAll(async () => {
   t = await createTestServer();
@@ -61,6 +73,8 @@ describe('the models a provider offers', () => {
     expect((await models(ws.reviewer, 'openrouter')).status).toBe(403);
     expect((await models(ws.admin, 'opensanctions')).status).toBe(404);
     expect((await t.request('/api/v1/providers/openrouter/models')).status).toBe(401);
+    // Self-hosted, the admin is the operator, so the instance's Ollama is theirs to list.
+    expect((await models(ws.admin, 'ollama')).status).toBe(200);
   });
 
   it('answers every workspace alike, with nothing another workspace saved', async () => {
@@ -126,5 +140,46 @@ describe('the models a provider offers', () => {
     });
     const refused = await off.modelCatalog.list('vercel_ai_gateway').catch((e: unknown) => e);
     expect((refused as ModelCatalogUnavailable).reason).toBe('off');
+  });
+});
+
+describe('the operator’s Ollama on a cloud service', () => {
+  let cloud: TestServer;
+
+  beforeAll(async () => {
+    cloud = await createTestServer({ DEPLOYMENT_MODE: 'cloud' });
+    cloud.server.config.modelCatalog = catalog;
+  }, 60_000);
+
+  afterAll(async () => {
+    await cloud?.close();
+  });
+
+  it('lists its models only to a workspace that has turned Ollama on, by its own setting', async () => {
+    const a = await workspace('Cloud Models A', cloud);
+    const b = await workspace('Cloud Models B', cloud);
+    const refused = await models(a.admin, 'ollama', cloud);
+    expect(refused.status).toBe(404);
+    expect(await refused.json()).toEqual({
+      error: 'models_not_offered',
+      message: 'Turn Ollama on for this workspace to choose from its models. Until then, type a model id.',
+    });
+
+    // Another workspace turning it on unlocks nothing for this one.
+    expect((await saveOllama(cloud, b.admin, true)).status).toBe(200);
+    expect((await models(b.admin, 'ollama', cloud)).status).toBe(200);
+    expect((await models(a.admin, 'ollama', cloud)).status).toBe(404);
+
+    // Saved but off is not on.
+    expect((await saveOllama(cloud, a.admin, false)).status).toBe(200);
+    expect((await models(a.admin, 'ollama', cloud)).status).toBe(404);
+    expect((await saveOllama(cloud, a.admin, true)).status).toBe(200);
+    expect((await models(a.admin, 'ollama', cloud)).status).toBe(200);
+  });
+
+  it('lists the hosted providers’ public models to any admin', async () => {
+    const ws = await workspace('Cloud Models Hosted', cloud);
+    expect((await models(ws.admin, 'openrouter', cloud)).status).toBe(200);
+    expect((await models(ws.reviewer, 'openrouter', cloud)).status).toBe(403);
   });
 });

@@ -2,6 +2,9 @@ import { useCallback, useRef, useState } from 'react';
 import type { TextModelList, TextModelOption } from '@openkyc/core/browser';
 import { apiFetch, ApiError } from '../../lib/api.ts';
 
+// Answers whose message says what to do; anything else gets the general one below.
+const SAID_BY_SERVER = new Set(['models_unavailable', 'models_off', 'models_not_offered']);
+
 export type ModelListState =
   | { status: 'idle' }
   | { status: 'loading' }
@@ -32,7 +35,7 @@ export function useModelList(provider: string, providerLabel: string): ModelList
         setState({
           status: 'error',
           message:
-            error instanceof ApiError && (error.code === 'models_unavailable' || error.code === 'models_off')
+            error instanceof ApiError && SAID_BY_SERVER.has(error.code)
               ? error.message
               : `${providerLabel}'s list of models did not load. Type a model id instead.`,
         }),

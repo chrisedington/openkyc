@@ -221,6 +221,7 @@ People sign up from **Create a workspace** on the sign-in page. They enter their
 - **Email is required.** Production refuses to start in cloud mode without `SMTP_HOST`, because sign-up depends on the emailed code. Send from a domain with SPF and DKIM set up, or codes will land in spam.
 - **Leave `OUTBOUND_ALLOWED_NETWORKS` empty.** Cloud mode refuses to start with it set, and outbound calls ignore it, the worker's included: every workspace's webhooks could reach those networks.
 - **Link your terms.** With `CLOUD_TERMS_URL` set, a new owner must agree to it before their workspace is created. `CLOUD_PRIVACY_URL` is linked beside it. Both are recorded in the workspace's audit log. A public service should set both.
+- **Ollama is yours.** Every workspace's Ollama models use the one server at `OLLAMA_BASE_URL`. A workspace sees the list of models on it only once it turns Ollama on in Providers; until then its admins type model ids.
 - **Limits.** `CLOUD_MAX_WORKSPACES_PER_USER` caps how many workspaces one person owns: 3 unless set. Each client address can create 10 an hour.
 - **Claim it too.** Sign-up works before anyone claims the server. Open the setup link from the log to create your own account and workspace; the link then stops working. Claiming gives no access to other people's workspaces.
 - **Close sign-up** with `DISABLE_REGISTRATION=invite_only`. Existing workspaces keep working and grow by invitation.

@@ -148,6 +148,34 @@ export function registerConfigRoutes(
       if (!isTextModelProvider(provider)) {
         return c.json({ error: 'not_found', message: 'That provider has no models to choose.' }, 404);
       }
+      // A cloud service's Ollama is its operator's, shared by every workspace: only a workspace
+      // that uses it sees what it holds. Self-hosted, the admin is the operator.
+      if (provider === 'ollama' && config.deploymentMode === 'cloud') {
+        const { tenantId } = sessionAuth(c);
+        const [ollama] = await withTenant(runtime.db, tenantId, (tx) =>
+          tx
+            .select({ enabled: providerConfigs.enabled })
+            .from(providerConfigs)
+            .where(
+              and(
+                eq(providerConfigs.tenantId, tenantId),
+                eq(providerConfigs.family, 'model'),
+                eq(providerConfigs.provider, 'ollama'),
+              ),
+            )
+            .limit(1),
+        );
+        if (!ollama?.enabled) {
+          return c.json(
+            {
+              error: 'models_not_offered',
+              message:
+                'Turn Ollama on for this workspace to choose from its models. Until then, type a model id.',
+            },
+            404,
+          );
+        }
+      }
       try {
         const { models, fetchedAt } = await config.modelCatalog.list(provider);
         const body: TextModelList = { provider, models, fetchedAt: fetchedAt.toISOString() };
