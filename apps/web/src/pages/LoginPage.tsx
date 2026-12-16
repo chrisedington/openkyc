@@ -1,6 +1,7 @@
 import { Fingerprint, KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { TwoFactorStep } from '../components/login/TwoFactorStep.tsx';
 import { Logo } from '../components/Logo.tsx';
 import { apiFetch, authClient } from '../lib/api.ts';
 import { safeNextPath } from '../lib/next-path.ts';
@@ -18,23 +19,30 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
   const [password, setPassword] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
-  const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // A production server with no mail server cannot deliver a code, and its log never shows one.
+  const noCodes = status?.codeDelivery === 'none';
 
   useEffect(() => {
     apiFetch<SetupStatus>('/api/setup/status')
       .then((s) => {
         setStatus(s);
+        // Only from the starting tab: a choice made, or a two-factor step reached, meanwhile stays.
+        if (s.codeDelivery === 'none' && s.passwordLoginEnabled) {
+          setMode((current) => (current === 'otp' ? 'password' : current));
+        }
         // The operator claims a cloud server from the setup link; visitors sign up meanwhile.
         if (!s.claimed && !s.signUpOpen) navigate('/setup');
       })
       .catch(() => {});
   }, [navigate]);
 
-  const handleSendOtp = async (e: FormEvent) => {
-    e.preventDefault();
+  // The answer is the same whether or not the address can sign in, so it confirms the request,
+  // not that a code was sent.
+  const requestCode = async () => {
     setError('');
     setInfo('');
     setBusy(true);
@@ -45,17 +53,38 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
       });
       if (otpErr) {
         setError(otpErr.message ?? 'Could not send sign-in code.');
+        // Told to wait, the person may still hold a code sent earlier, so the code field opens.
+        if (otpErr.status === 429) setOtpSent(true);
       } else {
-        setOtpSent(true);
         setInfo(
-          status?.mailTransport === 'log-mail'
-            ? '6-digit code generated. Check your server console output (MAIL_TRANSPORT=log).'
-            : 'We sent a 6-digit code to your email address.',
+          status?.codeDelivery === 'log'
+            ? 'A 6-digit code was made. No mail server is set up, so it is in the server log.'
+            : otpSent
+              ? 'Asked again. If this address can sign in here, its code is on the way.'
+              : 'If this address can sign in here, a 6-digit code is on its way. It can take a minute, so check spam too.',
         );
+        setOtpSent(true);
       }
     } finally {
       setBusy(false);
     }
+  };
+
+  // A first factor, a code or a password, signs in, or asks for the authenticator app when it is on.
+  const signedIn = (data: unknown) => {
+    if (typeof data === 'object' && data !== null && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
+      // The note about where the emailed code went belongs to the step just finished.
+      setInfo('');
+      setMode('2fa');
+      return;
+    }
+    onAuthenticated();
+    navigate(next);
+  };
+
+  const handleSendOtp = async (e: FormEvent) => {
+    e.preventDefault();
+    await requestCode();
   };
 
   const handleVerifyOtp = async (e: FormEvent) => {
@@ -63,15 +92,14 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
     setError('');
     setBusy(true);
     try {
-      const { error: verErr } = await authClient.signIn.emailOtp({
+      const { data, error: verErr } = await authClient.signIn.emailOtp({
         email: email.trim().toLowerCase(),
         otp: otpCode.trim(),
       });
       if (verErr) {
         setError(verErr.message ?? 'Invalid or expired code.');
       } else {
-        onAuthenticated();
-        navigate(next);
+        signedIn(data);
       }
     } finally {
       setBusy(false);
@@ -89,31 +117,8 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
       });
       if (signErr) {
         setError(signErr.message ?? 'Invalid email or password.');
-      } else if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
-        setMode('2fa');
       } else {
-        onAuthenticated();
-        navigate(next);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVerifyTotp = async (e: FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setBusy(true);
-    try {
-      const { error: tfErr } = await authClient.twoFactor.verifyTotp({
-        code: totpCode.trim(),
-        trustDevice: true,
-      });
-      if (tfErr) {
-        setError(tfErr.message ?? 'Invalid authenticator code.');
-      } else {
-        onAuthenticated();
-        navigate(next);
+        signedIn(data);
       }
     } finally {
       setBusy(false);
@@ -156,7 +161,7 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
         </h1>
         <p className="mt-1 text-[13.5px] text-ink-500">
           {mode === '2fa'
-            ? 'Enter the 6-digit code from your authenticator app.'
+            ? 'One more step: a code from your authenticator app, or one of your recovery codes.'
             : creating
               ? 'Enter your work email and we will send a 6-digit code. There is no password to set up.'
               : 'Phishing-resistant passkeys, emailed sign-in codes, or workspace credentials.'}
@@ -180,32 +185,13 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
         )}
 
         {mode === '2fa' ? (
-          <form onSubmit={handleVerifyTotp} className="mt-6 space-y-4">
-            <div>
-              <label className="block text-[12px] font-medium text-ink-700" htmlFor="totp-code">
-                Authenticator code
-              </label>
-              <input
-                id="totp-code"
-                data-testid="totp-code-input"
-                inputMode="numeric"
-                maxLength={6}
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                placeholder="000000"
-                required
-                className="mt-1 w-full rounded-lg border border-border px-3 py-2.5 text-center font-mono text-[18px] tracking-[0.25em] text-ink-950"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              data-testid="totp-submit-button"
-              className="btn-press w-full rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800"
-            >
-              Verify code
-            </button>
-          </form>
+          <TwoFactorStep
+            onError={setError}
+            onSignedIn={() => {
+              onAuthenticated();
+              navigate(next);
+            }}
+          />
         ) : (
           <>
             {!creating && (
@@ -235,7 +221,16 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
               </div>
             )}
 
-            {mode === 'otp' || creating ? (
+            {(mode === 'otp' || creating) && noCodes ? (
+              <p
+                data-testid="login-no-codes"
+                className="mt-5 rounded-lg bg-ink-50 px-3 py-2.5 text-[13px] leading-relaxed text-ink-600"
+              >
+                This server cannot send sign-in codes, because no mail server is set up.{' '}
+                {status?.passwordLoginEnabled && !creating ? 'Sign in with your password, or ask' : 'Ask'}{' '}
+                whoever runs it to set up email.
+              </p>
+            ) : mode === 'otp' || creating ? (
               <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} className="mt-5 space-y-4">
                 <div>
                   <label className="block text-[12px] font-medium text-ink-700" htmlFor="otp-email">
@@ -282,6 +277,17 @@ export function LoginPage({ onAuthenticated }: { onAuthenticated: () => void }) 
                       : 'Verify & sign in'
                     : 'Email me a 6-digit code'}
                 </button>
+                {otpSent && (
+                  <button
+                    type="button"
+                    onClick={() => void requestCode()}
+                    disabled={busy}
+                    data-testid="login-otp-resend"
+                    className="w-full rounded-lg py-1.5 text-[13px] font-medium text-ink-600 transition-colors hover:text-ink-950 disabled:opacity-50"
+                  >
+                    No code? Send it again
+                  </button>
+                )}
               </form>
             ) : (
               <form onSubmit={handlePasswordSignIn} className="mt-5 space-y-4">

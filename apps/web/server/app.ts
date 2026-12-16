@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
+import { ACCOUNT_HEADER, WORKSPACE_HEADER } from '@openkyc/core';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createDb, runMigrations, type DbRuntime } from '@openkyc/db';
@@ -61,7 +62,7 @@ export async function createServer(options?: {
     cors({
       origin: config.trustedOrigins,
       credentials: true,
-      allowHeaders: ['Content-Type', 'Authorization'],
+      allowHeaders: ['Content-Type', 'Authorization', WORKSPACE_HEADER, ACCOUNT_HEADER],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
@@ -73,6 +74,19 @@ export async function createServer(options?: {
   // members change only through OpenKYC's routes. The whole prefix is closed, so an endpoint a
   // later plugin version adds is closed too.
   app.all('/api/auth/organization/*', (c) => c.json({ error: 'not_found' }, 404));
+
+  // The email-code plugin also resets passwords and changes addresses by emailed code. The console
+  // uses neither: someone who forgot a password signs in with a code and sets a new one. Closed,
+  // the only route that emails a code is the one whose limits auth.ts enforces.
+  for (const path of [
+    '/api/auth/email-otp/request-password-reset',
+    '/api/auth/forget-password/email-otp',
+    '/api/auth/email-otp/reset-password',
+    '/api/auth/email-otp/request-email-change',
+    '/api/auth/email-otp/change-email',
+  ]) {
+    app.all(path, (c) => c.json({ error: 'not_found' }, 404));
+  }
 
   // Better Auth reads the client address from this header for its own rate limits; set it from
   // the connection (or trusted proxy) so a client cannot choose it.

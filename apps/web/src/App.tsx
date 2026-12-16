@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router';
 import { AppShell, type MePayload } from './components/AppShell.tsx';
-import { ApiError, apiFetch } from './lib/api.ts';
+import { AccountChangedNotice } from './components/AccountChangedNotice.tsx';
+import { WorkspaceChangedNotice } from './components/WorkspaceChangedNotice.tsx';
+import { ApiError, apiFetch, onSessionChanged, showConsole, type SessionChange } from './lib/api.ts';
 import { ApplicantFlowPage } from './pages/ApplicantFlowPage.tsx';
 import { SetupPage } from './pages/AuthPages.tsx';
 import { CaseDetailPage } from './pages/CaseDetailPage.tsx';
@@ -14,6 +16,7 @@ import { InvitePage, NoWorkspacePage } from './pages/InvitePage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { SubjectsDirectoryPage } from './pages/SubjectsDirectoryPage.tsx';
+import { SWITCH_WORKSPACE_PATH, SwitchWorkspacePage } from './pages/SwitchWorkspacePage.tsx';
 import { ListsPage } from './pages/ListsPage.tsx';
 import { ScreeningPage } from './pages/ScreeningPage.tsx';
 import { AgentsPage, AuditLogPage } from './pages/WorkspacePages.tsx';
@@ -55,16 +58,28 @@ function ProtectedApp() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [noWorkspace, setNoWorkspace] = useState(false);
   const [caseCrumbs, setCaseCrumbs] = useState<string[] | null>(null);
+  const [sessionChange, setSessionChange] = useState<SessionChange | null>(null);
+  // Once the browser belongs to someone else, nothing here may go on, whatever is refused next.
+  useEffect(
+    () => onSessionChanged((change) => setSessionChange((now) => (now === 'account' ? now : change))),
+    [],
+  );
 
+  // Read again after a change in Settings. Only a session or a membership that has gone takes the
+  // page away: a refusal because the browser changed hands is the notice's to handle, and a read
+  // that fails for another reason leaves the page, and the change it confirms, as they are.
   const refreshMe = useCallback(async () => {
     try {
-      const data = await apiFetch<MePayload>('/api/security/me');
-      setMe(data);
-    } catch {
-      setMe(null);
-      setNeedsSetup(await instanceNeedsSetup());
-    } finally {
-      setChecked(true);
+      setMe(await apiFetch<MePayload>('/api/security/me'));
+    } catch (e: unknown) {
+      if (!(e instanceof ApiError)) return;
+      if (e.code === 'no_workspace') {
+        setMe(null);
+        setNoWorkspace(true);
+      } else if (e.status === 401) {
+        setMe(null);
+        setNeedsSetup(await instanceNeedsSetup());
+      }
     }
   }, []);
 
@@ -72,7 +87,12 @@ function ProtectedApp() {
     let active = true;
     apiFetch<MePayload>('/api/security/me')
       .then((data) => {
-        if (active) setMe(data);
+        if (!active) return;
+        // Every later request names this workspace and account, for as long as the console shows them.
+        showConsole(
+          data.tenant && data.user.id ? { workspace: data.tenant.id, account: data.user.id } : null,
+        );
+        setMe(data);
       })
       .catch(async (e: unknown) => {
         if (!active) return;
@@ -89,6 +109,7 @@ function ProtectedApp() {
       });
     return () => {
       active = false;
+      showConsole(null);
     };
   }, []);
 
@@ -110,7 +131,7 @@ function ProtectedApp() {
   }
 
   return (
-    <AppShell me={me} crumbs={crumbs} onWorkspaceSwitched={refreshMe}>
+    <AppShell me={me} crumbs={crumbs}>
       <Routes>
         <Route path="/" element={<Navigate to="/cases" replace />} />
         <Route path="/cases" element={<CasesPage />} />
@@ -131,6 +152,23 @@ function ProtectedApp() {
         <Route path="/settings" element={<SettingsPage me={me} onRefreshMe={refreshMe} />} />
         <Route path="*" element={<Navigate to="/cases" replace />} />
       </Routes>
+      {sessionChange === 'account' ? (
+        <AccountChangedNotice />
+      ) : (
+        sessionChange === 'workspace' &&
+        me.tenant && (
+          <WorkspaceChangedNotice
+            workspace={me.tenant}
+            onContinued={() => {
+              // Never clears the stop for someone else's sign-in, whatever answers first.
+              setSessionChange((now) => (now === 'account' ? now : null));
+              // Reading who is signed in checks the session stayed where the page is: a refusal brings
+              // the notice back, and a read that fails for any other reason leaves the page as it is.
+              void apiFetch<MePayload>('/api/security/me').then(setMe, () => undefined);
+            }}
+          />
+        )
+      )}
     </AppShell>
   );
 }
@@ -144,6 +182,7 @@ function Root() {
       <Route path="/verify/:token" element={<ApplicantFlowPage />} />
       <Route path="/invite/:id" element={<InvitePage />} />
       <Route path="/new-workspace" element={<CreateWorkspacePage />} />
+      <Route path={SWITCH_WORKSPACE_PATH} element={<SwitchWorkspacePage />} />
       <Route path="/*" element={<ProtectedApp key={authKey} />} />
     </Routes>
   );

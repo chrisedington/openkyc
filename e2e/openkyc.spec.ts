@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { askAgainAndWithdraw, reviewPersonCase } from './case-review.ts';
+import { aRefreshForAnotherCaseIsDropped, askAgainAndWithdraw, reviewPersonCase } from './case-review.ts';
 import { contextWithCamera } from './camera.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
@@ -12,6 +12,7 @@ import {
   unsteadyFaceHints,
 } from './announcements.ts';
 import { finishBusinessSteps, stayHereKeepsThePage } from './business-applicant.ts';
+import { ownerConfirmsIdentity } from './step-up.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
@@ -28,6 +29,7 @@ import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { allowApiDeclines } from './policies.ts';
 import { publishKeepsTheEditor } from './publishing.ts';
+import { editorsWaitForSavedVersions } from './saved-versions.ts';
 import { expectRetentionPage } from './retention.ts';
 import { E2E_SETUP_TOKEN } from './settings.ts';
 
@@ -253,7 +255,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const personCase = await reviewPersonCase(page);
 
     // Verify Flows & Questionnaires Builder
-    await page.goto('/flows');
+    await editorsWaitForSavedVersions(page);
     await expect(page.getByTestId('flows-page')).toBeVisible();
     await page.getByTestId('workflow-mode-advanced').click();
     await expect(page.getByTestId('workflow-advanced-graph')).toBeVisible();
@@ -268,12 +270,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await maybeShot(page, '12-questionnaire-builder-desktop.png');
 
     // Settings: step-up, an API key, then webhooks
-    await page.goto('/settings');
-    await expect(page.getByTestId('settings-page')).toBeVisible();
-    await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
-    await page.getByTestId('step-up-confirm-button').click();
-    await expect(page.getByText('Identity confirmed for the next 5 minutes.')).toBeVisible();
-    await maybeShot(page, '13-settings-security-desktop.png');
+    await ownerConfirmsIdentity(page);
     await brandWorkspace(page);
 
     await page.getByTestId('settings-tab-api_keys').click();
@@ -391,6 +388,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('cases-load-more').click();
     await expect(rows).toHaveCount(55);
     await expect(page.getByTestId('cases-load-more')).toHaveCount(0);
+    await aRefreshForAnotherCaseIsDropped(page);
 
     // The high-risk queue holds open cases only: the decided ones need no one.
     await page.goto('/cases?queue=high_risk');

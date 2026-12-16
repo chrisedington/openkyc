@@ -56,9 +56,30 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   // She proves the address with an emailed code, comes back to the invitation, and joins.
   await nina.getByTestId('tab-email-code').click();
   await nina.getByTestId('login-email-input').fill('nina.berg@example.com');
-  const seen = mailCount();
+  // Told to wait on her first request, she still gets the code field, for a code sent earlier.
+  await nina.route(
+    '**/api/auth/email-otp/send-verification-otp',
+    (route) =>
+      route.fulfill({
+        status: 429,
+        json: {
+          code: 'TOO_MANY_CODES',
+          message: 'Too many codes were asked for this address in the last hour.',
+        },
+      }),
+    { times: 1 },
+  );
   await nina.getByTestId('login-otp-submit').click();
-  await nina.getByTestId('login-otp-input').fill(await nextSignInCode(seen));
+  await expect(nina.getByText('Too many codes were asked')).toBeVisible();
+  await expect(nina.getByTestId('login-otp-input')).toBeVisible();
+  const seen = mailCount();
+  await nina.getByTestId('login-otp-resend').click();
+  const code = await nextSignInCode(seen);
+  // Asking again sends the same code, so the first email still works.
+  const resent = mailCount();
+  await nina.getByTestId('login-otp-resend').click();
+  expect(await nextSignInCode(resent)).toBe(code);
+  await nina.getByTestId('login-otp-input').fill(code);
   await nina.getByTestId('login-otp-submit').click();
   await expect(nina).toHaveURL(new RegExp(`${ninaLink}$`));
   // A code sign-up has no name yet, so joining asks for the one teammates will see.
@@ -68,6 +89,26 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   await nina.getByTestId('invite-accept').click();
   await expect(nina).toHaveURL(/\/cases$/);
   await expect(nina.getByTestId('user-avatar-link')).toHaveText('NB');
+  // With no password, her sign-in a moment ago is what confirms her for sensitive changes.
+  await nina.goto('/settings');
+  await expect(nina.getByTestId('step-up-password-input')).toHaveCount(0);
+  await maybeShot(nina, '14g-step-up-without-password-mobile.png');
+  // A sign-in too old to confirm her sends her to sign in again, without ending the one she has.
+  await nina.route('**/api/security/confirm', (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'sign_in_again', message: 'Sign in again to confirm it is you.' }),
+    }),
+  );
+  await nina.getByTestId('step-up-confirm-button').click();
+  await nina.getByTestId('step-up-sign-in-again').click();
+  await expect(nina).toHaveURL(/\/login\?next=%2Fsettings$/);
+  await nina.unroute('**/api/security/confirm');
+  await nina.goto('/settings');
+  await expect(nina.getByTestId('settings-page')).toBeVisible();
+  await nina.getByTestId('step-up-confirm-button').click();
+  await expect(nina.getByTestId('step-up-unlocked')).toBeVisible();
   await expectListsReadOnly(nina, 'EU Consolidated Sanctions (Fixture)');
   await expectProvidersReadOnly(nina);
   await expectPublishingForAdmins(nina);
