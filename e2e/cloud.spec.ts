@@ -199,4 +199,65 @@ test.describe.serial('Cloud sign-up', () => {
     await expect(page.getByTestId('login-email-input')).toHaveCount(0);
     await maybeShot(page, 'login-no-codes.png', { fullPage: false });
   });
+
+  test('a sign-in code for someone with an authenticator app goes on to ask for it', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    // Answered as the server answers someone who has turned the app on.
+    await page.route('**/api/auth/email-otp/send-verification-otp', (route) =>
+      route.fulfill({ json: { success: true } }),
+    );
+    await page.route('**/api/auth/sign-in/email-otp', (route) =>
+      route.fulfill({ json: { twoFactorRedirect: true, twoFactorMethods: ['totp'] } }),
+    );
+    await page.goto('/login');
+    await page.getByTestId('login-email-input').fill('ines.duarte@example.com');
+    await page.getByTestId('login-otp-submit').click();
+    await page.getByTestId('login-otp-input').fill('123456');
+    await page.getByTestId('login-otp-submit').click();
+    await expect(page.getByTestId('totp-code-input')).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByTestId('login-info')).toHaveCount(0);
+    await maybeShot(page, 'login-code-then-authenticator.png', { fullPage: false });
+    // Without the app, one of the recovery codes shown at set-up takes its place.
+    await page.getByTestId('two-factor-use-recovery').click();
+    await expect(page.getByLabel('Recovery code')).toBeVisible();
+    await maybeShot(page, 'login-code-then-recovery.png', { fullPage: false });
+
+    // A code that cannot reach the server says so, and the step can be tried again.
+    let checks = 0;
+    await page.route('**/api/auth/two-factor/verify-backup-code', (route) => {
+      checks += 1;
+      return route.abort('internetdisconnected');
+    });
+    await page.getByTestId('totp-code-input').fill('abcde-fghij');
+    await page.getByTestId('totp-submit-button').click();
+    await expect(page.getByTestId('login-error')).toContainText('could not be checked');
+    await expect(page.getByTestId('totp-submit-button')).toBeEnabled();
+    expect(checks).toBe(1);
+
+    // Nor is it sent when the browser's session cannot be looked up first.
+    await page.route('**/api/auth/get-session**', (route) =>
+      route.fulfill({ status: 503, json: { message: 'Unavailable' } }),
+    );
+    await page.getByTestId('totp-submit-button').click();
+    await expect(page.getByTestId('login-error')).toContainText('could not be checked');
+    expect(checks).toBe(1);
+    await page.unroute('**/api/auth/get-session**');
+
+    // Once another tab has signed the browser in, the code is not sent: it would be checked
+    // against that session instead, and a recovery code spent on it.
+    let lookup = '';
+    await page.route('**/api/auth/get-session**', (route) => {
+      lookup = route.request().url();
+      return route.fulfill({ json: { session: { id: 'ses_other' }, user: { id: 'usr_other' } } });
+    });
+    await page.getByTestId('totp-submit-button').click();
+    await expect(page.getByTestId('login-error')).toContainText('Another tab signed this browser in');
+    expect(checks).toBe(1);
+    // The lookup only reads, so it writes no session cookie over the one another tab set.
+    expect(new URL(lookup).searchParams.get('disableRefresh')).toBe('true');
+    await maybeShot(page, 'login-second-step-already-signed-in.png', { fullPage: false });
+    await context.close();
+  });
 });

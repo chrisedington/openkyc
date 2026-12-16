@@ -54,6 +54,18 @@ function mailErrorCode(error: unknown): string {
   return error instanceof Error ? error.name : 'unknown';
 }
 
+/**
+ * Better Auth asks for the second factor only after a password sign-in. A sign-in code is a first
+ * factor too, so the plugin's own step follows it as well, trusted browsers and all: otherwise anyone
+ * who can read the inbox gets past the authenticator app. The plugin's one after-hook is that step.
+ */
+function askSecondFactorAfterCodes(plugin: ReturnType<typeof twoFactor>): void {
+  for (const hook of plugin.hooks.after) {
+    const afterPassword = hook.matcher.bind(hook);
+    hook.matcher = (context) => afterPassword(context) || context.path === CODE_SIGN_IN_ENDPOINT;
+  }
+}
+
 export function createAuth(db: OpenKycDb, config: ServerConfig) {
   const parsedOrigin = new URL(config.appUrl);
   const hour = 60 * 60 * 1000;
@@ -61,6 +73,12 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
     perClient: createWindowCounter({ max: CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, windowMs: hour }),
     perAddress: createWindowCounter({ max: CODES_PER_ADDRESS_PER_HOUR, windowMs: hour }),
   };
+  const secondFactor = twoFactor({
+    issuer: 'OpenKYC',
+    totpOptions: { digits: 6, period: 30 },
+    backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: 'encrypted' },
+  });
+  askSecondFactorAfterCodes(secondFactor);
 
   return betterAuth({
     appName: 'OpenKYC',
@@ -256,11 +274,7 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
             });
         },
       }),
-      twoFactor({
-        issuer: 'OpenKYC',
-        totpOptions: { digits: 6, period: 30 },
-        backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: 'encrypted' },
-      }),
+      secondFactor,
       passkey({
         rpID: parsedOrigin.hostname,
         rpName: 'OpenKYC',
