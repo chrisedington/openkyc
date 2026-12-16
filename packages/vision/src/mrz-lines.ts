@@ -47,5 +47,5 @@ export function mrzZoneLines<T extends PageLine>(lines: T[]): T[] {
       }
     }
   }
-  return zone.sort((a, b) => a.bbox.y0 - b.bbox.y0);
+  return zone.toSorted((a, b) => a.bbox.y0 - b.bbox.y0);
 }
