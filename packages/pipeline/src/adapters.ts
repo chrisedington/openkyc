@@ -69,11 +69,6 @@ function localSanctions(db: OpenKycDb, tenantId: string): ScreeningAdapter {
   });
 }
 
-function stringSetting(settings: Record<string, unknown>, key: string): string | undefined {
-  const value = settings[key];
-  return typeof value === 'string' && value.trim() ? value : undefined;
-}
-
 /**
  * Resolves a tenant's configured providers from its encrypted settings. No hosted vendor is
  * required: screening falls back to the local sanctions index, and the decision and language
@@ -87,7 +82,6 @@ export async function buildTenantAdapters(
 ): Promise<AgentAdapters> {
   const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
   const rows = await tx.select().from(providerConfigs).where(eq(providerConfigs.tenantId, tenantId));
-  const enabled = rows.filter((r) => r.enabled);
   // Each row's key is read once, so one that cannot be read is logged once.
   const apiKeys = new Map(
     rows.map((r) => [r.id, apiKeyOf(readCredentials(runtime.crypto, dek, tenantId, r))]),
