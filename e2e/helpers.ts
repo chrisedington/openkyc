@@ -78,3 +78,11 @@ export const mailCount = (): number =>
   mailLog()
     .split('\n')
     .filter((l) => l.includes('"mail.log_transport"')).length;
+
+/** The proof of address step, optional in the starter workflow: it says what is read automatically. */
+export async function expectOptionalProofOfAddress(page: Page): Promise<void> {
+  await expect(page.getByTestId('step-poa')).toBeVisible();
+  await expect(page.getByTestId('applicant-next-button')).toHaveText(/Skip for now/);
+  await expect(page.getByTestId('capture-proof_of_address-note')).toContainText('under 5 MB');
+  await maybeShot(page, '10e2-applicant-proof-of-address-mobile.png');
+}

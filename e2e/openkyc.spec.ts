@@ -3,7 +3,7 @@ import { aRefreshForAnotherCaseIsDropped, askAgainAndWithdraw, reviewPersonCase 
 import { contextWithCamera } from './camera.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
-import { agreeToNotice, fixture, maybeShot, signIn } from './helpers.ts';
+import { agreeToNotice, expectOptionalProofOfAddress, fixture, maybeShot, signIn } from './helpers.ts';
 import {
   announcer,
   expectAnnouncerReady,
@@ -226,11 +226,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await nextStep(mobilePage, 'proof of address');
     await expect(announcer(mobilePage)).toHaveText('');
 
-    // Proof of address is optional in the starter workflow.
-    await expect(mobilePage.getByTestId('step-poa')).toBeVisible();
-    await expect(mobilePage.getByTestId('applicant-next-button')).toHaveText(/Skip for now/);
-    await expect(mobilePage.getByTestId('capture-proof_of_address-note')).toContainText('under 5 MB');
-    await maybeShot(mobilePage, '10e2-applicant-proof-of-address-mobile.png');
+    await expectOptionalProofOfAddress(mobilePage);
     await nextStep(mobilePage, 'questionnaire');
 
     // Conditional questions: 'crypto' reveals its details, a public role (a second reviewer's case) its role.
