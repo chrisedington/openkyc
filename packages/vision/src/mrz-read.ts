@@ -8,6 +8,8 @@ import { MODEL_REGISTRY, modelsDir, verifiedModel } from './models-registry.ts';
 const WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
 /** Tilts tried in turn: a phone photo of a page is rarely level. */
 const ANGLES = [0, -5, 5, -10, 10];
+/** Then the page turned a quarter each way, as a passport lying sideways in an upright photo is. */
+const QUARTER_TURNS = [90, 270];
 
 let workerPromise: Promise<Worker> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
@@ -48,11 +50,22 @@ export function readMrz(image: NormalisedImage): Promise<MrzRead | null> {
   return serialised(async () => {
     const ocr = await worker();
     const base = sharp(image).rotate().greyscale().normalise();
-    for (const angle of ANGLES) {
-      const page = await base
-        .clone()
-        .rotate(angle, { background: '#888' })
-        .toBuffer({ resolveWithObject: true });
+    // Sharp applies one rotation per pipeline, so a quarter turn is made before the rest.
+    const pages = [
+      ...ANGLES.map(
+        (angle) => () =>
+          base.clone().rotate(angle, { background: '#888' }).toBuffer({ resolveWithObject: true }),
+      ),
+      ...QUARTER_TURNS.map(
+        (turn) => async () =>
+          sharp(await sharp(image).rotate(turn).toBuffer())
+            .greyscale()
+            .normalise()
+            .toBuffer({ resolveWithObject: true }),
+      ),
+    ];
+    for (const render of pages) {
+      const page = await render();
       await ocr.setParameters({ tessedit_char_whitelist: WHITELIST, tessedit_pageseg_mode: PSM.AUTO });
       const first = await ocr.recognize(page.data, {}, { blocks: true });
       const lines: Line[] = (first.data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines));

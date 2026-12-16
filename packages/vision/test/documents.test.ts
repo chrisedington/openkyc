@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
+import sharp from 'sharp';
 import { ICAO_SPECIMEN_MRZ_TD3, parseZaIdNumber, validateMrz } from '@openkyc/core';
 import {
   decodeRgb,
@@ -31,6 +32,12 @@ describe('reading documents', () => {
     expect(mrz.checkDigitsValid).toBe(true);
     expect(mrz.lastName).toBe('ERIKSSON');
   }, 30_000);
+
+  it('reads the MRZ of a specimen passport lying sideways in an upright photo', async () => {
+    const sideways = await sharp(fixture('specimen-passport-photo')).rotate(90).toBuffer();
+    const read = await readMrz((await normaliseUpload(sideways)).jpeg);
+    expect(read?.lines).toEqual([...ICAO_SPECIMEN_MRZ_TD3]);
+  }, 60_000);
 
   it('finds no MRZ on a photo of a face', async () => {
     expect(await readMrz(await upload('person-a-selfie-front'))).toBeNull();
