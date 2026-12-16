@@ -117,6 +117,8 @@ export interface CaseInvestigationOutput {
   checks: CheckResult[];
   ownershipNodes: OwnershipNode[];
   screeningMatches: ScreeningMatchRecord[];
+  /** The names this run screened, whatever it found. A name it could not screen is not one. */
+  screenedNames: string[];
   deviceIpReport: DeviceIpSnapshot | null;
   recommendation: AgentRecommendation;
   rejectedClaimCount: number;

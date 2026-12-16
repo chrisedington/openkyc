@@ -31,10 +31,17 @@ export async function runScreeningAndMediaSpecialist(
   adapters: AgentAdapters,
   ledger: EvidenceLedger,
   runMedia: boolean,
-): Promise<{ checks: CheckResult[]; claims: RecommendationClaim[]; matches: ScreeningMatchRecord[] }> {
+): Promise<{
+  checks: CheckResult[];
+  claims: RecommendationClaim[];
+  matches: ScreeningMatchRecord[];
+  /** The names screening ran for, whatever it found: not one it could not reach the list for. */
+  screenedNames: string[];
+}> {
   const checks: CheckResult[] = [];
   const claims: RecommendationClaim[] = [];
   const matches: ScreeningMatchRecord[] = [];
+  const screenedNames: string[] = [];
   const seenNames = new Set<string>();
   const uniqueTargets = targets.filter((t) => {
     const key = `${t.kind}:${t.name.toLowerCase()}`;
@@ -132,6 +139,7 @@ export async function runScreeningAndMediaSpecialist(
         });
       }
     }
+    screenedNames.push(...uniqueTargets.filter((t) => !failedNames.includes(t.name)).map((t) => t.name));
 
     checks.push({
       id: `chk_sanc_${randomUUID().slice(0, 8)}`,
@@ -216,7 +224,7 @@ export async function runScreeningAndMediaSpecialist(
     }
   }
 
-  return { checks, claims, matches };
+  return { checks, claims, matches, screenedNames };
 }
 
 /** The workflow asked for adverse media and it did not run: a person must see that. */

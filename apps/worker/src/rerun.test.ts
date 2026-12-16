@@ -251,6 +251,9 @@ describe('running the checks again', () => {
       );
     const older = await queue();
     const newer = await queue();
+    // The older job neither writes readings nor saves results; the newer one does both.
+    expect(await rereadIdentityPhotos(deps, tenantId, caseId, undefined, older)).toEqual({ reread: 0 });
+    expect(await rereadIdentityPhotos(deps, tenantId, caseId, undefined, newer)).toEqual({ reread: 1 });
     expect(await investigateCase(deps, tenantId, caseId, { jobId: older })).toEqual({
       status: 'skipped',
       reason: 'superseded',
@@ -387,6 +390,18 @@ describe('a second run of the investigation', () => {
     screeningDown = true;
     expect(await persist()).toEqual({ open: 2, confirmed: 1 });
     expect(await matches()).toHaveLength(4);
+
+    // Nor does a run that did not screen this name at all, as when a registry did not return a
+    // director this time: only the names a run screened have their open hits replaced.
+    screeningDown = false;
+    const elsewhere = { ...(await investigate()), screeningMatches: [], screenedNames: ['Lars Eriksson'] };
+    const keptOpen = await inTenant(async (tx) => {
+      const dek = await getOrCreateTenantDek(tx, runtime.crypto, tenantId);
+      return persistInvestigation(tx, { tenantId, caseId, tags: [] }, elsewhere, (value) =>
+        runtime.crypto.encryptJson(dek, tenantId, value),
+      );
+    });
+    expect(keptOpen).toEqual({ open: 2, confirmed: 1 });
 
     const runs = await inTenant((tx) =>
       tx.select({ id: agentRuns.id }).from(agentRuns).where(eq(agentRuns.caseId, caseId)),

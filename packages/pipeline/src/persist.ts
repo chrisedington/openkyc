@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { CaseInvestigationOutput } from '@openkyc/agents';
-import { isOpenScreeningStatus, screeningFinished } from '@openkyc/core';
+import { isOpenScreeningStatus } from '@openkyc/core';
 import {
   agentRuns,
   agentTraces,
@@ -69,7 +69,7 @@ export interface PersistedMatches {
 /**
  * Writes an investigation's findings for a case, replacing the checks and ownership of earlier runs.
  * What checks found and what evidence says about the person are sealed before they are stored.
- * Screening matches nobody has reviewed are replaced too, once this run has screened every name;
+ * Screening matches nobody has reviewed are replaced too, for each name this run screened;
  * one a person confirmed, dismissed or escalated stays, and is not added again when this run finds
  * the same hit unchanged. Each run's evidence names the
  * run, so a page can show the latest run's sources and keep the earlier ones on record.
@@ -149,10 +149,19 @@ export async function persistInvestigation(
   }
 
   const ofCase = and(eq(screeningMatches.caseId, caseId), eq(screeningMatches.tenantId, tenantId));
-  // Matches nobody reviewed are replaced only when this run screened every name. A run whose list
-  // was not ready, or whose provider failed, found nothing, and must not clear what the last one found.
-  if (screeningFinished(output.checks)) {
-    await tx.delete(screeningMatches).where(and(ofCase, eq(screeningMatches.status, 'pending')));
+  // Matches nobody reviewed are replaced for the names this run screened, and only those. A name
+  // it could not screen, or did not find this time (a director the registry did not return), keeps
+  // what the last run found for it.
+  if (output.screenedNames.length > 0) {
+    await tx
+      .delete(screeningMatches)
+      .where(
+        and(
+          ofCase,
+          eq(screeningMatches.status, 'pending'),
+          inArray(screeningMatches.subjectName, output.screenedNames),
+        ),
+      );
   }
   const kept = await tx
     .select({

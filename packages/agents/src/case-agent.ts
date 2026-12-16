@@ -291,6 +291,7 @@ export async function runCaseInvestigation(
     checks: allChecks,
     ownershipNodes: regRes.ownershipNodes,
     screeningMatches: screenRes.matches,
+    screenedNames: screenRes.screenedNames,
     deviceIpReport,
     recommendation: validated.recommendation,
     rejectedClaimCount: validated.rejectedClaims.length,
