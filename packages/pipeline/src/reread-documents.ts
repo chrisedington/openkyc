@@ -5,6 +5,7 @@ import {
   cases,
   evidence,
   getOrCreateTenantDek,
+  investigationSuperseded,
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
@@ -28,6 +29,8 @@ export async function rereadIdentityPhotos(
   tenantId: string,
   caseId: string,
   read: ReadPhoto = readIdentityDocument,
+  /** The job running this, when a worker does: a run a newer request superseded writes nothing. */
+  jobId?: string,
 ): Promise<{ reread: number }> {
   const { runtime, storage } = deps;
   const loaded = await withTenant(runtime.db, tenantId, async (tx) => {
@@ -87,6 +90,7 @@ export async function rereadIdentityPhotos(
       .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)))
       .for('update');
     if (locked?.state !== 'investigating') return { reread: 0 };
+    if (jobId && (await investigationSuperseded(tx, tenantId, caseId, jobId))) return { reread: 0 };
     // Only while the file is still there: retention or an erasure may have removed it, and its
     // details with it, since it was read.
     const written: string[] = [];

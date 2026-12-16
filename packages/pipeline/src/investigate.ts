@@ -39,7 +39,9 @@ export async function runInvestigation(
   caseId: string,
   options: RunRequest = {},
 ): Promise<InvestigationOutcome & { photosReread?: number }> {
-  const reread = options.rerun ? await rereadIdentityPhotos(deps, tenantId, caseId) : undefined;
+  const reread = options.rerun
+    ? await rereadIdentityPhotos(deps, tenantId, caseId, undefined, options.jobId)
+    : undefined;
   const outcome = await investigateCase(deps, tenantId, caseId, options);
   return reread ? { ...outcome, photosReread: reread.reread } : outcome;
 }
@@ -86,7 +88,7 @@ export async function investigateCase(
       .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)))
       .for('update');
     if (locked?.state !== 'investigating') return { status: 'skipped', reason: 'not_investigating' } as const;
-    if (run.jobId && (await investigationSuperseded(tx, caseId, run.jobId))) {
+    if (run.jobId && (await investigationSuperseded(tx, tenantId, caseId, run.jobId))) {
       return { status: 'skipped', reason: 'superseded' } as const;
     }
 

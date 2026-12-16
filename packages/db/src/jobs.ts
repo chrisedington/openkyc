@@ -66,17 +66,26 @@ export async function enqueueJob(dbOrTx: OpenKycDb | TenantTx, input: EnqueueJob
  * started first, such as one still going when its case timed out, must not save its results over
  * the newer run's (decision 0041).
  */
-export async function investigationSuperseded(tx: TenantTx, caseId: string, jobId: string): Promise<boolean> {
+export async function investigationSuperseded(
+  tx: TenantTx,
+  tenantId: string,
+  caseId: string,
+  jobId: string,
+): Promise<boolean> {
   // Compared in the database: a time read back into JavaScript loses its microseconds.
   const [newer] = await tx
     .select({ id: jobs.id })
     .from(jobs)
     .where(
       and(
+        eq(jobs.tenantId, tenantId),
         eq(jobs.caseId, caseId),
         eq(jobs.type, 'case.investigate'),
         ne(jobs.id, jobId),
-        gt(jobs.createdAt, sql`(select ${jobs.createdAt} from ${jobs} where ${jobs.id} = ${jobId})`),
+        gt(
+          jobs.createdAt,
+          sql`(select ${jobs.createdAt} from ${jobs} where ${jobs.id} = ${jobId} and ${jobs.tenantId} = ${tenantId})`,
+        ),
       ),
     )
     .limit(1);
