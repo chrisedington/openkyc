@@ -49,13 +49,16 @@ describe('reads refused because another tab moved the session', () => {
     const { fetch } = fakeFetch([refused, refused]);
     vi.stubGlobal('fetch', fetch);
     api.showWorkspace('ws_labs');
+    // Neither is held, but each refusal has the console wait for the person's choice all the same.
     await expect(api.apiFetch('/api/v1/workflows', { method: 'POST', body: '{}' })).rejects.toMatchObject({
       code: WORKSPACE_CHANGED,
     });
+    expect(api.choosingWorkspace()).toBe(true);
+    api.workspaceRestored();
+    expect(api.choosingWorkspace()).toBe(false);
     await expect(api.apiFetch('/api/v1/cases/c_1/export', { action: true })).rejects.toMatchObject({
       code: WORKSPACE_CHANGED,
     });
-    // Neither is held, but the console waits for the person's choice all the same.
     expect(api.choosingWorkspace()).toBe(true);
     api.workspaceRestored();
     expect(api.choosingWorkspace()).toBe(false);
