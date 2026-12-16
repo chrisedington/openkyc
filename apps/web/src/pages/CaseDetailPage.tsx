@@ -18,6 +18,7 @@ import { Section, SectionNav, type SectionLink } from '../components/case/Sectio
 import { SummarySection } from '../components/case/SummarySection.tsx';
 import { isClosed, type CaseDetailPayload } from '../components/case/types.ts';
 import { ApiError, apiFetch } from '../lib/api.ts';
+import { usePolling } from '../lib/use-live-refresh.ts';
 
 type Load =
   | { state: 'loading' }
@@ -121,12 +122,8 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
     if (data) onCrumbs?.(['Cases', data.case.referenceCode]);
   }, [data, onCrumbs]);
 
-  useEffect(() => {
-    const every = caseState ? POLL_MS[caseState] : undefined;
-    if (!every) return;
-    const timer = window.setInterval(() => void reload(), every);
-    return () => window.clearInterval(timer);
-  }, [caseState, reload]);
+  const poll = useCallback(() => void reload(), [reload]);
+  usePolling(poll, caseState ? POLL_MS[caseState] : undefined);
 
   // Once the header's buttons scroll away, a smaller copy follows the reader.
   useEffect(() => {

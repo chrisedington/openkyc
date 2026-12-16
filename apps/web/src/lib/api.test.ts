@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCOUNT_CHANGED, ACCOUNT_HEADER, WORKSPACE_CHANGED, WORKSPACE_HEADER } from '@openkyc/core/browser';
 
 type Api = typeof import('./api.ts');
+type Live = typeof import('./use-live-refresh.ts');
 
 const refused = () =>
   new Response(JSON.stringify({ error: WORKSPACE_CHANGED, message: 'Moved.' }), { status: 409 });
@@ -25,10 +26,12 @@ function fakeFetch(answers: Array<() => Response | Promise<Response>>) {
 
 describe('reads refused because another tab moved the session', () => {
   let api: Api;
+  let live: Live;
 
   beforeEach(async () => {
     vi.resetModules();
     api = await import('./api.ts');
+    live = await import('./use-live-refresh.ts');
   });
 
   afterEach(() => {
@@ -150,6 +153,28 @@ describe('reads refused because another tab moved the session', () => {
 
     api.workspaceRestored(api.currentHold());
     await expect(second).resolves.toEqual({ ok: true });
+  });
+
+  it('are not queued by background polls while the person chooses', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', fakeFetch([refused]).fetch);
+      api.showConsole({ workspace: 'ws_labs', account: 'u_amara' });
+      await expect(api.apiFetch('/api/v1/workflows', { method: 'POST', body: '{}' })).rejects.toMatchObject({
+        code: WORKSPACE_CHANGED,
+      });
+      const poll = vi.fn();
+      const stop = live.startPolling(poll, 1_000);
+      vi.advanceTimersByTime(5_000);
+      expect(poll).not.toHaveBeenCalled();
+
+      api.workspaceRestored(api.currentHold());
+      vi.advanceTimersByTime(1_000);
+      expect(poll).toHaveBeenCalledTimes(1);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('are dropped when the view that asked has closed', async () => {
