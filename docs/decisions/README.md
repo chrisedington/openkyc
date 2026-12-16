@@ -60,3 +60,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0032](0032-every-decline-names-a-reason.md) | Every decline names a reason the business can pass on | Accepted |
 | [0033](0033-cloud-sign-up.md) | In cloud mode, people sign up and create their own workspaces | Accepted |
 | [0034](0034-api-writes-only-from-trusted-pages.md) | API writes are accepted only from the console's own pages | Accepted |
+| [0035](0035-console-names-its-workspace.md) | The console names the workspace it shows on every request | Accepted |
