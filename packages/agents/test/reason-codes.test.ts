@@ -405,6 +405,29 @@ describe('questionnaire and device reason codes', () => {
     expect(codesOf(output.checks, 'device_ip')).toEqual(['AUTOMATED_BROWSER']);
   });
 
+  it('codes a connection far from the country that issued the passport', async () => {
+    // The specimen's zone with South Africa as the issuing state; no check digit covers it.
+    const southAfricanPage: DocumentReading = {
+      ...SPECIMEN_PAGE,
+      mrzLines: ICAO_SPECIMEN_MRZ_TD3.map((line) => line.replaceAll('UTO', 'ZAF')),
+    };
+    const output = await runCaseInvestigation(
+      personCase({
+        documents: [{ id: 'doc', kind: 'id_document', filename: 'doc.jpg', reading: southAfricanPage }],
+        deviceIpInput: {
+          ipAddress: '203.0.113.9',
+          userAgent:
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+          placed: { countryCode: 'GB', latitude: 51.5, longitude: -0.12, locationStatus: 'found' },
+        },
+      }),
+      adapters(),
+    );
+    const device = output.checks.find((c) => c.kind === 'device_ip');
+    expect(device?.status).toBe('review');
+    expect(codesOf(output.checks, 'device_ip')).toEqual(['IP_FAR_FROM_DOCUMENT_COUNTRY']);
+  });
+
   it('codes questionnaire answers that trigger a rule', async () => {
     const output = await runCaseInvestigation(
       personCase({

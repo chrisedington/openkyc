@@ -145,9 +145,6 @@ export function haversineDistanceKm(
 
 type Point = { lat: number; lon: number };
 
-// A document's zone names its country in alpha-3, which is deliberately not matched here: a
-// document from another country than the connection would raise a finding on every case of a
-// person living abroad, and whether it should is not yet decided.
 const COUNTRIES: Record<string, Point> = {
   GB: { lat: 54.0, lon: -2.0 },
   US: { lat: 39.8, lon: -98.5 },
@@ -164,11 +161,30 @@ const COUNTRIES: Record<string, Point> = {
   CH: { lat: 46.8, lon: 8.2 },
 };
 
-/** The alpha-2 code for a listed country, written as alpha-2 or the common UK. */
+/** A document's zone names its country in alpha-3, and Germany as D. */
+const ALPHA3: Record<string, string> = {
+  GBR: 'GB',
+  USA: 'US',
+  NLD: 'NL',
+  DEU: 'DE',
+  D: 'DE',
+  FRA: 'FR',
+  ESP: 'ES',
+  IRL: 'IE',
+  CAN: 'CA',
+  AUS: 'AU',
+  SGP: 'SG',
+  ZAF: 'ZA',
+  NGA: 'NG',
+  CHE: 'CH',
+};
+
+/** The alpha-2 code for a listed country, written as alpha-2, alpha-3, D or the common UK. */
 function listedCountry(code: string | undefined): string | null {
   if (!code) return null;
   const upper = code.toUpperCase() === 'UK' ? 'GB' : code.toUpperCase();
-  return upper in COUNTRIES ? upper : null;
+  if (upper in COUNTRIES) return upper;
+  return ALPHA3[upper] ?? null;
 }
 
 /**
