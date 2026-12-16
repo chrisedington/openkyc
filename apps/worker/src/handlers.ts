@@ -27,7 +27,7 @@ export async function handleJob(deps: WorkerDeps, job: ClaimedJob): Promise<void
     case 'case.investigate': {
       if (!job.tenantId || !job.caseId) return;
       const outcome = await runInvestigation(deps, job.tenantId, job.caseId, {
-        rereadDocuments: job.payload['rereadDocuments'] === true,
+        rerun: job.payload['rerun'] === true,
       });
       console.info(
         JSON.stringify({

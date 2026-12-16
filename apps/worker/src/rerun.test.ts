@@ -175,7 +175,7 @@ describe('running the checks again', () => {
         .from(jobs)
         .where(and(eq(jobs.caseId, caseId), eq(jobs.type, 'case.investigate'), eq(jobs.status, 'queued'))),
     );
-    expect(queued?.payload).toEqual({ caseId, rereadDocuments: true });
+    expect(queued?.payload).toEqual({ caseId, rerun: true });
 
     await investigateJob(caseId, queued?.payload ?? {});
     expect((await idCheck())?.detail).toMatch(/specimen/i);
@@ -208,7 +208,7 @@ describe('running the checks again', () => {
         .set({ storageKey: `${tenantId}/gone.enc` })
         .where(eq(evidence.id, photoId)),
     );
-    await investigateJob(caseId, { caseId, rereadDocuments: true });
+    await investigateJob(caseId, { caseId, rerun: true });
     const actions = await inTenant((tx) =>
       tx.select({ action: auditEvents.action }).from(auditEvents).where(eq(auditEvents.caseId, caseId)),
     );
@@ -219,6 +219,7 @@ describe('running the checks again', () => {
 describe('a second run of the investigation', () => {
   it('replaces matches nobody reviewed, keeps those a person did, and names each run’s sources', async () => {
     const { caseId } = await submittedCase({ side: 'front', qualityProblems: [] });
+    let listedBirthYear: number | undefined;
     // Each run is a fresh investigation, with its own sources and matches.
     const investigate = () =>
       runCaseInvestigation(
@@ -242,6 +243,7 @@ describe('a second run of the investigation', () => {
               primaryName,
               aliases: [],
               programs: ['TEST'],
+              ...(listedBirthYear ? { birthYear: listedBirthYear } : {}),
             })),
           ),
           media: null,
@@ -291,6 +293,16 @@ describe('a second run of the investigation', () => {
     await review('Anna Maria Eriksson', 'confirmed_match');
     expect(await persist()).toEqual({ open: 0, confirmed: 1 });
     expect(await matches()).toHaveLength(2);
+
+    // A hit whose list entry has changed since it was reviewed is a new hit for a person to review.
+    listedBirthYear = 1974;
+    expect(await persist()).toEqual({ open: 2, confirmed: 1 });
+    expect((await matches()).map((m) => `${m.name}: ${m.status}`).toSorted()).toEqual([
+      'Anna Maria Erikson: false_positive',
+      'Anna Maria Erikson: pending',
+      'Anna Maria Eriksson: confirmed_match',
+      'Anna Maria Eriksson: pending',
+    ]);
 
     const runs = await inTenant((tx) =>
       tx.select({ id: agentRuns.id }).from(agentRuns).where(eq(agentRuns.caseId, caseId)),

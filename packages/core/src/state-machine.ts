@@ -88,14 +88,18 @@ export function transition(
             message: 'Only the worker may complete an investigation.',
           };
         }
-        const autoApprove = canAutoApprove(
-          current.policy,
-          event.riskLevel,
-          event.allChecksPassed,
-          event.possibleMatchCount,
-          event.confirmedSanctionsCount,
-          event.reviewReasons,
-        );
+        // A run of the checks again goes back to a person: what reviewers judged on the case, such
+        // as dismissed matches, must not turn into an approval nobody recorded.
+        const autoApprove =
+          !event.rerun &&
+          canAutoApprove(
+            current.policy,
+            event.riskLevel,
+            event.allChecksPassed,
+            event.possibleMatchCount,
+            event.confirmedSanctionsCount,
+            event.reviewReasons,
+          );
         const nextState: CaseState = autoApprove ? 'approved' : 'ready_for_review';
         return makeSuccess(current, nextState, event, actor, now, {
           reason: autoApprove
@@ -106,6 +110,7 @@ export function transition(
             allChecksPassed: event.allChecksPassed,
             possibleMatchCount: event.possibleMatchCount,
             autoApproved: autoApprove,
+            ...(event.rerun ? { rerun: true } : {}),
             ...(event.reviewReasons.length > 0 ? { reviewReasons: [...event.reviewReasons] } : {}),
           },
         });
@@ -149,7 +154,7 @@ export function transition(
         }
         return makeSuccess(current, 'investigating', event, actor, now, {
           incomplete: false,
-          rereadDocuments: true,
+          rerun: true,
           reason: event.reason?.trim() || undefined,
         });
       }

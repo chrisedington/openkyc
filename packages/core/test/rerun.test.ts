@@ -33,7 +33,7 @@ describe('running the checks again', () => {
       type: 'enqueue_job',
       jobType: 'case.investigate',
       caseId: 'case-rerun',
-      rereadDocuments: true,
+      rerun: true,
     });
     expect(result.effects).toContainEqual({ type: 'cancel_timers', state: 'ready_for_review' });
     expect(
@@ -48,6 +48,40 @@ describe('running the checks again', () => {
         type: 'append_audit',
         action: 'case.rerun_requested',
         actorUserId: 'u-admin',
+      }),
+    );
+  });
+
+  it('always ends with a person, even when the policy would approve the case on its own', () => {
+    const approving = {
+      ...DEFAULT_KYC_POLICY,
+      autoApprove: { ...DEFAULT_KYC_POLICY.autoApprove, enabled: true, maxRiskLevel: 'medium' as const },
+    };
+    const completed = (rerun: boolean) =>
+      transition(
+        snapshot('investigating', { policy: approving }),
+        {
+          type: 'investigation_completed',
+          allChecksPassed: true,
+          riskLevel: 'low',
+          possibleMatchCount: 0,
+          confirmedSanctionsCount: 0,
+          reviewReasons: [],
+          rerun,
+        },
+        { kind: 'worker' },
+        now,
+      );
+    // A fresh submission that passes everything is approved under this policy.
+    expect(completed(false).ok && completed(false).state).toBe('approved');
+    // A run of the checks again returns to the queue: what reviewers judged, such as a dismissed
+    // match, never becomes an approval nobody recorded.
+    const rerun = completed(true);
+    expect(rerun.ok && rerun.state).toBe('ready_for_review');
+    expect(rerun.ok && rerun.effects).toContainEqual(
+      expect.objectContaining({
+        type: 'append_audit',
+        metadata: expect.objectContaining({ autoApproved: false, rerun: true }),
       }),
     );
   });

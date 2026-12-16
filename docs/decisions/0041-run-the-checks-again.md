@@ -14,13 +14,14 @@ The lifecycle had no way back from `ready_for_review` to `investigating`. A seco
 - **A new event, `rerun_requested`, moves a case from `ready_for_review` to `investigating`.** It goes through the transition function like every other move. The usual effects apply: timers, the job, the audit entry, and a `case.status_changed` webhook with `trigger: "rerun_requested"`.
   - Only an owner or admin may send it. It applies only to a case waiting in the queue, never one a reviewer holds or one already decided. A reason is optional and kept on the audit entry.
   - It is refused while any applicant file the checks read has been removed by retention or an erasure. A run without the files would replace what was read with "nothing was sent".
-- **The identity photos are read afresh first.** The job carries `rereadDocuments`, so a retried job reads again too.
+- **A run of the checks again always ends with a person.** It returns the case to the queue whatever it finds, even where the policy would approve a fresh submission on its own. Otherwise what reviewers judged on the case, such as dismissing a match, could turn into an approval nobody recorded.
+- **The identity photos are read afresh first.** The job carries `rerun`, so a retried job reads again too and still ends with a person.
   - The newest photo for each side is read outside any transaction with the current reader.
   - The new readings are written in one short transaction that first confirms the case is still being investigated. Each replacement is recorded as `case.documents_reread`.
   - A photo whose file is gone, or a reading that could not be made because the models are missing, leaves the stored reading as it was.
 - **Every investigation, a re-run or a resubmission, replaces the previous run's findings without losing what a person did.**
   - Checks and the ownership tree are replaced, as before.
-  - Screening matches nobody reviewed are replaced. A match a person confirmed, dismissed or escalated stays, and is not added again when the run finds it.
+  - Screening matches nobody reviewed are replaced. A match a person confirmed, dismissed or escalated stays, and is not added again when the run finds the same hit unchanged. A hit is the same when everything the reviewer judged is: the names, birth years and nationalities on both sides, the list, its category and its programmes. A hit whose list entry has changed since, such as a new birth year or a move from a PEP list to sanctions, is added again for a person to review.
   - The transition counts the matches still open and the ones confirmed, rather than the run's own matches. So a case run again after a reviewer confirmed a match is never approved automatically.
   - Each run's evidence names the run in its metadata (`runId`), and new evidence is numbered on from the case's highest number. The case page shows the latest run's sources and trace; earlier runs' sources stay on record, folded under the latest. Migration 0027 names the run for evidence written before this, matching each run and its evidence by the transaction time both were written at.
 

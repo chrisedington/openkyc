@@ -20,9 +20,45 @@ export type Seal = (value: unknown) => string;
 const sealIfAny = (seal: Seal, value: Record<string, unknown>) =>
   Object.keys(value).length > 0 ? seal(value) : null;
 
-/** A screening match as one run finds it again: the same name against the same list entry. */
-const matchKey = (m: { subjectName: string; listName: string; matchedName: string }) =>
-  [m.subjectName, m.listName, m.matchedName].map((part) => part.trim().toLowerCase()).join('\u0000');
+interface Hit {
+  subjectName: string;
+  subjectBirthYear?: number | null;
+  subjectNationality?: string | null;
+  listName: string;
+  listCategory: string;
+  matchedName: string;
+  matchedBirthYear?: number | null;
+  matchedNationality?: string | null;
+  details?: Record<string, unknown>;
+}
+
+/**
+ * A screening hit as a reviewer judged it: who was screened, against which entry, and all the entry
+ * said. A hit whose entry has changed since, such as a new birth year or a move from a PEP list to
+ * sanctions, is a new hit for a person to review, whatever was decided about the old one.
+ */
+const hitKey = (m: Hit) => {
+  const programs = Array.isArray(m.details?.['programs'])
+    ? m.details['programs'].map(String).toSorted().join(',')
+    : '';
+  return [
+    m.subjectName,
+    m.subjectBirthYear,
+    m.subjectNationality,
+    m.listName,
+    m.listCategory,
+    m.matchedName,
+    m.matchedBirthYear,
+    m.matchedNationality,
+    programs,
+  ]
+    .map((part) =>
+      String(part ?? '')
+        .trim()
+        .toLowerCase(),
+    )
+    .join('\u0000');
+};
 
 /** The case's screening matches once a run is written: those still open, and those confirmed. */
 export interface PersistedMatches {
@@ -34,7 +70,7 @@ export interface PersistedMatches {
  * Writes an investigation's findings for a case, replacing the checks and ownership of earlier runs.
  * What checks found and what evidence says about the person are sealed before they are stored.
  * Screening matches nobody has reviewed are replaced too; one a person confirmed, dismissed or
- * escalated stays, and is not added again when this run finds it. Each run's evidence names the
+ * escalated stays, and is not added again when this run finds the same hit unchanged. Each run's evidence names the
  * run, so a page can show the latest run's sources and keep the earlier ones on record.
  */
 export async function persistInvestigation(
@@ -117,13 +153,19 @@ export async function persistInvestigation(
     .select({
       status: screeningMatches.status,
       subjectName: screeningMatches.subjectName,
+      subjectBirthYear: screeningMatches.subjectBirthYear,
+      subjectNationality: screeningMatches.subjectNationality,
       listName: screeningMatches.listName,
+      listCategory: screeningMatches.listCategory,
       matchedName: screeningMatches.matchedName,
+      matchedBirthYear: screeningMatches.matchedBirthYear,
+      matchedNationality: screeningMatches.matchedNationality,
+      details: screeningMatches.details,
     })
     .from(screeningMatches)
     .where(ofCase);
-  const known = new Set(reviewed.map(matchKey));
-  const fresh = output.screeningMatches.filter((m) => !known.has(matchKey(m)));
+  const known = new Set(reviewed.map(hitKey));
+  const fresh = output.screeningMatches.filter((m) => !known.has(hitKey(m)));
   if (fresh.length > 0) {
     await tx.insert(screeningMatches).values(
       fresh.map((m) => ({

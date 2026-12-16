@@ -21,17 +21,17 @@ export type InvestigationOutcome =
   | { status: 'skipped'; reason: 'not_investigating' };
 
 /**
- * An investigation as its job asks for it, in the worker or inline: a run of the checks again
- * reads the identity photos afresh first (decision 0041).
+ * An investigation as its job asks for it, in the worker or inline. A run of the checks again
+ * reads the identity photos afresh first, and returns the case to a person (decision 0041).
  */
 export async function runInvestigation(
   deps: PipelineDeps,
   tenantId: string,
   caseId: string,
-  options: { rereadDocuments?: boolean } = {},
+  options: { rerun?: boolean } = {},
 ): Promise<InvestigationOutcome & { photosReread?: number }> {
-  const reread = options.rereadDocuments ? await rereadIdentityPhotos(deps, tenantId, caseId) : undefined;
-  const outcome = await investigateCase(deps, tenantId, caseId);
+  const reread = options.rerun ? await rereadIdentityPhotos(deps, tenantId, caseId) : undefined;
+  const outcome = await investigateCase(deps, tenantId, caseId, options);
   return reread ? { ...outcome, photosReread: reread.reread } : outcome;
 }
 
@@ -44,6 +44,7 @@ export async function investigateCase(
   deps: PipelineDeps,
   tenantId: string,
   caseId: string,
+  run: { rerun?: boolean } = {},
 ): Promise<InvestigationOutcome> {
   const { runtime, pipeline: options, storage } = deps;
   const prepared = await withTenant(runtime.db, tenantId, async (tx) => {
@@ -96,6 +97,7 @@ export async function investigateCase(
         possibleMatchCount: matches.open,
         confirmedSanctionsCount: matches.confirmed,
         reviewReasons: output.reviewReasons,
+        ...(run.rerun ? { rerun: true } : {}),
       },
       { kind: 'worker' },
     );

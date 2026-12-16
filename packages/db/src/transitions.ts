@@ -197,7 +197,7 @@ export async function applyCaseTransition(
           caseId,
           idempotencyKey: `investigate:${caseId}:${now.getTime()}`,
           // Carried in the job, so a retried run reads the photos again too.
-          payload: { caseId, ...(effect.rereadDocuments ? { rereadDocuments: true } : {}) },
+          payload: { caseId, ...(effect.rerun ? { rerun: true } : {}) },
         });
         break;
       case 'emit_webhook': {

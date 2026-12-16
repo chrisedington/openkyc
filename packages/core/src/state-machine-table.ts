@@ -13,6 +13,8 @@ export type CaseEvent =
       confirmedSanctionsCount: number;
       /** Why the flow's rules send the case to a person, whatever its checks found. Any one stops automatic approval. */
       reviewReasons: readonly string[];
+      /** A run of the checks again, which always returns the case to a person. */
+      rerun?: boolean;
     }
   | { type: 'investigation_timed_out' }
   | {
@@ -95,8 +97,11 @@ export type TransitionEffect =
       type: 'enqueue_job';
       jobType: 'case.investigate';
       caseId: string;
-      /** Read the identity photos again with the current reader before the checks run. */
-      rereadDocuments?: true;
+      /**
+       * A run of the checks again: the identity photos are read afresh first, and the case returns
+       * to a person whatever the run finds.
+       */
+      rerun?: true;
     }
   | {
       type: 'emit_webhook';

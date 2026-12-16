@@ -50,7 +50,7 @@ export function registerCaseRerunRoutes(
       { runtime, pipeline: config.pipeline, storage: config.storage },
       authCtx.tenantId,
       caseId,
-      { rereadDocuments: true },
+      { rerun: true },
     );
     const [now] = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx
