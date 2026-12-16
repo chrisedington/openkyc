@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   claimNextJob,
   completeJob,
@@ -96,14 +96,17 @@ describe('a job whose worker stopped', () => {
   let runtime: DbRuntime;
   const jobOf = async (id: string) =>
     (await runtime.db.select().from(schema.jobs).where(eq(schema.jobs.id, id)))[0];
-  /** As if the worker last renewed the lease this long ago. */
+  /** As if the worker last renewed the lease this long ago, by the database's clock. */
   const lastRenewed = (id: string, msAgo: number) =>
     runtime.db
       .update(schema.jobs)
-      .set({ lockedAt: new Date(Date.now() - msAgo) })
+      .set({ lockedAt: sql`now() - make_interval(secs => ${msAgo / 1000})` })
       .where(eq(schema.jobs.id, id));
   const dueNow = (id: string) =>
-    runtime.db.update(schema.jobs).set({ runAt: new Date() }).where(eq(schema.jobs.id, id));
+    runtime.db
+      .update(schema.jobs)
+      .set({ runAt: sql`now()` })
+      .where(eq(schema.jobs.id, id));
   const claim = async (workerId: string): Promise<ClaimedJob> => {
     const job = await claimNextJob(runtime.db, workerId);
     if (!job) throw new Error('Nothing to claim.');
@@ -146,6 +149,33 @@ describe('a job whose worker stopped', () => {
     expect((await jobOf(id))?.lockedBy).toBe('worker_new');
     expect(await completeJob(runtime.db, second)).toBe(true);
     expect((await jobOf(id))?.status).toBe('completed');
+  });
+
+  it("keeps time by the database's clock, whatever the server's says", async () => {
+    const real = Date.now();
+    const serverClock = (offsetMs: number) => vi.setSystemTime(real + offsetMs);
+    const hour = 60 * 60_000;
+    vi.useFakeTimers({ toFake: ['Date'], now: real });
+    try {
+      // A server clock ahead of the database would leave a new job waiting until it caught up.
+      serverClock(hour);
+      const id = await enqueueJob(runtime.db, { type: 'webhook.deliver', tenantId: 'ten_a' });
+      const job = await claim('worker_ahead');
+      expect(job.id).toBe(id);
+      // One behind by more than the lease would release a job its worker had just renewed.
+      serverClock(-JOB_LEASE_MS - 60_000);
+      expect(await renewJobLease(runtime.db, job)).toBe(true);
+      expect(await releaseStalledJobs(runtime.db)).toEqual({ requeued: 0, failed: 0 });
+      // One ahead would add its lead to a retry's delay.
+      serverClock(hour);
+      expect(await failJob(runtime.db, job, 'try again')).toBe('queued');
+      const { rows } = await runtime.db.execute(
+        sql`SELECT run_at <= now() + interval '1 minute' AS on_time FROM jobs WHERE id = ${id}`,
+      );
+      expect(rows).toEqual([{ on_time: true }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps a long job its worker is still renewing', async () => {
