@@ -1,9 +1,9 @@
-import { Fingerprint, Laptop, ShieldCheck } from 'lucide-react';
-import QRCode from 'qrcode';
+import { Fingerprint, Laptop } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { hasPassword, type MePayload } from '../components/AppShell.tsx';
 import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
+import { TwoFactorCard } from '../components/settings/TwoFactorCard.tsx';
 import { ApiKeysTab } from '../components/SettingsIntegrationsTabs.tsx';
 import { TeamSettings } from '../components/settings/TeamSettings.tsx';
 import { WebhookSettings } from '../components/settings/WebhookSettings.tsx';
@@ -39,7 +39,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
 
-  // Security / Step-up / 2FA state
+  // Security and step-up state
   const [stepUpOk, setStepUpOk] = useState(me.security.stepUpActive);
   // A change refused for want of confirmation brings the form back, even if the banner still said
   // confirmed (the five minutes ran out), and puts the person on it.
@@ -47,10 +47,6 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
     flushSync(() => setStepUpOk(false));
     focusStepUp();
   };
-  const [totpPassword, setTotpPassword] = useState('');
-  const [totpSetup, setTotpSetup] = useState<{ qr: string; backupCodes: string[]; code: string } | null>(
-    null,
-  );
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -98,29 +94,6 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
     }
   };
 
-  const handleStart2FA = async () => {
-    setErr('');
-    const { data, error } = await authClient.twoFactor.enable({ password: totpPassword });
-    if (error || !data || !('totpURI' in data)) {
-      setErr(error?.message ?? 'Enter your current password to enable 2FA.');
-      return;
-    }
-    const qr = await QRCode.toDataURL(data.totpURI, { width: 180 });
-    setTotpSetup({ qr, backupCodes: data.backupCodes, code: '' });
-    setTotpPassword('');
-  };
-
-  const handleVerify2FA = async () => {
-    if (!totpSetup) return;
-    const { error } = await authClient.twoFactor.verifyTotp({ code: totpSetup.code });
-    if (error) setErr(error.message ?? 'Invalid 6-digit code.');
-    else {
-      setMsg('Two-factor authentication is now enabled.');
-      setTotpSetup(null);
-      onRefreshMe();
-    }
-  };
-
   const handleCreateApiKey = async () => {
     setErr('');
     setCreatedKeySecret('');
@@ -145,7 +118,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
             Workspace & security settings
           </h1>
           <p className="mt-0.5 text-[13px] text-ink-500">
-            Passkeys, TOTP two-factor authentication, active sessions, scoped API keys, and signed webhooks.
+            Passkeys, an authenticator app, active sessions, scoped API keys and signed webhooks.
           </p>
         </div>
         <div className="flex max-w-full overflow-x-auto rounded-xl border border-border bg-white p-0.5 text-[12.5px] [scrollbar-width:none]">
@@ -228,69 +201,20 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
             )}
           </div>
 
-          <div className="surface-card p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-semibold text-ink-950">
-                <ShieldCheck size={16} className="text-brand" /> Authenticator 2FA (TOTP)
-              </span>
-              <StatusChip tone={me.security.twoFactorEnabled ? 'approved' : 'review'} size="xs">
-                {me.security.twoFactorEnabled ? 'Enabled' : 'Off'}
-              </StatusChip>
-            </div>
-
-            {totpSetup ? (
-              <div className="space-y-3">
-                <img
-                  src={totpSetup.qr}
-                  alt="TOTP QR code"
-                  className="size-40 rounded-lg border border-border p-1"
-                />
-                <div className="rounded-lg bg-ink-50 p-3 font-mono text-[11px] text-ink-700">
-                  <p className="font-sans text-[11.5px] font-medium text-ink-900">
-                    Save recovery codes (shown once):
-                  </p>
-                  <p className="mt-1">{totpSetup.backupCodes.join('  ·  ')}</p>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    value={totpSetup.code}
-                    onChange={(e) => setTotpSetup({ ...totpSetup, code: e.target.value })}
-                    placeholder="Enter 6-digit code"
-                    className="flex-1 rounded-lg border border-border px-3 py-1.5 font-mono text-[13px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleVerify2FA}
-                    className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white"
-                  >
-                    Activate
-                  </button>
-                </div>
-              </div>
-            ) : !me.security.twoFactorEnabled ? (
-              <div className="flex gap-2">
-                <input
-                  type="password"
-                  value={totpPassword}
-                  onChange={(e) => setTotpPassword(e.target.value)}
-                  placeholder="Confirm password to set up TOTP"
-                  className="flex-1 rounded-lg border border-border px-3 py-1.5 text-[13px]"
-                />
-                <button
-                  type="button"
-                  onClick={handleStart2FA}
-                  data-testid="enable-2fa-button"
-                  className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white"
-                >
-                  Set up 2FA
-                </button>
-              </div>
-            ) : (
-              <p className="text-[12.5px] text-ink-500">
-                Authenticator app and encrypted single-use recovery codes protect this account.
-              </p>
-            )}
-          </div>
+          <TwoFactorCard
+            enabled={me.security.twoFactorEnabled}
+            hasPassword={hasPassword(me)}
+            usesGoogle={me.security.methods.some((m) => m.providerId === 'google')}
+            stepUpOk={stepUpOk}
+            onStepUpNeeded={needStepUp}
+            onChanged={(message) => {
+              // Turning the app on or off replaces the session, and a confirmation stays with the old one.
+              setStepUpOk(false);
+              setErr('');
+              setMsg(message);
+              onRefreshMe();
+            }}
+          />
 
           <div className="surface-card p-5 lg:col-span-2">
             <div className="flex items-center justify-between">

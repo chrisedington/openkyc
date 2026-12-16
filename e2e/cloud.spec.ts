@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './accessibility.ts';
 import { mailCount, maybeShot, nextSignInCode } from './helpers.ts';
-import { E2E_CLOUD_PORT } from './settings.ts';
+import { E2E_CLOUD_PORT, E2E_SETUP_TOKEN } from './settings.ts';
+import { turnOnTwoFactor } from './two-factor.ts';
 
 // Cloud mode: a person signs up with an emailed code, names a workspace and lands in it. Each
 // workspace is theirs alone; another person who signs up sees only their own.
@@ -231,5 +232,20 @@ test.describe.serial('Cloud sign-up', () => {
     expect(new URL(lookup).searchParams.get('disableRefresh')).toBe('true');
     await maybeShot(page, 'login-second-step-already-signed-in.png', { fullPage: false });
     await context.close();
+  });
+
+  test('the operator claims the server with a password, and protects it with an authenticator app', async ({
+    page,
+    browser,
+  }) => {
+    const operator = { email: 'amara.okafor@example.com', password: 'OperatorPassphrase2026!' };
+    await page.goto(`/setup?token=${E2E_SETUP_TOKEN}`);
+    await page.getByTestId('setup-workspace-input').fill('Okafor Operations');
+    await page.getByTestId('setup-name-input').fill('Amara Okafor');
+    await page.getByTestId('setup-email-input').fill(operator.email);
+    await page.getByTestId('setup-password-input').fill(operator.password);
+    await page.getByTestId('setup-submit-button').click();
+    await expect(page).toHaveURL(/\/cases/);
+    await turnOnTwoFactor(page, browser, operator);
   });
 });

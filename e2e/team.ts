@@ -4,6 +4,7 @@ import { returnAsSecondReviewer } from './case-review.ts';
 import { expectListsReadOnly } from './lists.ts';
 import { expectProvidersReadOnly } from './providers.ts';
 import { expectPublishingForAdmins } from './publishing.ts';
+import { setUpWithoutPassword } from './two-factor.ts';
 
 /** Invites an address from the Team tab and returns the path of the link the console hands over. */
 async function inviteFromTeamTab(page: Page, email: string, role: string): Promise<string> {
@@ -107,8 +108,14 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   await nina.unroute('**/api/security/confirm');
   await nina.goto('/settings');
   await expect(nina.getByTestId('settings-page')).toBeVisible();
+  // Before she confirms, the authenticator card says its changes wait for that.
+  await expect(nina.getByTestId('two-factor-confirm-first')).toBeVisible();
+  await maybeShot(nina, '14h-two-factor-off-mobile.png');
   await nina.getByTestId('step-up-confirm-button').click();
   await expect(nina.getByTestId('step-up-unlocked')).toBeVisible();
+  await expect(nina.getByTestId('two-factor-confirm-first')).toHaveCount(0);
+  // Without a password, she sets up an authenticator app on her confirmation instead.
+  await setUpWithoutPassword(nina);
   await expectListsReadOnly(nina, 'EU Consolidated Sanctions (Fixture)');
   await expectProvidersReadOnly(nina);
   await expectPublishingForAdmins(nina);
