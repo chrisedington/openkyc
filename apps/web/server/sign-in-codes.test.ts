@@ -7,7 +7,7 @@ import { invitations, users, verifications } from '@openkyc/db';
 import { capCodeLifetime, CLIENT_IP_HEADER } from './auth.ts';
 import { codeDelivery, loadServerConfig } from './config.ts';
 import { CODES_PER_ADDRESS_PER_CLIENT_PER_HOUR, CODES_PER_ADDRESS_PER_HOUR } from './signup-policy.ts';
-import { cookieFrom, createTestServer, type TestServer } from './test-harness.ts';
+import { cookieFrom, createTestServer, TEST_MEMBER_PASSWORD, type TestServer } from './test-harness.ts';
 
 function codesTo(t: TestServer, email: string): number {
   const mail = t.server.config.mail;
@@ -62,6 +62,11 @@ async function signInAnswer(t: TestServer, email: string, otp: string): Promise<
     if (error instanceof APIError) return `${error.statusCode} ${error.message}`;
     throw error;
   }
+}
+
+async function signedIn(t: TestServer, cookie: string): Promise<boolean> {
+  const res = await t.server.app.request('/api/auth/get-session', { headers: { cookie } });
+  return ((await res.json()) as { session?: unknown } | null)?.session !== undefined;
 }
 
 const TOO_MANY_BODY = /^Too many codes were asked for this address/;
@@ -317,22 +322,40 @@ describe('sign-in codes on an invite-only server', () => {
         body: JSON.stringify({ email, otp }),
       });
     };
-    const signedIn = async (cookie: string) => {
-      const res = await t.server.app.request('/api/auth/get-session', { headers: { cookie } });
-      return ((await res.json()) as { session?: unknown } | null)?.session !== undefined;
-    };
     const first = await signIn('');
     expect(first.status).toBe(200);
     const held = cookieFrom(first);
 
     // A sign-in that fails leaves the session the browser held as it was.
     expect((await signIn(held, true)).status).toBe(400);
-    expect(await signedIn(held)).toBe(true);
+    expect(await signedIn(t, held)).toBe(true);
 
     const second = await signIn(held);
     expect(second.status).toBe(200);
-    expect(await signedIn(cookieFrom(second))).toBe(true);
-    expect(await signedIn(held)).toBe(false);
+    expect(await signedIn(t, cookieFrom(second))).toBe(true);
+    expect(await signedIn(t, held)).toBe(false);
+  });
+
+  it('leaves no session behind when signing in again stops at the authenticator step', async () => {
+    const { tenantId } = await t.createTenant('Lindqvist Freight');
+    const { cookie: held, userId } = await t.signInMember(tenantId, 'admin');
+    const db = t.testDb.runtime.db;
+    const [member] = await db.select().from(users).where(eq(users.id, userId));
+    // Better Auth asks for an authenticator code from anyone with this flag set.
+    await db.update(users).set({ twoFactorEnabled: true }).where(eq(users.id, userId));
+    const again = await t.server.app.request('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: t.server.config.appUrl, cookie: held },
+      body: JSON.stringify({ email: member?.email, password: TEST_MEMBER_PASSWORD }),
+    });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ twoFactorRedirect: true });
+    // Asking for the code clears the browser's session cookie, so the session it held is ended
+    // too, rather than left valid with nothing holding it. While the browser held one, the code
+    // would be checked against it and the fresh sign-in would never finish.
+    expect(again.headers.getSetCookie().find((c) => c.includes('session_token='))).toMatch(/Max-Age=0/i);
+    expect(await signedIn(t, held)).toBe(false);
+    expect(await signedIn(t, cookieFrom(again))).toBe(false);
   });
 
   it('leaves the stored code untouched when a request is withheld', async () => {
