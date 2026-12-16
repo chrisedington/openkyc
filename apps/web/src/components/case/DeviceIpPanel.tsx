@@ -23,8 +23,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
     {
       label: 'VPN / Proxy / Tor',
       flagged: report.isVpnOrTor,
-      // No source of VPN and Tor addresses is installed: say so rather than report them absent.
-      checked: report.isVpnOrTor,
+      checked: report.isVpnOrTor || report.vpnChecked === true,
       safeText: 'Not detected',
       riskText: 'Detected',
     },

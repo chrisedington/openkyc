@@ -19,6 +19,8 @@ export const DeviceIpSnapshotSchema = z.object({
   isp: z.string().optional(),
   isPrivateIp: z.boolean().default(false),
   isVpnOrTor: z.boolean().default(false),
+  /** Whether any source of VPN, proxy and Tor addresses was asked. When false, isVpnOrTor says nothing. */
+  vpnChecked: z.boolean().optional(),
   isDataCenter: z.boolean().default(false),
   isEmulatorOrHeadless: z.boolean().default(false),
   distanceToDocumentKm: z.number().nullable().default(null),

@@ -90,6 +90,8 @@ describe('placing the applicant’s address', () => {
       locationStatus: 'found',
       locationSource: 'DB-IP Lite 2026-12',
       isDataCenter: false,
+      isVpnOrTor: false,
+      vpnChecked: false,
     });
     expect(report.distanceToDocumentKm).toBeLessThan(1500);
     expect(report.warnings).toEqual([]);

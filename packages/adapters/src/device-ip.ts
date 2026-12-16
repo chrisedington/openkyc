@@ -65,7 +65,9 @@ export class BuiltinDeviceIpAdapter implements DeviceIpAdapter {
       language: input.language,
       ...place,
       isPrivateIp,
+      // DB-IP's free databases say nothing about VPNs, proxies or Tor, and no other source is used.
       isVpnOrTor: false,
+      vpnChecked: false,
       isDataCenter: isDataCentreNetwork(place.isp),
       isEmulatorOrHeadless: ua.isEmulatorOrHeadless,
       distanceToDocumentKm,
