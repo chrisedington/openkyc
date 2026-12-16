@@ -41,6 +41,13 @@ export function SwitchWorkspacePage() {
   useEffect(() => {
     if (blocker.state === 'blocked') blocker.reset();
   }, [blocker]);
+  // useBlocker takes hold only after the render that follows its first effect, so for a moment
+  // after this page first paints, Back would still leave it. Nothing is shown until then: this
+  // effect re-renders in the same batch as useBlocker's, and the router holds Back before the
+  // page appears.
+  const [guarded, setGuarded] = useState(false);
+  // oxlint-disable-next-line react/set-state-in-effect -- the second render is the point: useBlocker gives no other sign that it holds.
+  useEffect(() => setGuarded(true), []);
 
   // A switch that does not settle must not keep the person here. The way on opens the console,
   // which reads the workspace the session is in, so nothing assumes the switch failed or landed.
@@ -80,6 +87,7 @@ export function SwitchWorkspacePage() {
 
   // Reached without a workspace to open, such as by reloading: back to the console.
   if (!target) return <Navigate to="/cases" replace />;
+  if (!guarded) return <div className="min-h-screen bg-ink-50" />;
   return (
     <div
       className="flex min-h-screen flex-col items-center justify-center gap-3 bg-ink-50 px-6 text-center text-[13px] text-ink-500"

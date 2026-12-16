@@ -110,9 +110,15 @@ test.describe.serial('Cloud sign-up', () => {
     // after which the page offers a way on, before the test has looked for the held message.
     await page.clock.pauseAt(Date.now() + 1_000);
     await switchWorkspace(page, 'Duarte Payments');
+    // Back the moment the page appears, before anything else can run: the guard must already hold.
+    await page.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        if (!document.querySelector('[data-testid="switch-workspace"]')) return;
+        observer.disconnect();
+        history.back();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await page.getByTestId('leave-guard-leave').click();
-    await expect(page.getByTestId('switch-workspace')).toBeVisible();
-    await page.evaluate(() => history.back());
     await expect(page.getByTestId('switch-workspace-held')).toBeVisible();
     // A switch that does not settle offers a way on rather than holding the person there.
     await page.clock.fastForward(8_000);
