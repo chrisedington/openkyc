@@ -280,7 +280,6 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('created-api-key-secret')).toBeVisible();
     await expect(page.getByTestId('created-api-key-secret')).toContainText('okyc_live_');
     await revokingAKeyCanAskAgain(page);
-
     await checkWebhooks(page);
 
     await inviteTeammate(page, browser, personCase);
