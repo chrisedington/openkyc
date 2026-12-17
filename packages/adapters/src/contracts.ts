@@ -1,10 +1,17 @@
-import type { DeviceIpPlace, DeviceIpSnapshot } from '@openkyc/core';
+import type {
+  DeviceIpPlace,
+  DeviceIpSnapshot,
+  RecordField,
+  RecordFieldValue,
+  RecordService,
+} from '@openkyc/core';
 
 export type AdapterFamily =
   | 'registry'
   | 'screening'
   | 'media'
   | 'identity'
+  | 'identity_records'
   | 'device_ip'
   | 'decision_model'
   | 'model'
@@ -241,4 +248,41 @@ export interface MailMessage {
 export interface MailAdapter {
   readonly descriptor: AdapterDescriptor;
   send(message: MailMessage): Promise<{ delivered: boolean; transport: string }>;
+}
+
+/** One record check to ask: the provider's check, the details it compares and the person's consent. */
+export interface RecordCheckRequest {
+  service: RecordService;
+  values: Partial<Record<RecordField, RecordFieldValue>>;
+  /** The person was told, before they agreed, that their details are checked against records. */
+  consent: boolean;
+  /** The same key for the same check of the same run, so a retried request is not billed twice. */
+  idempotencyKey: string;
+}
+
+export type RecordFieldMatch = 'full_match' | 'partial_match' | 'no_match';
+
+/**
+ * - `match`, `partial_match`, `no_match`: the record source compared the details.
+ * - `inconclusive`: it answered without saying either way.
+ * - `unavailable`: it did not answer, or refused the key or the account; nothing was compared.
+ * - `refused`: it refused the details as sent, such as a number in the wrong format.
+ */
+export type RecordCheckOutcome =
+  'match' | 'partial_match' | 'no_match' | 'inconclusive' | 'unavailable' | 'refused';
+
+export interface RecordCheckAnswer {
+  serviceId: string;
+  outcome: RecordCheckOutcome;
+  /** How each detail compared, by field name. Never the record's own values. */
+  fields: Partial<Record<string, RecordFieldMatch>>;
+  /** The provider's reference for the request, for its support. */
+  reference?: string;
+  /** Why nothing was compared, for a reviewer: never a value that was sent. */
+  problem?: string;
+}
+
+export interface RecordCheckAdapter {
+  readonly descriptor: AdapterDescriptor;
+  check(request: RecordCheckRequest): Promise<RecordCheckAnswer>;
 }

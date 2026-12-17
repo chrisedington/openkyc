@@ -1,0 +1,11 @@
+{
+  "request_id": "e6f7a8b9-0123-4567-89ab-cdef01234567",
+  "database_validation": {
+    "status": "Approved",
+    "issuing_state": "GBR",
+    "match_type": "no_match",
+    "validations": { "full_name": "no_match", "date_of_birth": "no_match" },
+    "warnings": [{ "risk": "DATABASE_VALIDATION_NO_MATCH", "log_type": "warning" }],
+    "services_used": ["gbr_kingdom_credit_bureau"]
+  }
+}

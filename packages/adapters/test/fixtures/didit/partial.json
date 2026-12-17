@@ -1,0 +1,16 @@
+{
+  "request_id": "d5e6f7a8-9012-3456-789a-bcdef0123456",
+  "database_validation": {
+    "status": "In Review",
+    "issuing_state": "GBR",
+    "match_type": "partial_match",
+    "validations": {
+      "full_name": "full_match",
+      "date_of_birth": "full_match",
+      "address": "partial_match",
+      "postcode": "maybe"
+    },
+    "warnings": [{ "risk": "DATABASE_VALIDATION_PARTIAL_MATCH", "log_type": "warning" }],
+    "services_used": ["gbr_kingdom_credit_bureau"]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "request_id": "f7a8b9c0-1234-5678-9abc-def012345678",
+  "database_validation": {
+    "status": "In Review",
+    "issuing_state": "GBR",
+    "match_type": null,
+    "validations": {},
+    "warnings": [{ "risk": "COULD_NOT_PERFORM_DATABASE_VALIDATION", "log_type": "error" }],
+    "services_used": [],
+    "errors": [
+      {
+        "service_id": "gbr_kingdom_credit_bureau",
+        "code": "empty_provider_response",
+        "message": "No answer",
+        "retryable": true
+      }
+    ]
+  }
+}
