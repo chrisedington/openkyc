@@ -14,7 +14,14 @@ import {
   workflows,
 } from '@openkyc/db';
 import { assertSignUpAllowed, SignUpRefused } from './signup-policy.ts';
-import { cookieFrom, createTestServer, TEST_SETUP_TOKEN, withAuth, type TestServer } from './test-harness.ts';
+import {
+  cookieFrom,
+  createTestServer,
+  TEST_MEMBER_PASSWORD,
+  TEST_SETUP_TOKEN,
+  withAuth,
+  type TestServer,
+} from './test-harness.ts';
 
 const verified = (email: string) => ({ email, emailVerified: true });
 
@@ -447,5 +454,29 @@ describe('First-owner claim, sign-up policy and step-up', () => {
       ),
     );
     expect(unknownEvent.status).toBe(400);
+  });
+
+  it('requires recent confirmation before revoking an API key', async () => {
+    const { tenantId } = await t.createTenant('Key revocation');
+    await t.createApiKey(tenantId, ['cases:read']);
+    const [key] = await t.testDb.runtime.db.select().from(apiKeys).where(eq(apiKeys.tenantId, tenantId));
+    expect(key).toBeDefined();
+    const { cookie } = await t.signInMember(tenantId, 'admin');
+    const revoke = () => t.request(`/api/v1/api-keys/${key!.id}`, withAuth({ cookie }, { method: 'DELETE' }));
+
+    const blocked = await revoke();
+    expect(blocked.status).toBe(403);
+    expect((await blocked.json()) as { error: string }).toMatchObject({ error: 'step_up_required' });
+    const [before] = await t.testDb.runtime.db.select().from(apiKeys).where(eq(apiKeys.id, key!.id));
+    expect(before?.revokedAt).toBeNull();
+
+    const confirmed = await t.request(
+      '/api/security/confirm',
+      withAuth({ cookie }, { method: 'POST', body: { method: 'password', password: TEST_MEMBER_PASSWORD } }),
+    );
+    expect(confirmed.status).toBe(200);
+    expect((await revoke()).status).toBe(200);
+    const [after] = await t.testDb.runtime.db.select().from(apiKeys).where(eq(apiKeys.id, key!.id));
+    expect(after?.revokedAt).not.toBeNull();
   });
 });
