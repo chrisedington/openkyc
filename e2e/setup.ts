@@ -1,10 +1,11 @@
 import { E2E_SETUP_TOKEN } from './settings.ts';
+import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 // The checklist's own function, to show what a production server, with no sample data, would say.
 import { assessReadiness } from '../packages/core/src/readiness.ts';
 import type { ModelPlan } from '../packages/core/src/providers.ts';
 import { expectAccessible } from './accessibility.ts';
-import { maybeShot } from './helpers.ts';
+import { fixture, maybeShot } from './helpers.ts';
 import { importListFromConsole } from './lists.ts';
 
 const CARD = '[data-testid="setup-card"]';
@@ -247,8 +248,51 @@ export async function cloudWorkspaceSetsUpScreening(page: Page): Promise<void> {
     data: { subjectType: 'person', person: { fullName: 'Invented Applicant', nationality: 'UTO' } },
   });
   expect(created.status()).toBe(201);
-  const { id } = (await created.json()) as { id: string };
-  expect((await page.request.post(`/api/v1/cases/${id}/investigate`)).ok()).toBe(true);
+  const { id, applicantToken } = (await created.json()) as { id: string; applicantToken: string };
+  const applicantPath = `/api/applicant/${applicantToken}`;
+  const flow = (await (await page.request.get(applicantPath)).json()) as {
+    consent: { noticeSha256: string };
+  };
+  expect(
+    (
+      await page.request.post(`${applicantPath}/consent`, {
+        data: { noticeSha256: flow.consent.noticeSha256 },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await page.request.post(`${applicantPath}/documents`, {
+        multipart: {
+          slot: 'id_front',
+          file: {
+            name: 'specimen-passport.jpg',
+            mimeType: 'image/jpeg',
+            buffer: readFileSync(fixture('specimen-passport-photo')),
+          },
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  expect(
+    (await page.request.post(`${applicantPath}/liveness`, { data: { camera: 'unavailable' } })).status(),
+  ).toBe(201);
+  expect(
+    (
+      await page.request.post(`${applicantPath}/questionnaire`, {
+        data: {
+          answers: {
+            employment_status: 'employed',
+            source_of_funds: ['salary'],
+            expected_monthly_volume_usd: 1000,
+            is_pep: false,
+            us_tax_person: false,
+          },
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  expect((await page.request.post(`${applicantPath}/submit`, { data: {} })).ok()).toBe(true);
 
   await page.goto(`/cases/${id}`);
   const banner = page.getByTestId('case-not-set-up-sanctions_pep');

@@ -31,6 +31,7 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { actionResponse, refusalResponse } from './action-response.ts';
+import { applicantProgress, missingSteps } from './applicant-progress.ts';
 import { listedEvidence, openChecks } from './case-records.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { investigateCase } from '@openkyc/pipeline';
@@ -265,16 +266,39 @@ export function registerCaseActionRoutes(
     async (c) => {
       const authCtx = c.get('auth');
       const caseId = c.req.param('id');
-      const trans = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
-        applyCaseTransition(
-          tx,
-          authCtx.tenantId,
-          caseId,
-          { type: 'applicant_submitted', requiredInputsPresent: true },
-          // Submitting on the applicant's behalf is an API action; a person doing it is still named.
-          { kind: 'api', userId: userIdOf(authCtx) ?? undefined },
-        ),
-      );
+      const result = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+        const [caseRow] = await tx
+          .select()
+          .from(cases)
+          .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
+          .for('update');
+        if (!caseRow) {
+          return {
+            transition: { ok: false as const, code: 'not_found' as const, message: 'Case not found.' },
+          };
+        }
+        if (caseRow.state === 'awaiting_applicant') {
+          const missing = missingSteps(caseRow, await applicantProgress(tx, caseRow));
+          if (missing.length > 0) return { missing };
+        }
+        return {
+          transition: await applyCaseTransition(
+            tx,
+            authCtx.tenantId,
+            caseId,
+            { type: 'applicant_submitted', requiredInputsPresent: true },
+            // Submitting on the applicant's behalf is an API action; a person doing it is still named.
+            { kind: 'api', userId: userIdOf(authCtx) ?? undefined },
+          ),
+        };
+      });
+      if ('missing' in result) {
+        return c.json(
+          { error: 'incomplete', message: 'Some steps are not finished yet.', missingSteps: result.missing },
+          400,
+        );
+      }
+      const trans = result.transition;
       if (!trans.ok) return refusalResponse(c, trans);
       if (config.inlineWorkerEnabled) {
         await investigateCase(

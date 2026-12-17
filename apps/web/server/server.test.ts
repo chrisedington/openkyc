@@ -143,6 +143,18 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     expect(early.status).toBe(400);
     expect(((await early.json()) as { missingSteps: string[] }).missingSteps).toContain('id_document');
 
+    // An API key cannot submit the same incomplete case on the applicant's behalf.
+    const forced = await server.app.request(`/api/v1/cases/${created.id}/investigate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${keyA}` },
+    });
+    expect(forced.status).toBe(400);
+    const forcedBody = (await forced.json()) as { error: string; missingSteps: string[] };
+    expect(forcedBody).toMatchObject({
+      error: 'incomplete',
+      missingSteps: expect.arrayContaining(['id_document']),
+    });
+
     // A file that is not an image is refused; extra fields claiming results are ignored.
     const notImage = await api.uploadDocument(
       created.applicantToken,
