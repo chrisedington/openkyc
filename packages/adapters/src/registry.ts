@@ -339,6 +339,7 @@ export class EuViesVatAdapter implements RegistryAdapter {
       name?: string;
       address?: string;
     };
+    if (typeof data.isValid !== 'boolean') throw new Error('VAT registry did not return a validity result.');
     return {
       provider: this.descriptor.id,
       jurisdiction: countryCode,
@@ -346,7 +347,7 @@ export class EuViesVatAdapter implements RegistryAdapter {
       legalName: data.name && data.name !== '---' ? data.name : '',
       status: data.isValid ? 'active' : 'invalid_vat',
       registeredAddress: data.address && data.address !== '---' ? data.address : undefined,
-      vatValid: Boolean(data.isValid),
+      vatValid: data.isValid,
       officers: [],
       owners: [],
       sourceUrl: 'https://ec.europa.eu/taxation_customs/vies/',
