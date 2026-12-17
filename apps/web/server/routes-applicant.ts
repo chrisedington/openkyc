@@ -30,7 +30,13 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { investigateCase } from '@openkyc/pipeline';
-import { asksForAddress, openForApplicant, resolveApplicantCase } from './applicant-case.ts';
+import {
+  ApplicantWriteClosedError,
+  asksForAddress,
+  openForApplicant,
+  requireApplicantWrite,
+  resolveApplicantCase,
+} from './applicant-case.ts';
 import { noticeOf } from './routes-applicant-consent.ts';
 import { applicantProgress, missingSteps } from './applicant-progress.ts';
 import type { ServerConfig } from './config.ts';
@@ -181,6 +187,7 @@ export function registerApplicantRoutes(
     }
 
     const ignored = await withTenant(runtime.db, found.tenantId, async (tx) => {
+      await requireApplicantWrite(tx, found);
       const [sub] = await tx
         .select()
         .from(subjects)
@@ -220,7 +227,13 @@ export function registerApplicantRoutes(
         })
         .where(and(eq(subjects.id, sub.id), eq(subjects.tenantId, found.tenantId)));
       return locked;
+    }).catch((error: unknown) => {
+      if (error instanceof ApplicantWriteClosedError) return error;
+      throw error;
     });
+
+    if (ignored instanceof ApplicantWriteClosedError)
+      return c.json({ error: 'invalid_state', message: ignored.message }, 400);
 
     return c.json({ ok: true, ignored });
   });
@@ -277,6 +290,7 @@ export function registerApplicantRoutes(
     if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
 
     const evaluation = await withTenant(runtime.db, found.tenantId, async (tx) => {
+      await requireApplicantWrite(tx, found);
       const qStep = found.workflowSnapshot.steps.find((s) => s.kind === 'questionnaire' && s.enabled);
       const qRow = qStep?.questionnaireId
         ? (
@@ -324,7 +338,13 @@ export function registerApplicantRoutes(
       });
 
       return { ok: true as const, result };
+    }).catch((error: unknown) => {
+      if (error instanceof ApplicantWriteClosedError) return error;
+      throw error;
     });
+
+    if (evaluation instanceof ApplicantWriteClosedError)
+      return c.json({ error: 'invalid_state', message: evaluation.message }, 400);
 
     if (!evaluation.ok) {
       return c.json(
@@ -370,6 +390,7 @@ export function registerApplicantRoutes(
     const userAgent = c.req.header('user-agent') ?? 'Unknown';
 
     const trans = await withTenant(runtime.db, found.tenantId, async (tx) => {
+      await requireApplicantWrite(tx, found);
       const fp = body.success ? body.data.fingerprintHash : undefined;
       const dupFp = fp
         ? (
@@ -414,7 +435,13 @@ export function registerApplicantRoutes(
         { type: 'applicant_submitted', requiredInputsPresent: true },
         { kind: 'applicant' },
       );
+    }).catch((error: unknown) => {
+      if (error instanceof ApplicantWriteClosedError) return error;
+      throw error;
     });
+
+    if (trans instanceof ApplicantWriteClosedError)
+      return c.json({ error: 'invalid_state', message: trans.message }, 400);
 
     if (!trans.ok) return refusalResponse(c, trans);
 
