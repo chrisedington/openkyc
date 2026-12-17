@@ -21,3 +21,24 @@ export async function ownerConfirmsIdentity(page: Page): Promise<void> {
   await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
   await maybeShot(page, '13-settings-security-desktop.png');
 }
+
+/** The enrollment request can outlive the confirmation shown on the page. */
+export async function passkeyConfirmationExpires(page: Page): Promise<void> {
+  await page.route(
+    '**/api/auth/passkey/generate-register-options*',
+    (route) =>
+      route.fulfill({
+        status: 403,
+        json: { code: 'STEP_UP_REQUIRED', message: 'Confirm it is you to continue.' },
+      }),
+    { times: 1 },
+  );
+  await page.getByTestId('add-passkey-button').click();
+  await expect(page.getByTestId('step-up-unlocked')).toHaveCount(0);
+  const password = page.getByTestId('step-up-password-input');
+  await expect(password).toBeFocused();
+  await maybeShot(page, '13c-passkey-expired.png');
+  await password.fill('OpenKycPassphrase2026!');
+  await page.getByTestId('step-up-confirm-button').click();
+  await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
+}
