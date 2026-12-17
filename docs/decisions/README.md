@@ -81,3 +81,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0053](0053-reviewer-requests-need-fresh-evidence.md) | Reviewer requests need fresh applicant evidence | Accepted |
 | [0054](0054-completion-links-return-only-completion-details.md) | Completion links return only completion details | Accepted |
 | [0055](0055-built-in-selfies-need-review-by-default.md) | Built-in selfies need review by default | Accepted |
+| [0056](0056-record-checks-require-recorded-agreement.md) | Record checks require recorded applicant agreement | Accepted |

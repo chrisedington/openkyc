@@ -13,9 +13,25 @@ import {
 } from '@openkyc/db';
 import { loadInvestigationInput } from '../src/load-input.ts';
 
-function workerTx(deviceReport: Record<string, unknown>): { runtime: DbRuntime; tx: TenantTx } {
+function workerTx(
+  deviceReport: Record<string, unknown>,
+  caseOverrides: Record<string, unknown> = {},
+): { runtime: DbRuntime; tx: TenantTx } {
   const rows = new Map<unknown, unknown[]>([
-    [cases, [{ state: 'investigating', subjectId: 'subject-1', subjectType: 'person', tags: [] }]],
+    [
+      cases,
+      [
+        {
+          state: 'investigating',
+          subjectId: 'subject-1',
+          subjectType: 'person',
+          tags: [],
+          applicantConsentedAt: null,
+          workflowSnapshot: { steps: [] },
+          ...caseOverrides,
+        },
+      ],
+    ],
     [subjects, [{ encryptedProfile: 'profile' }]],
     [tenantKeys, [{ wrappedDek: 'wrapped' }]],
     [evidence, []],
@@ -47,6 +63,20 @@ function workerTx(deviceReport: Record<string, unknown>): { runtime: DbRuntime; 
 }
 
 describe('investigation input', () => {
+  it('only permits record checks when the recorded notice included that step', async () => {
+    const consent = new Date('2026-12-17T09:00:00Z');
+    const noticeWithRecords = { steps: [{ kind: 'identity_records', enabled: true }] };
+    const noticeWithoutRecords = { steps: [{ kind: 'id_document', enabled: true }] };
+    const load = async (applicantConsentedAt: Date | null, workflowSnapshot: typeof noticeWithRecords) => {
+      const { runtime, tx } = workerTx({}, { applicantConsentedAt, workflowSnapshot });
+      return (await loadInvestigationInput(runtime, tx, 'tenant-1', 'case-1'))?.input.recordConsent;
+    };
+
+    expect(await load(null, noticeWithRecords)).toBe(false);
+    expect(await load(consent, noticeWithoutRecords)).toBe(false);
+    expect(await load(consent, noticeWithRecords)).toBe(true);
+  });
+
   it('keeps a saved duplicate device signal when the worker reloads a case', async () => {
     const { runtime, tx } = workerTx({
       userAgent: 'Mozilla/5.0',

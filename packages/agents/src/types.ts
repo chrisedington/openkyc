@@ -84,6 +84,8 @@ export interface CaseInvestigationInput {
   caseId: string;
   tenantId: string;
   subjectType: SubjectType;
+  /** Whether the applicant agreed to a notice that included record checks. */
+  recordConsent?: boolean;
   person?: PersonProfile;
   business?: BusinessProfile;
   documents: SubmittedDocumentInput[];

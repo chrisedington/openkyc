@@ -99,6 +99,8 @@ export const CHECK_REASON_CODES = {
     'A record source did not answer or refused the request, so its check is incomplete.',
   RECORD_DETAILS_MISSING: 'The case lacks a detail a record source needs, so that source was not asked.',
   RECORD_NOT_COVERED: "No record check that is on covers the person's country.",
+  RECORD_CONSENT_REQUIRED:
+    'The case has no agreement to a notice covering record checks, so the provider was not asked.',
 
   PROVIDER_NOT_CONFIGURED: 'No data source is set up for this check, so it did not run.',
   PROVIDER_UNREACHABLE:
