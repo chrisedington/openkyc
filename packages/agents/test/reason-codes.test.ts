@@ -323,7 +323,7 @@ describe('screening and media reason codes', () => {
   const target = { name: ANNA.fullName, kind: 'person' as const, role: 'Applicant' };
 
   it('codes each kind of possible match and adverse media', async () => {
-    const { checks } = await runScreeningAndMediaSpecialist(
+    const { checks, matches } = await runScreeningAndMediaSpecialist(
       [target],
       adapters({ screening: listing, media }),
       new EvidenceLedger(NOW),
@@ -336,6 +336,11 @@ describe('screening and media reason codes', () => {
       'POSSIBLE_WATCHLIST_MATCH',
     ]);
     expect(codesOf(checks, 'adverse_media')).toEqual(['ADVERSE_MEDIA_FOUND']);
+    expect(matches.map((match) => match.details['sourceEntryId'])).toEqual([
+      'cand_sanctions',
+      'cand_pep',
+      'cand_watchlist',
+    ]);
   });
 
   it('codes a screening with no name to screen', async () => {
