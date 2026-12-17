@@ -108,6 +108,7 @@ export function PoliciesPage({ me }: { me: MePayload }) {
       {canEdit && (
         <div className="mt-5">
           <StepUpBanner
+            keepEditorOpen
             active={stepUpOk}
             hasPassword={hasPassword(me)}
             onConfirmed={() => setStepUpOk(true)}

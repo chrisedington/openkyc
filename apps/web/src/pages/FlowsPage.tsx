@@ -225,6 +225,7 @@ export function FlowsPage({ me }: { me: MePayload }) {
       {canPublish && (
         <div className="mt-5">
           <StepUpBanner
+            keepEditorOpen
             active={stepUpOk}
             hasPassword={hasPassword(me)}
             onConfirmed={() => setStepUpOk(true)}

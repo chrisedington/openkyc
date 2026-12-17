@@ -21,10 +21,12 @@ export function focusStepUp() {
  * have forgotten theirs. When that sign-in is older, the banner offers to sign in again.
  */
 export function StepUpBanner({
+  keepEditorOpen = false,
   active,
   hasPassword,
   onConfirmed,
 }: {
+  keepEditorOpen?: boolean;
   active: boolean;
   hasPassword: boolean;
   onConfirmed: () => void;
@@ -116,9 +118,14 @@ export function StepUpBanner({
           data-testid="step-up-error"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-declined-soft px-3 py-2 text-[13px] text-declined"
         >
-          <span>{error.message}</span>
+          <span>
+            {error.signInAgain && keepEditorOpen
+              ? 'Sign in again in a new tab, then return here to confirm. Your edits will stay here.'
+              : error.message}
+          </span>
           {error.signInAgain && (
             <SignInAgainButton
+              newTab={keepEditorOpen}
               testId="step-up-sign-in-again"
               className="btn-press rounded-lg bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-800"
             />
