@@ -248,6 +248,14 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('workflow-advanced-graph')).toBeVisible();
     await page.getByTestId('add-workflow-branch').click();
     await page.getByTestId('publish-workflow-button').click();
+    await expect(page.getByTestId('workflow-saved-banner-error')).toContainText('Confirm it is you');
+    await expect(page.getByTestId('workflow-unpublished')).toBeVisible();
+    await expect(page.getByTestId('step-up-password-input')).toBeVisible();
+    await maybeShot(page, '11-flows-confirm-before-publish-desktop.png');
+    await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
+    await page.getByTestId('step-up-confirm-button').click();
+    await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
+    await page.getByTestId('publish-workflow-button').click();
     await expect(page.getByTestId('workflow-saved-banner')).toBeVisible();
     await maybeShot(page, '11-flows-builder-desktop.png');
     await publishKeepsTheEditor(page);
