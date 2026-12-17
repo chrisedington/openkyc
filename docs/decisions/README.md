@@ -72,3 +72,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0044](0044-verifynow-record-checks.md) | VerifyNow for South African ID checks, compared on the server | Accepted |
 | [0045](0045-twilio-identity-match.md) | Twilio Identity Match: a person's details against their mobile carrier's records | Accepted |
 | [0046](0046-hosted-flow-asks-home-address.md) | The hosted flow asks for the home address the business did not send | Accepted |
+| [0047](0047-registry-identity-matches-applicant.md) | Registry identity must match the applicant | Accepted |

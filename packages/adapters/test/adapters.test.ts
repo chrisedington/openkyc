@@ -155,6 +155,20 @@ describe('Free government registry adapters (offline fixtures)', () => {
     });
     expect(vat?.vatValid).toBe(true);
   });
+
+  it('does not copy an applicant name when a valid VAT record withholds its name', async () => {
+    const fetcher = mockFetch({
+      'https://ec.europa.eu/taxation_customs/vies/rest-api/ms/NL/vat/804129100B01': {
+        body: JSON.stringify({ isValid: true, name: '---' }),
+      },
+    });
+    const record = await new EuViesVatAdapter({ fetchImpl: fetcher }).lookupCompany({
+      jurisdiction: 'NL',
+      vatNumber: 'NL804129100B01',
+      legalName: 'Unrelated Specimen Ventures Ltd',
+    });
+    expect(record?.legalName).toBe('');
+  });
 });
 
 describe('Screening, GDELT media, decision model, storage, and mail adapters', () => {

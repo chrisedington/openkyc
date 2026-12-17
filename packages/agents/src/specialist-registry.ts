@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { safeFetch, type RegistryAdapter } from '@openkyc/adapters';
 import {
   JUDGMENT_LINES,
+  normalizeEntityName,
   type CheckReasonCode,
   type CheckResult,
   type OwnershipNode,
@@ -19,7 +20,7 @@ export interface ScreeningTarget {
   role: string;
 }
 
-export async function runRegistryAndOwnershipSpecialist(
+async function checkRegistry(
   input: CaseInvestigationInput,
   adapters: AgentAdapters,
   ledger: EvidenceLedger,
@@ -135,7 +136,7 @@ export async function runRegistryAndOwnershipSpecialist(
 
   const rootEv = ledger.addEvidence({
     kind: 'registry_record',
-    title: `${rootRecord.legalName} registry profile`,
+    title: `${rootRecord.legalName || rootRecord.provider} registry profile`,
     source: `${rootRecord.provider} (${rootRecord.jurisdiction})`,
     metadata: {
       registrationNumber: rootRecord.registrationNumber,
@@ -146,15 +147,47 @@ export async function runRegistryAndOwnershipSpecialist(
     },
   });
 
-  const isActive = rootRecord.status.toLowerCase() === 'active';
+  const submittedName = normalizeEntityName(business.legalName);
+  const registryName = normalizeEntityName(rootRecord.legalName);
+  const nameMatches = registryName !== '' && submittedName === registryName;
+  const invalidVat = rootRecord.vatValid === false;
+  if (!nameMatches && !invalidVat) {
+    const nameMissing = !registryName;
+    checks.push({
+      id: `chk_reg_${randomUUID().slice(0, 8)}`,
+      kind: 'company_registry',
+      label: 'Registry match',
+      status: 'review',
+      detail: nameMissing
+        ? 'The registry record did not provide a company name'
+        : 'The registry record names a different company from the application',
+      evidenceIds: [rootEv.id],
+      riskPoints: 18,
+      warnings: ['Verify the company name against its registry record.'],
+      reasonCodes: [nameMissing ? 'COMPANY_NAME_NOT_RETURNED' : 'COMPANY_NAME_MISMATCH'],
+      data: { record: rootRecord },
+    });
+    claims.push({
+      text: nameMissing
+        ? `The registry record did not provide a company name for ${business.legalName}; verify the company identity.`
+        : `The registry record names ${rootRecord.legalName}; the application names ${business.legalName}. The names differ, so verify the company identity.`,
+      evidenceIds: [rootEv.id],
+      tone: 'warning',
+    });
+    return { checks, claims, ownershipNodes, screeningTargets };
+  }
+
+  const isActive = !invalidVat && rootRecord.status.toLowerCase() === 'active';
   checks.push({
     id: `chk_reg_${randomUUID().slice(0, 8)}`,
     kind: 'company_registry',
     label: 'Registry match',
     status: isActive ? 'passed' : 'failed',
-    detail: isActive
-      ? `Active${rootRecord.incorporationDate ? `, incorporated ${rootRecord.incorporationDate}` : ''}`
-      : `Company status is "${rootRecord.status}"`,
+    detail: invalidVat
+      ? 'The submitted VAT number is invalid'
+      : isActive
+        ? `Active${rootRecord.incorporationDate ? `, incorporated ${rootRecord.incorporationDate}` : ''}`
+        : `Company status is "${rootRecord.status}"`,
     evidenceIds: [rootEv.id],
     riskPoints: isActive ? 0 : 35,
     warnings: isActive ? [] : [`Registry status is ${rootRecord.status}`],
@@ -172,6 +205,15 @@ export async function runRegistryAndOwnershipSpecialist(
     durationMs: Date.now() - t0,
     evidenceIds: [rootEv.id],
   });
+
+  if (invalidVat) {
+    claims.push({
+      text: 'The registry reports that the submitted VAT number is invalid.',
+      evidenceIds: [rootEv.id],
+      tone: 'warning',
+    });
+    return { checks, claims, ownershipNodes, screeningTargets };
+  }
 
   const rootNodeId = `own_${randomUUID().slice(0, 8)}`;
   ownershipNodes.push({
@@ -349,7 +391,18 @@ export async function runRegistryAndOwnershipSpecialist(
     tone: isActive && ownershipResolved ? 'positive' : 'warning',
   });
 
-  if (business.website && business.declaredActivity) {
+  return { checks, claims, ownershipNodes, screeningTargets };
+}
+
+export async function runRegistryAndOwnershipSpecialist(
+  input: CaseInvestigationInput,
+  adapters: AgentAdapters,
+  ledger: EvidenceLedger,
+) {
+  const result = await checkRegistry(input, adapters, ledger);
+  const { checks } = result;
+  const business = input.business;
+  if (business?.website && business.declaredActivity) {
     let websiteExcerpt = input.websiteHtmlOverride ?? '';
     if (!websiteExcerpt) {
       try {
@@ -392,7 +445,7 @@ export async function runRegistryAndOwnershipSpecialist(
         reasonCodes: ['WEBSITE_NOT_RETRIEVED'],
         data: {},
       });
-      return { checks, claims, ownershipNodes, screeningTargets };
+      return result;
     }
 
     const { legalName, declaredActivity } = business;
@@ -413,7 +466,7 @@ export async function runRegistryAndOwnershipSpecialist(
         reasonCodes: ['DECISION_MODEL_UNAVAILABLE'],
         data: { judgmentUnavailable: judged },
       });
-      return { checks, claims, ownershipNodes, screeningTargets };
+      return result;
     }
     const activity = judged.judgment;
 
@@ -441,5 +494,5 @@ export async function runRegistryAndOwnershipSpecialist(
     });
   }
 
-  return { checks, claims, ownershipNodes, screeningTargets };
+  return result;
 }

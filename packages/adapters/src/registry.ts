@@ -114,7 +114,7 @@ export class UkCompaniesHouseAdapter implements RegistryAdapter {
       provider: this.descriptor.id,
       jurisdiction: 'GB',
       registrationNumber: String(profile['company_number'] ?? companyNumber ?? ''),
-      legalName: String(profile['company_name'] ?? query.legalName ?? ''),
+      legalName: String(profile['company_name'] ?? ''),
       status: String(profile['company_status'] ?? 'unknown'),
       incorporationDate: profile['date_of_creation'] ? String(profile['date_of_creation']) : undefined,
       registeredAddress,
@@ -193,7 +193,7 @@ export class GleifAdapter implements RegistryAdapter {
       provider: this.descriptor.id,
       jurisdiction: String(entity['jurisdiction'] ?? query.jurisdiction),
       registrationNumber: String((entity['registeredAs'] as string | undefined) ?? lei),
-      legalName: legalNameObj.name ?? query.legalName ?? '',
+      legalName: legalNameObj.name ?? '',
       status: String(entity['status'] ?? 'unknown').toLowerCase(),
       registeredAddress: [
         ...(legalAddr.addressLines ?? []),
@@ -261,7 +261,7 @@ export class FranceEntreprisesAdapter implements RegistryAdapter {
       provider: this.descriptor.id,
       jurisdiction: 'FR',
       registrationNumber: siren,
-      legalName: String(first['nom_complet'] ?? query.legalName ?? ''),
+      legalName: String(first['nom_complet'] ?? ''),
       status: first['etat_administratif'] === 'A' ? 'active' : 'inactive',
       incorporationDate: first['date_creation'] ? String(first['date_creation']) : undefined,
       registeredAddress: siege.adresse,
@@ -339,14 +339,15 @@ export class EuViesVatAdapter implements RegistryAdapter {
       name?: string;
       address?: string;
     };
+    if (typeof data.isValid !== 'boolean') throw new Error('VAT registry did not return a validity result.');
     return {
       provider: this.descriptor.id,
       jurisdiction: countryCode,
       registrationNumber: cleaned,
-      legalName: data.name && data.name !== '---' ? data.name : (query.legalName ?? cleaned),
+      legalName: data.name && data.name !== '---' ? data.name : '',
       status: data.isValid ? 'active' : 'invalid_vat',
       registeredAddress: data.address && data.address !== '---' ? data.address : undefined,
-      vatValid: Boolean(data.isValid),
+      vatValid: data.isValid,
       officers: [],
       owners: [],
       sourceUrl: 'https://ec.europa.eu/taxation_customs/vies/',

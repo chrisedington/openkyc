@@ -125,6 +125,9 @@ const registry = (found: RegistryCompanyRecord | null): RegistryAdapter => ({
   lookupCompany: async () => found,
 });
 
+const withRegistry = (found: RegistryCompanyRecord | null) =>
+  adapters({ fetchImpl: offline, registries: [registry(found)] });
+
 const companyCase = (websiteHtmlOverride?: string): CaseInvestigationInput => ({
   caseId: 'case_reason_codes_kyb',
   tenantId: 'org_reason_codes',
@@ -356,7 +359,7 @@ describe('screening and media reason codes', () => {
 
 describe('registry reason codes', () => {
   it('codes a company the registry does not know', async () => {
-    const output = await runCaseInvestigation(companyCase(), adapters({ registries: [registry(null)] }));
+    const output = await runCaseInvestigation(companyCase(), withRegistry(null));
     expectEveryNonPassCoded(output.checks);
     expect(codesOf(output.checks, 'company_registry')).toEqual(['COMPANY_NOT_FOUND']);
   });
@@ -364,7 +367,7 @@ describe('registry reason codes', () => {
   it('codes an inactive company with no officers, no owners and an unrelated website', async () => {
     const output = await runCaseInvestigation(
       companyCase('A darknet marketplace for rare stamps.'),
-      adapters({ registries: [registry(record('dissolved'))] }),
+      withRegistry(record('dissolved')),
     );
     expectEveryNonPassCoded(output.checks);
     expect(codesOf(output.checks, 'company_registry')).toEqual(['COMPANY_NOT_ACTIVE']);
@@ -376,6 +379,25 @@ describe('registry reason codes', () => {
     ]);
   });
 
+  it('reviews an active registry record for a different named company', async () => {
+    const unrelated = { ...record('active'), legalName: 'Unrelated Specimen Ventures Ltd' };
+    const output = await runCaseInvestigation(companyCase(), withRegistry(unrelated));
+    const match = output.checks.find((check) => check.kind === 'company_registry');
+    expect(match?.status).toBe('review');
+    expect(match?.reasonCodes).toContain('COMPANY_NAME_MISMATCH');
+    expect(match?.detail).toContain('different');
+    expect(output.checks.some((check) => check.kind === 'ownership_ubo')).toBe(false);
+    expect(output.recommendation.claims.some((claim) => claim.text.includes('names differ'))).toBe(true);
+    expectEveryNonPassCoded(output.checks);
+  });
+
+  it('reviews a registry record with no verified company name', async () => {
+    const unnamed = { ...record('active'), legalName: '' };
+    const output = await runCaseInvestigation(companyCase(), withRegistry(unnamed));
+    expect(codesOf(output.checks, 'company_registry')).toEqual(['COMPANY_NAME_NOT_RETURNED']);
+    expect(output.checks.find((check) => check.kind === 'company_registry')?.status).toBe('review');
+  });
+
   it('holds an otherwise identified UBO when a controlling corporate owner cannot be resolved', async () => {
     const root: RegistryCompanyRecord = {
       ...record('active'),
@@ -384,7 +406,7 @@ describe('registry reason codes', () => {
         { name: 'Opaque Holdings Ltd', kind: 'company', ownershipPercent: 70 },
       ],
     };
-    const output = await runCaseInvestigation(companyCase(), adapters({ registries: [registry(root)] }));
+    const output = await runCaseInvestigation(companyCase(), withRegistry(root));
     const ownership = output.checks.find((check) => check.kind === 'ownership_ubo');
     expect(ownership?.status).toBe('review');
     expect(ownership?.reasonCodes).toEqual(['BENEFICIAL_OWNER_NOT_RESOLVED']);
@@ -399,19 +421,13 @@ describe('registry reason codes', () => {
   it('codes a prohibited activity on a website that matches the declared one', async () => {
     const output = await runCaseInvestigation(
       companyCase('Wholesale logistics and industrial equipment distribution, and an unlicensed casino.'),
-      adapters({ registries: [registry(record('active'))] }),
+      withRegistry(record('active')),
     );
     expect(codesOf(output.checks, 'business_activity')).toEqual(['PROHIBITED_ACTIVITY_SUSPECTED']);
   });
 
   it('codes a website that could not be read', async () => {
-    const output = await runCaseInvestigation(
-      companyCase(),
-      adapters({
-        registries: [registry(record('active'))],
-        fetchImpl: offline,
-      }),
-    );
+    const output = await runCaseInvestigation(companyCase(), withRegistry(record('active')));
     expect(codesOf(output.checks, 'business_activity')).toEqual(['WEBSITE_NOT_RETRIEVED']);
   });
 });
