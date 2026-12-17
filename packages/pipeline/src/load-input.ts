@@ -9,6 +9,7 @@ import {
 } from '@openkyc/core';
 import {
   cases,
+  currentSelfieAttempts,
   deviceIpReports,
   evidence,
   getOrCreateTenantDek,
@@ -101,7 +102,7 @@ async function loadFaceInputs(
   const sessions = await tx
     .select()
     .from(livenessSessions)
-    .where(and(eq(livenessSessions.caseId, caseId), eq(livenessSessions.tenantId, tenantId)))
+    .where(currentSelfieAttempts(tenantId, caseId))
     .orderBy(desc(livenessSessions.createdAt));
   const latest = sessions[0];
   if (!latest) return undefined;

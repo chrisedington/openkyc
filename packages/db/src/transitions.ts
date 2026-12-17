@@ -12,7 +12,7 @@ import {
 import { appendAuditEvent } from './audit.ts';
 import type { TenantTx } from './client.ts';
 import { cancelCaseTimers, enqueueJob, type JobType } from './jobs.ts';
-import { cases, subjects } from './schema-cases.ts';
+import { cases, livenessSessions, subjects } from './schema-cases.ts';
 import { decisions, webhooks } from './schema-ops.ts';
 
 // With the job backoff (doubling from 20 seconds, at most an hour apart) this keeps trying for about
@@ -90,6 +90,8 @@ export async function applyCaseTransition(
   const closes = FINAL_CASE_STATES.has(result.state) && !FINAL_CASE_STATES.has(current.state);
   const retentionDays = current.policySnapshot.retention.extractedDataDays;
 
+  // Keep the exact database time through submission, retries and later requests for other steps.
+  const requestTime = event.type === 'information_requested' ? sql`statement_timestamp()` : undefined;
   const updated = await tx
     .update(cases)
     .set({
@@ -106,8 +108,8 @@ export async function applyCaseTransition(
       dataRetainedUntil: closes
         ? new Date(now.getTime() + retentionDays * 86_400_000)
         : current.dataRetainedUntil,
-      // New applicant evidence uses the database clock; this is its exact fresh-evidence boundary.
-      updatedAt: event.type === 'information_requested' ? sql`clock_timestamp()` : now,
+      updatedAt: requestTime ?? now,
+      selfieRequestedAt: requestedSteps.includes('liveness_selfie') ? requestTime : undefined,
     })
     .where(
       and(
@@ -266,4 +268,16 @@ export async function applyCaseTransition(
   }
 
   return { ok: true, state: result.state, previousState: expectedState };
+}
+
+/** Only attempts since the last selfie request count, including when a worker reloads the case. */
+export function currentSelfieAttempts(tenantId: string, caseId: string) {
+  return and(
+    eq(livenessSessions.tenantId, tenantId),
+    eq(livenessSessions.caseId, caseId),
+    sql`${livenessSessions.createdAt} > (
+      select coalesce(${cases.selfieRequestedAt}, '-infinity'::timestamptz)
+      from ${cases} where ${cases.id} = ${caseId} and ${cases.tenantId} = ${tenantId}
+    )`,
+  );
 }

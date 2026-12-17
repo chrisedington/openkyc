@@ -1,6 +1,13 @@
 import { and, asc, eq, sql, type AnyColumn } from 'drizzle-orm';
 import { LIVENESS_LIMITS, livenessStateAt, livenessStepSettled, type LivenessState } from '@openkyc/core';
-import { cases, evidence, livenessSessions, questionnaireResponses, type TenantTx } from '@openkyc/db';
+import {
+  cases,
+  currentSelfieAttempts,
+  evidence,
+  livenessSessions,
+  questionnaireResponses,
+  type TenantTx,
+} from '@openkyc/db';
 import { isUploadSlot } from '@openkyc/pipeline';
 import type { ApplicantCase } from './applicant-case.ts';
 
@@ -32,13 +39,13 @@ export const DOCUMENT_SLOT_BY_STEP = {
 } as const;
 
 /** Evidence requested by a reviewer must have been sent after that request. */
-export function afterInformationRequest(found: ApplicantCase, createdAt: AnyColumn) {
+function afterInformationRequest(found: ApplicantCase, createdAt: AnyColumn) {
   if (found.rfiMessage === null) return undefined;
   return sql`${createdAt} > (select ${cases.updatedAt} from ${cases} where ${cases.id} = ${found.id} and ${cases.tenantId} = ${found.tenantId})`;
 }
 
 export async function applicantProgress(tx: TenantTx, found: ApplicantCase): Promise<ApplicantProgress> {
-  const scope = (table: typeof evidence | typeof livenessSessions | typeof questionnaireResponses) =>
+  const scope = (table: typeof evidence | typeof questionnaireResponses) =>
     and(eq(table.caseId, found.id), eq(table.tenantId, found.tenantId));
   // One transaction is one connection, which runs one query at a time: ask in turn.
   const rows = await tx
@@ -48,7 +55,7 @@ export async function applicantProgress(tx: TenantTx, found: ApplicantCase): Pro
   const sessions = await tx
     .select({ state: livenessSessions.state, progress: livenessSessions.progress })
     .from(livenessSessions)
-    .where(and(scope(livenessSessions), afterInformationRequest(found, livenessSessions.createdAt)))
+    .where(currentSelfieAttempts(found.tenantId, found.id))
     .orderBy(asc(livenessSessions.createdAt));
   const [answers] = await tx
     .select({ id: questionnaireResponses.id })

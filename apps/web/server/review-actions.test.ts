@@ -1,7 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { LIVENESS_LIMITS } from '@openkyc/core';
-import { applyCaseTransition, cases, checks, evidence, screeningMatches, withTenant } from '@openkyc/db';
+import {
+  applyCaseTransition,
+  cases,
+  checks,
+  evidence,
+  livenessSessions,
+  screeningMatches,
+  withTenant,
+} from '@openkyc/db';
 import { fixturePhoto } from './api-test-fixture.ts';
 import { MAX_UPLOADS_PER_SLOT } from './applicant-case.ts';
 import { agreeToNotice } from './applicant-test-helpers.ts';
@@ -141,10 +149,29 @@ describe('review actions', () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ camera: 'unavailable' }),
       });
-    for (let attempt = 0; attempt < LIVENESS_LIMITS.maxAttempts; attempt++) {
+    for (let attempt = 1; attempt < LIVENESS_LIMITS.maxAttempts; attempt++) {
       expect((await liveness()).status).toBe(201);
     }
+    const previous = (await (await liveness()).json()) as { id: string };
+    const oldFrame = `frame_${id}`;
     await withTenant(t.testDb.runtime.db, tenant, async (tx) => {
+      await tx.insert(evidence).values({
+        id: oldFrame,
+        tenantId: tenant,
+        caseId: id,
+        citationNumber: 2,
+        kind: 'selfie',
+        title: 'Previous selfie',
+        source: 'fixture',
+        metadata: { livenessSessionId: previous.id, pose: 'center' },
+      });
+      await tx
+        .update(livenessSessions)
+        .set({
+          state: 'passed',
+          keptFrames: [{ pose: 'center', evidenceId: oldFrame, sha256: 'test' }],
+        })
+        .where(and(eq(livenessSessions.tenantId, tenant), eq(livenessSessions.id, previous.id)));
       expect(
         await applyCaseTransition(
           tx,
@@ -213,6 +240,12 @@ describe('review actions', () => {
     expect((await upload(applicantToken, 'proof_of_address')).status).toBe(201);
     expect((await liveness()).status).toBe(201);
     expect((await submit()).status).toBe(200);
+    const [face] = await t.testDb.runtime.db
+      .select()
+      .from(checks)
+      .where(and(eq(checks.tenantId, tenant), eq(checks.caseId, id), eq(checks.kind, 'liveness_face')));
+    expect(face?.reasonCodes).toContain('LIVENESS_NOT_RUN');
+    expect(face?.evidenceIds).not.toContain(oldFrame);
   });
 
   it('refuses a retake request when the document has reached its upload limit', async () => {

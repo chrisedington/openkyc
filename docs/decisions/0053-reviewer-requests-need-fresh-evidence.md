@@ -16,4 +16,4 @@ A reviewer can send a case back to its applicant and name the steps to redo. The
 
 ## Consequences
 
-The applicant sees only the selected steps and cannot return the case to review with old evidence. A request refused for invalid or exhausted steps leaves the case in its prior review state. No new persisted state or migration is needed.
+The applicant sees only the selected steps and cannot return the case to review with old evidence. A request refused for invalid or exhausted steps leaves the case in its prior review state. The case keeps the time of the most recent selfie request after submission. The same cutoff governs challenge starts, frames, progress and investigation, including reruns. A request for other steps leaves that cutoff alone. Earlier photographs stay in the case history and cannot supply a later selfie check.
