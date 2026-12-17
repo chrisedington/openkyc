@@ -214,7 +214,13 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     });
     expect(detailRes.status).toBe(200);
     const detail = (await detailRes.json()) as {
-      checks: Array<{ kind: string; status: string; detail: string; data?: Record<string, unknown> }>;
+      checks: Array<{
+        kind: string;
+        status: string;
+        detail: string;
+        reasonCodes: string[];
+        data?: Record<string, unknown>;
+      }>;
       evidence: Array<{ id: string }>;
       recommendation: { claims: Array<{ evidenceIds: string[] }> } | null;
       agentTraces: unknown[];
@@ -224,9 +230,10 @@ describe('API integration, applicant flow, SSRF defense, and cross-tenant isolat
     // The server read the MRZ itself: the ICAO specimen is recognised and never passes.
     expect(check('id_document')?.status).toBe('review');
     expect(check('id_document')?.detail).toMatch(/specimen/i);
-    // The face matched the passport portrait, and a new workspace's policy counts the built-in
-    // head turn, so the selfie check passes without a person.
-    expect(check('liveness_face')?.status).toBe('passed');
+    // The face matched the passport portrait, but a new workspace's policy requires a person
+    // to confirm the built-in head turn.
+    expect(check('liveness_face')?.status).toBe('review');
+    expect(check('liveness_face')?.reasonCodes).toContain('LIVENESS_METHOD_NOT_ACCEPTED');
     const match = check('liveness_face')?.data?.['match'] as { similarity: number } | undefined;
     expect(match?.similarity).toBeGreaterThan(0.5);
     expect(detail.recommendation?.claims.length).toBeGreaterThanOrEqual(1);

@@ -10,8 +10,15 @@ import {
   type LivenessProgress,
   type LivenessStepResult,
 } from '../src/liveness.ts';
+import { DEFAULT_KYB_POLICY, DEFAULT_KYC_POLICY } from '../src/policy.ts';
 
 const T0 = 1_000_000;
+
+it('requires human review of built-in liveness in both starter policies', () => {
+  expect(DEFAULT_KYC_POLICY.autoApprove.trustBuiltInLiveness).toBe(false);
+  expect(DEFAULT_KYB_POLICY.autoApprove.trustBuiltInLiveness).toBe(false);
+});
+
 const face = (yaw: number, at: number, extra: Partial<LivenessFrame> = {}): LivenessFrame => ({
   faces: 1,
   yaw,

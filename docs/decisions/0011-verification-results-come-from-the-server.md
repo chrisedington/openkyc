@@ -47,8 +47,9 @@ boundary there too.
 It shows that someone followed live instructions in front of a camera. It is not tested against
 presentation attacks: a replayed video, or photos of the person turning the right way, can pass.
 So policy decides whether it counts without a person: `autoApprove.trustBuiltInLiveness`. It was
-off by default; [ADR 0031](0031-built-in-liveness-counts-by-default.md) turns it on for new
-workspaces. While it is off, a passed challenge with a matching face still goes to a person.
+off by default; [ADR 0031](0031-built-in-liveness-counts-by-default.md) turned it on for new
+workspaces, then [ADR 0055](0055-built-in-selfies-need-review-by-default.md) restored the safer
+default. While it is off, a passed challenge with a matching face still goes to a person.
 No liveness provider adapter exists yet. When one is added, its results will carry its own
 method name, and this switch will not apply to them.
 

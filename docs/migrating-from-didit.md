@@ -110,6 +110,6 @@ OpenKYC signs the raw body as sent, so there is no JSON canonicalising to match.
 ## What is different underneath
 
 - **It runs on your servers.** Document reading, face matching and liveness run in your container. Nothing is sent to a verification vendor unless you configure a screening or registry provider.
-- **Built-in liveness is a guided head turn.** No lab has tested it against presentation attacks, as Didit's passive liveness has been. A pass counts towards automatic approval by default; read the limitations in [self-hosting](self-hosting.md#limitations), and turn off `trustBuiltInLiveness` to have a person confirm every selfie.
+- **Built-in liveness is a guided head turn.** No lab has tested it against presentation attacks, as Didit's passive liveness has been. New workspaces start with `trustBuiltInLiveness` off, so a person confirms every built-in selfie. Read the limitations in [self-hosting](self-hosting.md#limitations) before choosing to turn it on.
 - **Proof of address is read from PDFs with text only.** The worker matches a PDF's name, address and date against the `person.address` you send. A person still confirms every one unless the policy sets `trustAddressProof`, which is off by default. A photo or a scanned PDF goes to a person; Didit reads those too.
 - **No ongoing monitoring.** Screening runs once, when the case is investigated. Didit's ongoing AML monitoring has no equivalent yet: to screen someone again, create a new case.

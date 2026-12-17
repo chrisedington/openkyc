@@ -1,6 +1,6 @@
 # 0031. The built-in selfie check counts by default
 
-Status: accepted
+Status: superseded for new workspaces by [ADR 0055](0055-built-in-selfies-need-review-by-default.md)
 Date: 2026-12-15
 
 ## Context
