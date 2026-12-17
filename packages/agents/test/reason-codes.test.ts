@@ -376,6 +376,26 @@ describe('registry reason codes', () => {
     ]);
   });
 
+  it('holds an otherwise identified UBO when a controlling corporate owner cannot be resolved', async () => {
+    const root: RegistryCompanyRecord = {
+      ...record('active'),
+      owners: [
+        { name: 'Invented Founder', kind: 'person', ownershipPercent: 30, jurisdiction: 'GB' },
+        { name: 'Opaque Holdings Ltd', kind: 'company', ownershipPercent: 70 },
+      ],
+    };
+    const output = await runCaseInvestigation(companyCase(), adapters({ registries: [registry(root)] }));
+    const ownership = output.checks.find((check) => check.kind === 'ownership_ubo');
+    expect(ownership?.status).toBe('review');
+    expect(ownership?.reasonCodes).toEqual(['BENEFICIAL_OWNER_NOT_RESOLVED']);
+    const ownershipClaim = output.recommendation.claims.find((claim) =>
+      claim.text.includes('beneficial owner'),
+    );
+    expect(ownershipClaim?.tone).toBe('warning');
+    expect(ownershipClaim?.text).toContain('unresolved');
+    expectEveryNonPassCoded(output.checks);
+  });
+
   it('codes a prohibited activity on a website that matches the declared one', async () => {
     const output = await runCaseInvestigation(
       companyCase('Wholesale logistics and industrial equipment distribution, and an unlicensed casino.'),
