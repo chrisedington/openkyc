@@ -77,7 +77,7 @@ export async function investigateCase(
       })
     : undefined;
   const output = await runCaseInvestigation(
-    { ...loaded.input, faceVerification, addressProof },
+    { ...loaded.input, faceVerification, addressProof, ...(run.jobId ? { runId: run.jobId } : {}) },
     prepared.adapters,
   );
 

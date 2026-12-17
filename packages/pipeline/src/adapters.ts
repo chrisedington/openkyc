@@ -7,6 +7,7 @@ import {
   BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
   DeterministicModelAdapter,
+  DiditRecordsAdapter,
   EuViesVatAdapter,
   FixtureMediaAdapter,
   FixtureRegistryAdapter,
@@ -160,10 +161,17 @@ export async function buildTenantAdapters(
       ? new ConsensusDecisionAdapter(judges)
       : (onlyJudge ?? new DeterministicDecisionAdapter());
 
+  // The plan names a record provider only when it has a key and a check turned on.
+  const records = sources.records.map((source) => ({
+    adapter: new DiditRecordsAdapter({ apiKey: keyOf('identity_records', source.provider) ?? '' }),
+    services: source.services,
+  }));
+
   return {
     registries,
     screening,
     media,
+    records,
     decisionModel,
     llm,
     // The address was placed when the applicant submitted; the investigation reuses that place.
