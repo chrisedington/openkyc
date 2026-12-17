@@ -63,6 +63,8 @@ A questionnaire rule (`require_second_approval`) or a flow branch (`require_seco
 
 `rerun_requested` runs every check again with the document readers and providers set up now, as for a fresh submission: the identity photos are read afresh before the checks run, and the case always returns to the queue for a person. It applies only to a case in the queue, never to one a reviewer holds or one decided. An investigation replaces the previous run's checks, and the screening matches nobody has reviewed for each name it screened; matches a person confirmed, dismissed or escalated stay unless the list entry has changed since, and a confirmed match still stops automatic approval. Each run's sources are kept, and the case page shows the latest run's. See [ADR 0041](decisions/0041-run-the-checks-again.md).
 
+When a current list entry resembles a reviewed match saved before source entry IDs were recorded, it appears as a new pending match on rerun. The earlier review stays on record, but it cannot be tied safely to that entry without the ID.
+
 `api_decided` records a decision a person made in the business's own system ([ADR 0013](decisions/0013-decisions-from-the-business-system.md)). It applies only to a case in the queue: a case a reviewer has claimed is theirs, and the API is refused with `claimed_by_reviewer`.
 
 ## Implementation notes

@@ -3,7 +3,7 @@ import { screeningMatches } from '@openkyc/db';
 import { persistInvestigation } from '../src/persist.ts';
 
 describe('screening matches on a rerun', () => {
-  it('keeps a second source entry open after the first was dismissed', async () => {
+  it('keeps distinct entries open and reviews legacy matches again', async () => {
     const shown = {
       subjectName: 'Anna Eriksson',
       subjectBirthYear: 1982,
@@ -14,7 +14,9 @@ describe('screening matches on a rerun', () => {
       matchedBirthYear: 1982,
       matchedNationality: 'UTO',
     };
-    const rows = [
+    const rows: Array<
+      typeof shown & { status: string; details: { programs: string[]; sourceEntryId?: string } }
+    > = [
       { ...shown, status: 'false_positive', details: { programs: ['Specimen'], sourceEntryId: 'one' } },
       { ...shown, status: 'pending', details: { programs: ['Specimen'], sourceEntryId: 'two' } },
     ];
@@ -62,32 +64,45 @@ describe('screening matches on a rerun', () => {
       status: 'pending',
       details: { programs: ['Specimen'], sourceEntryId },
     }));
-    const result = await persistInvestigation(
-      tx as never,
-      { tenantId: 'tenant_specimen', caseId: 'case_specimen', tags: [] },
-      {
-        evidence: [],
-        checks: [],
-        ownershipNodes: [],
-        screenedNames: ['Anna Eriksson'],
-        screeningMatches: fresh,
-        trace: [],
-        recommendation: {},
-        rejectedClaimCount: 0,
-        modelId: '',
-        decisionModelId: '',
-        promptVersion: '',
-        durationMs: 0,
-        riskLevel: 'low',
-        riskScore: 0,
-        tags: [],
-        secondApprovalReasons: [],
-      } as never,
-      () => 'sealed',
-    );
+    const run = (matches: typeof fresh) =>
+      persistInvestigation(
+        tx as never,
+        { tenantId: 'tenant_specimen', caseId: 'case_specimen', tags: [] },
+        {
+          evidence: [],
+          checks: [],
+          ownershipNodes: [],
+          screenedNames: ['Anna Eriksson'],
+          screeningMatches: matches,
+          trace: [],
+          recommendation: {},
+          rejectedClaimCount: 0,
+          modelId: '',
+          decisionModelId: '',
+          promptVersion: '',
+          durationMs: 0,
+          riskLevel: 'low',
+          riskScore: 0,
+          tags: [],
+          secondApprovalReasons: [],
+        } as never,
+        () => 'sealed',
+      );
+    const result = await run(fresh);
 
     expect(inserted).toHaveLength(1);
     expect(inserted[0]).toMatchObject({ details: { sourceEntryId: 'two' }, status: 'pending' });
     expect(result.open).toBe(1);
+
+    rows.splice(0, rows.length, {
+      ...shown,
+      status: 'false_positive',
+      details: { programs: ['Specimen'] },
+    });
+    inserted.length = 0;
+    const legacyResult = await run(fresh.slice(0, 1));
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toMatchObject({ details: { sourceEntryId: 'one' }, status: 'pending' });
+    expect(legacyResult.open).toBe(1);
   });
 });
