@@ -1,0 +1,14 @@
+{
+  "success": true,
+  "reportType": "said_verification",
+  "results": {
+    "said_verification": {
+      "Status": "Success",
+      "realTimeResults": {
+        "Status": "ID Number Invalid",
+        "Verification": { "IDValid": false },
+        "TransactionID": "10000002"
+      }
+    }
+  }
+}

@@ -4,6 +4,7 @@ export * from './registry.ts';
 export * from './screening.ts';
 export * from './media.ts';
 export * from './records-didit.ts';
+export * from './records-verifynow.ts';
 export * from './decision-model.ts';
 export * from './llm.ts';
 export * from './decision-llm.ts';

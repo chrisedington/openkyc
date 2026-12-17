@@ -20,22 +20,22 @@ export async function expectRecordChecksToggle(page: Page) {
   const row = page.getByTestId('provider-didit');
   await row.scrollIntoViewIfNeeded();
   await expect(page.getByTestId('provider-switch-didit')).toBeDisabled();
-  await expect(page.getByTestId('record-checks-count')).toHaveText('· 0 on');
+  await expect(page.getByTestId('record-checks-count-didit')).toHaveText('· 0 on');
 
-  await page.getByTestId('record-checks-search').fill('zzz');
-  await expect(page.getByTestId('record-checks-none')).toBeVisible();
-  await page.getByTestId('record-checks-search').fill('united kingdom');
+  await page.getByTestId('record-checks-search-didit').fill('zzz');
+  await expect(page.getByTestId('record-checks-none-didit')).toBeVisible();
+  await page.getByTestId('record-checks-search-didit').fill('united kingdom');
   const check = page.getByTestId('record-check-switch-gbr_kingdom_residential');
   await expect(check).toBeVisible();
   await check.click();
   await expect(check).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('record-checks-count')).toHaveText('· 1 on');
+  await expect(page.getByTestId('record-checks-count-didit')).toHaveText('· 1 on');
   expect(await savedChecks(page)).toEqual(['gbr_kingdom_residential']);
   await maybeShot(page, '02m-providers-record-checks-desktop.png', { fullPage: false });
 
   await check.click();
   await expect(check).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByTestId('record-checks-count')).toHaveText('· 0 on');
+  await expect(page.getByTestId('record-checks-count-didit')).toHaveText('· 0 on');
   expect(await savedChecks(page)).toEqual([]);
 
   // The flow editor offers the records check to a person's flow, not to a business's.

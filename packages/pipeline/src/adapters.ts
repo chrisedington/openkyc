@@ -8,6 +8,7 @@ import {
   DeterministicDecisionAdapter,
   DeterministicModelAdapter,
   DiditRecordsAdapter,
+  VerifyNowRecordsAdapter,
   EuViesVatAdapter,
   FixtureMediaAdapter,
   FixtureRegistryAdapter,
@@ -21,6 +22,7 @@ import {
   type DecisionModelAdapter,
   type AiSdkModelConfig,
   type MediaSearchAdapter,
+  type RecordCheckAdapter,
   type RegistryAdapter,
   type ScreeningAdapter,
 } from '@openkyc/adapters';
@@ -162,10 +164,14 @@ export async function buildTenantAdapters(
       : (onlyJudge ?? new DeterministicDecisionAdapter());
 
   // The plan names a record provider only when it has a key and a check turned on.
-  const records = sources.records.map((source) => ({
-    adapter: new DiditRecordsAdapter({ apiKey: keyOf('identity_records', source.provider) ?? '' }),
-    services: source.services,
-  }));
+  const records = sources.records.map((source) => {
+    const apiKey = keyOf('identity_records', source.provider) ?? '';
+    const adapter: RecordCheckAdapter =
+      source.provider === 'verifynow'
+        ? new VerifyNowRecordsAdapter({ apiKey })
+        : new DiditRecordsAdapter({ apiKey });
+    return { adapter, services: source.services };
+  });
 
   return {
     registries,

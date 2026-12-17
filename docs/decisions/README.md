@@ -69,3 +69,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0041](0041-run-the-checks-again.md) | Running a case's checks again | Accepted |
 | [0042](0042-one-thing-per-applicant-screen.md) | One action per applicant screen, and the notice in layers | Accepted |
 | [0043](0043-record-checks.md) | Record checks: a person's details against official and credit records | Accepted |
+| [0044](0044-verifynow-record-checks.md) | VerifyNow for South African ID checks, compared on the server | Accepted |

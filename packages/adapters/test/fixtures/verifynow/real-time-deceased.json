@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "reportType": "home_affairs_real_time_idv",
+  "results": {
+    "home_affairs_real_time_idv": {
+      "Status": "Success",
+      "realTimeResults": {
+        "idNumber": "8001015009087",
+        "idnoMatchStatus": "Matched",
+        "identityDocumentType": "ID Book",
+        "idBlocked": "NO",
+        "IDPhoto": "aW52ZW50ZWQtcGhvdG8=",
+        "firstNames": "THANDI GRACE",
+        "surName": "NKOSI",
+        "dob": "1980-01-01",
+        "deceasedStatus": "Deceased",
+        "deceasedDate": "2020-01-01"
+      },
+      "transaction_id": "10000003"
+    }
+  }
+}

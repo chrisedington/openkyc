@@ -15,7 +15,7 @@ import {
   PROVIDER_CATALOG,
   providerName,
   type TextModelList,
-  RecordProviderSettingsSchema,
+  recordSettingsSchema,
   TextModelSettingsSchema,
 } from '@openkyc/core';
 import {
@@ -230,7 +230,7 @@ export function registerConfigRoutes(
       if (!isRecordProvider(provider)) {
         return c.json({ error: 'validation_error', message: 'This is not a record provider.' }, 400);
       }
-      const records = RecordProviderSettingsSchema.safeParse(settings);
+      const records = recordSettingsSchema(provider).safeParse(settings);
       if (!records.success) {
         return c.json({ error: 'validation_error', message: records.error.issues[0]?.message }, 400);
       }

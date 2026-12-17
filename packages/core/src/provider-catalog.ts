@@ -101,6 +101,16 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
     link: { label: 'Get a key', url: 'https://business.didit.me' },
   },
   {
+    family: 'identity_records',
+    provider: 'verifynow',
+    name: 'VerifyNow (South Africa)',
+    costTier: 'low_cost',
+    requiresKey: true,
+    description:
+      "Checks a South African ID number against the Department of Home Affairs and compares the names and date of birth on record with the case's. VerifyNow bills each check it runs.",
+    link: { label: 'Get a key', url: 'https://www.verifynow.co.za/api-docs' },
+  },
+  {
     family: 'decision_model',
     provider: 'typesafe-jev',
     name: 'TypeSafe Jev',
