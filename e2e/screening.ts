@@ -29,6 +29,11 @@ export async function expectResolvedInQueue(page: Page) {
   // With nothing else open, the queue says what it is for and points at what was resolved.
   const empty = page.getByTestId('screening-empty');
   if (await empty.isVisible()) {
+    await expect(page.getByTestId('screening-queue-page')).toContainText(
+      'Review each open match before approving its case.',
+    );
+    await expect(empty).toContainText('No matches ready to resolve');
+    await expect(empty).toContainText('Other unresolved matches remain on their case pages.');
     await expect(page.getByTestId('screening-show-other')).toHaveText('See resolved matches');
     await maybeShot(page, '05c-screening-empty-desktop.png', { fullPage: false });
   }

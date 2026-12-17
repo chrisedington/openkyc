@@ -17,10 +17,10 @@ import { usePagedList, type Page } from '../lib/use-paged-list.ts';
 
 const VIEWS: Record<ScreeningView, { tab: string; emptyTitle: string; emptyAbout: string }> = {
   open: {
-    tab: 'Needs a person',
-    emptyTitle: 'No matches need a person',
+    tab: 'Ready to resolve',
+    emptyTitle: 'No matches ready to resolve',
     emptyAbout:
-      'Every case is screened against your sanctions, PEP and watch lists. When a name comes close to an entry, the match waits here until someone decides whether it is the same person.',
+      'This view shows possible matches while a case is ready for review or under review. Other unresolved matches remain on their case pages.',
   },
   resolved: {
     tab: 'Resolved',
@@ -123,8 +123,7 @@ export function ScreeningPage() {
     <div className="p-4 sm:p-6" data-testid="screening-queue-page">
       <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">Screening matches</h1>
       <p className="mt-0.5 max-w-2xl text-[13px] text-ink-500">
-        Possible sanctions, PEP and watch-list matches from every case. A person decides each one before its
-        case can be approved.
+        Possible sanctions, PEP and watch-list matches. Review each open match before approving its case.
       </p>
 
       <div
@@ -205,7 +204,7 @@ export function ScreeningPage() {
                   data-testid="screening-show-other"
                   className="btn-press mt-4 rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium text-ink-900 hover:bg-ink-50"
                 >
-                  {other === 'resolved' ? 'See resolved matches' : 'See matches that need a person'}
+                  {other === 'resolved' ? 'See resolved matches' : 'See matches ready to resolve'}
                 </button>
               )}
             </div>
