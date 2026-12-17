@@ -13,8 +13,13 @@ const judges = (enabled: boolean, judgeModelIds = [STUB_JUDGES.wary, STUB_JUDGES
 
 type PolicyConfig = { autoApprove: Record<string, unknown> } & Record<string, unknown>;
 
-const publishPolicy = async (page: Page, config: PolicyConfig) =>
+const publishPolicy = async (page: Page, config: PolicyConfig) => {
+  const confirmed = await page.request.post('/api/security/confirm', {
+    data: { method: 'password', password: 'OpenKycPassphrase2026!' },
+  });
+  expect(confirmed.ok()).toBe(true);
   expect((await page.request.post('/api/v1/policies', { data: config })).ok()).toBe(true);
+};
 
 /**
  * With the person policy asking for two judging models, dropping to one makes Providers say that
