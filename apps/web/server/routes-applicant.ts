@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import {
   BuiltinDeviceIpAdapter,
@@ -44,6 +45,7 @@ import { clientIp, createRateLimiter, type AppVariables } from './middleware.ts'
 import { refusalResponse } from './action-response.ts';
 
 const isSet = (v: unknown) => v !== undefined && v !== null && v !== '';
+const MAX_QUESTIONNAIRE_BYTES = 1024 * 1024;
 
 export function registerApplicantRoutes(
   app: Hono<{ Variables: AppVariables }>,
@@ -278,89 +280,108 @@ export function registerApplicantRoutes(
     return c.json({ found: false, company: null });
   });
 
-  app.post('/api/applicant/:token/questionnaire', limiter, async (c) => {
-    const token = c.req.param('token');
-    const gate = await openForApplicant(runtime, token);
-    if (!gate.ok) return c.json(gate.body, gate.status);
-    const found = gate.found;
+  app.post(
+    '/api/applicant/:token/questionnaire',
+    limiter,
+    bodyLimit({ maxSize: MAX_QUESTIONNAIRE_BYTES, onError: (c) => c.json({ error: 'too_large' }, 413) }),
+    async (c) => {
+      const token = c.req.param('token');
+      const gate = await openForApplicant(runtime, token);
+      if (!gate.ok) return c.json(gate.body, gate.status);
+      const found = gate.found;
 
-    const parsed = z
-      .object({ answers: z.record(z.string(), z.unknown()) })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
+      const parsed = z
+        .object({ answers: z.record(z.string(), z.unknown()) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
 
-    const evaluation = await withTenant(runtime.db, found.tenantId, async (tx) => {
-      await requireApplicantWrite(tx, found);
-      const qStep = found.workflowSnapshot.steps.find((s) => s.kind === 'questionnaire' && s.enabled);
-      const qRow = qStep?.questionnaireId
-        ? (
-            await tx
-              .select()
-              .from(questionnaires)
-              .where(
-                and(
-                  eq(questionnaires.id, qStep.questionnaireId),
-                  eq(questionnaires.tenantId, found.tenantId),
-                ),
-              )
-              .limit(1)
-          )[0]
-        : undefined;
-      const template =
-        qRow?.definition ??
-        (found.subjectType === 'business' ? STARTER_KYB_QUESTIONNAIRE : STARTER_KYC_QUESTIONNAIRE);
+      const evaluation = await withTenant(runtime.db, found.tenantId, async (tx) => {
+        await requireApplicantWrite(tx, found);
+        const qStep = found.workflowSnapshot.steps.find((s) => s.kind === 'questionnaire' && s.enabled);
+        const qRow = qStep?.questionnaireId
+          ? (
+              await tx
+                .select()
+                .from(questionnaires)
+                .where(
+                  and(
+                    eq(questionnaires.id, qStep.questionnaireId),
+                    eq(questionnaires.tenantId, found.tenantId),
+                  ),
+                )
+                .limit(1)
+            )[0]
+          : undefined;
+        const template =
+          qRow?.definition ??
+          (found.subjectType === 'business' ? STARTER_KYB_QUESTIONNAIRE : STARTER_KYC_QUESTIONNAIRE);
 
-      const answers = parsed.data.answers as Record<
-        string,
-        string | number | boolean | string[] | null | undefined
-      >;
-      const result = evaluateQuestionnaire(template, answers);
-      if (!result.valid) return { ok: false as const, result };
-
-      await tx
-        .delete(questionnaireResponses)
-        .where(
-          and(
-            eq(questionnaireResponses.caseId, found.id),
-            eq(questionnaireResponses.tenantId, found.tenantId),
-          ),
+        const answers = parsed.data.answers as Record<
+          string,
+          string | number | boolean | string[] | null | undefined
+        >;
+        const result = evaluateQuestionnaire(template, answers);
+        const fieldIds = new Set(
+          template.sections.flatMap((section) => section.fields.map((field) => field.id)),
         );
+        const unknownIds = Object.keys(answers).filter((id) => !fieldIds.has(id));
+        if (unknownIds.length > 0) {
+          return {
+            ok: false as const,
+            result: {
+              ...result,
+              valid: false,
+              invalidFieldIds: [...result.invalidFieldIds, 'unknown_answer'],
+            },
+          };
+        }
+        if (!result.valid) return { ok: false as const, result };
 
-      await tx.insert(questionnaireResponses).values({
-        id: `qr_${randomUUID().slice(0, 12)}`,
-        tenantId: found.tenantId,
-        caseId: found.id,
-        questionnaireId: qRow?.id ?? null,
-        templateSnapshot: template,
-        answers,
-        triggeredRules: result.triggeredRules,
-        riskPoints: result.riskPoints,
+        await tx
+          .delete(questionnaireResponses)
+          .where(
+            and(
+              eq(questionnaireResponses.caseId, found.id),
+              eq(questionnaireResponses.tenantId, found.tenantId),
+            ),
+          );
+
+        await tx.insert(questionnaireResponses).values({
+          id: `qr_${randomUUID().slice(0, 12)}`,
+          tenantId: found.tenantId,
+          caseId: found.id,
+          questionnaireId: qRow?.id ?? null,
+          templateSnapshot: template,
+          answers,
+          triggeredRules: result.triggeredRules,
+          riskPoints: result.riskPoints,
+        });
+
+        return { ok: true as const, result };
+      }).catch((error: unknown) => {
+        if (error instanceof ApplicantWriteClosedError) return error;
+        throw error;
       });
 
-      return { ok: true as const, result };
-    }).catch((error: unknown) => {
-      if (error instanceof ApplicantWriteClosedError) return error;
-      throw error;
-    });
+      if (evaluation instanceof ApplicantWriteClosedError)
+        return c.json({ error: 'invalid_state', message: evaluation.message }, 400);
 
-    if (evaluation instanceof ApplicantWriteClosedError)
-      return c.json({ error: 'invalid_state', message: evaluation.message }, 400);
-
-    if (!evaluation.ok) {
-      return c.json(
-        {
-          error:
-            evaluation.result.invalidFieldIds.length > 0
-              ? 'invalid_field_answers'
-              : 'missing_required_fields',
-          missingFields: evaluation.result.missingRequiredFieldIds,
-          invalidFields: evaluation.result.invalidFieldIds,
-        },
-        400,
-      );
-    }
-    return c.json({ ok: true });
-  });
+      if (!evaluation.ok) {
+        return c.json(
+          {
+            error:
+              evaluation.result.invalidFieldIds.length > 0
+                ? 'invalid_field_answers'
+                : 'missing_required_fields',
+            missingFields: evaluation.result.missingRequiredFieldIds,
+            invalidFields: evaluation.result.invalidFieldIds,
+          },
+          400,
+        );
+      }
+      return c.json({ ok: true });
+    },
+  );
 
   app.post('/api/applicant/:token/submit', limiter, async (c) => {
     const token = c.req.param('token');
