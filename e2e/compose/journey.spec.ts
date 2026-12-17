@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { nextStep } from '../accessibility.ts';
+import { fillHomeAddress } from '../address.ts';
 import { agreeToNotice, fixture, maybeShot } from '../helpers.ts';
 
 const SETUP_TOKEN = process.env['E2E_SETUP_TOKEN'] ?? '';
@@ -36,6 +37,7 @@ test('the compose stack takes a KYC case from claim to review', async ({ page, b
   const applicant = await phone.newPage();
   await applicant.goto(link);
   await agreeToNotice(applicant);
+  await fillHomeAddress(applicant);
   await applicant
     .getByTestId('capture-id_front-file-input')
     .setInputFiles(fixture('specimen-passport-photo'));

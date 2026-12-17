@@ -14,6 +14,7 @@ import {
   AddressStep,
   addressComplete,
   EMPTY_ADDRESS,
+  savedAddress,
   suggestedCountry,
   type HomeAddress,
 } from '../components/applicant/AddressStep.tsx';
@@ -231,12 +232,19 @@ export function ApplicantFlowPage() {
           ),
         });
       }
-      if (currentStep.kind === 'home_address') {
-        await apiFetch(`/api/applicant/${token}/profile`, {
+      // Once saved, the address is kept as given: going back shows it, and moving on sends nothing.
+      if (currentStep.kind === 'home_address' && flow.asksAddress) {
+        const saved = await apiFetch<{ ignored: string[] }>(`/api/applicant/${token}/profile`, {
           method: 'POST',
           body: JSON.stringify({ address: withoutBlanks({ ...address }) }),
         });
-        await refresh();
+        const latest = await refresh();
+        const stored = latest ? savedAddress(latest.profile) : null;
+        if (stored) setAddress(stored);
+        if (saved.ignored.includes('address')) {
+          setError('Your address was already saved, so it was kept as it was.');
+          return;
+        }
       }
       if (currentStep.kind === 'questionnaire') {
         await apiFetch(`/api/applicant/${token}/questionnaire`, {
@@ -376,7 +384,14 @@ export function ApplicantFlowPage() {
               </button>
             )}
 
-          {currentStep.kind === 'home_address' && <AddressStep value={address} onChange={setAddress} />}
+          {currentStep.kind === 'home_address' && (
+            <AddressStep
+              value={address}
+              onChange={setAddress}
+              saved={!flow.asksAddress}
+              business={flow.brand.name}
+            />
+          )}
           {currentStep.kind === 'id_document' && (
             <IdDocumentStep token={token} uploads={uploads} onUploaded={onUploaded} />
           )}

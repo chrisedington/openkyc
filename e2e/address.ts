@@ -18,4 +18,11 @@ export async function fillHomeAddress(page: Page, shot?: string): Promise<void> 
   if (shot) await maybeShot(page, shot, { fullPage: false });
   await page.getByTestId('applicant-next-button').click();
   await expect(page.getByTestId('step-home-address')).toBeHidden();
+  // Back on it, the saved address is shown as it was kept, and cannot be edited.
+  await page.getByTestId('applicant-back-button').click();
+  await expect(page.getByTestId('address-saved')).toBeVisible();
+  await expect(page.getByTestId('address-line1')).toBeDisabled();
+  await expect(page.getByTestId('address-line1')).toHaveValue('1 Test Street');
+  await page.getByTestId('applicant-next-button').click();
+  await expect(page.getByTestId('step-home-address')).toBeHidden();
 }

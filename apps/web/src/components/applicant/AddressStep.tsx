@@ -39,6 +39,24 @@ export const ADDRESS_COPY = {
 export const addressComplete = (a: HomeAddress) =>
   a.line1.trim() !== '' && a.city.trim() !== '' && a.country !== '';
 
+/** An address already saved on the case, read back into the form. */
+export function savedAddress(profile: Record<string, unknown>): HomeAddress | null {
+  const a = profile['address'];
+  if (!a || typeof a !== 'object') return null;
+  const text = (key: string) => {
+    const v = (a as Record<string, unknown>)[key];
+    return typeof v === 'string' ? v : '';
+  };
+  return {
+    line1: text('line1'),
+    line2: text('line2'),
+    city: text('city'),
+    region: text('region'),
+    postalCode: text('postalCode'),
+    country: countryCode(text('country')) ?? '',
+  };
+}
+
 /** The country to suggest: the one the business named for the person, if any. */
 export function suggestedCountry(profile: Record<string, unknown>): string {
   for (const key of ['idCountry', 'nationality']) {
@@ -67,9 +85,14 @@ function Field(props: { id: string; label: string; optional?: boolean; children:
 export function AddressStep({
   value,
   onChange,
+  saved,
+  business,
 }: {
   value: HomeAddress;
   onChange: (next: HomeAddress) => void;
+  /** Already saved: it is kept as given, so it is shown and not edited. */
+  saved: boolean;
+  business: string;
 }) {
   const countries = useMemo(() => {
     const names = new Intl.DisplayNames(['en-GB'], { type: 'region' });
@@ -80,7 +103,15 @@ export function AddressStep({
   const set = (patch: Partial<HomeAddress>) => onChange({ ...value, ...patch });
 
   return (
-    <div className="space-y-3.5" data-testid="step-home-address">
+    <fieldset className="min-w-0 space-y-3.5" disabled={saved} data-testid="step-home-address">
+      {saved && (
+        <p
+          className="rounded-xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-ink-700"
+          data-testid="address-saved"
+        >
+          Saved. To change it, ask {business}.
+        </p>
+      )}
       <Field id="address-line1" label="Street address">
         <input
           id="address-line1"
@@ -152,6 +183,6 @@ export function AddressStep({
           ))}
         </select>
       </Field>
-    </div>
+    </fieldset>
   );
 }
