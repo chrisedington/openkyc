@@ -13,7 +13,7 @@ import {
   unsteadyFaceHints,
 } from './announcements.ts';
 import { finishBusinessSteps, stayHereKeepsThePage } from './business-applicant.ts';
-import { ownerConfirmsIdentity, passkeyConfirmationExpires } from './step-up.ts';
+import { ownerConfirmsIdentity, passkeyConfirmationExpires, revokingAKeyCanAskAgain } from './step-up.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
@@ -266,7 +266,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('create-api-key-button').click();
     await expect(page.getByTestId('created-api-key-secret')).toBeVisible();
     await expect(page.getByTestId('created-api-key-secret')).toContainText('okyc_live_');
-
+    await revokingAKeyCanAskAgain(page);
     await checkWebhooks(page);
 
     await inviteTeammate(page, browser, personCase);

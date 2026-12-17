@@ -46,3 +46,29 @@ export async function passkeyConfirmationExpires(page: Page): Promise<void> {
   await page.getByTestId('step-up-confirm-button').click();
   await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
 }
+
+/** A stale confirmation is reported at the action, so Settings must bring the form back. */
+export async function revokingAKeyCanAskAgain(page: Page): Promise<void> {
+  await page.reload();
+  await page.getByTestId('settings-tab-api_keys').click();
+  await page.route(
+    '**/api/v1/api-keys/*',
+    (route) =>
+      route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'step_up_required', message: 'Confirm it is you to continue.' }),
+      }),
+    { times: 1 },
+  );
+  const revoke = page.locator('[data-testid^="revoke-api-key-"]').first();
+  await expect(revoke).toBeVisible();
+  await revoke.click();
+  const password = page.getByTestId('step-up-password-input');
+  await expect(password).toBeVisible();
+  await expect(password).toBeFocused();
+  await maybeShot(page, '13b-api-key-revoke-confirm-desktop.png');
+  await password.fill('OpenKycPassphrase2026!');
+  await page.getByTestId('step-up-confirm-button').click();
+  await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
+}
