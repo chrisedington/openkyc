@@ -12,7 +12,7 @@
   },
   "packageManager": "pnpm@10.30.3",
   "engines": {
-    "node": ">=22.23.4"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "dev": "pnpm --filter @openkyc/web dev",
