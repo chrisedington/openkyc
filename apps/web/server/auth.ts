@@ -315,6 +315,7 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         rpID: parsedOrigin.hostname,
         rpName: 'OpenKYC',
         origin: parsedOrigin.origin,
+        authenticatorSelection: { userVerification: 'required' },
       }),
       organization({
         allowUserToCreateOrganization: config.deploymentMode === 'cloud',
