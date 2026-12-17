@@ -71,3 +71,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0043](0043-registry-identity-matches-applicant.md) | Registry identity must match the applicant | Accepted |
 | [0044](0044-passkey-deletion-uses-local-guard.md) | Passkey deletion uses the local guard | Accepted |
 | [0045](0045-last-usable-sign-in-method.md) | Keep the last usable sign-in method | Accepted |
+| [0046](0046-browser-sessions-do-not-retrieve-provider-tokens.md) | Browser sessions do not retrieve provider tokens | Accepted |
