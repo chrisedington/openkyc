@@ -45,7 +45,9 @@ export class GdeltMediaAdapter implements MediaSearchAdapter {
       }>;
     };
 
-    return (json.articles ?? [])
+    if (!Array.isArray(json?.articles)) throw new Error('GDELT search returned no article list.');
+
+    return json.articles
       .filter((a) => Boolean(a.title && a.url))
       .map((a) => ({
         title: String(a.title),
