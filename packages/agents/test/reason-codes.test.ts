@@ -388,7 +388,9 @@ describe('registry reason codes', () => {
     const ownership = output.checks.find((check) => check.kind === 'ownership_ubo');
     expect(ownership?.status).toBe('review');
     expect(ownership?.reasonCodes).toEqual(['BENEFICIAL_OWNER_NOT_RESOLVED']);
-    const ownershipClaim = output.claims.find((claim) => claim.text.includes('beneficial owner'));
+    const ownershipClaim = output.recommendation.claims.find((claim) =>
+      claim.text.includes('beneficial owner'),
+    );
     expect(ownershipClaim?.tone).toBe('warning');
     expect(ownershipClaim?.text).toContain('unresolved');
     expectEveryNonPassCoded(output.checks);
