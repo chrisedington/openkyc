@@ -55,11 +55,15 @@ const LEVELS: Record<z.infer<typeof Level>, RecordFieldMatch | undefined> = {
 const fieldOf = (value: z.infer<typeof Level> | null | undefined) => (value ? LEVELS[value] : undefined);
 
 /** The address as one result: every part compared matching, some, or none. */
-function addressOf(parts: Array<RecordFieldMatch | undefined>): RecordFieldMatch | undefined {
-  const compared = parts.filter((p): p is RecordFieldMatch => p !== undefined);
+function addressOf(
+  street: RecordFieldMatch | undefined,
+  city: RecordFieldMatch | undefined,
+  postcode: RecordFieldMatch | undefined,
+): RecordFieldMatch | undefined {
+  const compared = [street, city, postcode].filter((p): p is RecordFieldMatch => p !== undefined);
   if (compared.length === 0) return undefined;
-  if (compared.every((p) => p === 'full_match')) return 'full_match';
-  return compared.every((p) => p === 'no_match') ? 'no_match' : 'partial_match';
+  if (compared.every((p) => p === 'no_match')) return 'no_match';
+  return street && compared.every((p) => p === 'full_match') ? 'full_match' : 'partial_match';
 }
 
 function unavailable(serviceId: string, problem: string): RecordCheckAnswer {
@@ -190,11 +194,11 @@ export class TwilioIdentityMatchAdapter implements RecordCheckAdapter {
     put('last_name', fieldOf(match.last_name_match));
     put(
       'address',
-      addressOf([
+      addressOf(
         fieldOf(match.address_lines_match ?? match.address_line_match),
         fieldOf(match.city_match),
         fieldOf(match.postal_code_match),
-      ]),
+      ),
     );
     put('date_of_birth', fieldOf(match.date_of_birth_match));
     if (!fields['last_name']) {
@@ -205,6 +209,15 @@ export class TwilioIdentityMatchAdapter implements RecordCheckAdapter {
         problem: 'The carrier holds no name to compare for this number.',
       };
     }
-    return { serviceId, outcome: outcomeOf(fields, ['last_name', 'date_of_birth']), fields };
+    const outcome = outcomeOf(fields, ['last_name', 'date_of_birth']);
+    if (outcome === 'match' && Object.keys(fields).length === 1) {
+      return {
+        serviceId,
+        outcome: 'inconclusive',
+        fields,
+        problem: 'The carrier could compare only the surname for this number.',
+      };
+    }
+    return { serviceId, outcome, fields };
   }
 }
