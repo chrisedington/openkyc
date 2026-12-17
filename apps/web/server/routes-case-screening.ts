@@ -24,7 +24,7 @@ export function registerCaseScreeningRoutes(
       const parsed = z
         .object({
           status: z.enum(['false_positive', 'confirmed_match', 'escalated']),
-          reason: z.string().min(3).max(600),
+          reason: z.string().trim().min(3).max(600),
         })
         .safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.json({ error: 'validation_error' }, 400);
@@ -43,7 +43,7 @@ export function registerCaseScreeningRoutes(
           .update(screeningMatches)
           .set({
             status: parsed.data.status,
-            resolutionReason: parsed.data.reason.trim(),
+            resolutionReason: parsed.data.reason,
             resolvedByUserId: userIdOf(authCtx),
             resolvedAt: new Date(),
           })
@@ -91,7 +91,7 @@ export function registerCaseScreeningRoutes(
           action: `screening.${parsed.data.status}`,
           actorKind: 'reviewer',
           actorUserId: userIdOf(authCtx),
-          reason: parsed.data.reason.trim(),
+          reason: parsed.data.reason,
           metadata: { matchId },
         });
 
