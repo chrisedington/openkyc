@@ -106,7 +106,19 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
       setNewKeyName('');
       await loadAll();
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'step_up_required') needStepUp();
       setErr(e instanceof ApiError ? e.message : 'Could not create API key.');
+    }
+  };
+
+  const handleRevokeApiKey = async (id: string) => {
+    setErr('');
+    try {
+      await apiFetch(`/api/v1/api-keys/${id}`, { method: 'DELETE' });
+      await loadAll();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'step_up_required') needStepUp();
+      setErr(e instanceof ApiError ? e.message : 'Could not revoke API key.');
     }
   };
 
@@ -275,7 +287,7 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
           createdKeySecret={createdKeySecret}
           onChangeName={setNewKeyName}
           onCreate={handleCreateApiKey}
-          onReload={loadAll}
+          onRevoke={(id) => void handleRevokeApiKey(id)}
         />
       )}
 
