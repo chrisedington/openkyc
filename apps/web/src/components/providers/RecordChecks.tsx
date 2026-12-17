@@ -44,6 +44,9 @@ const countryName = (alpha3: string): string => {
   }
 };
 
+/** A provider with no catalogue: one list for every render, so what is built from it is kept. */
+const NO_CHECKS: readonly RecordService[] = [];
+
 interface Country {
   code: string;
   name: string;
@@ -61,7 +64,7 @@ export function RecordChecks(props: {
   canManage: boolean;
   onSave: (body: ProviderSave) => Promise<void>;
 }) {
-  const catalogue = isRecordProvider(props.provider) ? RECORD_CATALOGUE[props.provider] : [];
+  const catalogue = isRecordProvider(props.provider) ? RECORD_CATALOGUE[props.provider] : NO_CHECKS;
   const on = useMemo(() => new Set(listSetting(props.saved?.settings, 'services')), [props.saved]);
   // The order is set once, from the checks on when the panel opened, so a switch never moves its row.
   const [firstOn] = useState(() => new Set(on));
