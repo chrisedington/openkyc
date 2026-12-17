@@ -38,4 +38,23 @@ describe('passkey deletion', () => {
     const remaining = await t.testDb.runtime.db.select().from(passkeys).where(eq(passkeys.id, id));
     expect(remaining).toHaveLength(1);
   });
+
+  it('does not count a disabled password as a remaining sign-in method', async () => {
+    const { tenantId } = await t.createTenant('Invented Disabled Password Studio');
+    const { cookie, userId } = await t.signInMember(tenantId, 'owner');
+    const id = 'pk_disabled_password';
+    await t.testDb.runtime.db.insert(passkeys).values({
+      id,
+      userId,
+      publicKey: 'test-public-key',
+      credentialID: 'test-disabled-password-credential-id',
+      deviceType: 'singleDevice',
+    });
+    t.server.config.disablePasswordLogin = true;
+
+    const response = await t.request(`/api/security/methods/${id}`, withAuth({ cookie }, { method: 'DELETE' }));
+    expect(response.status).toBe(400);
+    const remaining = await t.testDb.runtime.db.select().from(passkeys).where(eq(passkeys.id, id));
+    expect(remaining).toHaveLength(1);
+  });
 });
