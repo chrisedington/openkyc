@@ -30,7 +30,7 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { investigateCase } from '@openkyc/pipeline';
-import { openForApplicant, resolveApplicantCase } from './applicant-case.ts';
+import { asksForAddress, openForApplicant, resolveApplicantCase } from './applicant-case.ts';
 import { noticeOf } from './routes-applicant-consent.ts';
 import { applicantProgress, missingSteps } from './applicant-progress.ts';
 import type { ServerConfig } from './config.ts';
@@ -112,7 +112,7 @@ export function registerApplicantRoutes(
         state: found.state,
         returnUrl: found.returnUrl,
         consent: (() => {
-          const { notice, sha256 } = noticeOf(found, org);
+          const { notice, sha256 } = noticeOf(found, org, asksForAddress(found, profile));
           return { given: found.applicantConsentedAt !== null, notice, noticeSha256: sha256 };
         })(),
         requestedSteps: found.requestedSteps,
@@ -129,6 +129,7 @@ export function registerApplicantRoutes(
           qRow?.definition ??
           (found.subjectType === 'business' ? STARTER_KYB_QUESTIONNAIRE : STARTER_KYC_QUESTIONNAIRE),
         profile,
+        asksAddress: asksForAddress(found, profile),
         progress,
         missingSteps: missingSteps(found, progress),
         questionnaireAnswers: existingQ?.answers ?? {},

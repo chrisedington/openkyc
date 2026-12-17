@@ -56,6 +56,20 @@ describe('consent notice', () => {
     );
   });
 
+  it('lists the home address first only when the flow will ask for it', () => {
+    const base = {
+      business: 'Acme Pay',
+      subjectType: 'person' as const,
+      steps: ['proof_of_address' as const],
+      retentionDays: 30,
+    };
+    expect(consentNotice({ ...base, asksAddress: true }).collects).toEqual([
+      'Your home address',
+      'Proof of your address',
+    ]);
+    expect(consentNotice(base).collects).toEqual(['Proof of your address']);
+  });
+
   it('links the business’s privacy policy only when it gave one', () => {
     const base = {
       business: 'Acme Pay',

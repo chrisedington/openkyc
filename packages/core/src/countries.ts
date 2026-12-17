@@ -68,6 +68,9 @@ export function countryCode(raw: string | null | undefined): string | undefined 
   return toAlpha2.get(code) ?? ALIASES[code];
 }
 
+/** Every ISO 3166-1 two-letter code, for a list a person picks their country from. */
+export const COUNTRY_CODES: readonly string[] = [...new Set(toAlpha2.values())].toSorted();
+
 const toAlpha3 = new Map<string, string>([...toAlpha2].map(([three, two]) => [two, three] as const));
 
 /** The ISO 3166-1 three-letter code for a country however it was written, or `undefined`. */

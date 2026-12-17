@@ -4,6 +4,7 @@ import { contextWithCamera } from './camera.ts';
 import { brandWorkspace, expectBrandedApplicantPage } from './branding.ts';
 import { declineNotice, expectAccessible, expectAccessibleScreen, nextStep } from './accessibility.ts';
 import { agreeToNotice, expectOptionalProofOfAddress, fixture, maybeShot, signIn } from './helpers.ts';
+import { fillHomeAddress } from './address.ts';
 import {
   announcer,
   expectAnnouncerReady,
@@ -174,11 +175,10 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await maybeShot(desktopPage, '10-0-applicant-handoff-desktop.png', { fullPage: false });
     const phoneUrl = (await handoff.getAttribute('data-handoff-link')) ?? '';
     expect(phoneUrl).toBe(`${kycUrl}?handoff=1`);
-
-    // The phone, at 390x844, does the rest.
     const mobileCtx = await contextWithCamera(browser, { viewport: { width: 390, height: 844 } });
     const mobilePage = await mobileCtx.newPage();
     await mobilePage.goto(phoneUrl);
+    await fillHomeAddress(mobilePage, '10-00b-applicant-address-mobile.png'); // the business sent none
     await expectAccessibleScreen(mobilePage, 'step-id-document', 'ID document');
     await expectAnnouncerReady(mobilePage);
     await maybeShot(mobilePage, '10-applicant-kyc-mobile.png');
