@@ -12,7 +12,9 @@ import {
 import type { ReactNode } from 'react';
 import {
   DECLINE_REASON_COPY,
+  requestableSteps,
   secondApprovalReasons,
+  type RequestableStep,
   type DeclineReason,
   type RiskLevel,
 } from '@openkyc/core/browser';
@@ -25,6 +27,7 @@ import { isClosed, type CaseDetailPayload } from './types.ts';
 /** What the signed-in reviewer may do with the case as it stands. */
 export interface CaseAbilities {
   decide: boolean;
+  requestable: RequestableStep[];
   secondApprove: boolean;
   withdraw: boolean;
   /** An owner or admin may run the checks again on a case waiting in the queue. */
@@ -43,6 +46,7 @@ export function caseAbilities(
   const { state, firstReviewerUserId } = data.case;
   const ownProposal = state === 'awaiting_second_approval' && !!userId && firstReviewerUserId === userId;
   return {
+    requestable: requestableSteps(data.case.workflowSnapshot),
     decide: canAct && (state === 'ready_for_review' || state === 'in_review'),
     secondApprove: canConfirm && state === 'awaiting_second_approval' && !ownProposal,
     withdraw: canAct && !isClosed(state),
@@ -266,15 +270,17 @@ export function ActionButtons({
   if (!abilities.decide) return null;
   return (
     <div className="flex items-center gap-2">
-      <button
-        type="button"
-        title="Ask the applicant for more (R)"
-        onClick={() => onCompose('request_info')}
-        data-testid={`request-info-button${suffix}`}
-        className={`btn-press rounded-lg border border-border bg-white font-medium text-ink-700 hover:bg-ink-50 ${size}`}
-      >
-        Request info
-      </button>
+      {abilities.requestable.length > 0 && (
+        <button
+          type="button"
+          title="Ask the applicant for more (R)"
+          onClick={() => onCompose('request_info')}
+          data-testid={`request-info-button${suffix}`}
+          className={`btn-press rounded-lg border border-border bg-white font-medium text-ink-700 hover:bg-ink-50 ${size}`}
+        >
+          Request info
+        </button>
+      )}
       <button
         type="button"
         title="Decline (D)"
@@ -406,6 +412,7 @@ export function CaseHeader({
             caseId={c.id}
             mode={composing}
             subjectType={c.subjectType}
+            stepChoices={abilities.requestable}
             sanctionsMatch={hasConfirmedSanctions(data)}
             secondReviewReasons={
               composing === 'approve' || composing === 'decline'

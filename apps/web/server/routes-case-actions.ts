@@ -11,6 +11,8 @@ import {
   type NoteResponse,
   publicCaseStatus,
   type RecordDecisionResponse,
+  REQUESTABLE_STEP_KINDS,
+  requestableSteps,
   REVIEWER_ROLES,
   WithdrawCaseSchema,
 } from '@openkyc/core';
@@ -32,12 +34,7 @@ import {
 } from '@openkyc/db';
 import { actionResponse, refusalResponse } from './action-response.ts';
 import { applicantUploadLimitReached } from './applicant-case.ts';
-import {
-  applicantProgress,
-  DOCUMENT_SLOT_BY_STEP,
-  missingSteps,
-  REQUESTABLE_STEP_KINDS,
-} from './applicant-progress.ts';
+import { applicantProgress, DOCUMENT_SLOT_BY_STEP, missingSteps } from './applicant-progress.ts';
 import { listedEvidence, openChecks } from './case-records.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { investigateCase } from '@openkyc/pipeline';
@@ -103,14 +100,10 @@ export function registerCaseActionRoutes(
           .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
           .limit(1);
         if (!caseRow) return { ok: false as const, code: 'not_found', message: 'Case not found.' };
+        const eligible = requestableSteps(caseRow.workflowSnapshot);
         if (
-          parsed.data.requestedSteps.length === 0 ||
-          parsed.data.requestedSteps.some(
-            (kind) =>
-              !caseRow.workflowSnapshot.steps.some(
-                (step) => step.kind === kind && step.enabled && step.interactive,
-              ),
-          )
+          !parsed.data.requestedSteps.length ||
+          parsed.data.requestedSteps.some((kind) => !eligible.includes(kind))
         ) {
           return {
             ok: false as const,

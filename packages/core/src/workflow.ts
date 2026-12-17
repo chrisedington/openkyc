@@ -71,6 +71,22 @@ export const WorkflowDefinitionSchema = z.object({
 });
 export type WorkflowDefinition = z.infer<typeof WorkflowDefinitionSchema>;
 
+export const REQUESTABLE_STEP_KINDS = [
+  'id_document',
+  'liveness_selfie',
+  'proof_of_address',
+  'corporate_documents',
+  'questionnaire',
+] as const;
+
+export type RequestableStep = (typeof REQUESTABLE_STEP_KINDS)[number];
+
+export function requestableSteps(workflow: WorkflowDefinition): RequestableStep[] {
+  return REQUESTABLE_STEP_KINDS.filter((kind) =>
+    workflow.steps.some((step) => step.kind === kind && step.enabled && step.interactive),
+  );
+}
+
 /**
  * Steps that compare the person's home address, so a person's flow asks for it when the business
  * did not send one.

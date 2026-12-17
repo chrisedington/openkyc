@@ -24,14 +24,6 @@ export interface ApplicantProgress {
   questionnaire: boolean;
 }
 
-export const REQUESTABLE_STEP_KINDS = [
-  'id_document',
-  'liveness_selfie',
-  'proof_of_address',
-  'corporate_documents',
-  'questionnaire',
-] as const;
-
 export const DOCUMENT_SLOT_BY_STEP = {
   id_document: 'id_front',
   proof_of_address: 'proof_of_address',

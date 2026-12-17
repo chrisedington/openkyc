@@ -15,6 +15,7 @@ import {
   isPrivateOrLoopbackIp,
   jaroWinklerSimilarity,
   parseUserAgent,
+  requestableSteps,
   sanitizeLogContext,
   scoreWatchlistCandidate,
   signWebhookPayload,
@@ -28,6 +29,18 @@ import {
 } from '../src/index.ts';
 
 describe('Questionnaires, workflows, and policy evaluation', () => {
+  it('offers only enabled interactive retakes from the workflow snapshot', () => {
+    const steps = STARTER_KYC_WORKFLOW.steps.map((step) => ({
+      ...step,
+      enabled: step.kind !== 'id_document',
+      interactive: step.kind !== 'liveness_selfie',
+    }));
+    expect(requestableSteps({ ...STARTER_KYC_WORKFLOW, steps })).toEqual([
+      'proof_of_address',
+      'questionnaire',
+    ]);
+  });
+
   it('evaluates conditional visibility and compliance routing rules', () => {
     const lowRisk = evaluateQuestionnaire(STARTER_KYC_QUESTIONNAIRE, {
       employment_status: 'employed',
