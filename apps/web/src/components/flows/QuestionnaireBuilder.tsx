@@ -36,10 +36,12 @@ const pickQuestionnaires = (response: { questionnaires: QuestionnaireRow[] }) =>
 export function QuestionnaireBuilder({
   canPublish,
   onUnpublished,
+  onStepUpNeeded,
 }: {
   canPublish: boolean;
   /** Told the names of the questionnaires with unpublished edits, whenever they change. */
   onUnpublished: (names: string[]) => void;
+  onStepUpNeeded: () => void;
 }) {
   const { list, setList, load, reload } = useSavedList('/api/v1/questionnaires', pickQuestionnaires);
   const drafts = useDrafts(list, STARTER_KYC_QUESTIONNAIRE);
@@ -52,7 +54,7 @@ export function QuestionnaireBuilder({
   const setTemplate = drafts.edit;
   const [previewMode, setPreviewMode] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<QuestionnaireAnswers>({});
-  const { busy, notice, publish } = usePublish();
+  const { busy, notice, publish } = usePublish(onStepUpNeeded);
 
   const addField = (sectionId: string) => {
     const newField: QuestionField = {

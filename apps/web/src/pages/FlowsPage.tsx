@@ -1,5 +1,6 @@
 import { GitBranch, Layers, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   isAdminRole,
   STARTER_KYC_WORKFLOW,
@@ -8,9 +9,10 @@ import {
   type WorkflowStepKind,
 } from '@openkyc/core/browser';
 import { QuestionnaireBuilder } from '../components/flows/QuestionnaireBuilder.tsx';
+import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
 import { StatusChip, SubjectBadge } from '../components/StatusChip.tsx';
 import { apiFetch } from '../lib/api.ts';
-import type { MePayload } from '../components/AppShell.tsx';
+import { hasPassword, type MePayload } from '../components/AppShell.tsx';
 import {
   ChangedMark,
   PublishButton,
@@ -120,7 +122,12 @@ export function FlowsPage({ me }: { me: MePayload }) {
   const drafts = useDrafts(list, STARTER_KYC_WORKFLOW);
   const selected = drafts.current;
   const setSelected = drafts.edit;
-  const { busy, notice, publish } = usePublish();
+  const [stepUpOk, setStepUpOk] = useState(me.security.stepUpActive);
+  const needStepUp = () => {
+    flushSync(() => setStepUpOk(false));
+    focusStepUp();
+  };
+  const { busy, notice, publish } = usePublish(needStepUp);
   const canPublish = isAdminRole(me.user.role);
 
   const toggleStep = (kind: WorkflowStepKind) => {
@@ -215,9 +222,23 @@ export function FlowsPage({ me }: { me: MePayload }) {
         </div>
       </div>
 
+      {canPublish && (
+        <div className="mt-5">
+          <StepUpBanner
+            active={stepUpOk}
+            hasPassword={hasPassword(me)}
+            onConfirmed={() => setStepUpOk(true)}
+          />
+        </div>
+      )}
+
       {/* Both editors stay mounted, so moving between them keeps what each has not published. */}
       <div className="mt-6" hidden={section !== 'questionnaires'}>
-        <QuestionnaireBuilder canPublish={canPublish} onUnpublished={setUnpublishedQuestionnaires} />
+        <QuestionnaireBuilder
+          canPublish={canPublish}
+          onUnpublished={setUnpublishedQuestionnaires}
+          onStepUpNeeded={needStepUp}
+        />
       </div>
       <div hidden={section !== 'workflows'} className="mt-6">
         <SavedListState load={load} what="Workflows" testId="workflows" onRetry={() => void reload()} />
