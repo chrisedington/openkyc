@@ -44,6 +44,7 @@ export const CHECK_REASON_LABELS: Readonly<Record<CheckReasonCode, string>> = {
   RECORD_SOURCE_UNAVAILABLE: 'Record source failed',
   RECORD_DETAILS_MISSING: 'Details missing',
   RECORD_NOT_COVERED: 'Country not covered',
+  RECORD_CONSENT_REQUIRED: 'Agreement required',
   NO_NAME_TO_SCREEN: 'Nothing screened',
   COMPANY_NOT_FOUND: 'Company not found',
   COMPANY_NOT_ACTIVE: 'Company not active',

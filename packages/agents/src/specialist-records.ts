@@ -182,6 +182,17 @@ export async function runRecordsSpecialist(
     };
   }
 
+  if (!input.recordConsent) {
+    return {
+      check: notRun(
+        'RECORD_CONSENT_REQUIRED',
+        'This case has no agreement to a notice covering record checks, so no personal details were sent.',
+        'Get agreement to a notice covering record checks, or verify the person another way.',
+        { notRun: 'consent_required' },
+      ),
+    };
+  }
+
   const t0 = Date.now();
   const runKey = input.runId ?? randomUUID();
   const results = await Promise.all(

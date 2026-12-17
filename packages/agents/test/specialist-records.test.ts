@@ -59,6 +59,7 @@ const input = (over: Partial<CaseInvestigationInput> = {}): CaseInvestigationInp
   caseId: 'case_records',
   tenantId: 'org_records',
   subjectType: 'person',
+  recordConsent: true,
   person: ukPerson(),
   documents: [],
   policy: {
@@ -77,6 +78,15 @@ const run = (
 ) => runRecordsSpecialist(input(over), doc, sources, new EvidenceLedger(new Date('2026-12-17T00:00:00Z')));
 
 describe('the record check', () => {
+  it('does not send personal details without a recorded applicant agreement', async () => {
+    const { asked, adapter } = fakeProvider();
+    const { check } = await run([{ adapter, services: [service('gbr_kingdom_credit_bureau')] }], {
+      recordConsent: false,
+    });
+    expect(asked).toHaveLength(0);
+    expect(check).toMatchObject({ status: 'review', reasonCodes: ['RECORD_CONSENT_REQUIRED'] });
+  });
+
   it('goes to a person, asking nothing, when no record provider is set up', async () => {
     const { check, claim } = await run([]);
     expect(check).toMatchObject({
