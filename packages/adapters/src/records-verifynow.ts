@@ -81,11 +81,14 @@ function deathOf(status: string | undefined, date: string | undefined) {
   return { deceased, deathConflict: !deceased && Boolean(date?.trim()) };
 }
 
-/** Validity from the record's own flag first; failing that, from its status text; otherwise unknown. */
+/**
+ * Validity from the record's own flag first; failing that, from its status, read only as the exact
+ * words VerifyNow documents. Any other wording is unknown, so it never counts as valid.
+ */
 function validityOf(flag: boolean | undefined, status: string | undefined): boolean | null {
   if (flag !== undefined) return flag;
-  if (/\binvalid\b|not valid/i.test(status ?? '')) return false;
-  if (/\bvalid\b/i.test(status ?? '')) return true;
+  if (/^\s*ID Number Valid\s*$/i.test(status ?? '')) return true;
+  if (/^\s*ID Number (Invalid|Not Valid)\s*$/i.test(status ?? '')) return false;
   return null;
 }
 

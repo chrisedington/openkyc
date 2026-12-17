@@ -99,6 +99,9 @@ describe('VerifyNow record checks', () => {
 
   it('reads validity from the status text when the record has no IDValid, and goes to a person when neither says', async () => {
     expect((await check(200, fixture('said-status-only.json'))).answer.outcome).toBe('match');
+    // Only the documented wording counts: "valid" elsewhere in a status says nothing.
+    const vague = fixture('said-status-only.json').replace('ID Number Valid', 'Unable to confirm if valid');
+    expect((await check(200, vague)).answer.outcome).toBe('inconclusive');
     expect((await check(200, fixture('said-unknown.json'))).answer).toMatchObject({
       outcome: 'inconclusive',
       problem: 'VerifyNow did not say whether Home Affairs holds this ID number as valid.',
