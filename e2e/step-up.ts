@@ -2,12 +2,16 @@ import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 
 /**
- * The owner opens Settings and confirms who they are with their password. The banner also offers
- * a recent sign-in instead, for someone who has forgotten it.
+ * The owner opens Settings after publishing. That earlier confirmation remains active here; if it
+ * has expired, the banner offers another confirmation before creating a key.
  */
 export async function ownerConfirmsIdentity(page: Page): Promise<void> {
   await page.goto('/settings');
   await expect(page.getByTestId('settings-page')).toBeVisible();
+  if (await page.getByTestId('step-up-unlocked').isVisible()) {
+    await maybeShot(page, '13-settings-security-desktop.png');
+    return;
+  }
   await expect(page.getByTestId('step-up-confirm-button')).toBeDisabled();
   await expect(page.getByTestId('step-up-recent-sign-in')).toBeVisible();
   await maybeShot(page, '13a-step-up-desktop.png');
