@@ -240,7 +240,7 @@ Not built yet: billing or plan limits, an operator's view of every workspace, su
 
 ## Limitations
 
-- **The built-in selfie check is not tested against presentation attacks.** It is a guided head turn checked on the server, with the same face throughout. It stops a still photo, a turn the wrong way and someone else stepping in. A video of the person, or photos of them turned each way, can pass it. A pass counts towards automatic approval while a policy sets `autoApprove.trustBuiltInLiveness`, which new workspaces start with on. Turn it off under **Policies** to have a person confirm every selfie. See [ADR 0031](decisions/0031-built-in-liveness-counts-by-default.md).
+- **The built-in selfie check is not tested against presentation attacks.** It is a guided head turn checked on the server, with the same face throughout. It stops a still photo, a turn the wrong way and someone else stepping in. A video of the person, or photos of them turned each way, can pass it. New workspaces start with `autoApprove.trustBuiltInLiveness` off, so a person confirms every built-in selfie. An admin can turn it on under **Policies** after considering this limit. Existing published policies keep their setting. See [ADR 0055](decisions/0055-built-in-selfies-need-review-by-default.md).
 - These always go to a reviewer:
   - identity cards read from their barcodes (South African ID cards)
   - proof of address, which is stored but not read

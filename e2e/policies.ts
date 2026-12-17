@@ -74,6 +74,10 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   await page.goto('/policies');
   await expect(page.getByTestId('policies-page')).toBeVisible();
   await expect(page.getByTestId('publish-policy-button')).toBeDisabled();
+  const trustLiveness = page.getByTestId('policy-trust-liveness');
+  await expect(trustLiveness).not.toBeChecked();
+  await trustLiveness.scrollIntoViewIfNeeded();
+  await maybeShot(page, '16-default-liveness-review-desktop.png', { fullPage: false });
   const declines = page.getByTestId('policy-api-decisions');
   const approvals = page.getByTestId('policy-api-approvals');
   await expect(declines).not.toBeChecked();

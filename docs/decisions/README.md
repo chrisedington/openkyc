@@ -56,7 +56,7 @@ What becomes easier, what becomes harder, what we give up.
 | [0028](0028-decision-models-answer-together.md) | Several decision models can answer together, and the most cautious answer counts | Accepted |
 | [0029](0029-model-requests-go-where-the-instance-says.md) | Model requests go only where the instance says, with the workspace's own key | Accepted |
 | [0030](0030-automatic-approval-can-need-two-models.md) | A policy can approve on its own only when two or more models judge | Accepted |
-| [0031](0031-built-in-liveness-counts-by-default.md) | The built-in selfie check counts by default | Accepted |
+| [0031](0031-built-in-liveness-counts-by-default.md) | The built-in selfie check counts by default | Superseded by 0055 |
 | [0032](0032-every-decline-names-a-reason.md) | Every decline names a reason the business can pass on | Accepted |
 | [0033](0033-cloud-sign-up.md) | In cloud mode, people sign up and create their own workspaces | Accepted |
 | [0034](0034-api-writes-only-from-trusted-pages.md) | API writes are accepted only from the console's own pages | Accepted |
@@ -80,3 +80,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0052](0052-approval-waits-for-screening-resolution.md) | Approval waits for screening resolution | Accepted |
 | [0053](0053-reviewer-requests-need-fresh-evidence.md) | Reviewer requests need fresh applicant evidence | Accepted |
 | [0054](0054-completion-links-return-only-completion-details.md) | Completion links return only completion details | Accepted |
+| [0055](0055-built-in-selfies-need-review-by-default.md) | Built-in selfies need review by default | Accepted |
