@@ -1,6 +1,13 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql, type AnyColumn } from 'drizzle-orm';
 import { LIVENESS_LIMITS, livenessStateAt, livenessStepSettled, type LivenessState } from '@openkyc/core';
-import { evidence, livenessSessions, questionnaireResponses, type TenantTx } from '@openkyc/db';
+import {
+  cases,
+  currentSelfieAttempts,
+  evidence,
+  livenessSessions,
+  questionnaireResponses,
+  type TenantTx,
+} from '@openkyc/db';
 import { isUploadSlot } from '@openkyc/pipeline';
 import type { ApplicantCase } from './applicant-case.ts';
 
@@ -17,20 +24,37 @@ export interface ApplicantProgress {
   questionnaire: boolean;
 }
 
+export const DOCUMENT_SLOT_BY_STEP = {
+  id_document: 'id_front',
+  proof_of_address: 'proof_of_address',
+  corporate_documents: 'corporate_document',
+} as const;
+
+/** Evidence requested by a reviewer must have been sent after that request. */
+function afterInformationRequest(found: ApplicantCase, createdAt: AnyColumn) {
+  if (found.rfiMessage === null) return undefined;
+  return sql`${createdAt} > (select ${cases.updatedAt} from ${cases} where ${cases.id} = ${found.id} and ${cases.tenantId} = ${found.tenantId})`;
+}
+
 export async function applicantProgress(tx: TenantTx, found: ApplicantCase): Promise<ApplicantProgress> {
-  const scope = (table: typeof evidence | typeof livenessSessions | typeof questionnaireResponses) =>
+  const scope = (table: typeof evidence | typeof questionnaireResponses) =>
     and(eq(table.caseId, found.id), eq(table.tenantId, found.tenantId));
   // One transaction is one connection, which runs one query at a time: ask in turn.
-  const rows = await tx.select({ metadata: evidence.metadata }).from(evidence).where(scope(evidence));
+  const rows = await tx
+    .select({ metadata: evidence.metadata })
+    .from(evidence)
+    .where(and(scope(evidence), afterInformationRequest(found, evidence.createdAt)));
   const sessions = await tx
     .select({ state: livenessSessions.state, progress: livenessSessions.progress })
     .from(livenessSessions)
-    .where(scope(livenessSessions))
+    .where(currentSelfieAttempts(found.tenantId, found.id))
     .orderBy(asc(livenessSessions.createdAt));
   const [answers] = await tx
     .select({ id: questionnaireResponses.id })
     .from(questionnaireResponses)
-    .where(scope(questionnaireResponses))
+    .where(
+      and(scope(questionnaireResponses), afterInformationRequest(found, questionnaireResponses.submittedAt)),
+    )
     .limit(1);
   const uploads = { id_front: 0, id_back: 0, proof_of_address: 0, corporate_document: 0 };
   for (const row of rows) {
@@ -58,16 +82,19 @@ export async function applicantProgress(tx: TenantTx, found: ApplicantCase): Pro
  */
 export function missingSteps(found: ApplicantCase, progress: ApplicantProgress): string[] {
   const steps = found.workflowSnapshot.steps
-    .filter((s) => s.enabled && s.interactive && s.required)
+    .filter(
+      (s) =>
+        s.enabled &&
+        s.interactive &&
+        (found.requestedSteps.length > 0 ? found.requestedSteps.includes(s.kind) : s.required),
+    )
     .map((s) => s.kind);
-  const active =
-    found.requestedSteps.length > 0 ? steps.filter((k) => found.requestedSteps.includes(k)) : steps;
   const done: Record<string, boolean> = {
-    id_document: progress.uploads.id_front > 0,
+    id_document: progress.uploads[DOCUMENT_SLOT_BY_STEP.id_document] > 0,
     liveness_selfie: progress.liveness.settled,
-    proof_of_address: progress.uploads.proof_of_address > 0,
-    corporate_documents: progress.uploads.corporate_document > 0,
+    proof_of_address: progress.uploads[DOCUMENT_SLOT_BY_STEP.proof_of_address] > 0,
+    corporate_documents: progress.uploads[DOCUMENT_SLOT_BY_STEP.corporate_documents] > 0,
     questionnaire: progress.questionnaire,
   };
-  return active.filter((kind) => done[kind] === false);
+  return steps.filter((kind) => done[kind] === false);
 }

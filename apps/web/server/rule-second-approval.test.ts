@@ -233,7 +233,10 @@ describe('a rule that asks for a second reviewer', () => {
       `/api/v1/cases/${created.id}/request-info`,
       withAuth(
         { cookie: reviewer },
-        { method: 'POST', body: { reason: 'Please check your answers again.' } },
+        {
+          method: 'POST',
+          body: { reason: 'Please check your answers again.', requestedSteps: ['questionnaire'] },
+        },
       ),
     );
     expect(asked.status).toBe(200);

@@ -1,6 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { applyCaseTransition, cases, checks, evidence, screeningMatches, withTenant } from '@openkyc/db';
+import { LIVENESS_LIMITS } from '@openkyc/core';
+import {
+  applyCaseTransition,
+  cases,
+  checks,
+  evidence,
+  livenessSessions,
+  screeningMatches,
+  withTenant,
+} from '@openkyc/db';
+import { fixturePhoto } from './api-test-fixture.ts';
+import { MAX_UPLOADS_PER_SLOT } from './applicant-case.ts';
+import { agreeToNotice } from './applicant-test-helpers.ts';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // The console's review actions answer like the API: a status and state, or a code to show.
@@ -22,7 +34,7 @@ const get = async (cookie: string, path: string) =>
 
 const answer = async (res: Response) => ({ status: res.status, body: (await res.json()) as unknown });
 
-const openCase = async () => {
+const openCaseWithToken = async () => {
   const res = await t.request(
     '/api/v1/cases',
     withAuth(
@@ -30,7 +42,19 @@ const openCase = async () => {
       { method: 'POST', body: { subjectType: 'person', person: { fullName: 'Invented Reviewee' } } },
     ),
   );
-  return ((await res.json()) as { id: string }).id;
+  return (await res.json()) as { id: string; applicantToken: string };
+};
+
+const openCase = async () => (await openCaseWithToken()).id;
+
+const upload = (token: string, slot: string) => {
+  const form = new FormData();
+  form.set('slot', slot);
+  form.set(
+    'file',
+    new File([new Uint8Array(fixturePhoto('specimen-passport-photo'))], 'upload.jpg', { type: 'image/jpeg' }),
+  );
+  return t.request(`/api/applicant/${token}/documents`, { method: 'POST', body: form });
 };
 
 const queuedCase = async (riskLevel: 'low' | 'high' = 'low') => {
@@ -115,6 +139,142 @@ afterAll(async () => {
 });
 
 describe('review actions', () => {
+  it('waits for fresh requested evidence, including an optional step, before resubmission', async () => {
+    const { id, applicantToken } = await openCaseWithToken();
+    expect((await agreeToNotice(t.request, applicantToken)).status).toBe(200);
+    expect((await upload(applicantToken, 'id_front')).status).toBe(201);
+    const liveness = () =>
+      t.request(`/api/applicant/${applicantToken}/liveness`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ camera: 'unavailable' }),
+      });
+    for (let attempt = 1; attempt < LIVENESS_LIMITS.maxAttempts; attempt++) {
+      expect((await liveness()).status).toBe(201);
+    }
+    const previous = (await (await liveness()).json()) as { id: string };
+    const oldFrame = `frame_${id}`;
+    await withTenant(t.testDb.runtime.db, tenant, async (tx) => {
+      await tx.insert(evidence).values({
+        id: oldFrame,
+        tenantId: tenant,
+        caseId: id,
+        citationNumber: 2,
+        kind: 'selfie',
+        title: 'Previous selfie',
+        source: 'fixture',
+        metadata: { livenessSessionId: previous.id, pose: 'center' },
+      });
+      await tx
+        .update(livenessSessions)
+        .set({
+          state: 'passed',
+          keptFrames: [{ pose: 'center', evidenceId: oldFrame, sha256: 'test' }],
+        })
+        .where(and(eq(livenessSessions.tenantId, tenant), eq(livenessSessions.id, previous.id)));
+      expect(
+        await applyCaseTransition(
+          tx,
+          tenant,
+          id,
+          { type: 'applicant_submitted', requiredInputsPresent: true },
+          { kind: 'applicant' },
+        ),
+      ).toMatchObject({ ok: true });
+      expect(
+        await applyCaseTransition(
+          tx,
+          tenant,
+          id,
+          {
+            type: 'investigation_completed',
+            allChecksPassed: false,
+            riskLevel: 'low',
+            possibleMatchCount: 0,
+            confirmedSanctionsCount: 0,
+            reviewReasons: [],
+          },
+          { kind: 'worker' },
+        ),
+      ).toMatchObject({ ok: true, state: 'ready_for_review' });
+    });
+
+    expect(
+      await answer(
+        await post(reviewer, `/api/v1/cases/${id}/request-info`, {
+          reason: 'Please send a company document.',
+          requestedSteps: ['corporate_documents'],
+        }),
+      ),
+    ).toMatchObject({ status: 400, body: { error: 'validation_error' } });
+
+    expect(
+      await answer(
+        await post(reviewer, `/api/v1/cases/${id}/request-info`, {
+          reason: 'Please send fresh identity and address documents.',
+          requestedSteps: ['id_document', 'liveness_selfie', 'proof_of_address'],
+        }),
+      ),
+    ).toMatchObject({ status: 200, body: { state: 'awaiting_applicant' } });
+
+    const flow = (await (await t.request(`/api/applicant/${applicantToken}`)).json()) as {
+      progress: {
+        uploads: { id_front: number; proof_of_address: number };
+        liveness: { attemptsLeft: number };
+      };
+      missingSteps: string[];
+    };
+    expect(flow.progress.uploads.id_front).toBe(0);
+    expect(flow.progress.liveness.attemptsLeft).toBe(LIVENESS_LIMITS.maxAttempts);
+    expect(flow.missingSteps).toEqual(['id_document', 'liveness_selfie', 'proof_of_address']);
+    const submit = () => t.request(`/api/applicant/${applicantToken}/submit`, { method: 'POST', body: '{}' });
+    expect((await submit()).status).toBe(400);
+
+    expect((await upload(applicantToken, 'id_front')).status).toBe(201);
+    const afterId = (await (await t.request(`/api/applicant/${applicantToken}`)).json()) as {
+      missingSteps: string[];
+    };
+    expect(afterId.missingSteps).toEqual(['liveness_selfie', 'proof_of_address']);
+    expect((await submit()).status).toBe(400);
+
+    expect((await upload(applicantToken, 'proof_of_address')).status).toBe(201);
+    expect((await liveness()).status).toBe(201);
+    expect((await submit()).status).toBe(200);
+    const [face] = await t.testDb.runtime.db
+      .select()
+      .from(checks)
+      .where(and(eq(checks.tenantId, tenant), eq(checks.caseId, id), eq(checks.kind, 'liveness_face')));
+    expect(face?.reasonCodes).toContain('LIVENESS_NOT_RUN');
+    expect(face?.evidenceIds).not.toContain(oldFrame);
+  });
+
+  it('refuses a retake request when the document has reached its upload limit', async () => {
+    const id = await queuedCase();
+    await withTenant(t.testDb.runtime.db, tenant, (tx) =>
+      tx.insert(evidence).values(
+        Array.from({ length: MAX_UPLOADS_PER_SLOT }, (_, n) => ({
+          id: `ev_limit_${id}_${n}`,
+          tenantId: tenant,
+          caseId: id,
+          citationNumber: n + 1,
+          kind: 'id_document',
+          title: 'Invented identity document',
+          source: 'fixture',
+          metadata: { slot: 'id_front' },
+        })),
+      ),
+    );
+
+    expect(
+      await answer(
+        await post(reviewer, `/api/v1/cases/${id}/request-info`, {
+          reason: 'Please send the identity document again.',
+          requestedSteps: ['id_document'],
+        }),
+      ),
+    ).toMatchObject({ status: 409, body: { error: 'requested_step_unavailable' } });
+  });
+
   it('claims and releases a queued case', async () => {
     const id = await queuedCase();
     expect(await answer(await post(reviewer, `/api/v1/cases/${id}/claim`))).toEqual({

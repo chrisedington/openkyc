@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
-import { SANCTIONS_DECLINE_REASON, type DeclineReason } from '@openkyc/core/browser';
+import { SANCTIONS_DECLINE_REASON, type DeclineReason, type RequestableStep } from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { DeclineReasonPicker } from './DeclineReasonPicker.tsx';
 import { SecondReviewerNote } from './SecondReviewerNote.tsx';
@@ -8,13 +8,13 @@ import { SecondReviewerNote } from './SecondReviewerNote.tsx';
 export type ComposerMode =
   'approve' | 'decline' | 'request_info' | 'withdraw' | 'second_confirm' | 'second_disagree' | 'rerun';
 
-const RFI_STEPS = [
-  ['id_document', 'Identity document'],
-  ['liveness_selfie', 'Selfie'],
-  ['proof_of_address', 'Proof of address'],
-  ['corporate_documents', 'Company documents'],
-  ['questionnaire', 'Questionnaire'],
-] as const;
+const REQUEST_LABELS: Record<RequestableStep, string> = {
+  id_document: 'Identity document',
+  liveness_selfie: 'Selfie',
+  proof_of_address: 'Proof of address',
+  corporate_documents: 'Company documents',
+  questionnaire: 'Questionnaire',
+};
 
 const MODES: Record<
   ComposerMode,
@@ -108,6 +108,7 @@ export function DecisionComposer({
   caseId,
   mode,
   subjectType,
+  stepChoices,
   sanctionsMatch,
   secondReviewReasons,
   userId,
@@ -118,6 +119,7 @@ export function DecisionComposer({
   caseId: string;
   mode: ComposerMode;
   subjectType: 'person' | 'business';
+  stepChoices: RequestableStep[];
   /** The case has a confirmed sanctions match, so a decline gives only the general reason. */
   sanctionsMatch: boolean;
   /** Why this decision needs a second reviewer; empty when it does not. */
@@ -130,9 +132,7 @@ export function DecisionComposer({
 }) {
   const spec = MODES[mode];
   const [reason, setReason] = useState('');
-  const [steps, setSteps] = useState<string[]>(
-    subjectType === 'business' ? ['corporate_documents'] : ['id_document'],
-  );
+  const [steps, setSteps] = useState(() => stepChoices.slice(0, 1));
   const [pickedReason, setPickedReason] = useState<DeclineReason | null>(null);
   // A match confirmed while the composer is open leaves only the general reason.
   const declineReason = sanctionsMatch ? SANCTIONS_DECLINE_REASON : pickedReason;
@@ -142,9 +142,6 @@ export function DecisionComposer({
     (spec.optional || reason.trim().length >= 3) &&
     (mode !== 'request_info' || steps.length > 0) &&
     (mode !== 'decline' || declineReason !== null);
-  const stepChoices = RFI_STEPS.filter(([id]) =>
-    subjectType === 'business' ? id !== 'liveness_selfie' : id !== 'corporate_documents',
-  );
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -180,7 +177,7 @@ export function DecisionComposer({
       {mode === 'request_info' && (
         <fieldset className="mt-3 flex flex-wrap gap-2">
           <legend className="sr-only">Steps to redo</legend>
-          {stepChoices.map(([id, label]) => {
+          {stepChoices.map((id) => {
             const on = steps.includes(id);
             return (
               <label
@@ -198,7 +195,7 @@ export function DecisionComposer({
                     setSteps((prev) => (e.target.checked ? [...prev, id] : prev.filter((s) => s !== id)))
                   }
                 />
-                {label}
+                {REQUEST_LABELS[id]}
               </label>
             );
           })}

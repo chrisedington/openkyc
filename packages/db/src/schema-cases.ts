@@ -145,6 +145,7 @@ export const cases = pgTable(
     applicantTokenHash: text('applicant_token_hash').unique(),
     requestedSteps: jsonb('requested_steps').$type<string[]>().notNull().default([]),
     rfiMessage: text('rfi_message'),
+    selfieRequestedAt: timestamp('selfie_requested_at', { withTimezone: true }),
     tags: jsonb('tags').$type<string[]>().notNull().default([]),
     claimedByUserId: text('claimed_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     claimedAt: timestamp('claimed_at', { withTimezone: true }),

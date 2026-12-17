@@ -162,7 +162,10 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || composing || modalDialogOpen()) return;
       const key = e.key.toLowerCase();
-      if (abilities.decide && (key === 'a' || key === 'd' || key === 'r')) {
+      if (
+        abilities.decide &&
+        (key === 'a' || key === 'd' || (key === 'r' && abilities.requestable.length > 0))
+      ) {
         e.preventDefault();
         compose(key === 'a' ? 'approve' : key === 'd' ? 'decline' : 'request_info');
       } else if (key === 'n') {

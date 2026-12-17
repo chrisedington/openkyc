@@ -93,6 +93,14 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await expect(page.getByTestId('case-section-screening')).toContainText('Not a match');
     await expectResolvedInQueue(page);
 
+    // Only applicant steps enabled on this business case can be requested.
+    await page.keyboard.press('r');
+    await expect(page.getByTestId('rfi-step-corporate_documents')).toBeChecked();
+    await expect(page.getByTestId('rfi-step-questionnaire')).not.toBeChecked();
+    await expect(page.locator('[data-testid^="rfi-step-"]')).toHaveCount(2);
+    await maybeShot(page, '06b-business-request-info.png', { fullPage: false });
+    await page.getByTestId('decision-reason-input').press('Escape');
+
     // Deciding happens under the case header, with the case still in view.
     await page.keyboard.press('a');
     await expect(page.getByTestId('decision-composer')).toHaveAttribute('data-mode', 'approve');
@@ -271,7 +279,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await checkWebhooks(page);
 
     await inviteTeammate(page, browser, personCase);
-    await askAgainAndWithdraw(page, personCase);
+    await askAgainAndWithdraw(page, personCase, kycUrl);
   });
 
   test('3. A case opened by an integration sends the applicant back, and a withdrawn link says so', async ({

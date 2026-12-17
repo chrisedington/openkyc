@@ -16,6 +16,7 @@ import {
 } from '@openkyc/core';
 import {
   appendAuditEvent,
+  currentSelfieAttempts,
   evidence,
   getOrCreateTenantDek,
   livenessSessions,
@@ -201,7 +202,7 @@ export function registerApplicantLivenessRoutes(
       const [used] = await tx
         .select({ n: count() })
         .from(livenessSessions)
-        .where(and(eq(livenessSessions.caseId, found.id), eq(livenessSessions.tenantId, found.tenantId)));
+        .where(currentSelfieAttempts(found.tenantId, found.id));
       const left = LIVENESS_LIMITS.maxAttempts - Number(used?.n ?? 0);
       if (left <= 0) return null;
       await tx
@@ -279,8 +280,7 @@ export function registerApplicantLivenessRoutes(
           .where(
             and(
               eq(livenessSessions.id, c.req.param('sessionId')),
-              eq(livenessSessions.caseId, found.id),
-              eq(livenessSessions.tenantId, found.tenantId),
+              currentSelfieAttempts(found.tenantId, found.id),
             ),
           )
           .for('update');

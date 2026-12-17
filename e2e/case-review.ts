@@ -260,7 +260,7 @@ export async function returnAsSecondReviewer(page: Page, caseUrl: string): Promi
  * Back with the case the second reviewer returned: at phone width the reviewer sees the second
  * reviewer is there now, asks the applicant for more, and finally withdraws the case.
  */
-export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<void> {
+export async function askAgainAndWithdraw(page: Page, caseUrl: string, applicantUrl: string): Promise<void> {
   await page.goto(caseUrl);
   const row = queueRow(page);
   // At phone width the actions follow the reader in a bar at the bottom.
@@ -279,15 +279,21 @@ export async function askAgainAndWithdraw(page: Page, caseUrl: string): Promise<
   // Asking for more: the reviewer picks the steps to redo and writes to the applicant.
   await page.getByTestId('request-info-button-dock').click();
   await expect(page.getByTestId('decision-composer')).toHaveAttribute('data-mode', 'request_info');
+  await page.locator('label', { has: page.getByTestId('rfi-step-id_document') }).click();
   await page.locator('label', { has: page.getByTestId('rfi-step-proof_of_address') }).click();
   await expect(page.getByTestId('rfi-step-proof_of_address')).toBeChecked();
-  await page
-    .getByTestId('decision-reason-input')
-    .fill('Please send a clearer photo of your passport and a recent utility bill.');
+  await page.getByTestId('decision-reason-input').fill('Please send a recent utility bill.');
   await maybeShot(page, '10j-request-info-mobile.png', { fullPage: false });
   await page.getByTestId('confirm-decision-button').click();
-  await expect(page.getByTestId('case-banner-waiting')).toContainText('identity document, proof of address');
+  await expect(page.getByTestId('case-banner-waiting')).toContainText('proof of address');
   await expect(page.getByTestId('case-notice')).toContainText('Request sent');
+
+  await page.goto(applicantUrl);
+  await expect(page.getByTestId('step-poa')).toBeVisible();
+  await expect(page.getByTestId('applicant-step-optional')).toHaveCount(0);
+  await expect(page.getByTestId('applicant-next-button')).toHaveCount(0);
+  await maybeShot(page, '10j2-requested-address-mobile.png', { fullPage: false });
+  await page.goto(caseUrl);
 
   // Withdrawing closes the case with a reason; nothing is erased.
   await page.getByTestId('withdraw-case-button').click();
