@@ -8,6 +8,7 @@ import {
   DeterministicDecisionAdapter,
   DeterministicModelAdapter,
   DiditRecordsAdapter,
+  TwilioIdentityMatchAdapter,
   VerifyNowRecordsAdapter,
   EuViesVatAdapter,
   FixtureMediaAdapter,
@@ -169,7 +170,9 @@ export async function buildTenantAdapters(
     const adapter: RecordCheckAdapter =
       source.provider === 'verifynow'
         ? new VerifyNowRecordsAdapter({ apiKey })
-        : new DiditRecordsAdapter({ apiKey });
+        : source.provider === 'twilio'
+          ? new TwilioIdentityMatchAdapter({ apiKey })
+          : new DiditRecordsAdapter({ apiKey });
     return { adapter, services: source.services };
   });
 

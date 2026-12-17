@@ -1,0 +1,22 @@
+{
+  "calling_country_code": "44",
+  "country_code": "GB",
+  "phone_number": "+447700900123",
+  "national_format": "07700 900123",
+  "valid": true,
+  "identity_match": {
+    "first_name_match": "exact_match",
+    "last_name_match": "exact_match",
+    "address_lines_match": "exact_match",
+    "city_match": "exact_match",
+    "state_match": "no_data_available",
+    "postal_code_match": "exact_match",
+    "address_country_match": "exact_match",
+    "national_id_match": null,
+    "date_of_birth_match": "exact_match",
+    "summary_score": 100,
+    "error_code": null,
+    "error_message": null
+  },
+  "url": "https://lookups.twilio.com/v2/PhoneNumbers/+447700900123"
+}

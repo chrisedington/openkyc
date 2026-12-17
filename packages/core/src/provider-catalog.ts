@@ -19,6 +19,9 @@ export interface CatalogEntry {
   description: string;
   /** Where its key is made, or for Ollama, where it is downloaded. */
   link?: ProviderLink;
+  /** How the key is written, when it is more than one value. */
+  /** The pattern is a string, so the entry reaches the console as JSON; matched without regard to case. */
+  keyFormat?: { help: string; pattern: string; placeholder: string };
 }
 
 /**
@@ -109,6 +112,21 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
     description:
       "Checks a South African ID number against the Department of Home Affairs and compares the names and date of birth on record with the case's. VerifyNow bills each check it runs.",
     link: { label: 'Get a key', url: 'https://www.verifynow.co.za/api-docs' },
+  },
+  {
+    family: 'identity_records',
+    provider: 'twilio',
+    name: 'Twilio Identity Match',
+    costTier: 'low_cost',
+    requiresKey: true,
+    description:
+      "Checks a person's name, address and date of birth against the records their mobile carrier holds for their phone number. Twilio must approve the account for each country except the United States. Twilio bills each check it runs.",
+    link: { label: 'Get a key', url: 'https://console.twilio.com/us1/account/keys-credentials/api-keys' },
+    keyFormat: {
+      help: 'An API key SID and its secret, as SID:secret. Stored encrypted. It is never shown again.',
+      pattern: '^(AC|SK)[0-9a-f]{32}:\\S+$',
+      placeholder: 'SK…:secret',
+    },
   },
   {
     family: 'decision_model',

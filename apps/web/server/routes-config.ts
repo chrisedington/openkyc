@@ -242,6 +242,12 @@ export function registerConfigRoutes(
       );
     }
 
+    // A key made of more than one value must be written the way the provider's form says.
+    const keyFormat = catalogEntry(provider)?.keyFormat;
+    if (credentials && keyFormat && !new RegExp(keyFormat.pattern, 'i').test(credentials.apiKey)) {
+      return c.json({ error: 'validation_error', message: keyFormat.help.split('. ')[0] + '.' }, 400);
+    }
+
     const saved = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
       const dek = await getOrCreateTenantDek(tx, runtime.crypto, authCtx.tenantId);
       const [existing] = await tx

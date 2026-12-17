@@ -71,6 +71,16 @@ describe('saving record checks', () => {
     expect(await messageOf(foreign)).toBe('One of these checks is not offered.');
   });
 
+  it('takes a Twilio key only as SID:secret', async () => {
+    const { admin } = await workspace('Records Twilio');
+    const twilio = (apiKey: string) =>
+      didit({ provider: 'twilio', settings: { services: ['gbr_identity_match'] }, credentials: { apiKey } });
+    const bare = await save(admin, twilio('just-a-secret'));
+    expect(bare.status).toBe(400);
+    expect(await messageOf(bare)).toBe('An API key SID and its secret, as SID:secret.');
+    expect((await save(admin, twilio(`SK${'a'.repeat(32)}:secret`))).status).toBe(200);
+  });
+
   it('lets checks be chosen before a key, but not the provider be turned on without one', async () => {
     const { admin } = await workspace('Records Key');
     expect((await save(admin, didit())).status).toBe(200);
