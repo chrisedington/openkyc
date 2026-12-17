@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
-import { isOpenScreeningStatus, screeningAnswers, labelFromKey } from '@openkyc/core/browser';
+import {
+  isOpenScreeningStatus,
+  screeningAnswers,
+  labelFromKey,
+  SCREENING_RESOLUTION_STATES,
+} from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { LikelyNotAMatch, matchStatusOf } from '../screening/match-status.tsx';
 import { StatusChip } from '../StatusChip.tsx';
@@ -236,13 +241,18 @@ export function ScreeningSection({
   const screeningChecks = data.checks.filter((c) => c.kind === 'sanctions_pep' || c.kind === 'adverse_media');
   const matches = data.screeningMatches.toSorted((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
   const open = matches.filter(isOpen).length;
+  const canResolve = canAct && SCREENING_RESOLUTION_STATES.includes(data.case.state);
 
   return (
     <Section
       id="screening"
       title="Screening"
       aside={
-        open > 0 ? <span className="text-[12px] font-medium text-review">{open} to resolve</span> : undefined
+        open > 0 ? (
+          <span className="text-[12px] font-medium text-review">
+            {open} {canResolve ? 'to resolve' : 'open'}
+          </span>
+        ) : undefined
       }
     >
       <div className="surface-card overflow-hidden">
@@ -265,7 +275,7 @@ export function ScreeningSection({
         ) : (
           <div className="divide-y divide-border">
             {matches.map((m) => (
-              <MatchCard key={m.id} caseId={caseId} match={m} canAct={canAct} onResolved={onChanged} />
+              <MatchCard key={m.id} caseId={caseId} match={m} canAct={canResolve} onResolved={onChanged} />
             ))}
           </div>
         )}

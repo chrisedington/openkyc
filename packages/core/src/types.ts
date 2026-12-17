@@ -23,6 +23,8 @@ export const FINAL_CASE_STATES: ReadonlySet<CaseState> = new Set([
   'withdrawn',
 ]);
 
+export const SCREENING_RESOLUTION_STATES: readonly CaseState[] = ['ready_for_review', 'in_review'];
+
 export const SUBJECT_TYPES = ['person', 'business'] as const;
 export type SubjectType = (typeof SUBJECT_TYPES)[number];
 

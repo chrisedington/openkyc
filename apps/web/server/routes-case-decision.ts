@@ -91,7 +91,8 @@ export function registerCaseDecisionRoutes(
         .select({ state: cases.state, riskLevel: cases.riskLevel })
         .from(cases)
         .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)))
-        .limit(1);
+        .limit(1)
+        .for('update');
       if (!row) return { ok: false as const, code: 'not_found', message: 'Case not found.' };
       if (row.state === outcome) {
         return { ok: false as const, code: 'same_status', message: `The case is already ${outcome}.` };

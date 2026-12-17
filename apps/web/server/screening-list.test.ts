@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ScreeningMatchStatus, ScreeningQueuePage } from '@openkyc/core';
-import { evidence, screeningMatches, withTenant } from '@openkyc/db';
+import { applyCaseTransition, evidence, screeningMatches, withTenant } from '@openkyc/db';
 import { createApiFixture, type ApiFixture } from './api-test-fixture.ts';
 
 // The screening queue: what still needs a person, apart from what someone resolved, newest first,
@@ -51,10 +51,40 @@ async function addMatches(
   });
 }
 
+async function readyForReview(tenantId: string, caseId: string) {
+  await withTenant(api.runtime.db, tenantId, async (tx) => {
+    const submitted = await applyCaseTransition(
+      tx,
+      tenantId,
+      caseId,
+      { type: 'applicant_submitted', requiredInputsPresent: true },
+      { kind: 'applicant' },
+    );
+    expect(submitted).toMatchObject({ ok: true, state: 'investigating' });
+    const investigated = await applyCaseTransition(
+      tx,
+      tenantId,
+      caseId,
+      {
+        type: 'investigation_completed',
+        allChecksPassed: false,
+        riskLevel: 'medium',
+        possibleMatchCount: 1,
+        confirmedSanctionsCount: 0,
+        reviewReasons: [],
+      },
+      { kind: 'worker' },
+    );
+    expect(investigated).toMatchObject({ ok: true, state: 'ready_for_review' });
+  });
+}
+
 beforeAll(async () => {
   api = await createApiFixture();
   const first = await api.createKycCase(api.keyA);
   const second = await api.createKycCase(api.keyA);
+  await readyForReview(api.tenantA, first.id);
+  await readyForReview(api.tenantA, second.id);
   await addMatches(api.tenantA, first.id, [
     { name: 'Lena Varga', status: 'pending', minutesAgo: 1 },
     { name: 'Tomas Lindqvist', status: 'false_positive', minutesAgo: 2 },
@@ -65,7 +95,21 @@ beforeAll(async () => {
     { name: 'Daniel Reyes', status: 'confirmed_match', minutesAgo: 5 },
   ]);
   const other = await api.createKycCase(api.keyB);
+  await readyForReview(api.tenantB, other.id);
   await addMatches(api.tenantB, other.id, [{ name: 'Other Workspace', status: 'pending', minutesAgo: 0 }]);
+  const closed = await api.createKycCase(api.keyA);
+  await readyForReview(api.tenantA, closed.id);
+  await addMatches(api.tenantA, closed.id, [{ name: 'Withdrawn Match', status: 'pending', minutesAgo: 0 }]);
+  await withTenant(api.runtime.db, api.tenantA, async (tx) => {
+    const withdrawn = await applyCaseTransition(
+      tx,
+      api.tenantA,
+      closed.id,
+      { type: 'withdrawn', reason: 'Applicant stopped the review' },
+      { kind: 'api' },
+    );
+    expect(withdrawn).toMatchObject({ ok: true, state: 'withdrawn' });
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -100,6 +144,12 @@ describe('the screening queue', () => {
   it('lists what someone resolved apart', async () => {
     const { body } = await list('?view=resolved');
     expect(names(body)).toEqual(['Tomas Lindqvist', 'Daniel Reyes']);
+  });
+
+  it('does not send a closed case with an unresolved match back to the reviewer queue', async () => {
+    const { body } = await list('');
+    expect(names(body)).not.toContain('Withdrawn Match');
+    expect(body.counts).toEqual({ open: 3, resolved: 2 });
   });
 
   it('pages through a view once each', async () => {

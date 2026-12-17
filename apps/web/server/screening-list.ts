@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
   OPEN_SCREENING_STATUSES,
+  SCREENING_RESOLUTION_STATES,
   SCREENING_MATCH_STATUSES,
   type ListScreeningQuerySchema,
   type ScreeningMatchStatus,
@@ -24,12 +25,13 @@ const statusOf = (status: string): ScreeningMatchStatus => {
 async function countsOf(tx: TenantTx, tenantId: string): Promise<ScreeningQueuePage['counts']> {
   const [row] = await tx
     .select({
-      open: sql<number>`(count(*) filter (where ${inArray(screeningMatches.status, OPEN)}))::int`,
-      all: sql<number>`count(*)::int`,
+      open: sql<number>`(count(*) filter (where ${inArray(screeningMatches.status, OPEN)} and ${inArray(cases.state, [...SCREENING_RESOLUTION_STATES])}))::int`,
+      resolved: sql<number>`(count(*) filter (where ${notInArray(screeningMatches.status, OPEN)}))::int`,
     })
     .from(screeningMatches)
+    .innerJoin(cases, and(eq(cases.id, screeningMatches.caseId), eq(cases.tenantId, tenantId)))
     .where(eq(screeningMatches.tenantId, tenantId));
-  return { open: row?.open ?? 0, resolved: (row?.all ?? 0) - (row?.open ?? 0) };
+  return { open: row?.open ?? 0, resolved: row?.resolved ?? 0 };
 }
 
 /**
@@ -67,7 +69,10 @@ export async function listScreening(
       and(
         eq(screeningMatches.tenantId, tenantId),
         query.view === 'open'
-          ? inArray(screeningMatches.status, OPEN)
+          ? and(
+              inArray(screeningMatches.status, OPEN),
+              inArray(cases.state, [...SCREENING_RESOLUTION_STATES]),
+            )
           : notInArray(screeningMatches.status, OPEN),
         position ? after(screeningMatches.createdAt, screeningMatches.id, position) : undefined,
       ),
