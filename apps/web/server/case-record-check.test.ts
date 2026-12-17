@@ -70,6 +70,7 @@ describe('a record check on a case', () => {
         caseId,
         tenantId,
         subjectType: 'person',
+        recordConsent: true,
         person: PERSON,
         documents: [],
         policy: { ...DEFAULT_KYC_POLICY, requiredChecks: ['identity_records'] },

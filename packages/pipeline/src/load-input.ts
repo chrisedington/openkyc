@@ -213,6 +213,9 @@ export async function loadInvestigationInput(
       caseId,
       tenantId,
       subjectType: isPerson ? 'person' : 'business',
+      recordConsent:
+        caseRow.applicantConsentedAt !== null &&
+        caseRow.workflowSnapshot.steps.some((step) => step.enabled && step.kind === 'identity_records'),
       person: isPerson ? (profile as PersonProfile) : undefined,
       business: isPerson ? undefined : (profile as BusinessProfile),
       documents,
