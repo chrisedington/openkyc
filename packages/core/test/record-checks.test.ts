@@ -129,6 +129,59 @@ describe('which checks belong to a person', () => {
   });
 });
 
+describe('a person with no address', () => {
+  it('plans the credit and address checks of the country whose identity they hold, and asks none of them', () => {
+    const subject = { document: { country: 'GBR', passport: true }, person: person({ address: undefined }) };
+    expect(serviceApplies(service('gbr_kingdom_residential'), subject)).toBe(true);
+    // Even a check whose address is optional needs one to know the person lives there.
+    expect(
+      recordFields(service('usa_states_financial_services'), {
+        person: person({ address: undefined, nationality: 'US' }),
+      }).missing,
+    ).toEqual(['address']);
+    expect(recordFields(service('gbr_kingdom_residential'), subject).missing).toEqual(['address']);
+  });
+});
+
+describe('a typed ID number', () => {
+  it('is not sent as a national number when it is the number of the passport the server read', () => {
+    const fields = recordFields(service('ken_national_id'), {
+      document: {
+        country: 'KEN',
+        passport: true,
+        documentNumber: 'AK1234567',
+        firstName: 'ANNA',
+        lastName: 'ERIKSSON',
+        dateOfBirth: '1984-03-12',
+      },
+      person: person({ idNumber: 'AK 1234567' }),
+    });
+    expect(fields.missing).toEqual(['national_id']);
+  });
+
+  it('is sent as a tax number only where people give their tax number as their ID', () => {
+    const br = recordFields(service('bra_cpf'), {
+      person: person({ idCountry: 'BRA', idNumber: '12345678909' }),
+    });
+    expect(br.values.tax_number).toBe('12345678909');
+    const it = recordFields(service('ita_credit_bureau'), {
+      person: person({
+        idCountry: 'ITA',
+        idNumber: 'CA00000AA',
+        address: { line1: 'Via Prova 1', city: 'Testa', country: 'IT' },
+      }),
+    });
+    expect(it.missing).toEqual(['tax_number']);
+  });
+
+  it('is not sent to South Africa unless its check digit is valid', () => {
+    const fields = recordFields(service('zaf_africa_national_id'), {
+      person: person({ idCountry: 'ZAF', idNumber: '8001015009088', address: undefined }),
+    });
+    expect(fields.missing).toEqual(['national_id']);
+  });
+});
+
 describe('the details a check sends', () => {
   it('sends what the server read off the document before what was typed, and says which is which', () => {
     const fields = recordFields(service('gbr_kingdom_credit_bureau'), {

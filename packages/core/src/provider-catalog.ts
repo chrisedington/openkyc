@@ -1,4 +1,7 @@
 import { isHostedOpenSanctions, trimmedSetting, type PlannedJudge } from './providers.ts';
+import { DIDIT_RECORD_SERVICES } from './record-checks.ts';
+
+const DIDIT_COUNTRIES = new Set(DIDIT_RECORD_SERVICES.map((s) => s.country)).size;
 
 /** A page outside OpenKYC where a provider's key is made, or where it is installed. */
 export interface ProviderLink {
@@ -94,8 +97,7 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
     name: 'Didit record checks',
     costTier: 'low_cost',
     requiresKey: true,
-    description:
-      "Checks a person's details against government registers, credit bureaus and address and phone records in 41 countries. Turn on each check you want: Didit bills each one it runs.",
+    description: `Checks a person's details against government registers, credit bureaus and address and phone records in ${DIDIT_COUNTRIES} countries. Turn on each check you want: Didit bills each one it runs.`,
     link: { label: 'Get a key', url: 'https://business.didit.me' },
   },
   {

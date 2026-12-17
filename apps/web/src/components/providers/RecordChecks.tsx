@@ -61,6 +61,8 @@ export function RecordChecks(props: {
   onSave: (body: ProviderSave) => Promise<void>;
 }) {
   const on = useMemo(() => new Set(listSetting(props.saved?.settings, 'services')), [props.saved]);
+  // The order is set once, from the checks on when the panel opened, so a switch never moves its row.
+  const [firstOn] = useState(() => new Set(on));
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +97,8 @@ export function RecordChecks(props: {
     .filter((country) => country.services.length > 0)
     // Countries with a check on come first, so what runs is seen without opening the list.
     .toSorted(
-      (a, b) => Number(b.services.some((s) => on.has(s.id))) - Number(a.services.some((s) => on.has(s.id))),
+      (a, b) =>
+        Number(b.services.some((s) => firstOn.has(s.id))) - Number(a.services.some((s) => firstOn.has(s.id))),
     );
 
   const toggle = async (id: string, next: boolean) => {

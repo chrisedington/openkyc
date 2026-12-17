@@ -22,18 +22,22 @@ No public service checks records worldwide on credits with a published price. Th
   - The provider cannot be turned on without a key.
 - **A check runs only for the countries it answers for.**
   - A civil, tax or passport register answers for the country that issued the person's document: the country the server read, then the application's `idCountry`, then their nationality.
-  - A credit bureau, address file or phone file answers for the country they live in: the application's address.
+  - A credit bureau, address file or phone file answers for the country they live in: the application's address. With no address, such a check is planned for the identity country and not asked, so the case says the address is missing rather than that the country is not covered.
   - A check whose required details the case does not have is not asked, and so not billed. The check goes to a person with `RECORD_DETAILS_MISSING`.
 - **What is sent, and from where.**
   - Names, the date of birth, sex, a passport's number and expiry and a South African ID number come from what the server read off the document when its check digits are valid. Otherwise they come from the application.
   - A national number is sent only to a register of the country whose identity the person holds. The application does not say which country's number it is otherwise.
+  - A typed ID number is not sent as a national number when it is the number of the passport the server read. It is sent as a tax number only for Brazil, where people give their CPF as their ID number. For South Africa it is sent only when its own check digit is valid. A malformed number is still billed.
   - The case shows, for each check, which details were typed rather than read.
 - **Only the comparison comes back, and only it is kept.**
   - Requests are stateless (`save_api_request: false`), so Didit keeps no session and returns no record. Didit's own approve or decline is switched off and not read.
   - The outcome comes from the comparison alone:
     - `full_match` passes;
     - a partial match, no match or an answer that cannot be read goes to a person;
-    - a check that did not answer goes to a person and is not billed.
+    - a full match that carries a warning, such as a superseded document, goes to a person;
+    - a check that did not answer goes to a person and is not billed;
+    - an answer from a Didit sandbox application, which makes its answers up, never counts: it goes to a person as unanswered;
+    - a check the account cannot run, such as one Didit has not enabled for it, is reported as a setup problem, not as the case's details being refused.
   - OpenKYC keeps each check's outcome, the per-field results, where each detail came from and the provider's request id. It keeps no values the provider returns.
 - **A match never stands in for the document or the selfie.** It shows that a real person holds these details, not that the applicant is that person. The check's claim says so, and the case page says so beside the results.
 - **The person is told first.** A person's flow with the step adds a paragraph to the consent notice, so the notice is now version 5. The paragraph says their details may be sent to a verification service to be checked against records. Requests state the person's consent on that basis, as some checks require.

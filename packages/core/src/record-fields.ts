@@ -1,4 +1,5 @@
 import { alpha3Code, countryCode } from './countries.ts';
+import { parseZaIdNumber } from './za-id.ts';
 import { IDENTIFIER_FIELDS, type RecordField, type RecordService } from './record-checks.ts';
 import type { PersonProfile } from './types.ts';
 
@@ -57,14 +58,35 @@ export function recordCountries(subject: RecordSubject): { identity?: string; re
   return { identity, residence };
 }
 
-/** Whether a check belongs to this subject: its country is the one its kind of record answers for. */
+/**
+ * Whether a check belongs to this subject: its country is the one its kind of record answers for.
+ * With no address, the country they live in is taken to be the one whose identity they hold, so a
+ * credit or address check there is planned, and then not asked for want of the address.
+ */
 export function serviceApplies(service: RecordService, subject: RecordSubject): boolean {
   const country = countryCode(service.country);
   if (!country) return false;
   const { identity, residence } = recordCountries(subject);
   if (service.basis === 'identity') return identity === country;
-  if (service.basis === 'residence') return residence === country;
+  if (service.basis === 'residence') return (residence ?? identity) === country;
   return identity === country || residence === country;
+}
+
+/** Countries whose people give their tax number as their ID number, so a typed one may be sent as either. */
+const TAX_ID_COUNTRIES: ReadonlySet<string> = new Set(['BRA']);
+
+/**
+ * The ID number the applicant typed, when it can stand for their national number: not the number of
+ * the passport the server read, and for South Africa only a number whose own check digit is valid.
+ */
+function typedNationalNumber(service: RecordService, subject: RecordSubject): string | undefined {
+  const typed = nonEmpty(subject.person?.idNumber)?.replace(/\s+/g, '');
+  if (!typed) return undefined;
+  const doc = subject.document;
+  if (doc?.passport && doc.documentNumber && doc.documentNumber.replace(/\s+/g, '') === typed)
+    return undefined;
+  if (service.country === 'ZAF' && !parseZaIdNumber(typed).valid) return undefined;
+  return typed;
 }
 
 function splitName(fullName: string): { first?: string; last?: string } {
@@ -121,8 +143,13 @@ export function recordFields(service: RecordService, subject: RecordSubject): Re
   offer('email', undefined, nonEmpty(person?.email));
   if (ownCountry) {
     const number = nonEmpty(doc?.nationalNumber);
-    const typed = nonEmpty(person?.idNumber)?.replace(/\s+/g, '');
-    for (const field of IDENTIFIER_FIELDS) offer(field, number, typed);
+    const typed = typedNationalNumber(service, subject);
+    for (const field of IDENTIFIER_FIELDS)
+      offer(
+        field,
+        number,
+        field === 'tax_number' && !TAX_ID_COUNTRIES.has(service.country) ? undefined : typed,
+      );
   }
   offer('passport_number', nonEmpty(passport?.documentNumber));
   offer('passport_issue_country', passport?.country);
@@ -137,5 +164,7 @@ export function recordFields(service: RecordService, subject: RecordSubject): Re
     from[field] = candidate[1];
   }
   const missing = service.required.filter((field) => values[field] === undefined);
+  // A check of where someone lives needs to know where that is, even where the address is optional.
+  if (service.basis === 'residence' && !address && !missing.includes('address')) missing.push('address');
   return { values, from, missing };
 }

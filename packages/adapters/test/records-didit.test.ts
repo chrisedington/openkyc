@@ -90,6 +90,26 @@ describe('Didit record checks', () => {
     expect(answer.problem).not.toContain('TE1');
   });
 
+  it('says a check the account cannot run is a setup problem, not the case', async () => {
+    const { answer } = await check(400, fixture('not-live-400.json'));
+    expect(answer.outcome).toBe('unavailable');
+    expect(answer.problem).toMatch(/not enabled this check/);
+  });
+
+  it('never counts a sandbox answer, which is made up, as a match', async () => {
+    const { answer } = await check(200, fixture('sandbox.json'));
+    expect(answer.outcome).toBe('unavailable');
+    expect(answer.problem).toMatch(/sandbox/);
+  });
+
+  it('sends a full match that carries a warning to a person', async () => {
+    const { answer } = await check(200, fixture('superseded.json'));
+    expect(answer).toMatchObject({
+      outcome: 'inconclusive',
+      problem: 'Didit flagged the answer: document superseded.',
+    });
+  });
+
   it('turns a refused key, no credit, a rate limit and an outage into an unanswered check', async () => {
     expect((await check(401, '{}')).answer.problem).toBe('Didit refused the API key.');
     expect(

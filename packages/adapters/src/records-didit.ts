@@ -6,7 +6,10 @@ import type {
   RecordCheckRequest,
   RecordFieldMatch,
 } from './contracts.ts';
+import { RECORD_FIELDS } from '@openkyc/core';
 import { safeFetch, type FetchLike } from './http.ts';
+
+const RECORD_FIELD_NAMES: ReadonlySet<string> = new Set(RECORD_FIELDS);
 
 /** Didit's database validation endpoint. Fixed: a workspace never chooses where its people's details go. */
 export const DIDIT_RECORDS_URL = 'https://verification.didit.me/v3/database-validation/';
@@ -20,21 +23,33 @@ const DiditAnswerSchema = z.object({
     // A stateless request gets one merged map. Anything else is read as no field results.
     validations: z.unknown().optional(),
     services_used: z.array(z.string()).optional(),
+    // A live answer's score is a fraction; a sandbox application always answers 100.
+    match_score: z.number().optional(),
+    warnings: z.array(z.object({ risk: z.string().optional(), log_type: z.string().optional() })).optional(),
     errors: z.array(z.object({ service_id: z.string().optional(), code: z.string().optional() })).optional(),
   }),
 });
 
-/** The field names a refused request names as missing or malformed: names only, never values. */
-const RefusalSchema = z.object({
-  fields_required_by: z.record(z.string(), z.unknown()).optional(),
-  invalid_fields_by_service: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
-});
+/** What a refused request says was wrong: field names and service ids only, never values. */
+const RefusalSchema = z
+  .object({
+    services: z.unknown().optional(),
+    requires_onboarding: z.unknown().optional(),
+    services_requiring_consent: z.unknown().optional(),
+    fields_required_by: z.record(z.string(), z.unknown()).optional(),
+    any_field_required_by: z.record(z.string(), z.array(z.string())).optional(),
+    invalid_fields_by_service: z.record(z.string(), z.unknown()).optional(),
+  })
+  .catchall(z.unknown());
 
 const OUTCOMES = {
   full_match: 'match',
   partial_match: 'partial_match',
   no_match: 'no_match',
 } as const;
+
+const words = (code: string) => code.toLowerCase().replaceAll('_', ' ');
+const isCode = (value: unknown): value is string => typeof value === 'string' && /^[a-z_]{1,40}$/.test(value);
 
 function fieldResults(validations: unknown): RecordCheckAnswer['fields'] {
   if (!validations || typeof validations !== 'object' || Array.isArray(validations)) return {};
@@ -46,7 +61,11 @@ function fieldResults(validations: unknown): RecordCheckAnswer['fields'] {
   return fields;
 }
 
-function refusalProblem(text: string): string {
+/**
+ * A refused request: either the account is not set up for the check, which no change to the case
+ * mends, or the case's details were refused, named by field.
+ */
+function refusal(serviceId: string, text: string): RecordCheckAnswer {
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -54,18 +73,38 @@ function refusalProblem(text: string): string {
     body = null;
   }
   const parsed = RefusalSchema.safeParse(body);
-  const named = parsed.success
-    ? [
-        ...Object.keys(parsed.data.fields_required_by ?? {}),
-        ...Object.values(parsed.data.invalid_fields_by_service ?? {}).flatMap((fields) =>
-          Object.keys(fields),
-        ),
-      ]
-    : [];
-  const fields = [...new Set(named)].filter((f) => /^[a-z_]{1,40}$/.test(f));
-  return fields.length > 0
-    ? `Didit refused the details as sent: ${fields.join(', ').replaceAll('_', ' ')}.`
-    : 'Didit refused the details as sent.';
+  if (!parsed.success)
+    return { serviceId, outcome: 'refused', fields: {}, problem: 'Didit refused the details as sent.' };
+  const refused = parsed.data;
+  if (refused.requires_onboarding !== undefined || refused.services !== undefined) {
+    return unavailable(
+      serviceId,
+      'Didit has not enabled this check for the account: ask Didit to turn it on, or turn it off here.',
+    );
+  }
+  if (refused.services_requiring_consent !== undefined) {
+    return unavailable(serviceId, "Didit needs the person's consent stated for this check, and it was not.");
+  }
+  const invalid = Object.values(refused.invalid_fields_by_service ?? {}).flatMap((value) =>
+    Array.isArray(value) ? value : value && typeof value === 'object' ? Object.keys(value) : [],
+  );
+  const named = [
+    ...Object.keys(refused.fields_required_by ?? {}),
+    ...Object.values(refused.any_field_required_by ?? {}).flat(),
+    ...invalid.filter(isCode).map((code) => code.replace(/_format$/, '')),
+    // Field errors come keyed by the field itself.
+    ...Object.keys(refused).filter((key) => RECORD_FIELD_NAMES.has(key)),
+  ].filter(isCode);
+  const fields = [...new Set(named.map(words))];
+  return {
+    serviceId,
+    outcome: 'refused',
+    fields: {},
+    problem:
+      fields.length > 0
+        ? `Didit refused the details as sent: ${fields.join(', ')}.`
+        : 'Didit refused the details as sent.',
+  };
 }
 
 function unavailable(serviceId: string, problem: string, reference?: string): RecordCheckAnswer {
@@ -127,8 +166,7 @@ export class DiditRecordsAdapter implements RecordCheckAdapter {
       return unavailable(serviceId, 'Didit did not answer in time.');
     }
 
-    if (res.status === 400)
-      return { serviceId, outcome: 'refused', fields: {}, problem: refusalProblem(res.text) };
+    if (res.status === 400) return refusal(serviceId, res.text);
     if (res.status === 401) return unavailable(serviceId, 'Didit refused the API key.');
     if (res.status === 403) {
       return unavailable(
@@ -163,13 +201,31 @@ export class DiditRecordsAdapter implements RecordCheckAdapter {
       const known = code && /^[a-z_]{1,60}$/.test(code) ? ` (${code.replaceAll('_', ' ')})` : '';
       return unavailable(serviceId, `The record source did not answer${known}.`, reference);
     }
+    // A sandbox application skips the registers and answers every request with a full match.
+    if (result.match_score !== undefined && result.match_score > 1) {
+      return unavailable(
+        serviceId,
+        'Didit answered from a sandbox application, which makes up its answers. Save a live key to check records.',
+        reference,
+      );
+    }
     const fields = fieldResults(result.validations);
     const matchType = result.match_type ?? null;
-    return {
-      serviceId,
-      outcome: matchType ? OUTCOMES[matchType] : 'inconclusive',
-      fields,
-      ...(reference ? { reference } : {}),
-    };
+    const outcome = matchType ? OUTCOMES[matchType] : 'inconclusive';
+    // A full match can still carry a warning, such as a superseded document: a person reads it.
+    const flagged = (result.warnings ?? [])
+      .filter((w) => w.log_type !== 'information')
+      .map((w) => w.risk)
+      .filter((risk): risk is string => typeof risk === 'string' && /^[A-Z_]{1,60}$/.test(risk));
+    if (outcome === 'match' && flagged.length > 0) {
+      return {
+        serviceId,
+        outcome: flagged.some((risk) => risk.includes('PARTIAL_MATCH')) ? 'partial_match' : 'inconclusive',
+        fields,
+        problem: `Didit flagged the answer: ${[...new Set(flagged.map((r) => words(r.replace(/^DATABASE_VALIDATION_/, ''))))].join(', ')}.`,
+        ...(reference ? { reference } : {}),
+      };
+    }
+    return { serviceId, outcome, fields, ...(reference ? { reference } : {}) };
   }
 }
