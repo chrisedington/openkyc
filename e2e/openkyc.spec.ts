@@ -29,6 +29,7 @@ import { expectProviderSaveKeepsSettings, expectRecordChecksToggle } from './pro
 import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { allowApiDeclines } from './policies.ts';
+import { exportAfterConfirmation } from './archive-export.ts';
 import { confirmBeforePublishingFlow, publishKeepsTheEditor } from './publishing.ts';
 import { editorsWaitForSavedVersions } from './saved-versions.ts';
 import { expectRetentionPage } from './retention.ts';
@@ -300,7 +301,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
 
     const created = await open();
     expect(created.status).toBe('awaiting_applicant');
-
+    await exportAfterConfirmation(page, created.id);
     const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const applicant = await mobileCtx.newPage();
     await applicant.goto(created.applicantUrl);
