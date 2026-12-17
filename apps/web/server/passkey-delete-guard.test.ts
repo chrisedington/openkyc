@@ -52,7 +52,10 @@ describe('passkey deletion', () => {
     });
     t.server.config.disablePasswordLogin = true;
 
-    const response = await t.request(`/api/security/methods/${id}`, withAuth({ cookie }, { method: 'DELETE' }));
+    const response = await t.request(
+      `/api/security/methods/${id}`,
+      withAuth({ cookie }, { method: 'DELETE' }),
+    );
     expect(response.status).toBe(400);
     const remaining = await t.testDb.runtime.db.select().from(passkeys).where(eq(passkeys.id, id));
     expect(remaining).toHaveLength(1);
