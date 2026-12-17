@@ -111,6 +111,15 @@ describe('screening resolution around a decision', () => {
         }
       });
 
+      if (stage === 'ready_for_review') {
+        const blankReason = await t.request(
+          `/api/v1/cases/${caseId}/screening/${matchId}/resolve`,
+          withAuth({ cookie }, { method: 'POST', body: { status: 'confirmed_match', reason: '   ' } }),
+        );
+        expect(blankReason.status).toBe(400);
+        expect(await blankReason.json()).toMatchObject({ error: 'validation_error' });
+      }
+
       const response = await t.request(
         `/api/v1/cases/${caseId}/screening/${matchId}/resolve`,
         withAuth(
