@@ -315,7 +315,6 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     const created = await open();
     expect(created.status).toBe('awaiting_applicant');
     await exportAfterConfirmation(page, created.id);
-
     const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const applicant = await mobileCtx.newPage();
     await applicant.goto(created.applicantUrl);
