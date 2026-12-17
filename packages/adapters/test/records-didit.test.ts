@@ -75,6 +75,23 @@ describe('Didit record checks', () => {
     expect((await check(200, fixture('no-match.json'))).answer.outcome).toBe('no_match');
   });
 
+  it('reads a live answer recorded from Didit, whose own status disagrees with its comparison', async () => {
+    // Recorded on 2026-12-17 with a live key and an invented person. Didit's status says Approved
+    // because its own decision is switched off; the comparison says no match, and that is what counts.
+    const { fetchImpl } = answering(200, fixture('live-no-match.json'));
+    const residential = diditRecordService('gbr_kingdom_residential') as RecordService;
+    const answer = await new DiditRecordsAdapter({ apiKey: 'test-key', fetchImpl }).check({
+      ...request,
+      service: residential,
+    });
+    expect(answer).toEqual({
+      serviceId: 'gbr_kingdom_residential',
+      outcome: 'no_match',
+      fields: { full_name: 'full_match', date_of_birth: 'no_match', address: 'no_match' },
+      reference: '00000000-0000-4000-8000-000000000001',
+    });
+  });
+
   it('counts a check missing from the ones that answered as not answered', async () => {
     const { answer } = await check(200, fixture('not-answered.json'));
     expect(answer).toMatchObject({
