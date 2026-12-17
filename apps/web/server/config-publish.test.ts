@@ -25,10 +25,17 @@ interface Row<T> {
 let t: TestServer;
 let ws: Workspace;
 
-async function newWorkspace(name: string): Promise<Workspace> {
+async function newWorkspace(name: string, confirm = true): Promise<Workspace> {
   const { tenantId } = await t.createTenant(name);
   const key = await t.createApiKey(tenantId, ['*']);
   const { cookie } = await t.signInMember(tenantId, 'admin');
+  if (confirm) {
+    const response = await t.request(
+      '/api/security/confirm',
+      withAuth({ cookie }, { method: 'POST', body: { method: 'password', password: TEST_MEMBER_PASSWORD } }),
+    );
+    expect(response.status).toBe(200);
+  }
   return { tenant: tenantId, key, admin: cookie };
 }
 
@@ -146,7 +153,7 @@ afterAll(async () => {
 
 describe('publishing', () => {
   it('requires recent confirmation before publishing any configuration', async () => {
-    const fresh = await newWorkspace('Unconfirmed publisher');
+    const fresh = await newWorkspace('Unconfirmed publisher', false);
     for (const kind of ['workflows', 'policies', 'questionnaires'] as const) {
       const current = (await listed<unknown>(fresh, kind))[0];
       const body = current?.definition ?? current?.config;
