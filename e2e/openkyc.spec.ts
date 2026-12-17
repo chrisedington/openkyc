@@ -29,7 +29,7 @@ import { expectProviderSaveKeepsSettings, expectRecordChecksToggle } from './pro
 import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { allowApiDeclines } from './policies.ts';
-import { publishKeepsTheEditor } from './publishing.ts';
+import { confirmBeforePublishingFlow, publishKeepsTheEditor } from './publishing.ts';
 import { editorsWaitForSavedVersions } from './saved-versions.ts';
 import { expectRetentionPage } from './retention.ts';
 import { claimWorkspace, screeningListCompletesSetup } from './setup.ts';
@@ -247,15 +247,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await page.getByTestId('workflow-mode-advanced').click();
     await expect(page.getByTestId('workflow-advanced-graph')).toBeVisible();
     await page.getByTestId('add-workflow-branch').click();
-    await page.getByTestId('publish-workflow-button').click();
-    await expect(page.getByTestId('workflow-saved-banner-error')).toContainText('Confirm it is you');
-    await expect(page.getByTestId('workflow-unpublished')).toBeVisible();
-    await expect(page.getByTestId('step-up-password-input')).toBeVisible();
-    await maybeShot(page, '11-flows-confirm-before-publish-desktop.png');
-    await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
-    await page.getByTestId('step-up-confirm-button').click();
-    await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
-    await page.getByTestId('publish-workflow-button').click();
+    await confirmBeforePublishingFlow(page);
     await expect(page.getByTestId('workflow-saved-banner')).toBeVisible();
     await maybeShot(page, '11-flows-builder-desktop.png');
     await publishKeepsTheEditor(page);
