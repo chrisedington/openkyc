@@ -88,7 +88,7 @@ Check `docker compose logs web` for your one-time first-owner setup link. [`docs
 
 ### Local development
 
-Requires Node 24, Bun 1.4, pnpm 10 and PostgreSQL 17.
+Requires Node 26.15.1, Bun 1.4, pnpm 10 and PostgreSQL 17.
 
 ```sh
 pnpm install
