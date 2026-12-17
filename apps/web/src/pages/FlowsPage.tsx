@@ -34,69 +34,82 @@ interface WorkflowRecord {
   definition: WorkflowDefinition;
 }
 
-const ALL_STEP_OPTIONS: Array<{ kind: WorkflowStepKind; label: string; interactive: boolean; desc: string }> =
-  [
-    {
-      kind: 'id_document',
-      label: 'Identity document (MRZ + OCR)',
-      interactive: true,
-      desc: 'Passport, national ID, or driver licence',
-    },
-    {
-      kind: 'liveness_selfie',
-      label: 'Quick selfie & liveness',
-      interactive: true,
-      desc: 'Live camera check + face similarity',
-    },
-    {
-      kind: 'proof_of_address',
-      label: 'Proof of address',
-      interactive: true,
-      desc: 'Utility bill or bank statement within policy window',
-    },
-    {
-      kind: 'questionnaire',
-      label: 'Custom questionnaire',
-      interactive: true,
-      desc: 'Source of funds, EDD, or business intake form',
-    },
-    {
-      kind: 'company_details',
-      label: 'Company details & website',
-      interactive: true,
-      desc: 'Legal name, reg no., jurisdiction, activity',
-    },
-    {
-      kind: 'registry_ownership',
-      label: 'Registry & UBO ownership',
-      interactive: true,
-      desc: 'Official registry lookup + holding company resolution',
-    },
-    {
-      kind: 'corporate_documents',
-      label: 'Corporate documents',
-      interactive: true,
-      desc: 'Certificate of incorporation or shareholder register',
-    },
-    {
-      kind: 'sanctions_screening',
-      label: 'Sanctions & PEP screening',
-      interactive: false,
-      desc: 'Automatic watchlist screening on all subjects & UBOs',
-    },
-    {
-      kind: 'adverse_media',
-      label: 'Adverse media search',
-      interactive: false,
-      desc: 'Global news screening with Jev relevance scoring',
-    },
-    {
-      kind: 'device_ip',
-      label: 'Device & IP intelligence',
-      interactive: false,
-      desc: 'VPN/Tor/datacenter, distance, and duplicate fingerprint check',
-    },
-  ];
+const ALL_STEP_OPTIONS: Array<{
+  kind: WorkflowStepKind;
+  label: string;
+  interactive: boolean;
+  desc: string;
+  /** Offered only to flows for this kind of subject. */
+  only?: 'person';
+}> = [
+  {
+    kind: 'id_document',
+    label: 'Identity document (MRZ + OCR)',
+    interactive: true,
+    desc: 'Passport, national ID, or driver licence',
+  },
+  {
+    kind: 'liveness_selfie',
+    label: 'Quick selfie & liveness',
+    interactive: true,
+    desc: 'Live camera check + face similarity',
+  },
+  {
+    kind: 'proof_of_address',
+    label: 'Proof of address',
+    interactive: true,
+    desc: 'Utility bill or bank statement within policy window',
+  },
+  {
+    kind: 'questionnaire',
+    label: 'Custom questionnaire',
+    interactive: true,
+    desc: 'Source of funds, EDD, or business intake form',
+  },
+  {
+    kind: 'company_details',
+    label: 'Company details & website',
+    interactive: true,
+    desc: 'Legal name, reg no., jurisdiction, activity',
+  },
+  {
+    kind: 'registry_ownership',
+    label: 'Registry & UBO ownership',
+    interactive: true,
+    desc: 'Official registry lookup + holding company resolution',
+  },
+  {
+    kind: 'corporate_documents',
+    label: 'Corporate documents',
+    interactive: true,
+    desc: 'Certificate of incorporation or shareholder register',
+  },
+  {
+    kind: 'sanctions_screening',
+    label: 'Sanctions & PEP screening',
+    interactive: false,
+    desc: 'Automatic watchlist screening on all subjects & UBOs',
+  },
+  {
+    kind: 'adverse_media',
+    label: 'Adverse media search',
+    interactive: false,
+    desc: 'Global news screening with Jev relevance scoring',
+  },
+  {
+    kind: 'device_ip',
+    label: 'Device & IP intelligence',
+    interactive: false,
+    desc: 'VPN/Tor/datacenter, distance, and duplicate fingerprint check',
+  },
+  {
+    kind: 'identity_records',
+    label: 'Records check',
+    interactive: false,
+    desc: 'Name, date of birth, ID number and address against government and credit records. Billed per check by the provider',
+    only: 'person',
+  },
+];
 
 const pickWorkflows = (response: { workflows: WorkflowRecord[] }) => response.workflows;
 
@@ -317,37 +330,39 @@ export function FlowsPage({ me }: { me: MePayload }) {
                   <Layers size={15} className="text-brand" /> Verification modules
                 </h3>
                 <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                  {ALL_STEP_OPTIONS.map((opt) => {
-                    const activeStep = selected.steps.find((s) => s.kind === opt.kind && s.enabled);
-                    return (
-                      <button
-                        key={opt.kind}
-                        type="button"
-                        data-testid={`workflow-step-${opt.kind}`}
-                        onClick={() => toggleStep(opt.kind)}
-                        className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors ${
-                          activeStep
-                            ? 'border-brand/40 bg-brand-soft/40'
-                            : 'border-border bg-white enabled:hover:bg-ink-50'
-                        }`}
-                      >
-                        <div>
-                          <p className="font-medium text-ink-950">{opt.label}</p>
-                          <p className="mt-0.5 text-[12px] text-ink-500">{opt.desc}</p>
-                          <span className="mt-1.5 inline-block font-mono text-[10px] text-ink-500 uppercase">
-                            {opt.interactive ? 'Applicant step' : 'Automatic backend check'}
-                          </span>
-                        </div>
-                        <span
-                          className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                            activeStep ? 'bg-brand justify-end' : 'bg-ink-200 justify-start'
+                  {ALL_STEP_OPTIONS.filter((opt) => !opt.only || opt.only === selected.subjectType).map(
+                    (opt) => {
+                      const activeStep = selected.steps.find((s) => s.kind === opt.kind && s.enabled);
+                      return (
+                        <button
+                          key={opt.kind}
+                          type="button"
+                          data-testid={`workflow-step-${opt.kind}`}
+                          onClick={() => toggleStep(opt.kind)}
+                          className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors ${
+                            activeStep
+                              ? 'border-brand/40 bg-brand-soft/40'
+                              : 'border-border bg-white enabled:hover:bg-ink-50'
                           }`}
                         >
-                          <span className="size-4 rounded-full bg-white shadow-sm" />
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <div>
+                            <p className="font-medium text-ink-950">{opt.label}</p>
+                            <p className="mt-0.5 text-[12px] text-ink-500">{opt.desc}</p>
+                            <span className="mt-1.5 inline-block font-mono text-[10px] text-ink-500 uppercase">
+                              {opt.interactive ? 'Applicant step' : 'Automatic backend check'}
+                            </span>
+                          </div>
+                          <span
+                            className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                              activeStep ? 'bg-brand justify-end' : 'bg-ink-200 justify-start'
+                            }`}
+                          >
+                            <span className="size-4 rounded-full bg-white shadow-sm" />
+                          </span>
+                        </button>
+                      );
+                    },
+                  )}
                 </div>
               </div>
 

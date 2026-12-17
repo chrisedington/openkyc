@@ -24,7 +24,7 @@ import { writeNotes } from './notes.ts';
 import { traceSelfie } from './selfie-trace.ts';
 import { openBusinessCase } from './kyb-case.ts';
 import { searchPeople } from './directory.ts';
-import { expectProviderSaveKeepsSettings } from './providers.ts';
+import { expectProviderSaveKeepsSettings, expectRecordChecksToggle } from './providers.ts';
 import { expectResolvedInQueue, openMatchFromQueue } from './screening.ts';
 import { checkWebhooks } from './webhooks.ts';
 import { allowApiDeclines } from './policies.ts';
@@ -57,6 +57,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await screeningListCompletesSetup(page);
     // Before any case is open, so turning a model on for a moment changes no investigation.
     await expectProviderSaveKeepsSettings(page);
+    await expectRecordChecksToggle(page);
 
     await openBusinessCase(page, browser);
 

@@ -33,6 +33,10 @@ const NOT_SET_UP = {
     text: 'The news search did not run: no news source was on when this case was checked.',
     links: [{ id: 'news', to: '/providers#provider-gdelt-media', label: 'Turn on a news source' }],
   },
+  identity_records: {
+    text: 'The record check did not run: no record provider was set up when this case was checked.',
+    links: [{ id: 'records', to: '/providers#provider-didit', label: 'Set up record checks' }],
+  },
 } satisfies Partial<Record<CheckKind, NotSetUpCopy>>;
 const NOT_SET_UP_BY_KIND: ReadonlyMap<string, NotSetUpCopy> = new Map(Object.entries(NOT_SET_UP));
 

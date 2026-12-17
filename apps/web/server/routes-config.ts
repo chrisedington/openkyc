@@ -7,6 +7,7 @@ import {
   assessReadiness,
   catalogEntry,
   isAdminRole,
+  isRecordProvider,
   isTextModelProvider,
   keyNeededToTurnOn,
   needsApiKey,
@@ -14,6 +15,7 @@ import {
   PROVIDER_CATALOG,
   providerName,
   type TextModelList,
+  RecordProviderSettingsSchema,
   TextModelSettingsSchema,
 } from '@openkyc/core';
 import {
@@ -33,7 +35,7 @@ import { registerOpsRoutes } from './routes-ops.ts';
 import { registerSanctionsRoutes } from './routes-sanctions.ts';
 import { registerVersionRoutes } from './routes-versions.ts';
 
-/** What a member who is not an admin sees of a saved provider: whether it is on, and its models. */
+/** What a member who is not an admin sees of a saved provider: whether it is on, its models and its checks. */
 function memberView(row: {
   family: string;
   provider: string;
@@ -42,7 +44,7 @@ function memberView(row: {
   keyNeeded: boolean;
   settings: Record<string, unknown>;
 }) {
-  const { modelId, judgeModelIds } = row.settings;
+  const { modelId, judgeModelIds, services } = row.settings;
   return {
     family: row.family,
     provider: row.provider,
@@ -52,6 +54,7 @@ function memberView(row: {
     settings: {
       ...(modelId === undefined ? {} : { modelId }),
       ...(judgeModelIds === undefined ? {} : { judgeModelIds }),
+      ...(services === undefined ? {} : { services }),
     },
   };
 }
@@ -223,6 +226,15 @@ export function registerConfigRoutes(
       }
       settings = model.data;
       judgeModelIds = model.data.judgeModelIds ?? [];
+    } else if (family === 'identity_records') {
+      if (!isRecordProvider(provider)) {
+        return c.json({ error: 'validation_error', message: 'This is not a record provider.' }, 400);
+      }
+      const records = RecordProviderSettingsSchema.safeParse(settings);
+      if (!records.success) {
+        return c.json({ error: 'validation_error', message: records.error.issues[0]?.message }, 400);
+      }
+      settings = records.data;
     } else if (settings['judgeModelIds'] !== undefined) {
       return c.json(
         { error: 'validation_error', message: 'Judging models: Only a text-model provider can judge.' },
@@ -250,7 +262,8 @@ export function registerConfigRoutes(
       // A model that judges but cannot be asked sends every judged check to a person, so it is refused here.
       if (!encryptedCredentials && needsApiKey(provider)) {
         if (judgeModelIds.length > 0) return "Judging models: add this provider's API key first.";
-        if (enabled && family === 'decision_model')
+        // Turned on without a key, it would send every case that asks it to a person.
+        if (enabled && (family === 'decision_model' || family === 'identity_records'))
           return "Add this provider's API key before turning it on.";
       }
 

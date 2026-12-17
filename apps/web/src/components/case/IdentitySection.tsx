@@ -7,6 +7,7 @@ import {
   type MrzProfileField,
 } from '@openkyc/core/browser';
 import { CheckHeading } from './CheckStatus.tsx';
+import { RecordCheckCard } from './RecordCheckCard.tsx';
 import { ApplicationCard } from './DataView.tsx';
 import { EvidenceDownload, EvidencePhoto, isImage } from './EvidenceFile.tsx';
 import { Section } from './Section.tsx';
@@ -177,17 +178,19 @@ export function identityContent(data: CaseDetailPayload) {
     documentCheck: data.checks.find((c) => c.kind === 'id_document'),
     faceCheck: data.checks.find((c) => c.kind === 'liveness_face'),
     addressCheck: data.checks.find((c) => c.kind === 'proof_of_address'),
+    recordCheck: data.checks.find((c) => c.kind === 'identity_records'),
   };
   const empty =
     content.documents.length + content.selfies.length + content.addressFiles.length === 0 &&
     !content.documentCheck &&
     !content.faceCheck &&
-    !content.addressCheck;
+    !content.addressCheck &&
+    !content.recordCheck;
   return { ...content, empty };
 }
 
 export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDetailPayload }) {
-  const { documents, selfies, addressFiles, documentCheck, faceCheck, addressCheck, empty } =
+  const { documents, selfies, addressFiles, documentCheck, faceCheck, addressCheck, recordCheck, empty } =
     identityContent(data);
   const documentFindings = documentCheck ? DocumentFindingsSchema.safeParse(documentCheck.data) : null;
   const faceFindings = faceCheck ? FaceFindingsSchema.safeParse(faceCheck.data) : null;
@@ -313,6 +316,8 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
               </div>
             </div>
           )}
+
+          {recordCheck && <RecordCheckCard check={recordCheck} />}
         </div>
       )}
     </Section>
