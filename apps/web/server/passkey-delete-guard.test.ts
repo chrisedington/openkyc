@@ -6,7 +6,10 @@ import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 let t: TestServer;
 
 beforeAll(async () => {
-  t = await createTestServer();
+  t = await createTestServer({
+    GOOGLE_CLIENT_ID: 'test-google-client',
+    GOOGLE_CLIENT_SECRET: 'test-google-secret',
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -58,6 +61,30 @@ describe('passkey deletion', () => {
     );
     expect(response.status).toBe(400);
     const remaining = await t.testDb.runtime.db.select().from(passkeys).where(eq(passkeys.id, id));
+    expect(remaining).toHaveLength(1);
+  });
+
+  it('does not let the auth library unlink the last usable account', async () => {
+    const { tenantId } = await t.createTenant('Invented Google Account Studio');
+    const { cookie, userId } = await t.signInMember(tenantId, 'owner');
+    const id = 'google_only_usable_account';
+    await t.testDb.runtime.db.insert(accounts).values({
+      id,
+      accountId: 'fictional-google-subject',
+      providerId: 'google',
+      userId,
+    });
+    t.server.config.disablePasswordLogin = true;
+
+    const response = await t.request(
+      '/api/auth/unlink-account',
+      withAuth(
+        { cookie },
+        { method: 'POST', body: { accountId: id }, headers: { origin: t.server.config.appUrl } },
+      ),
+    );
+    expect(response.status).toBe(404);
+    const remaining = await t.testDb.runtime.db.select().from(accounts).where(eq(accounts.id, id));
     expect(remaining).toHaveLength(1);
   });
 });
