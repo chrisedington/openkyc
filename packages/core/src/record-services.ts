@@ -148,6 +148,23 @@ export const DIDIT_SERVICE_ROWS: readonly string[] = [
  * which the server compares with the case's and does not keep. The real-time check also says
  * whether Home Affairs lists the holder as deceased and whether the ID is blocked.
  */
+/**
+ * Twilio Lookup's Identity Match, which compares a person's details with what their mobile carrier
+ * holds for their number (twilio.com, Lookup v2, Identity Match). The country is the phone number's.
+ * Each country's required details follow Twilio's page; Brazil, which needs its own address format,
+ * is left out.
+ */
+export const TWILIO_SERVICE_ROWS: readonly string[] = [
+  'usa_identity_match | Mobile carrier records | phone_records | residence | first_name last_name phone | address date_of_birth',
+  'can_identity_match | Mobile carrier records | phone_records | residence | first_name last_name phone | address date_of_birth',
+  'gbr_identity_match | Mobile carrier records | phone_records | residence | first_name last_name phone address | date_of_birth',
+  'deu_identity_match | Mobile carrier records | phone_records | residence | first_name last_name phone address | date_of_birth',
+  'fra_identity_match | Mobile carrier records | phone_records | residence | first_name last_name phone | address date_of_birth',
+  'ita_identity_match | Mobile carrier records | phone_records | residence | first_name last_name phone address | date_of_birth',
+  'esp_identity_match | Mobile carrier records | phone_records | residence | first_name last_name phone | address date_of_birth',
+  'nld_identity_match | Mobile carrier records | phone_records | residence | first_name last_name phone | address date_of_birth',
+];
+
 export const VERIFYNOW_SERVICE_ROWS: readonly string[] = [
   'zaf_said_verification | ID verification (Home Affairs) | civil_register | identity | national_id last_name | first_name date_of_birth',
   'zaf_home_affairs_real_time | Real-time Home Affairs check, with deceased status | civil_register | identity | national_id last_name | first_name date_of_birth',

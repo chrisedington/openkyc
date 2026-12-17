@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { DIDIT_SERVICE_ROWS, parseServiceRows, VERIFYNOW_SERVICE_ROWS } from './record-services.ts';
+import {
+  DIDIT_SERVICE_ROWS,
+  parseServiceRows,
+  TWILIO_SERVICE_ROWS,
+  VERIFYNOW_SERVICE_ROWS,
+} from './record-services.ts';
 
 /**
  * The details a record check can send, by the name the record service uses. Each comes from what
@@ -80,12 +85,13 @@ export interface RecordService {
 
 export const DIDIT_RECORD_SERVICES: readonly RecordService[] = parseServiceRows(DIDIT_SERVICE_ROWS);
 export const VERIFYNOW_RECORD_SERVICES: readonly RecordService[] = parseServiceRows(VERIFYNOW_SERVICE_ROWS);
+export const TWILIO_RECORD_SERVICES: readonly RecordService[] = parseServiceRows(TWILIO_SERVICE_ROWS);
 
 export const diditRecordService = (id: string): RecordService | undefined =>
   DIDIT_RECORD_SERVICES.find((s) => s.id === id);
 
 /** The record providers OpenKYC can ask. */
-export const RECORD_PROVIDERS = ['didit', 'verifynow'] as const;
+export const RECORD_PROVIDERS = ['didit', 'verifynow', 'twilio'] as const;
 export type RecordProvider = (typeof RECORD_PROVIDERS)[number];
 export const isRecordProvider = (provider: string): provider is RecordProvider =>
   (RECORD_PROVIDERS as readonly string[]).includes(provider);
@@ -94,6 +100,7 @@ export const isRecordProvider = (provider: string): provider is RecordProvider =
 export const RECORD_CATALOGUE: Readonly<Record<RecordProvider, readonly RecordService[]>> = {
   didit: DIDIT_RECORD_SERVICES,
   verifynow: VERIFYNOW_RECORD_SERVICES,
+  twilio: TWILIO_RECORD_SERVICES,
 };
 
 export const recordService = (provider: RecordProvider, id: string): RecordService | undefined =>

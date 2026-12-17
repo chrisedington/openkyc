@@ -1,0 +1,11 @@
+{
+  "phone_number": "+447700900123",
+  "identity_match": {
+    "first_name_match": "no_data_available",
+    "last_name_match": "no_data_available",
+    "address_lines_match": "no_data_available",
+    "summary_score": 0,
+    "error_code": null,
+    "error_message": null
+  }
+}

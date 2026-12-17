@@ -214,7 +214,10 @@ export function ProviderRow(props: {
           <fieldset className="min-w-0 space-y-3.5">
             {item.requiresKey && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="API key" help="Stored encrypted. It is never shown again.">
+                <Field
+                  label="API key"
+                  help={item.keyFormat?.help ?? 'Stored encrypted. It is never shown again.'}
+                >
                   <input
                     type="password"
                     autoComplete="off"
@@ -224,7 +227,9 @@ export function ProviderRow(props: {
                       edited();
                     }}
                     placeholder={
-                      saved?.hasCredentials ? 'Saved · type a new key to replace it' : 'Paste the key'
+                      saved?.hasCredentials
+                        ? 'Saved · type a new key to replace it'
+                        : (item.keyFormat?.placeholder ?? 'Paste the key')
                     }
                     data-testid={`provider-key-${provider}`}
                     className={FIELD_CLASS}
