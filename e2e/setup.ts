@@ -1,3 +1,4 @@
+import { E2E_SETUP_TOKEN } from './settings.ts';
 import { expect, type Page } from '@playwright/test';
 // The checklist's own function, to show what a production server, with no sample data, would say.
 import { assessReadiness } from '../packages/core/src/readiness.ts';
@@ -275,4 +276,21 @@ export async function screeningListCompletesSetup(page: Page): Promise<void> {
     '1001,Daniel Reyes,individual,EU-FIXTURE-LIST,CO,1961',
   ]);
   await expectSetupDoneOnceScreening(page);
+}
+
+export async function claimWorkspace(page: Page): Promise<void> {
+  // An unclaimed instance sends visitors to /setup; claiming needs the link from the server log.
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/setup/);
+  await page.goto(`/setup?token=${E2E_SETUP_TOKEN}`);
+  await maybeShot(page, '01-setup-desktop.png');
+
+  await page.getByTestId('setup-workspace-input').fill('Acme Pay');
+  await page.getByTestId('setup-name-input').fill('Maya Osei');
+  await page.getByTestId('setup-email-input').fill('maya@example.com');
+  await page.getByTestId('setup-password-input').fill('OpenKycPassphrase2026!');
+  await page.getByTestId('setup-submit-button').click();
+
+  await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
+  await expect(page.getByTestId('app-shell')).toBeVisible();
 }

@@ -13,7 +13,7 @@ import {
   unsteadyFaceHints,
 } from './announcements.ts';
 import { finishBusinessSteps, stayHereKeepsThePage } from './business-applicant.ts';
-import { ownerConfirmsIdentity } from './step-up.ts';
+import { ownerConfirmsIdentity, passkeyConfirmationExpires } from './step-up.ts';
 import { inviteTeammate } from './team.ts';
 import { expectEachModelsAnswer } from './consensus.ts';
 import { applicantProblemsSayWhatToDo } from './applicant-problems.ts';
@@ -32,29 +32,14 @@ import { allowApiDeclines } from './policies.ts';
 import { publishKeepsTheEditor } from './publishing.ts';
 import { editorsWaitForSavedVersions } from './saved-versions.ts';
 import { expectRetentionPage } from './retention.ts';
-import { E2E_SETUP_TOKEN } from './settings.ts';
-import { screeningListCompletesSetup } from './setup.ts';
+import { claimWorkspace, screeningListCompletesSetup } from './setup.ts';
 
 test.describe.serial('OpenKYC full end-to-end platform journey', () => {
   test('1. First-owner setup claim -> sanctions CSV import -> KYB hosted flow -> recursive UBO & sanctions review -> approval -> audit chain', async ({
     page,
     browser,
   }) => {
-    // An unclaimed instance sends visitors to /setup; claiming needs the link from the server log.
-    await page.goto('/');
-    await expect(page).toHaveURL(/\/setup/);
-    await page.goto(`/setup?token=${E2E_SETUP_TOKEN}`);
-    await maybeShot(page, '01-setup-desktop.png');
-
-    await page.getByTestId('setup-workspace-input').fill('Acme Pay');
-    await page.getByTestId('setup-name-input').fill('Maya Osei');
-    await page.getByTestId('setup-email-input').fill('maya@example.com');
-    await page.getByTestId('setup-password-input').fill('OpenKycPassphrase2026!');
-    await page.getByTestId('setup-submit-button').click();
-
-    await expect(page).toHaveURL(/\/cases/, { timeout: 15_000 });
-    await expect(page.getByTestId('app-shell')).toBeVisible();
-
+    await claimWorkspace(page);
     await screeningListCompletesSetup(page);
     // Before any case is open, so turning a model on for a moment changes no investigation.
     await expectProviderSaveKeepsSettings(page);
@@ -273,6 +258,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
 
     // Settings: step-up, an API key, then webhooks
     await ownerConfirmsIdentity(page);
+    await passkeyConfirmationExpires(page);
     await brandWorkspace(page);
 
     await page.getByTestId('settings-tab-api_keys').click();

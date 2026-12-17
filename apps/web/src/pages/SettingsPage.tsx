@@ -86,9 +86,12 @@ export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: 
 
   const handleAddPasskey = async () => {
     setErr('');
+    setMsg('');
     const { error } = await authClient.passkey.addPasskey({ name: 'Browser passkey' });
-    if (error) setErr(error.message ?? 'Unable to register passkey on this device.');
-    else {
+    if (error) {
+      if ('code' in error && error.code === 'STEP_UP_REQUIRED') needStepUp();
+      setErr(error.message ?? 'Unable to register passkey on this device.');
+    } else {
       setMsg('Passkey registered.');
       onRefreshMe();
     }

@@ -12,7 +12,7 @@ Reviewers handle sensitive identity documents, screening matches, and irreversib
 - Use **Better Auth** backed by PostgreSQL (via Drizzle adapter) for authentication and organization-based multi-tenancy.
 - Support passwordless **6-digit email verification codes (OTP)**, **WebAuthn passkeys**, **Google OAuth** (when configured), **TOTP two-factor authentication** with encrypted single-use recovery codes, and optional email/password with breached-password checks.
 - Store sessions in PostgreSQL and validate them against the database on every request so revocation takes effect immediately. Expose active sessions in the dashboard with per-session revoke and "sign out other sessions".
-- Enforce **step-up re-authentication** (a 5-minute confirmation window) before sensitive actions: creating or revoking API keys, managing webhooks, inviting or changing member roles, publishing policies, or exporting case archives.
+- Enforce **step-up re-authentication** (a 5-minute confirmation window) before sensitive actions: enrolling a passkey, creating or revoking API keys, managing webhooks, inviting or changing member roles, publishing policies, or exporting case archives. Check both passkey challenge creation and registration completion so a challenge cannot outlive the confirmation.
 - Prevent locking out accounts by refusing to remove the user's last remaining sign-in method.
 - Issue tenant-scoped API keys (`okyc_live_...` / `okyc_test_...`) with 256 bits of entropy, storing only the SHA-256 hash and a non-secret display prefix, scoped to explicit permissions.
 - Support `DEPLOYMENT_MODE=self_hosted` (default) and `DEPLOYMENT_MODE=cloud`:
