@@ -73,6 +73,20 @@ export function registerApplicantRoutes(
         .where(eq(organizations.id, found.tenantId))
         .limit(1);
 
+      const brand = org
+        ? { name: org.name, brandColor: org.brandColor, logo: org.logo }
+        : { name: 'OpenKYC', brandColor: DEFAULT_BRAND_COLOR, logo: null };
+      if (found.state !== 'awaiting_applicant') {
+        return {
+          caseId: found.id,
+          referenceCode: found.referenceCode,
+          state: found.state,
+          returnUrl: found.returnUrl,
+          retentionDays: found.policySnapshot.retention.documentImagesDays,
+          brand,
+        };
+      }
+
       const [sub] = await tx
         .select()
         .from(subjects)
@@ -126,9 +140,7 @@ export function registerApplicantRoutes(
         requestedSteps: found.requestedSteps,
         rfiMessage: found.rfiMessage,
         retentionDays: found.policySnapshot.retention.documentImagesDays,
-        brand: org
-          ? { name: org.name, brandColor: org.brandColor, logo: org.logo }
-          : { name: 'OpenKYC', brandColor: DEFAULT_BRAND_COLOR, logo: null },
+        brand,
         workflow: {
           name: found.workflowSnapshot.name,
           steps: found.workflowSnapshot.steps.filter((s) => s.enabled && s.interactive),
@@ -156,6 +168,7 @@ export function registerApplicantRoutes(
     if (!found) {
       return c.json({ error: 'not_found', message: 'Verification link is invalid or expired.' }, 404);
     }
+    if (found.state !== 'awaiting_applicant') return c.json({ state: found.state });
     const progress = await withTenant(runtime.db, found.tenantId, (tx) => applicantProgress(tx, found));
     return c.json({ state: found.state, progress, missingSteps: missingSteps(found, progress) });
   });

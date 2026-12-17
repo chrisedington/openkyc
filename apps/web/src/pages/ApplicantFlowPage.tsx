@@ -33,17 +33,20 @@ import { QuestionnaireStep } from '../components/applicant/QuestionnaireStep.tsx
 import { CAMERA_STEPS, STEP_COPY, stepDone, type ApplicantProgress } from '../components/applicant/steps.ts';
 import { apiFetch, ApiError } from '../lib/api.ts';
 
-interface ApplicantPayload {
+interface ApplicantSummary {
   caseId: string;
   referenceCode: string;
-  subjectType: 'person' | 'business';
-  state: CaseState;
   returnUrl: string | null;
+  retentionDays: number;
+  brand: Brand;
+}
+
+interface ActiveApplicantPayload extends ApplicantSummary {
+  state: 'awaiting_applicant';
+  subjectType: 'person' | 'business';
   consent: { given: boolean; notice: ConsentNotice; noticeSha256: string };
   requestedSteps: string[];
   rfiMessage: string | null;
-  retentionDays: number;
-  brand: Brand;
   workflow: { name: string; steps: WorkflowStep[] };
   questionnaire: QuestionnaireTemplate;
   profile: Record<string, unknown>;
@@ -54,7 +57,13 @@ interface ApplicantPayload {
   questionnaireAnswers: QuestionnaireAnswers;
 }
 
-const activeStepsOf = (flow: ApplicantPayload) =>
+interface ClosedApplicantPayload extends ApplicantSummary {
+  state: Exclude<CaseState, 'awaiting_applicant'>;
+}
+
+type ApplicantPayload = ActiveApplicantPayload | ClosedApplicantPayload;
+
+const activeStepsOf = (flow: ActiveApplicantPayload) =>
   flow.requestedSteps.length > 0
     ? flow.workflow.steps
         .filter((s) => flow.requestedSteps.includes(s.kind))
@@ -64,10 +73,10 @@ const activeStepsOf = (flow: ApplicantPayload) =>
 type ApplicantStep = WorkflowStep | typeof ADDRESS_STEP;
 
 /** The flow's steps, with the address first when it asks for one: it stays once shown, so the steps do not shift. */
-const stepsOf = (flow: ApplicantPayload, withAddress: boolean): ApplicantStep[] =>
+const stepsOf = (flow: ActiveApplicantPayload, withAddress: boolean): ApplicantStep[] =>
   withAddress ? [ADDRESS_STEP, ...activeStepsOf(flow)] : activeStepsOf(flow);
 
-const isDone = (step: ApplicantStep, flow: ApplicantPayload) =>
+const isDone = (step: ApplicantStep, flow: ActiveApplicantPayload) =>
   step.kind === 'home_address' ? !flow.asksAddress : stepDone(step.kind, flow.progress);
 
 /**
@@ -75,7 +84,7 @@ const isDone = (step: ApplicantStep, flow: ApplicantPayload) =>
  * device, or a reload after the phone's camera app, does not start over. A fresh flow starts at
  * the beginning, since steps with nothing to send cannot say whether they were seen.
  */
-function resumeAt(flow: ApplicantPayload, withAddress: boolean): number {
+function resumeAt(flow: ActiveApplicantPayload, withAddress: boolean): number {
   const steps = stepsOf(flow, withAddress);
   const { uploads, liveness, questionnaire } = flow.progress;
   const started = Object.values(uploads).some((n) => n > 0) || liveness.state !== null || questionnaire;
@@ -111,7 +120,6 @@ export function ApplicantFlowPage() {
   const [addressStep, setAddressStep] = useState(false);
   const [address, setAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
   const [submittedState, setSubmittedState] = useState<CaseState | null>(null);
-  const [justSubmitted, setJustSubmitted] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -120,16 +128,12 @@ export function ApplicantFlowPage() {
     return res;
   }, [token]);
 
-  const finishedOnPhone = useCallback((state: CaseState) => {
-    setJustSubmitted(true);
-    setSubmittedState(state);
-  }, []);
-
   useEffect(() => {
     if (!token) return;
     apiFetch<ApplicantPayload>(`/api/applicant/${token}`)
       .then((res) => {
         setFlow(res);
+        if (res.state !== 'awaiting_applicant') return;
         setAddressStep(res.asksAddress);
         if (res.asksAddress) setAddress({ ...EMPTY_ADDRESS, country: suggestedCountry(res.profile) });
         setStepIdx(resumeAt(res, res.asksAddress));
@@ -141,7 +145,6 @@ export function ApplicantFlowPage() {
           setCompanyWebsite(text(res.profile['website']));
           setCompanyActivity(text(res.profile['declaredActivity']));
         }
-        if (res.state !== 'awaiting_applicant') setSubmittedState(res.state);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Unable to load verification link.'))
       .finally(() => setLoading(false));
@@ -173,6 +176,23 @@ export function ApplicantFlowPage() {
           </p>
         </div>
       </main>
+    );
+  }
+
+  if (flow.state !== 'awaiting_applicant' || submittedState) {
+    return (
+      <ApplicantShell brand={flow.brand}>
+        <CompleteScreen
+          state={submittedState ?? flow.state}
+          caseId={flow.caseId}
+          brandName={flow.brand.name}
+          referenceCode={flow.referenceCode}
+          retentionDays={flow.retentionDays}
+          returnUrl={handedOff ? null : flow.returnUrl}
+          autoReturn={submittedState !== null}
+          handedOff={handedOff}
+        />
+      </ApplicantShell>
     );
   }
 
@@ -241,7 +261,7 @@ export function ApplicantFlowPage() {
           body: JSON.stringify({ address: withoutBlanks({ ...address }) }),
         });
         const latest = await refresh();
-        const stored = latest ? savedAddress(latest.profile) : null;
+        const stored = latest?.state === 'awaiting_applicant' ? savedAddress(latest.profile) : null;
         if (stored) setAddress(stored);
         if (saved.ignored.includes('address')) {
           setError('Your address was already saved, so it was kept as it was.');
@@ -268,12 +288,13 @@ export function ApplicantFlowPage() {
           language: navigator.language,
         }),
       });
-      setJustSubmitted(true);
       setSubmittedState(res.state);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'incomplete') {
         const latest = await refresh();
-        const firstMissing = activeSteps.findIndex((s) => latest?.missingSteps.includes(s.kind));
+        const firstMissing = activeSteps.findIndex(
+          (s) => latest?.state === 'awaiting_applicant' && latest.missingSteps.includes(s.kind),
+        );
         if (firstMissing >= 0) setStepIdx(firstMissing);
       }
       setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
@@ -295,44 +316,23 @@ export function ApplicantFlowPage() {
     (s) => CAMERA_STEPS.has(s.kind) && !stepDone(s.kind, flow.progress),
   );
   // Nothing is taken until the person has read what will be and agreed.
-  const needsConsent = !submittedState && !flow.consent.given;
+  const needsConsent = !flow.consent.given;
   const onPhone =
-    !submittedState &&
-    !needsConsent &&
-    (device ?? (isComputer && !handedOff && cameraLeft ? 'phone' : 'here')) === 'phone';
+    !needsConsent && (device ?? (isComputer && !handedOff && cameraLeft ? 'phone' : 'here')) === 'phone';
   const continueHere = () => {
     setDevice('here');
     void refresh().then((latest) => {
-      if (latest) setStepIdx(resumeAt(latest, addressStep));
+      if (latest?.state === 'awaiting_applicant') setStepIdx(resumeAt(latest, addressStep));
     });
   };
 
   return (
     <ApplicantShell
       brand={flow.brand}
-      progress={
-        submittedState || needsConsent || onPhone
-          ? undefined
-          : { step: stepIdx + 1, total: activeSteps.length }
-      }
-      onBack={
-        !submittedState && !needsConsent && !onPhone && stepIdx > 0
-          ? () => setStepIdx((i) => i - 1)
-          : undefined
-      }
+      progress={needsConsent || onPhone ? undefined : { step: stepIdx + 1, total: activeSteps.length }}
+      onBack={!needsConsent && !onPhone && stepIdx > 0 ? () => setStepIdx((i) => i - 1) : undefined}
     >
-      {submittedState ? (
-        <CompleteScreen
-          state={submittedState}
-          caseId={flow.caseId}
-          brandName={flow.brand.name}
-          referenceCode={flow.referenceCode}
-          retentionDays={flow.retentionDays}
-          returnUrl={handedOff ? null : flow.returnUrl}
-          autoReturn={justSubmitted}
-          handedOff={handedOff}
-        />
-      ) : needsConsent ? (
+      {needsConsent ? (
         <ConsentScreen
           token={token}
           brandName={flow.brand.name}
@@ -345,7 +345,7 @@ export function ApplicantFlowPage() {
           token={token}
           steps={activeStepsOf(flow)}
           progress={flow.progress}
-          onFinished={finishedOnPhone}
+          onFinished={setSubmittedState}
           onContinueHere={continueHere}
         />
       ) : currentStep ? (

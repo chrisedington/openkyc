@@ -127,11 +127,11 @@ describe('applicant consent', () => {
 
   it('is not asked for once the case is closed', async () => {
     const created = await api.createKycCase(api.keyA, {}, { consent: false });
+    const flow = await flowOf(created.applicantToken);
     const withdrawn = await api.call(api.keyA, 'POST', `/api/v1/cases/${created.id}/withdraw`, {
       reason: 'Opened by mistake.',
     });
     expect(withdrawn.status).toBe(200);
-    const flow = await flowOf(created.applicantToken);
     const res = await post(created.applicantToken, '/consent', { noticeSha256: flow.consent.noticeSha256 });
     expect(res.status).toBe(400);
     expect(await consentEntries(created.id)).toHaveLength(0);
