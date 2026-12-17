@@ -17,12 +17,13 @@ import { z } from 'zod';
 import { forgetTrustedBrowsers, secondFactorOn, type OpenKycDb } from '@openkyc/db';
 import * as schema from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
-import { createWindowCounter, rateLimitKey } from './middleware.ts';
+import { createWindowCounter, hasRecentStepUp, rateLimitKey } from './middleware.ts';
 import {
   refuseUnconfirmedChange,
   SECOND_FACTOR_CHANGES,
   SECOND_FACTOR_OFF,
   SECOND_FACTOR_SET_UP,
+  STEP_UP_REQUIRED,
 } from './second-factor-changes.ts';
 import {
   assertSignUpAllowed,
@@ -39,6 +40,10 @@ export const CLIENT_IP_HEADER = 'x-openkyc-client-ip';
 /** The one endpoint that emails a code; the others that would are closed in app.ts. */
 const CODE_ENDPOINT = '/email-otp/send-verification-otp';
 const CODE_SIGN_IN_ENDPOINT = '/sign-in/email-otp';
+const PASSKEY_ENROLLMENT_PATHS = new Set([
+  '/passkey/generate-register-options',
+  '/passkey/verify-registration',
+]);
 const CODE_LIFETIME_SECONDS = 600;
 const CodeRequestSchema = z.object({ email: z.string(), type: z.string() });
 const CodeSignInSchema = z.object({ email: z.string() });
@@ -176,6 +181,17 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
       }),
       // Runs before a code is issued or reused, so a refused request changes no code at all.
       before: createAuthMiddleware(async (ctx) => {
+        if (PASSKEY_ENROLLMENT_PATHS.has(ctx.path)) {
+          const signedIn = await getSessionFromCtx(ctx, { disableRefresh: true });
+          if (!signedIn) return;
+          if (!(await hasRecentStepUp(db, { userId: signedIn.user.id, sessionId: signedIn.session.id }))) {
+            throw new APIError('FORBIDDEN', {
+              message: 'Confirm it is you to continue.',
+              code: STEP_UP_REQUIRED,
+            });
+          }
+          return;
+        }
         if (SECOND_FACTOR_CHANGES.has(ctx.path)) {
           // Without a session, the endpoint refuses on its own.
           const signedIn = await getSessionFromCtx(ctx, { disableRefresh: true });
