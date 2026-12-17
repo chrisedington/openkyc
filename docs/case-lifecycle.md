@@ -50,7 +50,7 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | `ready_for_review` | `api_decided` | `awaiting_second_approval` | API key, for a person the business names | as above; the policy or the case's rules need a second approver |
 | `in_review` | `released` | `ready_for_review` | reviewer | the reviewer who holds the claim, when one does |
 | `in_review` | `claim_expired` | `ready_for_review` | scheduler | |
-| `in_review` | `information_requested` | `awaiting_applicant` | reviewer | the reviewer who holds the claim, when one does; written reason |
+| `in_review` | `information_requested` | `awaiting_applicant` | reviewer | the reviewer who holds the claim, when one does; written reason and at least one enabled applicant step to redo |
 | `in_review` | `decided` | `approved` / `declined` | reviewer | the reviewer who holds the claim, when one does; written reason; an approval has no unresolved screening match; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; neither the policy nor the case's rules need a second approver |
 | `in_review` | `decided` | `awaiting_second_approval` | reviewer | as above; the policy or the case's rules need a second approver |
 | `awaiting_second_approval` | `confirmed` | `approved` / `declined` | second approver | not the first reviewer; an older approval proposal with an unresolved screening match is refused |
@@ -58,6 +58,8 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | any non-final | `withdrawn` | `withdrawn` | operator, API | written reason |
 
 A decline never happens automatically. A case with a confirmed sanctions match can only be decided by a person.
+
+When a reviewer requests information, the selected steps need evidence sent after that request; earlier uploads, selfie attempts and answers do not complete them. A selected optional step is required for this request. A requested selfie gets its own attempt allowance. A document step cannot be requested once its upload slot has reached the case limit, so the applicant is not sent into a step they cannot complete. See [ADR 0053](decisions/0053-reviewer-requests-need-fresh-evidence.md).
 
 A questionnaire rule (`require_second_approval`) or a flow branch (`require_second_approval`) can ask for a second approver whatever the policy says. Each investigation stores those rules' reasons on the case (`second_approval_reasons`), replacing what an earlier run stored, and every decision on the case, in the console or through the API, then waits for a second approver. A flow branch that routes the case to review (`route_review`, or `require_second_approval`) stops automatic approval even when every check passed. `secondApprovalReasons` in `packages/core/src/state-machine-effects.ts` is the one place that says why a decision needs a second approver; the console uses it to say so before the reviewer decides. See [ADR 0025](decisions/0025-rules-that-need-a-second-approver.md).
 

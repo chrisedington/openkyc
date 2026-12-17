@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   FINAL_CASE_STATES,
   transition,
@@ -106,7 +106,8 @@ export async function applyCaseTransition(
       dataRetainedUntil: closes
         ? new Date(now.getTime() + retentionDays * 86_400_000)
         : current.dataRetainedUntil,
-      updatedAt: now,
+      // New applicant evidence uses the database clock; this is its exact fresh-evidence boundary.
+      updatedAt: event.type === 'information_requested' ? sql`clock_timestamp()` : now,
     })
     .where(
       and(

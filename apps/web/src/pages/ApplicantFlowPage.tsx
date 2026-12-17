@@ -56,7 +56,9 @@ interface ApplicantPayload {
 
 const activeStepsOf = (flow: ApplicantPayload) =>
   flow.requestedSteps.length > 0
-    ? flow.workflow.steps.filter((s) => flow.requestedSteps.includes(s.kind))
+    ? flow.workflow.steps
+        .filter((s) => flow.requestedSteps.includes(s.kind))
+        .map((s) => ({ ...s, required: true }))
     : flow.workflow.steps;
 
 type ApplicantStep = WorkflowStep | typeof ADDRESS_STEP;

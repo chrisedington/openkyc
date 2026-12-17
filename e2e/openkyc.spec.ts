@@ -271,7 +271,7 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     await checkWebhooks(page);
 
     await inviteTeammate(page, browser, personCase);
-    await askAgainAndWithdraw(page, personCase);
+    await askAgainAndWithdraw(page, personCase, kycUrl);
   });
 
   test('3. A case opened by an integration sends the applicant back, and a withdrawn link says so', async ({

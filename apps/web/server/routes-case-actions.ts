@@ -31,7 +31,13 @@ import {
   type DbRuntime,
 } from '@openkyc/db';
 import { actionResponse, refusalResponse } from './action-response.ts';
-import { applicantProgress, missingSteps } from './applicant-progress.ts';
+import { applicantUploadLimitReached } from './applicant-case.ts';
+import {
+  applicantProgress,
+  DOCUMENT_SLOT_BY_STEP,
+  missingSteps,
+  REQUESTABLE_STEP_KINDS,
+} from './applicant-progress.ts';
 import { listedEvidence, openChecks } from './case-records.ts';
 import type { OpenKycAuth } from './auth.ts';
 import { investigateCase } from '@openkyc/pipeline';
@@ -85,18 +91,45 @@ export function registerCaseActionRoutes(
       const parsed = z
         .object({
           reason: z.string().trim().min(3).max(1000),
-          requestedSteps: z.array(z.string()).default([]),
+          requestedSteps: z.array(z.enum(REQUESTABLE_STEP_KINDS)).default([]),
         })
         .safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
       const res = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
         const [caseRow] = await tx
-          .select({ state: cases.state })
+          .select()
           .from(cases)
           .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
           .limit(1);
         if (!caseRow) return { ok: false as const, code: 'not_found', message: 'Case not found.' };
+        if (
+          parsed.data.requestedSteps.length === 0 ||
+          parsed.data.requestedSteps.some(
+            (kind) =>
+              !caseRow.workflowSnapshot.steps.some(
+                (step) => step.kind === kind && step.enabled && step.interactive,
+              ),
+          )
+        ) {
+          return {
+            ok: false as const,
+            code: 'invalid_requested_steps',
+            message: 'Choose an enabled applicant step to redo.',
+          };
+        }
+        if (caseRow.state === 'ready_for_review' || caseRow.state === 'in_review') {
+          for (const kind of parsed.data.requestedSteps) {
+            const slot = DOCUMENT_SLOT_BY_STEP[kind as keyof typeof DOCUMENT_SLOT_BY_STEP];
+            if (slot && (await applicantUploadLimitReached(tx, caseRow, slot))) {
+              return {
+                ok: false as const,
+                code: 'requested_step_unavailable',
+                message: 'Document upload limit reached. Choose another step or decide the case.',
+              };
+            }
+          }
+        }
         if (caseRow.state === 'ready_for_review') {
           const claim = await applyCaseTransition(
             tx,

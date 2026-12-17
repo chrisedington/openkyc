@@ -47,6 +47,7 @@ import {
   storeApplicantEvidence,
   type ApplicantCase,
 } from './applicant-case.ts';
+import { afterInformationRequest } from './applicant-progress.ts';
 import type { ServerConfig } from './config.ts';
 import { createRateLimiter, type AppVariables } from './middleware.ts';
 
@@ -201,7 +202,13 @@ export function registerApplicantLivenessRoutes(
       const [used] = await tx
         .select({ n: count() })
         .from(livenessSessions)
-        .where(and(eq(livenessSessions.caseId, found.id), eq(livenessSessions.tenantId, found.tenantId)));
+        .where(
+          and(
+            eq(livenessSessions.caseId, found.id),
+            eq(livenessSessions.tenantId, found.tenantId),
+            afterInformationRequest(found, livenessSessions.createdAt),
+          ),
+        );
       const left = LIVENESS_LIMITS.maxAttempts - Number(used?.n ?? 0);
       if (left <= 0) return null;
       await tx
