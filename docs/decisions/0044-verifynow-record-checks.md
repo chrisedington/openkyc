@@ -16,6 +16,8 @@ Record checks ([decision 0043](0043-record-checks.md)) started with Didit, which
   - The surname decides the comparison, so a full match needs the same words both ways. Particles such as "van" or "de" count for nothing, and one name inside the other is only a partial match. Given names match when every name the person gave is on record, since a record often holds more.
   - A surname or date of birth that differs fails the comparison. A partial match goes to a person.
   - An ID Home Affairs does not hold as valid, a holder it lists as deceased, an ID it has blocked, or a record with no surname to compare never passes.
+  - Validity comes from the record's own flag, or from its status text ("ID Number Valid") when the flag is missing. An answer that says neither goes to a person.
+  - A record that does not list the holder as deceased but gives a date of death goes to a person, not to a pass or a decline: the two contradict each other, and a person reads the record.
 - **Two providers checking the same record in one country both run, and both bill.** What a workspace turns on is what runs. The setup checklist names each country where this happens, so the double charge is never silent.
 
 ## Consequences

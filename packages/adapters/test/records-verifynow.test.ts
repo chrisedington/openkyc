@@ -97,6 +97,21 @@ describe('VerifyNow record checks', () => {
     });
   });
 
+  it('reads validity from the status text when the record has no IDValid, and goes to a person when neither says', async () => {
+    expect((await check(200, fixture('said-status-only.json'))).answer.outcome).toBe('match');
+    expect((await check(200, fixture('said-unknown.json'))).answer).toMatchObject({
+      outcome: 'inconclusive',
+      problem: 'VerifyNow did not say whether Home Affairs holds this ID number as valid.',
+    });
+  });
+
+  it('never passes a record that calls the holder alive but gives a date of death', async () => {
+    expect((await check(200, fixture('said-death-conflict.json'))).answer).toMatchObject({
+      outcome: 'inconclusive',
+      problem: 'The Home Affairs record gives a date of death but does not list the holder as deceased.',
+    });
+  });
+
   it('turns a refused key, no credit, a rate limit, an outage and an unreadable answer into no pass', async () => {
     expect((await check(401, '{}')).answer.problem).toBe('VerifyNow refused the API key.');
     expect((await check(402, '{}')).answer.problem).toBe('The VerifyNow account has no credit left.');

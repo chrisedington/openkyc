@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "reportType": "said_verification",
+  "results": {
+    "said_verification": {
+      "realTimeResults": {
+        "Verification": { "Names": "THANDI GRACE", "Surname": "NKOSI", "Dob": "1980-01-01" },
+        "TransactionID": "10000006"
+      }
+    }
+  }
+}

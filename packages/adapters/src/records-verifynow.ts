@@ -32,8 +32,11 @@ const SaidSchema = z.object({
           Lastname: text,
           IDValid: z.boolean().optional().catch(undefined),
           DeceasedStatus: text,
+          DateOfDeath: text,
           Dob: text,
         }),
+        // "ID Number Valid" where the record carries no IDValid of its own.
+        Status: text,
         TransactionID: text,
       }),
     }),
@@ -50,6 +53,7 @@ const RealTimeSchema = z.object({
         surName: text,
         dob: text,
         deceasedStatus: text,
+        deceasedDate: text,
         idBlocked: text,
       }),
       transaction_id: text,
@@ -58,26 +62,44 @@ const RealTimeSchema = z.object({
 });
 
 interface HomeAffairsRecord {
-  idValid: boolean;
+  /** Null: the answer does not say whether Home Affairs holds the number as valid. */
+  idValid: boolean | null;
   firstNames?: string;
   surname?: string;
   dateOfBirth?: string;
   deceased: boolean;
+  /** The record gives a date of death but calls the holder alive. */
+  deathConflict: boolean;
   blocked: boolean;
   reference?: string;
+}
+
+const isDeceased = (status: string | undefined) => /deceased|dead/i.test(status ?? '');
+/** A status that says deceased, or a date of death beside one that does not. */
+function deathOf(status: string | undefined, date: string | undefined) {
+  const deceased = isDeceased(status);
+  return { deceased, deathConflict: !deceased && Boolean(date?.trim()) };
+}
+
+/** Validity from the record's own flag first; failing that, from its status text; otherwise unknown. */
+function validityOf(flag: boolean | undefined, status: string | undefined): boolean | null {
+  if (flag !== undefined) return flag;
+  if (/\binvalid\b|not valid/i.test(status ?? '')) return false;
+  if (/\bvalid\b/i.test(status ?? '')) return true;
+  return null;
 }
 
 function recordOf(report: (typeof REPORTS)[string], body: unknown): HomeAffairsRecord | null {
   if (report === 'said_verification') {
     const parsed = SaidSchema.safeParse(body);
     if (!parsed.success) return null;
-    const { Verification: v, TransactionID } = parsed.data.results.said_verification.realTimeResults;
+    const { Verification: v, Status, TransactionID } = parsed.data.results.said_verification.realTimeResults;
     return {
-      idValid: v.IDValid === true,
+      idValid: validityOf(v.IDValid, Status),
       firstNames: v.Firstnames ?? v.Names,
       surname: v.Surname ?? v.Lastname,
       dateOfBirth: v.Dob,
-      deceased: /deceased/i.test(v.DeceasedStatus ?? ''),
+      ...deathOf(v.DeceasedStatus, v.DateOfDeath),
       blocked: false,
       reference: TransactionID,
     };
@@ -86,11 +108,11 @@ function recordOf(report: (typeof REPORTS)[string], body: unknown): HomeAffairsR
   if (!parsed.success) return null;
   const { realTimeResults: r, transaction_id } = parsed.data.results.home_affairs_real_time_idv;
   return {
-    idValid: /^matched$/i.test(r.idnoMatchStatus ?? ''),
+    idValid: r.idnoMatchStatus ? /^matched$/i.test(r.idnoMatchStatus) : null,
     firstNames: r.firstNames,
     surname: r.surName,
     dateOfBirth: r.dob,
-    deceased: /deceased/i.test(r.deceasedStatus ?? ''),
+    ...deathOf(r.deceasedStatus, r.deceasedDate),
     blocked: /^(yes|y|true)$/i.test(r.idBlocked ?? ''),
     reference: transaction_id,
   };
@@ -201,6 +223,15 @@ export class VerifyNowRecordsAdapter implements RecordCheckAdapter {
       };
     }
     const reference = record.reference ? { reference: record.reference } : {};
+    if (record.idValid === null) {
+      return {
+        serviceId,
+        outcome: 'inconclusive',
+        fields: {},
+        problem: 'VerifyNow did not say whether Home Affairs holds this ID number as valid.',
+        ...reference,
+      };
+    }
     if (!record.idValid) {
       return {
         serviceId,
@@ -226,6 +257,16 @@ export class VerifyNowRecordsAdapter implements RecordCheckAdapter {
         outcome: 'no_match',
         fields,
         problem: 'Home Affairs lists the holder of this ID number as deceased.',
+        ...reference,
+      };
+    }
+    // Alive by its status but with a date of death: a person reads the record rather than it passing.
+    if (record.deathConflict) {
+      return {
+        serviceId,
+        outcome: 'inconclusive',
+        fields,
+        problem: 'The Home Affairs record gives a date of death but does not list the holder as deceased.',
         ...reference,
       };
     }

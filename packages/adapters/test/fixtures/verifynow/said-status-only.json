@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "reportType": "said_verification",
+  "results": {
+    "said_verification": {
+      "Status": "Success",
+      "realTimeResults": {
+        "Status": "ID Number Valid",
+        "Verification": {
+          "Names": "THANDI GRACE",
+          "Surname": "NKOSI",
+          "DeceasedStatus": "Alive",
+          "Dob": "1980-01-01"
+        },
+        "TransactionID": "10000005"
+      }
+    }
+  }
+}
