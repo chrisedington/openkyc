@@ -383,7 +383,16 @@ describe('registry reason codes', () => {
     expect(match?.status).toBe('review');
     expect(match?.reasonCodes).toContain('COMPANY_NAME_MISMATCH');
     expect(match?.detail).toContain('different');
+    expect(output.checks.some((check) => check.kind === 'ownership_ubo')).toBe(false);
+    expect(output.recommendation.claims.some((claim) => claim.text.includes('names differ'))).toBe(true);
     expectEveryNonPassCoded(output.checks);
+  });
+
+  it('reviews a registry record with no verified company name', async () => {
+    const unnamed = { ...record('active'), legalName: '' };
+    const output = await runCaseInvestigation(companyCase(), adapters({ registries: [registry(unnamed)] }));
+    expect(codesOf(output.checks, 'company_registry')).toEqual(['COMPANY_NAME_MISMATCH']);
+    expect(output.checks.find((check) => check.kind === 'company_registry')?.status).toBe('review');
   });
 
   it('holds an otherwise identified UBO when a controlling corporate owner cannot be resolved', async () => {
