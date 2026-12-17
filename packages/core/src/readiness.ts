@@ -15,6 +15,7 @@ export const READINESS_CHECKS = [
   'screening',
   'registries',
   'news',
+  'records',
   'models',
   'device',
   'documents',
@@ -214,6 +215,51 @@ function news(plan: SourcePlan): CheckReadiness {
   };
 }
 
+function records(plan: SourcePlan): CheckReadiness {
+  const base = { id: 'records', label: 'Record checks', businessOnly: false, operator: false } as const;
+  const asked = plan.records.flatMap((r) => r.services);
+  if (asked.length > 0) {
+    const countries = new Set(asked.map((s) => s.country)).size;
+    return {
+      ...base,
+      state: 'automatic',
+      source: plan.records.map((r) => providerName(r.provider)).join(', '),
+      reason: `${plural(asked.length, 'check is', 'checks are')} on, in ${plural(countries, 'country', 'countries')}. A flow that includes the records check sends each person's details to the checks for their country.`,
+      action: providersPage('Choose record checks', plan.records[0]?.provider),
+    };
+  }
+  const [notReady] = plan.recordsNotReady;
+  if (notReady?.why === 'no_key') {
+    return {
+      ...base,
+      state: 'person',
+      source: `${providerName(notReady.provider)}, with no API key`,
+      reason:
+        'A record provider is on without its API key, so a flow that includes the records check sends every case to a person.',
+      action: providersPage(`Add the ${providerName(notReady.provider)} key`, notReady.provider),
+      keyPage: catalogEntry(notReady.provider)?.link,
+    };
+  }
+  if (notReady?.why === 'no_checks') {
+    return {
+      ...base,
+      state: 'person',
+      source: `${providerName(notReady.provider)}, with no checks on`,
+      reason:
+        'A record provider is on, but none of its checks is. Turn on the checks for the countries your applicants come from.',
+      action: providersPage('Choose record checks', notReady.provider),
+    };
+  }
+  return {
+    ...base,
+    state: 'off',
+    source: 'None',
+    reason:
+      "Optional. A record check confirms a person's details against government registers, credit bureaus and address records in their country, for a fee per check. Flows run it only once you add the records check to them.",
+    action: providersPage('Set up record checks', 'didit'),
+  };
+}
+
 function models(plan: ModelPlan): CheckReadiness {
   const base = {
     id: 'models',
@@ -300,6 +346,7 @@ export function assessReadiness(input: ReadinessInput): CheckReadiness[] {
     screening(plan, input.listEntries),
     registries(plan),
     news(plan),
+    records(plan),
     models(input.models),
     serverCheck(cloud, {
       id: 'device',

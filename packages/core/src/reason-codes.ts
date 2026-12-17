@@ -89,6 +89,14 @@ export const CHECK_REASON_CODES = {
   DEVICE_IP_SIGNAL_FLAGGED:
     "The device and IP provider flagged a signal that has no more specific code; the check's warnings describe it.",
 
+  RECORD_NOT_CONFIRMED: "A record source did not confirm the person's details: it found no matching record.",
+  RECORD_PARTIAL_MATCH: "A record source confirmed only some of the person's details.",
+  RECORD_INCONCLUSIVE: 'A record source could not say whether the details match.',
+  RECORD_SOURCE_UNAVAILABLE:
+    'A record source did not answer or refused the request, so its check is incomplete.',
+  RECORD_DETAILS_MISSING: 'The case lacks a detail a record source needs, so that source was not asked.',
+  RECORD_NOT_COVERED: "No record check that is on covers the person's country.",
+
   PROVIDER_NOT_CONFIGURED: 'No data source is set up for this check, so it did not run.',
   PROVIDER_UNREACHABLE:
     'A data source this check depends on could not be reached, so the check did not complete.',

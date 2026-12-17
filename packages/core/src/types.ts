@@ -45,6 +45,7 @@ export const CHECK_KINDS = [
   'sanctions_pep',
   'adverse_media',
   'device_ip',
+  'identity_records',
 ] as const;
 export type CheckKind = (typeof CHECK_KINDS)[number];
 

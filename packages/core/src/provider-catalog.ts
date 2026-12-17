@@ -89,6 +89,16 @@ export const PROVIDER_CATALOG: readonly CatalogEntry[] = [
       'Searches the free GDELT news index for reports about each person and business. No key needed.',
   },
   {
+    family: 'identity_records',
+    provider: 'didit',
+    name: 'Didit record checks',
+    costTier: 'low_cost',
+    requiresKey: true,
+    description:
+      "Checks a person's details against government registers, credit bureaus and address and phone records in 41 countries. Turn on each check you want: Didit bills each one it runs.",
+    link: { label: 'Get a key', url: 'https://business.didit.me' },
+  },
+  {
     family: 'decision_model',
     provider: 'typesafe-jev',
     name: 'TypeSafe Jev',

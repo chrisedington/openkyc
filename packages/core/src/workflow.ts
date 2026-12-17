@@ -13,6 +13,7 @@ export const WORKFLOW_STEP_KINDS = [
   'sanctions_screening',
   'adverse_media',
   'device_ip',
+  'identity_records',
 ] as const;
 
 export type WorkflowStepKind = (typeof WORKFLOW_STEP_KINDS)[number];
@@ -81,6 +82,7 @@ const STEP_TO_CHECKS: Record<WorkflowStepKind, readonly CheckKind[]> = {
   sanctions_screening: ['sanctions_pep'],
   adverse_media: ['adverse_media'],
   device_ip: ['device_ip'],
+  identity_records: ['identity_records'],
 };
 
 export function compileWorkflowToPolicySnapshot(

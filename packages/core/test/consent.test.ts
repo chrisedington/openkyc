@@ -31,6 +31,11 @@ const PINNED: Record<number, { person: string; business: string }> = {
     person: 'a5971ae08c079462a14747d131c54e485db3c062ca9068fcc8952fe8f00c94e9',
     business: 'e7fecdb6e5029b4f15395c083c551b87c1137b9818e67f62755c8cd4cfe9c711',
   },
+  // A person's flow with the records check says their details may be checked against records.
+  5: {
+    person: 'c01efb25f3a59bc034e1af18ff011548bc95e1aa75410d348f798b0fd9c586e4',
+    business: '1d840a0b6493e1ffd6ab6d9e9244bf7205b70a2dd0604e35d83fdfb40c42935d',
+  },
 };
 
 const hashOf = (subjectType: 'person' | 'business') =>
