@@ -86,6 +86,14 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   await consensusNeedsModels(page);
   await editLimitsAndCountries(page);
   await page.getByTestId('publish-policy-button').click();
+  await expect(page.getByTestId('policy-published-error')).toContainText('Confirm it is you');
+  await expect(page.getByTestId('policy-edited-kyc-standard')).toBeVisible();
+  await expect(page.getByTestId('step-up-password-input')).toBeVisible();
+  await maybeShot(page, '16-policy-confirm-before-publish-desktop.png');
+  await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
+  await page.getByTestId('step-up-confirm-button').click();
+  await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
+  await page.getByTestId('publish-policy-button').click();
   const published = page.getByText(/Published kyc-standard v(\d+)\. New cases use it/);
   await expect(published).toBeVisible();
   const version = /v(\d+)/.exec((await published.textContent()) ?? '')?.[1];

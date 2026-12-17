@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { applyCaseTransition, auditEvents, cases, policies, withTenant } from '@openkyc/db';
 import type { WorkflowDefinition } from '@openkyc/core';
 import { agreeToNotice } from './applicant-test-helpers.ts';
-import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
+import { TEST_MEMBER_PASSWORD, createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // A questionnaire or flow rule can ask for a second reviewer whatever the policy says. The
 // investigation stores why on the case; every way of deciding it then has to honour that.
@@ -169,9 +169,15 @@ describe('a rule that asks for a second reviewer', () => {
           : step,
       ),
     };
+    const { cookie } = await t.signInMember(tenant, 'admin');
+    const confirmed = await t.request(
+      '/api/security/confirm',
+      withAuth({ cookie }, { method: 'POST', body: { method: 'password', password: TEST_MEMBER_PASSWORD } }),
+    );
+    expect(confirmed.status).toBe(200);
     const published = await t.request(
       '/api/v1/workflows',
-      withAuth({ cookie: (await t.signInMember(tenant, 'admin')).cookie }, { method: 'POST', body: flow }),
+      withAuth({ cookie }, { method: 'POST', body: flow }),
     );
     expect(published.status).toBe(201);
     const workflowId = ((await published.json()) as { workflow: { id: string } }).workflow.id;
