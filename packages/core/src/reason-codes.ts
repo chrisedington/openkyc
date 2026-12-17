@@ -63,6 +63,9 @@ export const CHECK_REASON_CODES = {
   NO_NAME_TO_SCREEN: 'There was no name to screen.',
 
   COMPANY_NOT_FOUND: 'No registry record was found for the company.',
+  COMPANY_NAME_MISMATCH: 'The legal name in the registry record differs from the name in the application.',
+  COMPANY_NAME_NOT_RETURNED:
+    'The registry record did not return a company name to compare with the application.',
   COMPANY_NOT_ACTIVE:
     'The registry lists the company as not active, for example dissolved or in liquidation.',
   NO_DIRECTORS_LISTED: 'The registry record lists no directors or officers.',
