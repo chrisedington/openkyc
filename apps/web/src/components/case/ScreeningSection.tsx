@@ -236,13 +236,18 @@ export function ScreeningSection({
   const screeningChecks = data.checks.filter((c) => c.kind === 'sanctions_pep' || c.kind === 'adverse_media');
   const matches = data.screeningMatches.toSorted((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
   const open = matches.filter(isOpen).length;
+  const canResolve = canAct && (data.case.state === 'ready_for_review' || data.case.state === 'in_review');
 
   return (
     <Section
       id="screening"
       title="Screening"
       aside={
-        open > 0 ? <span className="text-[12px] font-medium text-review">{open} to resolve</span> : undefined
+        open > 0 ? (
+          <span className="text-[12px] font-medium text-review">
+            {open} {canResolve ? 'to resolve' : 'open'}
+          </span>
+        ) : undefined
       }
     >
       <div className="surface-card overflow-hidden">
@@ -265,7 +270,7 @@ export function ScreeningSection({
         ) : (
           <div className="divide-y divide-border">
             {matches.map((m) => (
-              <MatchCard key={m.id} caseId={caseId} match={m} canAct={canAct} onResolved={onChanged} />
+              <MatchCard key={m.id} caseId={caseId} match={m} canAct={canResolve} onResolved={onChanged} />
             ))}
           </div>
         )}

@@ -35,6 +35,7 @@ import type { ServerConfig } from './config.ts';
 import { createGuard, userIdOf, type AppVariables } from './middleware.ts';
 import { listedEvidence, openChecks, shownDeviceReport, withEarlierRuns } from './case-records.ts';
 import { registerCaseActionRoutes } from './routes-case-actions.ts';
+import { registerCaseScreeningRoutes } from './routes-case-screening.ts';
 import { registerCaseRerunRoutes } from './routes-case-rerun.ts';
 import { INVALID_CURSOR } from './keyset.ts';
 import { listScreening } from './screening-list.ts';
@@ -261,6 +262,7 @@ export function registerCaseRoutes(
   });
 
   registerCaseActionRoutes(app, runtime, auth, config);
+  registerCaseScreeningRoutes(app, runtime, auth);
   registerCaseRerunRoutes(app, runtime, auth, config);
   registerCaseDecisionRoutes(app, runtime, auth);
   registerEvidenceFileRoutes(app, runtime, auth, config);
