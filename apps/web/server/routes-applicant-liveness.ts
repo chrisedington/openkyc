@@ -40,7 +40,13 @@ import {
   type NormalisedImage,
   type RgbImage,
 } from '@openkyc/vision';
-import { openForApplicant, storeApplicantEvidence, type ApplicantCase } from './applicant-case.ts';
+import {
+  ApplicantWriteClosedError,
+  openForApplicant,
+  requireApplicantWrite,
+  storeApplicantEvidence,
+  type ApplicantCase,
+} from './applicant-case.ts';
 import type { ServerConfig } from './config.ts';
 import { createRateLimiter, type AppVariables } from './middleware.ts';
 
@@ -189,6 +195,7 @@ export function registerApplicantLivenessRoutes(
         : markLivenessUnavailable(started, 'Face checks are not installed on this server.');
     const id = `lv_${randomUUID().slice(0, 12)}`;
     const attemptsLeft = await withTenant(runtime.db, found.tenantId, async (tx): Promise<number | null> => {
+      await requireApplicantWrite(tx, found);
       // Serialise starts per case so two tabs cannot both take the last attempt.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`liveness:${found.id}`}))`);
       const [used] = await tx
@@ -208,7 +215,12 @@ export function registerApplicantLivenessRoutes(
         metadata: { livenessSessionId: id, state },
       });
       return left - 1;
+    }).catch((error: unknown) => {
+      if (error instanceof ApplicantWriteClosedError) return error;
+      throw error;
     });
+    if (attemptsLeft instanceof ApplicantWriteClosedError)
+      return c.json({ error: 'invalid_state', message: attemptsLeft.message }, 400);
     if (attemptsLeft === null) {
       return c.json(
         {
@@ -260,6 +272,7 @@ export function registerApplicantLivenessRoutes(
       });
 
       const result = await withTenant(runtime.db, found.tenantId, async (tx) => {
+        await requireApplicantWrite(tx, found);
         const [row] = await tx
           .select()
           .from(livenessSessions)
@@ -311,7 +324,12 @@ export function registerApplicantLivenessRoutes(
         }
 
         return saveProgress(tx, row, progress, kept, hint, acceptedPose);
+      }).catch((error: unknown) => {
+        if (error instanceof ApplicantWriteClosedError) return error;
+        throw error;
       });
+      if (result instanceof ApplicantWriteClosedError)
+        return c.json({ error: 'invalid_state', message: result.message }, 400);
       if (!result) return c.json({ error: 'not_found' }, 404);
       return c.json(result);
     },

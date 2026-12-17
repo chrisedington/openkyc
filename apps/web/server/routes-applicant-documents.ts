@@ -8,6 +8,7 @@ import { readIdentityDocument, readingFeedback, UPLOAD_SLOTS, type UploadSlot } 
 import { decodeRgb, ImageRejected, measureQuality, normaliseUpload, qualityProblems } from '@openkyc/vision';
 import {
   ApplicantDocumentLimitError,
+  ApplicantWriteClosedError,
   MAX_UPLOADS_PER_SLOT,
   applicantUploadLimitReached,
   openForApplicant,
@@ -142,6 +143,8 @@ export function registerApplicantDocumentRoutes(
         if (error instanceof ApplicantDocumentLimitError) {
           return limitResponse();
         }
+        if (error instanceof ApplicantWriteClosedError)
+          return c.json({ error: 'invalid_state', message: error.message }, 400);
         throw error;
       }
 

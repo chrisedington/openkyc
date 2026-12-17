@@ -19,6 +19,23 @@ export class ApplicantDocumentLimitError extends Error {
   }
 }
 
+export class ApplicantWriteClosedError extends Error {
+  constructor() {
+    super('This verification is no longer taking anything from you.');
+    this.name = 'ApplicantWriteClosedError';
+  }
+}
+
+/** Hold the case row while an applicant write commits, so submission cannot pass it mid-write. */
+export async function requireApplicantWrite(tx: TenantTx, found: ApplicantCase): Promise<void> {
+  const [current] = await tx
+    .select({ state: cases.state, consentedAt: cases.applicantConsentedAt })
+    .from(cases)
+    .where(and(eq(cases.id, found.id), eq(cases.tenantId, found.tenantId)))
+    .for('update');
+  if (current?.state !== 'awaiting_applicant' || !current.consentedAt) throw new ApplicantWriteClosedError();
+}
+
 export async function applicantUploadLimitReached(
   tx: TenantTx,
   found: ApplicantCase,
@@ -67,6 +84,7 @@ export async function storeApplicantEvidence(
     payload?: unknown;
   },
 ): Promise<string> {
+  await requireApplicantWrite(tx, found);
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${found.id}))`);
   const slot = details.metadata['slot'];
   if (typeof slot === 'string' && (await applicantUploadLimitReached(tx, found, slot)))
