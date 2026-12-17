@@ -69,3 +69,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0041](0041-run-the-checks-again.md) | Running a case's checks again | Accepted |
 | [0042](0042-one-thing-per-applicant-screen.md) | One action per applicant screen, and the notice in layers | Accepted |
 | [0043](0043-registry-identity-matches-applicant.md) | Registry identity must match the applicant | Accepted |
+| [0044](0044-passkey-deletion-uses-local-guard.md) | Passkey deletion uses the local guard | Accepted |

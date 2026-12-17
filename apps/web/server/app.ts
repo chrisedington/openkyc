@@ -75,6 +75,10 @@ export async function createServer(options?: {
   // later plugin version adds is closed too.
   app.all('/api/auth/organization/*', (c) => c.json({ error: 'not_found' }, 404));
 
+  // The passkey plugin deletes an owned credential without checking whether it is the person's
+  // last sign-in method. Keep deletion behind OpenKYC's own method guard.
+  app.all('/api/auth/passkey/delete-passkey', (c) => c.json({ error: 'not_found' }, 404));
+
   // The email-code plugin also resets passwords and changes addresses by emailed code. The console
   // uses neither: someone who forgot a password signs in with a code and sets a new one. Closed,
   // the only route that emails a code is the one whose limits auth.ts enforces.
