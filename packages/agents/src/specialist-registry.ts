@@ -219,6 +219,7 @@ export async function runRegistryAndOwnershipSpecialist(
   ]);
   const uboEvidenceIds = new Set<string>([rootEv.id]);
   const threshold = input.policy.uboThresholdPercent;
+  let unresolvedControllingOwner = false;
 
   const traverseOwners = async (
     parentNodeId: string,
@@ -227,7 +228,14 @@ export async function runRegistryAndOwnershipSpecialist(
     depth: number,
     parentEvidenceId: string,
   ): Promise<void> => {
-    if (depth > 4) return;
+    if (depth > 4) {
+      if (
+        owners.some((owner) => (parentEffectiveShare * (owner.ownershipPercent ?? 100)) / 100 >= threshold)
+      ) {
+        unresolvedControllingOwner = true;
+      }
+      return;
+    }
     for (const owner of owners) {
       const share = owner.ownershipPercent ?? 100;
       const effectivePct = Number(((parentEffectiveShare * share) / 100).toFixed(2));
@@ -296,8 +304,15 @@ export async function runRegistryAndOwnershipSpecialist(
               durationMs: 120,
               evidenceIds: [childEv.id],
             });
+            if (childRecord.owners.length === 0 && effectivePct >= threshold) {
+              unresolvedControllingOwner = true;
+            }
             await traverseOwners(nodeId, childRecord.owners, effectivePct, depth + 1, childEv.id);
+          } else if (effectivePct >= threshold) {
+            unresolvedControllingOwner = true;
           }
+        } else if (effectivePct >= threshold) {
+          unresolvedControllingOwner = true;
         }
       }
     }
@@ -306,28 +321,32 @@ export async function runRegistryAndOwnershipSpecialist(
   await traverseOwners(rootNodeId, rootRecord.owners, 100, 1, rootEv.id);
 
   const ubos = ownershipNodes.filter((n) => n.isUbo);
+  const ownershipResolved = ubos.length > 0 && !unresolvedControllingOwner;
   checks.push({
     id: `chk_ubo_${randomUUID().slice(0, 8)}`,
     kind: 'ownership_ubo',
     label: 'Beneficial owners',
-    status: ubos.length > 0 ? 'passed' : 'review',
-    detail:
-      ubos.length > 0
+    status: ownershipResolved ? 'passed' : 'review',
+    detail: unresolvedControllingOwner
+      ? `A shareholder at or above ${threshold}% could not be traced to natural persons`
+      : ubos.length > 0
         ? `${ubos.length} natural person(s) resolved at >= ${threshold}%`
         : `No natural person UBO resolved above ${threshold}%`,
     evidenceIds: [...uboEvidenceIds],
-    riskPoints: ubos.length > 0 ? 0 : 12,
-    warnings: ubos.length > 0 ? [] : ['Ownership chain incomplete; collect shareholder register.'],
-    reasonCodes: ubos.length > 0 ? [] : ['BENEFICIAL_OWNER_NOT_RESOLVED'],
+    riskPoints: ownershipResolved ? 0 : 12,
+    warnings: ownershipResolved ? [] : ['Ownership chain incomplete; collect shareholder register.'],
+    reasonCodes: ownershipResolved ? [] : ['BENEFICIAL_OWNER_NOT_RESOLVED'],
     data: { uboCount: ubos.length, threshold },
   });
 
   claims.push({
     text: isActive
-      ? `${rootRecord.legalName} is active in the ${rootRecord.jurisdiction} registry with ${ubos.length} beneficial owner(s) over ${threshold}%.`
+      ? unresolvedControllingOwner
+        ? `${rootRecord.legalName} is active in the ${rootRecord.jurisdiction} registry, but beneficial ownership of a controlling shareholder remains unresolved.`
+        : `${rootRecord.legalName} is active in the ${rootRecord.jurisdiction} registry with ${ubos.length} beneficial owner(s) over ${threshold}%.`
       : `${rootRecord.legalName} registry status is "${rootRecord.status}".`,
     evidenceIds: [...uboEvidenceIds],
-    tone: isActive && ubos.length > 0 ? 'positive' : 'warning',
+    tone: isActive && ownershipResolved ? 'positive' : 'warning',
   });
 
   if (business.website && business.declaredActivity) {
