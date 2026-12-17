@@ -187,6 +187,15 @@ describe('review actions', () => {
       .from(cases)
       .where(eq(cases.id, id));
     expect(row?.state).toBe('ready_for_review');
+    expect(
+      await answer(
+        await post(reviewer, `/api/v1/cases/${id}/decide`, {
+          outcome: 'declined',
+          reason: 'Unresolved screening warrants a decline.',
+          declineReason: 'REQUIREMENTS_NOT_MET',
+        }),
+      ),
+    ).toMatchObject({ status: 200, body: { state: 'declined' } });
   });
 
   it('refuses confirmation of an earlier approval proposal with an unresolved match', async () => {
@@ -218,6 +227,14 @@ describe('review actions', () => {
       .from(cases)
       .where(eq(cases.id, id));
     expect(row?.state).toBe('awaiting_second_approval');
+    expect(
+      await answer(
+        await post(senior, `/api/v1/cases/${id}/second-approval`, {
+          action: 'disagreed',
+          reason: 'Resolve the screening match before approval.',
+        }),
+      ),
+    ).toMatchObject({ status: 200, body: { state: 'in_review' } });
   });
 
   it('counts each queue as it lists it, leaving reviewers out of their own proposals', async () => {

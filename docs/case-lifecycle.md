@@ -51,9 +51,9 @@ Any non-final state also moves to `withdrawn` when the operator cancels.
 | `in_review` | `released` | `ready_for_review` | reviewer | the reviewer who holds the claim, when one does |
 | `in_review` | `claim_expired` | `ready_for_review` | scheduler | |
 | `in_review` | `information_requested` | `awaiting_applicant` | reviewer | the reviewer who holds the claim, when one does; written reason |
-| `in_review` | `decided` | `approved` / `declined` | reviewer | the reviewer who holds the claim, when one does; written reason; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; neither the policy nor the case's rules need a second approver |
+| `in_review` | `decided` | `approved` / `declined` | reviewer | the reviewer who holds the claim, when one does; written reason; an approval has no unresolved screening match; a decline names a decline reason, `REQUIREMENTS_NOT_MET` when a sanctions match is confirmed; neither the policy nor the case's rules need a second approver |
 | `in_review` | `decided` | `awaiting_second_approval` | reviewer | as above; the policy or the case's rules need a second approver |
-| `awaiting_second_approval` | `confirmed` | `approved` / `declined` | second approver | not the first reviewer |
+| `awaiting_second_approval` | `confirmed` | `approved` / `declined` | second approver | not the first reviewer; an older approval proposal with an unresolved screening match is refused |
 | `awaiting_second_approval` | `disagreed` | `in_review` | second approver | written reason; returns to the first reviewer and clears the proposed decline reason |
 | any non-final | `withdrawn` | `withdrawn` | operator, API | written reason |
 

@@ -77,3 +77,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0049](0049-last-usable-sign-in-method.md) | Keep the last usable sign-in method | Accepted |
 | [0050](0050-browser-sessions-do-not-retrieve-provider-tokens.md) | Browser sessions do not retrieve provider tokens | Accepted |
 | [0051](0051-freeze-screening-when-a-decision-begins.md) | Freeze screening when a decision begins | Accepted |
+| [0052](0052-approval-waits-for-screening-resolution.md) | Approval waits for screening resolution | Accepted |
