@@ -13,7 +13,8 @@ Record checks ([decision 0043](0043-record-checks.md)) started with Didit, which
 - **It is sent only the ID number.** The specialist still needs the surname to plan the check, because the number alone shows only that it exists.
 - **The record is compared on the server and dropped.**
   - The surname, first names and date of birth on record are compared with what the case holds, word by word for names and as a calendar day for the date. Only how each compared is kept, as with Didit. The names, the photo and every other value VerifyNow returns are read and then discarded.
-  - A surname or date of birth that differs fails the comparison. A first name that only partly matches goes to a person.
+  - The surname decides the comparison, so a full match needs the same words both ways. Particles such as "van" or "de" count for nothing, and one name inside the other is only a partial match. Given names match when every name the person gave is on record, since a record often holds more.
+  - A surname or date of birth that differs fails the comparison. A partial match goes to a person.
   - An ID Home Affairs does not hold as valid, a holder it lists as deceased, an ID it has blocked, or a record with no surname to compare never passes.
 - **Two providers checking the same record in one country both run, and both bill.** What a workspace turns on is what runs. The setup checklist names each country where this happens, so the double charge is never silent.
 

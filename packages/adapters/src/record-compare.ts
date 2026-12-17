@@ -13,10 +13,32 @@ function normalised(value: string): string {
 
 const words = (value: string) => new Set(normalised(value).split(' ').filter(Boolean));
 
+/** Words that join a surname rather than name it, so they cannot make a match on their own. */
+const PARTICLES = new Set([
+  'VAN',
+  'VON',
+  'DE',
+  'DER',
+  'DEN',
+  'DU',
+  'LE',
+  'LA',
+  'DA',
+  'DI',
+  'DEL',
+  'DOS',
+  'DAS',
+  'BIN',
+  'BINTI',
+  'AL',
+  'EL',
+]);
+const named = (value: string) => new Set([...words(value)].filter((w) => !PARTICLES.has(w)));
+
 /**
- * How a name sent compares with the one on record, word by word: all of the sent words on record is
- * a full match, some of them a partial match, none a mismatch. A record that holds more given names
- * than the person gave still matches in full.
+ * How given names sent compare with the ones on record, word by word: all of the sent words on
+ * record is a full match, some of them a partial match, none a mismatch. A record that holds more
+ * given names than the person gave still matches in full.
  */
 export function compareName(sent: string, onRecord: string): RecordFieldMatch {
   const given = words(sent);
@@ -24,6 +46,20 @@ export function compareName(sent: string, onRecord: string): RecordFieldMatch {
   if (given.size === 0 || held.size === 0) return 'no_match';
   const found = [...given].filter((w) => held.has(w)).length;
   return found === given.size ? 'full_match' : found > 0 ? 'partial_match' : 'no_match';
+}
+
+/**
+ * How a surname sent compares with the one on record. It decides the comparison, so a full match
+ * needs the same words both ways; one name inside the other is only a partial match; and words such
+ * as "van" or "de" count for nothing, so a surname of particles alone matches nothing.
+ */
+export function compareSurname(sent: string, onRecord: string): RecordFieldMatch {
+  const given = named(sent);
+  const held = named(onRecord);
+  if (given.size === 0 || held.size === 0) return 'no_match';
+  const shared = [...given].filter((w) => held.has(w)).length;
+  if (shared === 0) return 'no_match';
+  return shared === given.size && shared === held.size ? 'full_match' : 'partial_match';
 }
 
 /** A date compared as written: the same calendar day, or not. */

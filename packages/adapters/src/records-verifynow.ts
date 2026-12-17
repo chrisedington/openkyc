@@ -7,7 +7,7 @@ import type {
   RecordFieldMatch,
 } from './contracts.ts';
 import { safeFetch, type FetchLike } from './http.ts';
-import { compareDate, compareName, outcomeOf } from './record-compare.ts';
+import { compareDate, compareName, compareSurname, outcomeOf } from './record-compare.ts';
 
 /** VerifyNow's verification endpoint. Fixed: a workspace never chooses where its people's details go. */
 export const VERIFYNOW_VERIFY_URL = 'https://www.verifynow.co.za/api/external/verify';
@@ -214,7 +214,7 @@ export class VerifyNowRecordsAdapter implements RecordCheckAdapter {
     const fields: Record<string, RecordFieldMatch> = { identification_number: 'full_match' };
     const { last_name, first_name, date_of_birth } = request.values;
     if (typeof last_name === 'string' && record.surname)
-      fields['last_name'] = compareName(last_name, record.surname);
+      fields['last_name'] = compareSurname(last_name, record.surname);
     if (typeof first_name === 'string' && record.firstNames)
       fields['first_name'] = compareName(first_name, record.firstNames);
     if (typeof date_of_birth === 'string' && record.dateOfBirth) {

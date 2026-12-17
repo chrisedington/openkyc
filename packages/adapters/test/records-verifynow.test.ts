@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { recordService, type RecordService } from '@openkyc/core';
 import { VERIFYNOW_VERIFY_URL, VerifyNowRecordsAdapter, type FetchLike } from '../src/index.ts';
-import { compareName } from '../src/record-compare.ts';
+import { compareName, compareSurname } from '../src/record-compare.ts';
 
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/verifynow/${name}`, import.meta.url), 'utf8');
@@ -113,5 +113,22 @@ describe('comparing a name with the record', () => {
     expect(compareName('Thandi Zola', 'THANDI GRACE')).toBe('partial_match');
     expect(compareName('Sipho', 'THANDI GRACE')).toBe('no_match');
     expect(compareName('José', 'JOSE')).toBe('full_match');
+  });
+});
+
+describe('comparing a surname with the record', () => {
+  it('matches in full only the same words both ways, ignoring particles', () => {
+    expect(compareSurname('Nkosi', 'NKOSI')).toBe('full_match');
+    expect(compareSurname('van der Merwe', 'VAN DER MERWE')).toBe('full_match');
+    expect(compareSurname('Merwe', 'VAN DER MERWE')).toBe('full_match');
+    expect(compareSurname('Nkosi', 'NKOSI DLAMINI')).toBe('partial_match');
+    expect(compareSurname('Nkosi Dlamini', 'NKOSI')).toBe('partial_match');
+    expect(compareSurname('de', 'DE VILLIERS')).toBe('no_match');
+    expect(compareSurname('Dlamini', 'NKOSI')).toBe('no_match');
+  });
+
+  it('never passes a surname that only partly matches the record', async () => {
+    const { answer } = await check(200, fixture('said-valid.json'), basic, { last_name: 'Nkosi Dlamini' });
+    expect(answer.outcome).toBe('partial_match');
   });
 });
