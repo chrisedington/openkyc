@@ -6,6 +6,7 @@ import {
   AddNoteSchema,
   DECLINE_REASONS,
   declineReasonMatchesOutcome,
+  isOpenScreeningStatus,
   NOTE_MAX_LENGTH,
   type NoteResponse,
   publicCaseStatus,
@@ -50,6 +51,11 @@ export function registerCaseActionRoutes(
   config: ServerConfig,
 ): void {
   const guard = createGuard(runtime, auth);
+  const unresolvedScreening = {
+    ok: false as const,
+    code: 'screening_unresolved',
+    message: 'Resolve possible screening matches before approving.',
+  };
 
   app.post('/api/v1/cases/:id/claim', guard({ sessionOnly: true, roles: REVIEWER_ROLES }), async (c) => {
     const authCtx = sessionAuth(c);
@@ -145,6 +151,9 @@ export function registerCaseActionRoutes(
       const hasConfirmedSanctions = matches.some(
         (m) => m.status === 'confirmed_match' && m.listCategory === 'sanctions',
       );
+      if (parsed.data.outcome === 'approved' && matches.some((m) => isOpenScreeningStatus(m.status))) {
+        return unresolvedScreening;
+      }
 
       if (caseRow.state === 'ready_for_review') {
         const claim = await applyCaseTransition(
@@ -196,8 +205,25 @@ export function registerCaseActionRoutes(
         .safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.json({ error: 'validation_error', issues: parsed.error.issues }, 400);
 
-      const res = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
-        applyCaseTransition(
+      const res = await withTenant(runtime.db, authCtx.tenantId, async (tx) => {
+        if (parsed.data.action === 'confirmed') {
+          const [caseRow] = await tx
+            .select({ state: cases.state, pendingOutcome: cases.pendingOutcome })
+            .from(cases)
+            .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
+            .for('update');
+          if (!caseRow) return { ok: false as const, code: 'not_found', message: 'Case not found.' };
+          if (caseRow.state === 'awaiting_second_approval' && caseRow.pendingOutcome === 'approved') {
+            const matches = await tx
+              .select({ status: screeningMatches.status })
+              .from(screeningMatches)
+              .where(
+                and(eq(screeningMatches.caseId, caseId), eq(screeningMatches.tenantId, authCtx.tenantId)),
+              );
+            if (matches.some((m) => isOpenScreeningStatus(m.status))) return unresolvedScreening;
+          }
+        }
+        return applyCaseTransition(
           tx,
           authCtx.tenantId,
           caseId,
@@ -205,8 +231,8 @@ export function registerCaseActionRoutes(
             ? { type: 'confirmed', reason: parsed.data.reason || undefined }
             : { type: 'disagreed', reason: parsed.data.reason },
           actorOf(authCtx),
-        ),
-      );
+        );
+      });
       return actionResponse(c, res);
     },
   );

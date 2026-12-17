@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { applyCaseTransition, cases, withTenant } from '@openkyc/db';
+import { applyCaseTransition, cases, checks, evidence, screeningMatches, withTenant } from '@openkyc/db';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // The console's review actions answer like the API: a status and state, or a code to show.
@@ -9,6 +9,7 @@ let t: TestServer;
 let tenant: string;
 let key: string;
 let reviewer: string;
+let reviewerUserId: string;
 let senior: string;
 
 const post = (cookie: string, path: string, body: unknown = {}) =>
@@ -65,11 +66,47 @@ const queuedCase = async (riskLevel: 'low' | 'high' = 'low') => {
   return id;
 };
 
+const addPendingMatch = async (caseId: string) => {
+  await withTenant(t.testDb.runtime.db, tenant, async (tx) => {
+    const evidenceId = `evidence_${caseId}`;
+    await tx.insert(evidence).values({
+      id: evidenceId,
+      tenantId: tenant,
+      caseId,
+      citationNumber: 1,
+      kind: 'sanctions_entry',
+      title: 'Invented list entry',
+      source: 'fixture',
+    });
+    await tx.insert(screeningMatches).values({
+      id: `match_${caseId}`,
+      tenantId: tenant,
+      caseId,
+      subjectName: 'Invented Reviewee',
+      listName: 'Fixture list',
+      listCategory: 'sanctions',
+      matchedName: 'Invented Reviewee',
+      matchScore: 0.91,
+      riskScore: 0.8,
+      evidenceId,
+    });
+    await tx.insert(checks).values({
+      id: `check_${caseId}`,
+      tenantId: tenant,
+      caseId,
+      kind: 'sanctions_pep',
+      label: 'Sanctions',
+      status: 'review',
+      detail: 'One possible match',
+    });
+  });
+};
+
 beforeAll(async () => {
   t = await createTestServer();
   ({ tenantId: tenant } = await t.createTenant('Review Actions'));
   key = await t.createApiKey(tenant, ['*']);
-  ({ cookie: reviewer } = await t.signInMember(tenant, 'reviewer'));
+  ({ cookie: reviewer, userId: reviewerUserId } = await t.signInMember(tenant, 'reviewer'));
   ({ cookie: senior } = await t.signInMember(tenant, 'senior_reviewer'));
 }, 60_000);
 
@@ -133,6 +170,71 @@ describe('review actions', () => {
         }),
       ),
     ).toEqual({ status: 200, body: { status: 'in_review', state: 'in_review' } });
+  });
+
+  it('refuses console approval while a screening match still needs review', async () => {
+    const id = await queuedCase();
+    await addPendingMatch(id);
+    const result = await answer(
+      await post(reviewer, `/api/v1/cases/${id}/decide`, {
+        outcome: 'approved',
+        reason: 'The case looks complete.',
+      }),
+    );
+    expect(result).toMatchObject({ status: 409, body: { error: 'screening_unresolved' } });
+    const [row] = await t.testDb.runtime.db
+      .select({ state: cases.state })
+      .from(cases)
+      .where(eq(cases.id, id));
+    expect(row?.state).toBe('ready_for_review');
+    expect(
+      await answer(
+        await post(reviewer, `/api/v1/cases/${id}/decide`, {
+          outcome: 'declined',
+          reason: 'Unresolved screening warrants a decline.',
+          declineReason: 'REQUIREMENTS_NOT_MET',
+        }),
+      ),
+    ).toMatchObject({ status: 200, body: { state: 'declined' } });
+  });
+
+  it('refuses confirmation of an earlier approval proposal with an unresolved match', async () => {
+    const id = await queuedCase('high');
+    await addPendingMatch(id);
+    await withTenant(t.testDb.runtime.db, tenant, async (tx) => {
+      const actor = { kind: 'reviewer' as const, userId: reviewerUserId, role: 'reviewer' as const };
+      expect(await applyCaseTransition(tx, tenant, id, { type: 'claimed' }, actor)).toMatchObject({
+        ok: true,
+        state: 'in_review',
+      });
+      expect(
+        await applyCaseTransition(
+          tx,
+          tenant,
+          id,
+          { type: 'decided', outcome: 'approved', reason: 'Earlier proposal', riskLevel: 'high' },
+          actor,
+        ),
+      ).toMatchObject({ ok: true, state: 'awaiting_second_approval' });
+    });
+
+    const result = await answer(
+      await post(senior, `/api/v1/cases/${id}/second-approval`, { action: 'confirmed' }),
+    );
+    expect(result).toMatchObject({ status: 409, body: { error: 'screening_unresolved' } });
+    const [row] = await t.testDb.runtime.db
+      .select({ state: cases.state })
+      .from(cases)
+      .where(eq(cases.id, id));
+    expect(row?.state).toBe('awaiting_second_approval');
+    expect(
+      await answer(
+        await post(senior, `/api/v1/cases/${id}/second-approval`, {
+          action: 'disagreed',
+          reason: 'Resolve the screening match before approval.',
+        }),
+      ),
+    ).toMatchObject({ status: 200, body: { state: 'in_review' } });
   });
 
   it('counts each queue as it lists it, leaving reviewers out of their own proposals', async () => {
