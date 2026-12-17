@@ -82,3 +82,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0054](0054-completion-links-return-only-completion-details.md) | Completion links return only completion details | Accepted |
 | [0055](0055-built-in-selfies-need-review-by-default.md) | Built-in selfies need review by default | Accepted |
 | [0056](0056-record-checks-require-recorded-agreement.md) | Record checks require recorded applicant agreement | Accepted |
+| [0057](0057-twilio-needs-more-than-a-surname.md) | Twilio needs more than a matching surname | Accepted |

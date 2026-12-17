@@ -100,6 +100,34 @@ describe('Twilio Identity Match', () => {
     expect((await check(200, fixture('missing-param.json'))).answer).toMatchObject({ outcome: 'refused' });
   });
 
+  it('does not pass when the carrier can compare only a surname or a city', async () => {
+    const sparse = {
+      identity_match: {
+        first_name_match: 'no_data_available',
+        last_name_match: 'exact_match',
+        address_line_match: 'no_data_available',
+        city_match: 'no_data_available',
+        postal_code_match: 'no_data_available',
+        date_of_birth_match: 'no_data_available',
+        error_code: null,
+      },
+    };
+    expect((await check(200, JSON.stringify(sparse))).answer).toMatchObject({
+      outcome: 'inconclusive',
+      fields: { last_name: 'full_match' },
+    });
+    const mismatch = { identity_match: { ...sparse.identity_match, last_name_match: 'no_match' } };
+    expect((await check(200, JSON.stringify(mismatch))).answer).toMatchObject({
+      outcome: 'no_match',
+      fields: { last_name: 'no_match' },
+    });
+    sparse.identity_match.city_match = 'exact_match';
+    expect((await check(200, JSON.stringify(sparse))).answer).toMatchObject({
+      outcome: 'partial_match',
+      fields: { last_name: 'full_match', address: 'partial_match' },
+    });
+  });
+
   it('turns a refused key, a country not approved, a rate limit and an outage into no pass', async () => {
     expect((await check(401, '{}')).answer.problem).toBe('Twilio refused the API key.');
     expect((await check(403, '{}')).answer.problem).toMatch(/not approved/);
