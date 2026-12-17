@@ -233,6 +233,22 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     );
   });
 
+  it('rejects an incomplete GDELT response instead of treating it as clear', async () => {
+    const incomplete = mockFetch({
+      'https://api.gdeltproject.org/api/v2/doc/doc': { body: '{}' },
+    });
+    await expect(
+      new GdeltMediaAdapter({ fetchImpl: incomplete }).search({ name: 'Fictional Corp' }),
+    ).rejects.toThrow(/article list/);
+
+    const empty = mockFetch({
+      'https://api.gdeltproject.org/api/v2/doc/doc': { body: '{"articles":[]}' },
+    });
+    await expect(
+      new GdeltMediaAdapter({ fetchImpl: empty }).search({ name: 'Fictional Corp' }),
+    ).resolves.toEqual([]);
+  });
+
   it('runs GDELT media, deterministic decision model, model extractor, device IP, local storage, and log mail', async () => {
     const gdeltFetch = mockFetch({
       'https://api.gdeltproject.org/api/v2/doc/doc': {
