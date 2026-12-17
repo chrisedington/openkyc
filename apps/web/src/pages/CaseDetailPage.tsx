@@ -1,8 +1,9 @@
 import { AlertCircle, ArrowLeft, ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation, useParams } from 'react-router';
 import { isAdminRole, isOpenScreeningStatus, REVIEWER_ROLES } from '@openkyc/core/browser';
-import type { MePayload } from '../components/AppShell.tsx';
+import { hasPassword, type MePayload } from '../components/AppShell.tsx';
 import { AgentTracePanel } from '../components/case/AgentTracePanel.tsx';
 import { ActionButtons, CaseHeader, caseAbilities } from '../components/case/CaseHeader.tsx';
 import { CompanySection } from '../components/case/CompanySection.tsx';
@@ -20,6 +21,7 @@ import { ScreeningSection } from '../components/case/ScreeningSection.tsx';
 import { Section, SectionNav, type SectionLink } from '../components/case/Section.tsx';
 import { SummarySection } from '../components/case/SummarySection.tsx';
 import { isClosed, type CaseDetailPayload } from '../components/case/types.ts';
+import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
 import { ApiError, apiFetch } from '../lib/api.ts';
 import { modalDialogOpen } from '../lib/dialog.ts';
 import { usePolling } from '../lib/use-live-refresh.ts';
@@ -82,6 +84,8 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const [openEvidence, setOpenEvidence] = useState<string | null>(null);
   const [showTrace, setShowTrace] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportStepUpCaseId, setExportStepUpCaseId] = useState<string | null>(null);
+  const exportNeedsStepUp = exportStepUpCaseId === id;
   const [notice, setNotice] = useState('');
   const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
   const [headerInView, setHeaderInView] = useState(true);
@@ -184,6 +188,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
     try {
       // Recorded in the audit log, so it runs only when asked: never held and sent again later.
       const bundle = await apiFetch<Record<string, unknown>>(`/api/v1/cases/${id}/export`, { action: true });
+      setExportStepUpCaseId(null);
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }),
       );
@@ -193,6 +198,10 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'step_up_required') {
+        flushSync(() => setExportStepUpCaseId(id));
+        focusStepUp();
+      }
       setNotice(e instanceof ApiError ? e.message : 'The export failed. Try again.');
     } finally {
       setExporting(false);
@@ -304,11 +313,21 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
           {notice && (
             <p
               className="fade-in rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-700"
-              role="status"
+              role={exportNeedsStepUp ? 'alert' : 'status'}
               data-testid="case-notice"
             >
               {notice}
             </p>
+          )}
+          {exportNeedsStepUp && (
+            <StepUpBanner
+              active={false}
+              hasPassword={hasPassword(me)}
+              onConfirmed={() => {
+                setExportStepUpCaseId(null);
+                setNotice('Identity confirmed. Choose Export again to download the archive.');
+              }}
+            />
           )}
           <NotSetUpBanner checks={d.checks} canManage={canManage} />
           <SummarySection data={d} investigating={investigating} onCite={cite} />

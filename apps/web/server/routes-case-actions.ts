@@ -424,7 +424,7 @@ export function registerCaseActionRoutes(
     return c.json({ evidence: item });
   });
 
-  app.get('/api/v1/cases/:id/export', guard({ scope: 'cases:read' }), async (c) => {
+  app.get('/api/v1/cases/:id/export', guard({ scope: 'cases:read', stepUp: true }), async (c) => {
     const authCtx = c.get('auth');
     const caseId = c.req.param('id');
 
