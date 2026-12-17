@@ -9,7 +9,7 @@ Resolving a screening match changes both the match and the case's current screen
 
 ## Decision
 
-A reviewer may resolve a match only while the case is ready for review or in review. The resolution locks the case row before changing the match or check. Both decision routes lock the same row before reading screening results. A case in any other state returns a conflict without a new screening audit event.
+A reviewer may resolve a match only while the case is ready for review or in review. The resolution locks the case row before changing the match or check. Both decision routes lock the same row before reading screening results. The open screening queue includes only matches a reviewer can still resolve. A case in any other state returns a conflict without a new screening audit event.
 
 ## Consequences
 

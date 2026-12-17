@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2, ShieldCheck } from 'lucide-react';
-import { isOpenScreeningStatus, screeningAnswers, labelFromKey } from '@openkyc/core/browser';
+import {
+  isOpenScreeningStatus,
+  screeningAnswers,
+  labelFromKey,
+  SCREENING_RESOLUTION_STATES,
+} from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { LikelyNotAMatch, matchStatusOf } from '../screening/match-status.tsx';
 import { StatusChip } from '../StatusChip.tsx';
@@ -236,7 +241,7 @@ export function ScreeningSection({
   const screeningChecks = data.checks.filter((c) => c.kind === 'sanctions_pep' || c.kind === 'adverse_media');
   const matches = data.screeningMatches.toSorted((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
   const open = matches.filter(isOpen).length;
-  const canResolve = canAct && (data.case.state === 'ready_for_review' || data.case.state === 'in_review');
+  const canResolve = canAct && SCREENING_RESOLUTION_STATES.includes(data.case.state);
 
   return (
     <Section

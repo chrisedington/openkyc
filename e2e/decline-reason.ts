@@ -53,6 +53,12 @@ export async function declineWithAReason(page: Page, browser: Browser): Promise<
   await expect(waiting.getByTestId('case-decline-reason')).toContainText('Ownership or control unclear');
   await page.evaluate(() => window.scrollTo(0, 0));
   await maybeShot(page, '25c-case-decline-awaiting-second-desktop.png', { fullPage: false });
+  await page.getByTestId('case-section-link-screening').click();
+  const screening = page.getByTestId('case-section-screening');
+  await expect(screening.locator('[data-testid^="possible-match-"]').first()).toBeVisible();
+  await expect(screening).toContainText('open');
+  await expect(screening.locator('[data-testid^="dismiss-match-"]')).toHaveCount(0);
+  await maybeShot(page, '25c2-screening-frozen-awaiting-second-desktop.png', { fullPage: false });
 }
 
 /**

@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { isOpenScreeningStatus, REVIEWER_ROLES } from '@openkyc/core';
+import { isOpenScreeningStatus, REVIEWER_ROLES, SCREENING_RESOLUTION_STATES } from '@openkyc/core';
 import { appendAuditEvent, cases, checks, screeningMatches, withTenant, type DbRuntime } from '@openkyc/db';
 import { refusalResponse } from './action-response.ts';
 import type { OpenKycAuth } from './auth.ts';
@@ -36,7 +36,7 @@ export function registerCaseScreeningRoutes(
           .where(and(eq(cases.id, caseId), eq(cases.tenantId, authCtx.tenantId)))
           .for('update');
         if (!caseRow) return null;
-        if (caseRow.state !== 'ready_for_review' && caseRow.state !== 'in_review') {
+        if (!SCREENING_RESOLUTION_STATES.includes(caseRow.state)) {
           return 'screening_closed' as const;
         }
         const rows = await tx
