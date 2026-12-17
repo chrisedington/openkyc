@@ -47,6 +47,8 @@ export function ProviderRow(props: {
   status?: ReactNode;
   /** Offer the page where the provider's key is made, or where it is downloaded. */
   showLink?: boolean;
+  /** More of the provider's settings, below its own, such as the checks a record provider runs. */
+  children?: ReactNode;
 }) {
   const { item, saved, canManage } = props;
   const { provider } = item;
@@ -290,6 +292,7 @@ export function ProviderRow(props: {
           {state.message}
         </p>
       )}
+      {props.children}
     </div>
   );
 }

@@ -9,6 +9,7 @@ export const SECTION_FOR_CHECK: Record<string, string> = {
   id_document: 'identity',
   liveness_face: 'identity',
   proof_of_address: 'identity',
+  identity_records: 'identity',
   company_registry: 'company',
   ownership_ubo: 'company',
   corporate_documents: 'company',

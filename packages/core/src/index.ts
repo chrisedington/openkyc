@@ -33,6 +33,8 @@ export * from './api-contract.ts';
 export * from './notes.ts';
 export * from './providers.ts';
 export * from './provider-catalog.ts';
+export * from './record-checks.ts';
+export * from './record-fields.ts';
 export * from './model-choice.ts';
 export * from './readiness.ts';
 export * from './webhook-deliveries.ts';

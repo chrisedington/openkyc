@@ -1,0 +1,5 @@
+{
+  "error": ["One or more fields do not match the format required by the selected service."],
+  "fields_required_by": { "date_of_birth": ["gbr_kingdom_credit_bureau"] },
+  "invalid_fields_by_service": { "gbr_kingdom_credit_bureau": ["postal_code_format"] }
+}

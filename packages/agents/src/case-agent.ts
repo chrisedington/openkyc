@@ -17,6 +17,7 @@ import { askUntilFirstFailure } from './judge.ts';
 import {
   EvidenceLedger,
   runDocumentSpecialist,
+  runRecordsSpecialist,
   runRegistryAndOwnershipSpecialist,
   runScreeningAndMediaSpecialist,
 } from './specialists.ts';
@@ -189,6 +190,18 @@ export async function runCaseInvestigation(
       nationality: input.person.nationality,
       role: 'Applicant',
     });
+  }
+
+  // 5b. Record checks, when the flow asks for them: a person's details against official records.
+  if (input.subjectType === 'person' && input.policy.requiredChecks.includes('identity_records')) {
+    const records = await runRecordsSpecialist(
+      input,
+      docRes.checks.find((c) => c.kind === 'id_document'),
+      adapters.records ?? [],
+      ledger,
+    );
+    allChecks.push(records.check);
+    if (records.claim) rawClaims.push(records.claim);
   }
 
   const runMedia = input.policy.requiredChecks.includes('adverse_media');

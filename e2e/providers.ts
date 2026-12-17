@@ -4,6 +4,8 @@ import type { TextModelList, TextModelOption } from '../packages/core/src/model-
 import { maybeShot } from './helpers.ts';
 import { E2E_DB_URL } from './settings.ts';
 
+export { expectRecordChecksToggle } from './record-checks.ts';
+
 interface SavedProvider {
   provider: string;
   enabled: boolean;

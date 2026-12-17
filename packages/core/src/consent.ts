@@ -1,7 +1,7 @@
 import type { WorkflowStepKind } from './workflow.ts';
 
 /** Raise when the notice's wording changes in meaning, so older agreements say which one they were. */
-export const CONSENT_NOTICE_VERSION = 4;
+export const CONSENT_NOTICE_VERSION = 5;
 
 /** What the hosted flow tells a person before it takes anything from them. */
 export interface ConsentNotice {
@@ -55,6 +55,12 @@ export function consentNotice(input: {
         : []),
       ...(steps.includes('sanctions_screening') || steps.includes('adverse_media')
         ? ['The names you give are checked against sanctions lists and other public records.']
+        : []),
+      // Record checks run on people only.
+      ...(!company && steps.includes('identity_records')
+        ? [
+            'Your name, date of birth, sex, nationality, ID and passport numbers, address, phone number and email may be sent to a verification service. It checks them against official, credit and phone records in the country that issued your ID and the country you live in. We keep only whether they match.',
+          ]
         : []),
       'When you send everything, the page also notes your IP address, browser and device, to spot fraud.',
       `The photos and files you send are deleted after ${input.retentionDays} days. The details read from them, the result of each check and the decision stay with ${business} as its record of the check.`,

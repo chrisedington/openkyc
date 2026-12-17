@@ -172,6 +172,7 @@ describe('the setup checklist', () => {
       'screening',
       'registries',
       'news',
+      'records',
       'models',
       'device',
       'documents',

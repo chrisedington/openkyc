@@ -4,6 +4,7 @@ import type {
   DeviceIpInput,
   MediaSearchAdapter,
   ModelAdapter,
+  RecordCheckAdapter,
   RegistryAdapter,
   ScreeningAdapter,
 } from '@openkyc/adapters';
@@ -19,6 +20,7 @@ import type {
   PolicyConfig,
   QuestionnaireAnswers,
   QuestionnaireTemplate,
+  RecordService,
   RiskLevel,
   ScreeningMatchRecord,
   SubjectType,
@@ -99,6 +101,14 @@ export interface CaseInvestigationInput {
   policy: PolicyConfig;
   workflow: WorkflowDefinition;
   now?: Date;
+  /** The job that runs this investigation: a retried run asks paid sources with the same keys. */
+  runId?: string;
+}
+
+/** A record provider a workspace turned on, with the checks it turned on. */
+export interface RecordSource {
+  adapter: RecordCheckAdapter;
+  services: readonly RecordService[];
 }
 
 export interface AgentAdapters {
@@ -109,6 +119,8 @@ export interface AgentAdapters {
   decisionModel: DecisionModelAdapter;
   llm: ModelAdapter;
   deviceIp: DeviceIpAdapter;
+  /** The record providers that are on, each with the checks turned on. Empty when none is. */
+  records?: readonly RecordSource[];
   fetchImpl?: typeof fetch;
 }
 

@@ -1,0 +1,5 @@
+{
+  "services": [
+    "Services not currently live for GBR: ['gbr_kingdom_credit_bureau']. Available services: ['gbr_kingdom_residential']"
+  ]
+}

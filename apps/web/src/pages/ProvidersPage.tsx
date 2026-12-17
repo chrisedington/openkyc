@@ -5,6 +5,7 @@ import { isAdminRole, screensWithOpenSanctions, type CatalogEntry } from '@openk
 import type { MePayload } from '../components/AppShell.tsx';
 import { ModelPlanNote, type PolicyForPlan } from '../components/providers/ModelPlanNote.tsx';
 import { ProviderRow } from '../components/providers/ProviderRow.tsx';
+import { RecordChecks } from '../components/providers/RecordChecks.tsx';
 import { ReadinessSummary } from '../components/setup/ReadinessSummary.tsx';
 import type { ProviderSave, ProvidersResponse } from '../components/providers/types.ts';
 import { StatusChip } from '../components/StatusChip.tsx';
@@ -28,6 +29,12 @@ const SECTIONS: Array<{ title: string; intro: string; families: string[] }> = [
     title: 'News',
     intro: 'Reports about each person and business, judged for whether they are about them.',
     families: ['media'],
+  },
+  {
+    title: 'Record checks',
+    intro:
+      "A person's details against government registers, credit bureaus and address and phone records in their country. Runs only in flows that include the records check.",
+    families: ['identity_records'],
   },
   { title: 'Models', intro: '', families: ['decision_model', 'model'] },
 ];
@@ -235,7 +242,17 @@ function Sections(props: {
                   canManage={props.canManage}
                   showLink={showLink(item)}
                   onSave={props.onSave}
-                />
+                >
+                  {item.family === 'identity_records' && (
+                    <RecordChecks
+                      family={item.family}
+                      provider={item.provider}
+                      saved={savedOf(item)}
+                      canManage={props.canManage}
+                      onSave={props.onSave}
+                    />
+                  )}
+                </ProviderRow>
               ),
             )}
           </Section>

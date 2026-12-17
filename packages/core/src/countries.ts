@@ -68,6 +68,14 @@ export function countryCode(raw: string | null | undefined): string | undefined 
   return toAlpha2.get(code) ?? ALIASES[code];
 }
 
+const toAlpha3 = new Map<string, string>([...toAlpha2].map(([three, two]) => [two, three] as const));
+
+/** The ISO 3166-1 three-letter code for a country however it was written, or `undefined`. */
+export function alpha3Code(raw: string | null | undefined): string | undefined {
+  const code = countryCode(raw);
+  return code ? (toAlpha3.get(code) ?? (code.length === 3 ? code : undefined)) : undefined;
+}
+
 export const COUNTRY_CODE_HINT = 'Use a country code, such as GB or GBR.';
 
 /** Whether a policy or flow may name this code: a country, in either form, or a travel-document code. */

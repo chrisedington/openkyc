@@ -1,0 +1,12 @@
+{
+  "request_id": "b9c0d1e2-3456-789a-bcde-f01234567890",
+  "database_validation": {
+    "status": "Approved",
+    "issuing_state": "GBR",
+    "match_type": "full_match",
+    "validations": { "full_name": "full_match" },
+    "warnings": [],
+    "services_used": ["gbr_kingdom_credit_bureau"],
+    "match_score": 100
+  }
+}

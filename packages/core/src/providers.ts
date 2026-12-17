@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  isRecordProvider,
+  servicesTurnedOn,
+  type RecordProvider,
+  type RecordService,
+} from './record-checks.ts';
 
 /** A text-model provider can also answer the decision-model questions, with up to this many of its models. */
 export const MAX_JUDGE_MODELS = 3;
@@ -180,6 +186,10 @@ export interface SourcePlan {
   screening: ScreeningSource;
   /** Null: no news source, so a policy that asks for a news search sends the case to a person. */
   media: 'gdelt-media' | 'fixture' | null;
+  /** The record providers asked, each with the checks turned on. Only those with a key and a check. */
+  records: Array<{ provider: RecordProvider; services: RecordService[] }>;
+  /** Record providers turned on that are left out: no key, or no check turned on. */
+  recordsNotReady: Array<{ provider: RecordProvider; why: 'no_key' | 'no_checks' }>;
 }
 
 /**
@@ -209,5 +219,16 @@ export function planSources(configs: readonly ProviderSetup[], options: { fixtur
 
   const gdelt = on.some((c) => c.family === 'media' && c.provider === 'gdelt-media');
   const media = gdelt ? 'gdelt-media' : options.fixtures ? 'fixture' : null;
-  return { registries, registriesWithoutKey, screening, media };
+
+  const records: SourcePlan['records'] = [];
+  const recordsNotReady: SourcePlan['recordsNotReady'] = [];
+  for (const cfg of on.filter((c) => c.family === 'identity_records')) {
+    const { provider } = cfg;
+    if (!isRecordProvider(provider)) continue;
+    const services = servicesTurnedOn(provider, cfg.settings);
+    if (!cfg.hasKey) recordsNotReady.push({ provider, why: 'no_key' });
+    else if (services.length === 0) recordsNotReady.push({ provider, why: 'no_checks' });
+    else records.push({ provider, services });
+  }
+  return { registries, registriesWithoutKey, screening, media, records, recordsNotReady };
 }
