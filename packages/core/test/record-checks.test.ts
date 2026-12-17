@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  consentNotice,
   countryCode,
   DIDIT_RECORD_SERVICES,
   diditRecordService,
@@ -10,6 +11,7 @@ import {
   servicesTurnedOn,
   type PersonProfile,
   type ProviderSetup,
+  type RecordField,
   type RecordService,
   type RecordSubject,
 } from '../src/index.ts';
@@ -210,5 +212,56 @@ describe('the details a check sends', () => {
       person: person({ dateOfBirth: '1984-03-12' }),
     });
     expect(idCard.missing).toEqual(['passport_number', 'passport_expiration_date']);
+  });
+});
+
+describe('what the notice tells a person', () => {
+  // Each detail a check can send, as the notice names it.
+  const NAMED: Record<RecordField, string> = {
+    first_name: 'name',
+    last_name: 'name',
+    full_name: 'name',
+    date_of_birth: 'date of birth',
+    gender: 'sex',
+    nationality: 'nationality',
+    address: 'address',
+    phone: 'phone',
+    email: 'email',
+    national_id: 'ID',
+    personal_number: 'ID',
+    document_number: 'ID',
+    tax_number: 'ID',
+    passport_number: 'passport',
+    passport_issue_country: 'passport',
+    passport_expiration_date: 'passport',
+  };
+
+  it('names every detail any check can send, and both countries a check can go to', () => {
+    const notice = consentNotice({
+      business: 'Acme Pay',
+      subjectType: 'person',
+      steps: ['id_document', 'identity_records'],
+      retentionDays: 90,
+    });
+    const paragraph = notice.paragraphs.find((p) => p.includes('verification service')) ?? '';
+    const sent = new Set(DIDIT_RECORD_SERVICES.flatMap((s) => [...s.required, ...s.optional]));
+    for (const field of sent) expect(paragraph, field).toContain(NAMED[field]);
+    expect(paragraph).toContain('the country that issued your ID and the country you live in');
+  });
+
+  it('says nothing of records in a flow without the check, or to a business', () => {
+    const without = consentNotice({
+      business: 'Acme Pay',
+      subjectType: 'person',
+      steps: ['id_document'],
+      retentionDays: 90,
+    });
+    const business = consentNotice({
+      business: 'Acme Pay',
+      subjectType: 'business',
+      steps: ['identity_records'],
+      retentionDays: 90,
+    });
+    for (const n of [without, business]) expect(n.paragraphs.join(' ')).not.toContain('verification service');
   });
 });

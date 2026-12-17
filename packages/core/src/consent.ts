@@ -59,7 +59,7 @@ export function consentNotice(input: {
       // Record checks run on people only.
       ...(!company && steps.includes('identity_records')
         ? [
-            'Your name, date of birth, ID number, address and phone number may be sent to a verification service, which checks them against official, credit and phone records in your country. We keep only whether they match.',
+            'Your name, date of birth, sex, nationality, ID and passport numbers, address, phone number and email may be sent to a verification service. It checks them against official, credit and phone records in the country that issued your ID and the country you live in. We keep only whether they match.',
           ]
         : []),
       'When you send everything, the page also notes your IP address, browser and device, to spot fraud.',

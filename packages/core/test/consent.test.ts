@@ -33,7 +33,7 @@ const PINNED: Record<number, { person: string; business: string }> = {
   },
   // A person's flow with the records check says their details may be checked against records.
   5: {
-    person: 'c01efb25f3a59bc034e1af18ff011548bc95e1aa75410d348f798b0fd9c586e4',
+    person: '4cb24ae15c1a52b4bb06d7ab709ff3b389aec3d01a4f8f765ca5041ef3470933',
     business: '1d840a0b6493e1ffd6ab6d9e9244bf7205b70a2dd0604e35d83fdfb40c42935d',
   },
 };
