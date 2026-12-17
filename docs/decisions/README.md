@@ -70,3 +70,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0042](0042-one-thing-per-applicant-screen.md) | One action per applicant screen, and the notice in layers | Accepted |
 | [0043](0043-registry-identity-matches-applicant.md) | Registry identity must match the applicant | Accepted |
 | [0044](0044-passkey-deletion-uses-local-guard.md) | Passkey deletion uses the local guard | Accepted |
+| [0045](0045-last-usable-sign-in-method.md) | Keep the last usable sign-in method | Accepted |
