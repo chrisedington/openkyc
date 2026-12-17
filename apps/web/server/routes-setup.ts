@@ -419,7 +419,8 @@ export function registerSetupAndSecurityRoutes(
     return c.json({ apiKeys: rows });
   });
 
-  app.post('/api/v1/api-keys', guard({ sessionOnly: true, roles: ADMIN_ROLES, stepUp: true }), async (c) => {
+  const keyMutationGuard = guard({ sessionOnly: true, roles: ADMIN_ROLES, stepUp: true });
+  app.post('/api/v1/api-keys', keyMutationGuard, async (c) => {
     const authCtx = sessionAuth(c);
 
     const parsed = CreateApiKeySchema.safeParse(await c.req.json().catch(() => null));
@@ -453,7 +454,7 @@ export function registerSetupAndSecurityRoutes(
     );
   });
 
-  app.delete('/api/v1/api-keys/:id', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+  app.delete('/api/v1/api-keys/:id', keyMutationGuard, async (c) => {
     const authCtx = sessionAuth(c);
     const id = c.req.param('id');
 

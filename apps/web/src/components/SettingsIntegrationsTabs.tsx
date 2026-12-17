@@ -1,5 +1,4 @@
 import { KeyRound, Plus } from 'lucide-react';
-import { apiFetch } from '../lib/api.ts';
 import { StatusChip } from './StatusChip.tsx';
 
 export function ApiKeysTab(props: {
@@ -8,7 +7,7 @@ export function ApiKeysTab(props: {
   createdKeySecret: string;
   onChangeName: (v: string) => void;
   onCreate: () => void;
-  onReload: () => Promise<void>;
+  onRevoke: (id: string) => void;
 }) {
   return (
     <div className="surface-card space-y-4 p-5">
@@ -59,10 +58,8 @@ export function ApiKeysTab(props: {
             ) : (
               <button
                 type="button"
-                onClick={async () => {
-                  await apiFetch(`/api/v1/api-keys/${k.id}`, { method: 'DELETE' });
-                  await props.onReload();
-                }}
+                onClick={() => props.onRevoke(k.id)}
+                data-testid={`revoke-api-key-${k.id}`}
                 className="text-declined hover:underline"
               >
                 Revoke
