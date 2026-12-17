@@ -32,7 +32,7 @@ describe('passkey deletion', () => {
 
     const direct = await t.request(
       '/api/auth/passkey/delete-passkey',
-      withAuth({ cookie }, { method: 'POST', body: { id } }),
+      withAuth({ cookie }, { method: 'POST', body: { id }, headers: { origin: t.server.config.appUrl } }),
     );
     expect(direct.status).toBe(404);
     const remaining = await t.testDb.runtime.db.select().from(passkeys).where(eq(passkeys.id, id));
