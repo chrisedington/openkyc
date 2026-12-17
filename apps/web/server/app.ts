@@ -83,6 +83,12 @@ export async function createServer(options?: {
   // route for every sign-in method so its usable-method check cannot be bypassed.
   app.all('/api/auth/unlink-account', (c) => c.json({ error: 'not_found' }, 404));
 
+  // A session must not retrieve stored Google tokens: its ID token can start a new session even
+  // after this one is revoked. The console does not use either token-returning endpoint.
+  for (const path of ['/api/auth/get-access-token', '/api/auth/refresh-token']) {
+    app.all(path, (c) => c.json({ error: 'not_found' }, 404));
+  }
+
   // The email-code plugin also resets passwords and changes addresses by emailed code. The console
   // uses neither: someone who forgot a password signs in with a code and sets a new one. Closed,
   // the only route that emails a code is the one whose limits auth.ts enforces.
