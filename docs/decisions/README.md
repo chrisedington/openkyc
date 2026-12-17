@@ -79,3 +79,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0051](0051-freeze-screening-when-a-decision-begins.md) | Freeze screening when a decision begins | Accepted |
 | [0052](0052-approval-waits-for-screening-resolution.md) | Approval waits for screening resolution | Accepted |
 | [0053](0053-reviewer-requests-need-fresh-evidence.md) | Reviewer requests need fresh applicant evidence | Accepted |
+| [0054](0054-completion-links-return-only-completion-details.md) | Completion links return only completion details | Accepted |

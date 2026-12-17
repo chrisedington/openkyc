@@ -29,10 +29,9 @@ export function useIsComputer(): boolean {
 const tracked = (step: WorkflowStep) => step.kind !== 'company_details' && step.kind !== 'registry_ownership';
 const labelOf = (step: WorkflowStep) => STEP_COPY[step.kind]?.short ?? step.label;
 
-interface Status {
-  state: CaseState;
-  progress: ApplicantProgress;
-}
+type Status =
+  | { state: 'awaiting_applicant'; progress: ApplicantProgress }
+  | { state: Exclude<CaseState, 'awaiting_applicant'> };
 
 /**
  * Hands the flow to the person's phone: the same link as a QR code, marked so the phone sends them
