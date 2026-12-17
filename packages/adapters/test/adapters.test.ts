@@ -97,6 +97,11 @@ describe('Free government registry adapters (offline fixtures)', () => {
     expect(rec?.status).toBe('active');
     expect(rec?.officers).toHaveLength(1);
     expect(rec?.owners[0]?.ownershipPercent).toBe(51);
+    expect(
+      rec?.owners[0] && 'ownershipPercentMax' in rec.owners[0]
+        ? rec.owners[0].ownershipPercentMax
+        : undefined,
+    ).toBe(75);
   });
 
   it('parses GLEIF LEI, France Annuaire, and EU VIES VAT fixtures', async () => {
