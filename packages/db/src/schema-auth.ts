@@ -97,6 +97,7 @@ export const passkeys = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     credentialID: text('credential_id').notNull().unique(),
+    verifiedSignIn: boolean('verified_sign_in').notNull().default(false),
     counter: integer('counter').notNull().default(0),
     deviceType: text('device_type').notNull(),
     backedUp: boolean('backed_up').notNull().default(false),

@@ -197,6 +197,13 @@
       "when": 1797441512710,
       "tag": "0027_evidence_run_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797538843339,
+      "tag": "0028_verified_passkey_sign_in",
+      "breakpoints": true
     }
   ]
 }

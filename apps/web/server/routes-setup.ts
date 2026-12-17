@@ -389,18 +389,28 @@ export function registerSetupAndSecurityRoutes(
     const id = c.req.param('id');
     return runtime.db.transaction(async (tx) => {
       await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
-      const allAccounts = await tx.select().from(accounts).where(eq(accounts.userId, userId));
-      const allPasskeys = await tx.select().from(passkeys).where(eq(passkeys.userId, userId));
-      const usableAccounts = allAccounts.filter(
+      const remaining = await tx
+        .select()
+        .from(accounts)
+        .where(and(eq(accounts.userId, userId), ne(accounts.id, id)));
+      const [verifiedKey] = await tx
+        .select({ id: passkeys.id })
+        .from(passkeys)
+        .where(and(eq(passkeys.userId, userId), ne(passkeys.id, id), eq(passkeys.verifiedSignIn, true)))
+        .limit(1);
+      const usableAccount = remaining.some(
         (account) =>
           (account.providerId === 'credential' &&
             Boolean(account.password) &&
             !config.disablePasswordLogin) ||
           (account.providerId === 'google' && Boolean(config.googleClientId && config.googleClientSecret)),
       );
-      if (usableAccounts.length + allPasskeys.length <= 1) {
+      if (!usableAccount && !verifiedKey) {
         return c.json(
-          { error: 'last_sign_in_method', message: 'Cannot remove your last remaining sign-in method.' },
+          {
+            error: 'last_sign_in_method',
+            message: 'Keep another sign-in method or sign in with a remaining passkey first.',
+          },
           400,
         );
       }
