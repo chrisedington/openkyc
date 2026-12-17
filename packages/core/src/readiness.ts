@@ -7,6 +7,8 @@ import {
   type RegistryProvider,
   type SourcePlan,
 } from './providers.ts';
+import { countryCode } from './countries.ts';
+import { RECORD_SOURCE_KIND_LABELS } from './record-checks.ts';
 import { REQUIRED_SANCTIONS_CSV_COLUMNS, SANCTIONS_CSV_COLUMNS } from './sanctions-lists.ts';
 import type { DeploymentMode } from './types.ts';
 
@@ -215,6 +217,15 @@ function news(plan: SourcePlan): CheckReadiness {
   };
 }
 
+const countryName = (alpha3: string): string => {
+  const code = countryCode(alpha3);
+  try {
+    return (code && new Intl.DisplayNames(['en-GB'], { type: 'region' }).of(code)) || alpha3;
+  } catch {
+    return alpha3;
+  }
+};
+
 function records(plan: SourcePlan): CheckReadiness {
   const base = { id: 'records', label: 'Record checks', businessOnly: false, operator: false } as const;
   const asked = plan.records.flatMap((r) => r.services);
@@ -225,6 +236,17 @@ function records(plan: SourcePlan): CheckReadiness {
       state: 'automatic',
       source: plan.records.map((r) => providerName(r.provider)).join(', '),
       reason: `${plural(asked.length, 'check is', 'checks are')} on, in ${plural(countries, 'country', 'countries')}. A flow that includes the records check sends each person's details to the checks for their country.`,
+      // Shown whatever the state: a double charge is easy to miss in a list of switches.
+      ...(plan.recordOverlaps.length > 0
+        ? {
+            hint: plan.recordOverlaps
+              .map(
+                (o) =>
+                  `${countryName(o.country)}: the same kind of record (${RECORD_SOURCE_KIND_LABELS[o.kind].replace(/^./, (c) => c.toLowerCase())}) is checked by ${sentence(o.providers.map(providerName))}, and each bills for it. Turn one off unless you want both.`,
+              )
+              .join(' '),
+          }
+        : {}),
       action: providersPage('Choose record checks', plan.records[0]?.provider),
     };
   }

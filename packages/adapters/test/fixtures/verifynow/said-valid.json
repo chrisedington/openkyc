@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "requestId": "req-invented-1",
+  "mode": "production",
+  "reportType": "said_verification",
+  "input": { "idNumber": "8001015009087" },
+  "results": {
+    "said_verification": {
+      "Status": "Success",
+      "realTimeResults": {
+        "Status": "ID Number Valid",
+        "Verification": {
+          "Firstnames": "THANDI GRACE",
+          "Lastname": "NKOSI",
+          "Names": "THANDI GRACE",
+          "Surname": "NKOSI",
+          "IDValid": true,
+          "DeceasedStatus": "Alive",
+          "DateOfDeath": "",
+          "IdentityType": "ID Card",
+          "Dob": "1980-01-01",
+          "Gender": "Male",
+          "Citizenship": "South African"
+        },
+        "TransactionID": "10000001"
+      }
+    }
+  }
+}

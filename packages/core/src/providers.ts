@@ -190,6 +190,8 @@ export interface SourcePlan {
   records: Array<{ provider: RecordProvider; services: RecordService[] }>;
   /** Record providers turned on that are left out: no key, or no check turned on. */
   recordsNotReady: Array<{ provider: RecordProvider; why: 'no_key' | 'no_checks' }>;
+  /** The same kind of record in one country, checked by more than one provider: each bills for it. */
+  recordOverlaps: Array<{ country: string; kind: RecordService['kind']; providers: RecordProvider[] }>;
 }
 
 /**
@@ -230,5 +232,18 @@ export function planSources(configs: readonly ProviderSetup[], options: { fixtur
     else if (services.length === 0) recordsNotReady.push({ provider, why: 'no_checks' });
     else records.push({ provider, services });
   }
-  return { registries, registriesWithoutKey, screening, media, records, recordsNotReady };
+  const byRecord = new Map<string, Set<RecordProvider>>();
+  for (const { provider, services } of records) {
+    for (const s of services) {
+      const key = `${s.country}:${s.kind}`;
+      byRecord.set(key, (byRecord.get(key) ?? new Set()).add(provider));
+    }
+  }
+  const recordOverlaps = [...byRecord]
+    .filter(([, providers]) => providers.size > 1)
+    .map(([key, providers]) => {
+      const [country = '', kind] = key.split(':') as [string, RecordService['kind']];
+      return { country, kind, providers: [...providers] };
+    });
+  return { registries, registriesWithoutKey, screening, media, records, recordsNotReady, recordOverlaps };
 }

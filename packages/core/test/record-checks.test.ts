@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assessReadiness,
   consentNotice,
+  RECORD_CATALOGUE,
+  recordService,
   countryCode,
   DIDIT_RECORD_SERVICES,
   diditRecordService,
   planSources,
-  RecordProviderSettingsSchema,
+  recordSettingsSchema,
   recordFields,
   serviceApplies,
   servicesTurnedOn,
@@ -59,20 +62,87 @@ describe('the record check catalogue', () => {
   });
 });
 
-describe('the checks a workspace turns on', () => {
-  it('takes only checks that are offered, each once', () => {
-    expect(RecordProviderSettingsSchema.parse({})).toEqual({ services: [] });
-    expect(RecordProviderSettingsSchema.safeParse({ services: ['gbr_kingdom_residential'] }).success).toBe(
+describe('VerifyNow', () => {
+  it('offers South African ID checks only, and takes only its own checks', () => {
+    expect(RECORD_CATALOGUE.verifynow.map((s) => s.country)).toEqual(['ZAF', 'ZAF']);
+    expect(recordSettingsSchema('verifynow').safeParse({ services: ['zaf_said_verification'] }).success).toBe(
       true,
     );
-    expect(RecordProviderSettingsSchema.safeParse({ services: ['made_up'] }).success).toBe(false);
     expect(
-      RecordProviderSettingsSchema.safeParse({
+      recordSettingsSchema('verifynow').safeParse({ services: ['gbr_kingdom_residential'] }).success,
+    ).toBe(false);
+  });
+
+  it('says when two providers check, and bill for, the same record in one country', () => {
+    const plan = planSources(
+      [
+        {
+          family: 'identity_records',
+          provider: 'didit',
+          enabled: true,
+          hasKey: true,
+          settings: { services: ['zaf_africa_national_id', 'gbr_kingdom_residential'] },
+        },
+        {
+          family: 'identity_records',
+          provider: 'verifynow',
+          enabled: true,
+          hasKey: true,
+          settings: { services: ['zaf_said_verification'] },
+        },
+      ],
+      { fixtures: false },
+    );
+    expect(plan.recordOverlaps).toEqual([
+      { country: 'ZAF', kind: 'civil_register', providers: ['didit', 'verifynow'] },
+    ]);
+    expect(recordService('verifynow', 'zaf_said_verification')?.required).toEqual([
+      'national_id',
+      'last_name',
+    ]);
+    const records = assessReadiness({
+      providers: [
+        {
+          family: 'identity_records',
+          provider: 'didit',
+          enabled: true,
+          hasKey: true,
+          settings: { services: ['zaf_africa_national_id'] },
+        },
+        {
+          family: 'identity_records',
+          provider: 'verifynow',
+          enabled: true,
+          hasKey: true,
+          settings: { services: ['zaf_said_verification'] },
+        },
+      ],
+      listEntries: 0,
+      models: { judges: [], summary: null },
+      fixtures: false,
+      deploymentMode: 'self_hosted',
+      ipLocation: null,
+    }).find((c) => c.id === 'records');
+    expect(records?.hint).toBe(
+      'South Africa: the same kind of record (government ID register) is checked by Didit record checks and VerifyNow (South Africa), and each bills for it. Turn one off unless you want both.',
+    );
+  });
+});
+
+describe('the checks a workspace turns on', () => {
+  it('takes only checks that are offered, each once', () => {
+    expect(recordSettingsSchema('didit').parse({})).toEqual({ services: [] });
+    expect(recordSettingsSchema('didit').safeParse({ services: ['gbr_kingdom_residential'] }).success).toBe(
+      true,
+    );
+    expect(recordSettingsSchema('didit').safeParse({ services: ['made_up'] }).success).toBe(false);
+    expect(
+      recordSettingsSchema('didit').safeParse({
         services: ['gbr_kingdom_residential', 'gbr_kingdom_residential'],
       }).success,
     ).toBe(false);
     expect(
-      RecordProviderSettingsSchema.safeParse({ services: [], baseUrl: 'https://x.example' }).success,
+      recordSettingsSchema('didit').safeParse({ services: [], baseUrl: 'https://x.example' }).success,
     ).toBe(false);
   });
 

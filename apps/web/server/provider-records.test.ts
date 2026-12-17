@@ -63,6 +63,14 @@ describe('saving record checks', () => {
     expect(await messageOf(notRecords)).toBe('This is not a record provider.');
   });
 
+  it("takes on each provider only that provider's own checks", async () => {
+    const { admin } = await workspace('Records Providers');
+    const verifyNow = (services: string[]) => didit({ provider: 'verifynow', settings: { services } });
+    expect((await save(admin, verifyNow(['zaf_said_verification']))).status).toBe(200);
+    const foreign = await save(admin, verifyNow(['gbr_kingdom_residential']));
+    expect(await messageOf(foreign)).toBe('One of these checks is not offered.');
+  });
+
   it('lets checks be chosen before a key, but not the provider be turned on without one', async () => {
     const { admin } = await workspace('Records Key');
     expect((await save(admin, didit())).status).toBe(200);

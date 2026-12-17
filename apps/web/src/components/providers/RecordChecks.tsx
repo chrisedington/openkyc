@@ -2,7 +2,8 @@ import { AlertCircle, ChevronRight, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   countryCode,
-  DIDIT_RECORD_SERVICES,
+  isRecordProvider,
+  RECORD_CATALOGUE,
   RECORD_SOURCE_KIND_LABELS,
   type RecordField,
   type RecordService,
@@ -60,6 +61,7 @@ export function RecordChecks(props: {
   canManage: boolean;
   onSave: (body: ProviderSave) => Promise<void>;
 }) {
+  const catalogue = isRecordProvider(props.provider) ? RECORD_CATALOGUE[props.provider] : [];
   const on = useMemo(() => new Set(listSetting(props.saved?.settings, 'services')), [props.saved]);
   // The order is set once, from the checks on when the panel opened, so a switch never moves its row.
   const [firstOn] = useState(() => new Set(on));
@@ -69,7 +71,7 @@ export function RecordChecks(props: {
 
   const countries = useMemo(() => {
     const byCode = new Map<string, Country>();
-    for (const service of DIDIT_RECORD_SERVICES) {
+    for (const service of catalogue) {
       const country = byCode.get(service.country) ?? {
         code: service.country,
         name: countryName(service.country),
@@ -79,7 +81,7 @@ export function RecordChecks(props: {
       byCode.set(service.country, country);
     }
     return [...byCode.values()].toSorted((a, b) => a.name.localeCompare(b.name));
-  }, []);
+  }, [catalogue]);
 
   const needle = query.trim().toLowerCase();
   const shown = countries
@@ -102,7 +104,7 @@ export function RecordChecks(props: {
     );
 
   const toggle = async (id: string, next: boolean) => {
-    const services = DIDIT_RECORD_SERVICES.map((s) => s.id).filter((s) => (s === id ? next : on.has(s)));
+    const services = catalogue.map((s) => s.id).filter((s) => (s === id ? next : on.has(s)));
     setBusy(id);
     setError(null);
     try {
@@ -129,7 +131,7 @@ export function RecordChecks(props: {
         <div>
           <h4 className="text-[13px] font-medium text-ink-950">
             Checks{' '}
-            <span className="font-normal text-ink-500" data-testid="record-checks-count">
+            <span className="font-normal text-ink-500" data-testid={`record-checks-count-${props.provider}`}>
               · {on.size} on
             </span>
           </h4>
@@ -139,7 +141,7 @@ export function RecordChecks(props: {
               : 'The checks this workspace runs.'}
           </p>
         </div>
-        {props.canManage && (
+        {props.canManage && countries.length > 1 && (
           <label className="relative block sm:w-56">
             <span className="sr-only">Find a country or check</span>
             <Search
@@ -152,7 +154,7 @@ export function RecordChecks(props: {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find a country"
-              data-testid="record-checks-search"
+              data-testid={`record-checks-search-${props.provider}`}
               className="w-full rounded-lg border border-border bg-white py-1.5 pr-2.5 pl-7.5 text-[12.5px] text-ink-950 placeholder:text-ink-500 focus:border-brand focus:outline-none"
             />
           </label>
@@ -162,29 +164,35 @@ export function RecordChecks(props: {
         <p
           role="alert"
           className="flex items-start gap-1.5 px-3.5 pt-2.5 text-[12.5px] text-declined"
-          data-testid="record-checks-error"
+          data-testid={`record-checks-error-${props.provider}`}
         >
           <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden />
           {error}
         </p>
       )}
       {shown.length === 0 ? (
-        <p className="px-3.5 py-4 text-[12.5px] text-ink-500" data-testid="record-checks-none">
+        <p
+          className="px-3.5 py-4 text-[12.5px] text-ink-500"
+          data-testid={`record-checks-none-${props.provider}`}
+        >
           No country or check matches “{query.trim()}”.
         </p>
       ) : (
         <ul
           className="max-h-[26rem] divide-y divide-border overflow-y-auto overscroll-contain"
-          data-testid="record-checks-list"
+          data-testid={`record-checks-list-${props.provider}`}
         >
           {shown.map((country) => {
             const count = country.services.filter((s) => on.has(s.id)).length;
             return (
               <li key={country.code}>
-                <details className="group" open={needle !== '' || (!props.canManage && count > 0)}>
+                <details
+                  className="group"
+                  open={needle !== '' || countries.length === 1 || (!props.canManage && count > 0)}
+                >
                   <summary
                     className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-[13px] text-ink-900 transition-colors hover:bg-ink-50 [&::-webkit-details-marker]:hidden"
-                    data-testid={`record-country-${country.code}`}
+                    data-testid={`record-country-${props.provider}-${country.code}`}
                   >
                     <ChevronRight
                       size={14}

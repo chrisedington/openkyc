@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DIDIT_SERVICE_ROWS, parseServiceRows } from './record-services.ts';
+import { DIDIT_SERVICE_ROWS, parseServiceRows, VERIFYNOW_SERVICE_ROWS } from './record-services.ts';
 
 /**
  * The details a record check can send, by the name the record service uses. Each comes from what
@@ -79,37 +79,48 @@ export interface RecordService {
 }
 
 export const DIDIT_RECORD_SERVICES: readonly RecordService[] = parseServiceRows(DIDIT_SERVICE_ROWS);
+export const VERIFYNOW_RECORD_SERVICES: readonly RecordService[] = parseServiceRows(VERIFYNOW_SERVICE_ROWS);
 
-const DIDIT_SERVICE_IDS = new Set(DIDIT_RECORD_SERVICES.map((s) => s.id));
 export const diditRecordService = (id: string): RecordService | undefined =>
   DIDIT_RECORD_SERVICES.find((s) => s.id === id);
 
 /** The record providers OpenKYC can ask. */
-export const RECORD_PROVIDERS = ['didit'] as const;
+export const RECORD_PROVIDERS = ['didit', 'verifynow'] as const;
 export type RecordProvider = (typeof RECORD_PROVIDERS)[number];
 export const isRecordProvider = (provider: string): provider is RecordProvider =>
   (RECORD_PROVIDERS as readonly string[]).includes(provider);
 
+/** Each record provider's checks, in the order the Providers page lists them. */
+export const RECORD_CATALOGUE: Readonly<Record<RecordProvider, readonly RecordService[]>> = {
+  didit: DIDIT_RECORD_SERVICES,
+  verifynow: VERIFYNOW_RECORD_SERVICES,
+};
+
+export const recordService = (provider: RecordProvider, id: string): RecordService | undefined =>
+  RECORD_CATALOGUE[provider].find((s) => s.id === id);
+
 /** A record provider's settings: which of its checks the workspace turned on. Each is billed by itself. */
-export const RecordProviderSettingsSchema = z.strictObject(
-  {
-    services: z
-      .array(z.string())
-      .max(DIDIT_RECORD_SERVICES.length, 'Too many checks.')
-      .refine((ids) => new Set(ids).size === ids.length, 'List each check once.')
-      .refine((ids) => ids.every((id) => DIDIT_SERVICE_IDS.has(id)), 'One of these checks is not offered.')
-      .default([]),
-  },
-  { error: 'A record provider takes only the checks it runs.' },
-);
-export type RecordProviderSettings = z.infer<typeof RecordProviderSettingsSchema>;
+export function recordSettingsSchema(provider: RecordProvider) {
+  const offered = new Set(RECORD_CATALOGUE[provider].map((s) => s.id));
+  return z.strictObject(
+    {
+      services: z
+        .array(z.string())
+        .max(offered.size, 'Too many checks.')
+        .refine((ids) => new Set(ids).size === ids.length, 'List each check once.')
+        .refine((ids) => ids.every((id) => offered.has(id)), 'One of these checks is not offered.')
+        .default([]),
+    },
+    { error: 'A record provider takes only the checks it runs.' },
+  );
+}
 
 /** The checks a saved provider runs: the ones it lists that are still offered, in catalogue order. */
 export function servicesTurnedOn(
   provider: RecordProvider,
   settings: Record<string, unknown>,
 ): RecordService[] {
-  const parsed = RecordProviderSettingsSchema.safeParse(settings);
+  const parsed = recordSettingsSchema(provider).safeParse(settings);
   const ids = new Set(parsed.success ? parsed.data.services : []);
-  return provider === 'didit' ? DIDIT_RECORD_SERVICES.filter((s) => ids.has(s.id)) : [];
+  return RECORD_CATALOGUE[provider].filter((s) => ids.has(s.id));
 }

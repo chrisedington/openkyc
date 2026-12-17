@@ -141,3 +141,14 @@ export const DIDIT_SERVICE_ROWS: readonly string[] = [
   'zaf_africa_national_id | National ID (Home Affairs) | civil_register | identity | first_name last_name date_of_birth national_id | ',
   'zmb_national_id | NRC (Zambia Revenue Authority) | tax_register | identity | national_id first_name last_name | ',
 ];
+
+/**
+ * VerifyNow's South African ID checks against the Department of Home Affairs (verifynow.co.za, API
+ * reference). It is sent only the ID number; it answers with the names and date of birth on record,
+ * which the server compares with the case's and does not keep. The real-time check also says
+ * whether Home Affairs lists the holder as deceased and whether the ID is blocked.
+ */
+export const VERIFYNOW_SERVICE_ROWS: readonly string[] = [
+  'zaf_said_verification | ID verification (Home Affairs) | civil_register | identity | national_id last_name | first_name date_of_birth',
+  'zaf_home_affairs_real_time | Real-time Home Affairs check, with deceased status | civil_register | identity | national_id last_name | first_name date_of_birth',
+];
