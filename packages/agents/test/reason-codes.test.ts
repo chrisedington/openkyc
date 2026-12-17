@@ -391,7 +391,7 @@ describe('registry reason codes', () => {
   it('reviews a registry record with no verified company name', async () => {
     const unnamed = { ...record('active'), legalName: '' };
     const output = await runCaseInvestigation(companyCase(), adapters({ registries: [registry(unnamed)] }));
-    expect(codesOf(output.checks, 'company_registry')).toEqual(['COMPANY_NAME_MISMATCH']);
+    expect(codesOf(output.checks, 'company_registry')).toEqual(['COMPANY_NAME_NOT_RETURNED']);
     expect(output.checks.find((check) => check.kind === 'company_registry')?.status).toBe('review');
   });
 

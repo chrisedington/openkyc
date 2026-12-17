@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { safeFetch, type RegistryAdapter } from '@openkyc/adapters';
 import {
   JUDGMENT_LINES,
+  normalizeEntityName,
   type CheckReasonCode,
   type CheckResult,
   type OwnershipNode,
@@ -145,6 +146,34 @@ export async function runRegistryAndOwnershipSpecialist(
       sourceUrl: rootRecord.sourceUrl,
     },
   });
+
+  const submittedName = normalizeEntityName(business.legalName);
+  const registryName = normalizeEntityName(rootRecord.legalName);
+  if (!submittedName || !registryName || submittedName !== registryName) {
+    const nameMissing = !registryName;
+    checks.push({
+      id: `chk_reg_${randomUUID().slice(0, 8)}`,
+      kind: 'company_registry',
+      label: 'Registry match',
+      status: 'review',
+      detail: nameMissing
+        ? 'The registry record did not provide a company name'
+        : 'The registry record names a different company from the application',
+      evidenceIds: [rootEv.id],
+      riskPoints: 18,
+      warnings: ['Verify the company name against its registry record.'],
+      reasonCodes: [nameMissing ? 'COMPANY_NAME_NOT_RETURNED' : 'COMPANY_NAME_MISMATCH'],
+      data: { record: rootRecord },
+    });
+    claims.push({
+      text: nameMissing
+        ? `The registry record did not provide a company name for ${business.legalName}; verify the company identity.`
+        : `The registry record names ${rootRecord.legalName}; the application names ${business.legalName}. The names differ, so verify the company identity.`,
+      evidenceIds: [rootEv.id],
+      tone: 'warning',
+    });
+    return { checks, claims, ownershipNodes, screeningTargets };
+  }
 
   const isActive = rootRecord.status.toLowerCase() === 'active';
   checks.push({
