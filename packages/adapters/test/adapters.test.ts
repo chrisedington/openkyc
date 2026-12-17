@@ -178,6 +178,7 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
         body: JSON.stringify({
           responses: {
             q1: {
+              status: 200,
               results: [
                 {
                   id: 'os-1',
@@ -203,7 +204,7 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     const sent: string[] = [];
     const capture = (async (_input: string | URL | Request, init?: RequestInit) => {
       sent.push(typeof init?.body === 'string' ? init.body : '');
-      return new Response(JSON.stringify({ responses: { q1: { results: [] } } }), {
+      return new Response(JSON.stringify({ responses: { q1: { status: 200, results: [] } } }), {
         headers: { 'Content-Type': 'application/json' },
       });
     }) as typeof fetch;
@@ -219,6 +220,30 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     await expect(
       new OpenSanctionsAdapter({ fetchImpl: down }).screen({ name: 'Daniel Reyes', entityType: 'person' }),
     ).rejects.toThrow(/503/);
+  });
+
+  it('does not clear a name when a matching response is incomplete or its query failed', async () => {
+    const query = { name: 'Invented Person', entityType: 'person' as const };
+    for (const body of [
+      {},
+      { responses: { q1: {} } },
+      { responses: { q1: { status: 503, results: [] } } },
+      { responses: { q1: { status: 200, results: [{ id: 'os-1', caption: 'Invented Person' }] } } },
+    ]) {
+      const fetchImpl = mockFetch({
+        'https://api.opensanctions.org/match/default': { body: JSON.stringify(body) },
+      });
+      await expect(new OpenSanctionsAdapter({ fetchImpl }).screen(query)).rejects.toThrow(
+        /OpenSanctions screening failed/,
+      );
+    }
+
+    const fetchImpl = mockFetch({
+      'https://api.opensanctions.org/match/default': {
+        body: JSON.stringify({ responses: { q1: { status: 200, results: [] } } }),
+      },
+    });
+    await expect(new OpenSanctionsAdapter({ fetchImpl }).screen(query)).resolves.toEqual([]);
   });
 
   it('screens nothing with OpenSanctions’ hosted service until it has a key, as the service refuses every request without one', async () => {

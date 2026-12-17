@@ -178,6 +178,7 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
     const parsed = JSON.parse(res.text) as {
       responses?: {
         q1?: {
+          status?: number;
           results?: Array<{
             id: string;
             caption: string;
@@ -189,7 +190,26 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
       };
     };
 
-    const results = parsed.responses?.q1?.results ?? [];
+    const response = parsed?.responses?.q1;
+    if (
+      response?.status !== 200 ||
+      !Array.isArray(response.results) ||
+      response.results.some(
+        (result) =>
+          !result ||
+          typeof result.id !== 'string' ||
+          !result.id ||
+          typeof result.caption !== 'string' ||
+          !result.caption ||
+          typeof result.score !== 'number' ||
+          !Number.isFinite(result.score) ||
+          result.score < 0 ||
+          result.score > 1,
+      )
+    ) {
+      throw new Error('OpenSanctions screening failed: incomplete matching response');
+    }
+    const results = response.results;
     const minScore = query.minScore ?? 0.7;
 
     return results
