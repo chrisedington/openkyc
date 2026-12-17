@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import type { PolicyConfig, QuestionnaireTemplate, WorkflowDefinition } from '@openkyc/core';
 import { applyCaseTransition, cases, policies, withTenant } from '@openkyc/db';
 import { agreeToNotice } from './applicant-test-helpers.ts';
-import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
+import { TEST_MEMBER_PASSWORD, createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // Publishing a flow, a policy or a questionnaire makes a new version of it. Cases opened afterwards
 // use the newest version; a case keeps the versions it was opened with.
@@ -145,6 +145,32 @@ afterAll(async () => {
 });
 
 describe('publishing', () => {
+  it('requires recent confirmation before publishing any configuration', async () => {
+    const fresh = await newWorkspace('Unconfirmed publisher');
+    for (const kind of ['workflows', 'policies', 'questionnaires'] as const) {
+      const current = (await listed<unknown>(fresh, kind))[0];
+      const body = current?.definition ?? current?.config;
+      const blocked = await post(fresh, `/api/v1/${kind}`, body);
+      expect([kind, blocked.status, ((await blocked.json()) as { error: string }).error]).toEqual([
+        kind,
+        403,
+        'step_up_required',
+      ]);
+      expect((await listed<unknown>(fresh, kind))[0]?.version).toBe(current?.version);
+    }
+
+    const confirmed = await post(fresh, '/api/security/confirm', {
+      method: 'password',
+      password: TEST_MEMBER_PASSWORD,
+    });
+    expect(confirmed.status).toBe(200);
+    for (const kind of ['workflows', 'policies', 'questionnaires'] as const) {
+      const current = (await listed<unknown>(fresh, kind))[0];
+      const body = current?.definition ?? current?.config;
+      expect((await post(fresh, `/api/v1/${kind}`, body)).status).toBe(201);
+    }
+  });
+
   it('a policy reaches the cases opened after it, and open cases keep theirs', async () => {
     const before = await openCase(ws);
     const policy = await forPeople<PolicyConfig>(ws, 'policies');
