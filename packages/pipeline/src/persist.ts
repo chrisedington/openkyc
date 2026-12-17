@@ -57,6 +57,7 @@ const hitKey = (m: Hit) => {
         .trim()
         .toLowerCase(),
     )
+    .concat(String(m.details?.['sourceEntryId'] ?? ''))
     .join('\u0000');
 };
 

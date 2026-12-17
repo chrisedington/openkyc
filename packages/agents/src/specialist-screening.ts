@@ -135,7 +135,7 @@ export async function runScreeningAndMediaSpecialist(
           status: 'pending',
           evidenceId: screenEv.id,
           sourceUrl: cand.sourceUrl,
-          details: { programs: cand.programs, ...judgmentDetails(judged) },
+          details: { sourceEntryId: cand.id, programs: cand.programs, ...judgmentDetails(judged) },
         });
       }
     }
