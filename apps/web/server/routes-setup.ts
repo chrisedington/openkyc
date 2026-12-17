@@ -384,19 +384,30 @@ export function registerSetupAndSecurityRoutes(
 
   app.delete('/api/security/methods/:id', guard({ sessionOnly: true }), async (c) => {
     const authCtx = sessionAuth(c);
-    if (!authCtx.userId) return c.json({ error: 'unauthorized' }, 401);
-    const allAccounts = await runtime.db.select().from(accounts).where(eq(accounts.userId, authCtx.userId));
-    const allPasskeys = await runtime.db.select().from(passkeys).where(eq(passkeys.userId, authCtx.userId));
-    if (allAccounts.length + allPasskeys.length <= 1) {
-      return c.json(
-        { error: 'last_sign_in_method', message: 'Cannot remove your last remaining sign-in method.' },
-        400,
-      );
-    }
+    const userId = authCtx.userId;
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
     const id = c.req.param('id');
-    await runtime.db.delete(passkeys).where(and(eq(passkeys.id, id), eq(passkeys.userId, authCtx.userId)));
-    await runtime.db.delete(accounts).where(and(eq(accounts.id, id), eq(accounts.userId, authCtx.userId)));
-    return c.json({ ok: true });
+    return runtime.db.transaction(async (tx) => {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+      const allAccounts = await tx.select().from(accounts).where(eq(accounts.userId, userId));
+      const allPasskeys = await tx.select().from(passkeys).where(eq(passkeys.userId, userId));
+      const usableAccounts = allAccounts.filter(
+        (account) =>
+          (account.providerId === 'credential' &&
+            Boolean(account.password) &&
+            !config.disablePasswordLogin) ||
+          (account.providerId === 'google' && Boolean(config.googleClientId && config.googleClientSecret)),
+      );
+      if (usableAccounts.length + allPasskeys.length <= 1) {
+        return c.json(
+          { error: 'last_sign_in_method', message: 'Cannot remove your last remaining sign-in method.' },
+          400,
+        );
+      }
+      await tx.delete(passkeys).where(and(eq(passkeys.id, id), eq(passkeys.userId, userId)));
+      await tx.delete(accounts).where(and(eq(accounts.id, id), eq(accounts.userId, userId)));
+      return c.json({ ok: true });
+    });
   });
 
   app.get('/api/v1/api-keys', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {

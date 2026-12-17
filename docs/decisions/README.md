@@ -74,3 +74,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0046](0046-hosted-flow-asks-home-address.md) | The hosted flow asks for the home address the business did not send | Accepted |
 | [0047](0047-registry-identity-matches-applicant.md) | Registry identity must match the applicant | Accepted |
 | [0048](0048-passkey-deletion-uses-local-guard.md) | Passkey deletion uses the local guard | Accepted |
+| [0049](0049-last-usable-sign-in-method.md) | Keep the last usable sign-in method | Accepted |
