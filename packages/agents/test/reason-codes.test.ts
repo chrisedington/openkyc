@@ -376,6 +376,16 @@ describe('registry reason codes', () => {
     ]);
   });
 
+  it('reviews an active registry record for a different named company', async () => {
+    const unrelated = { ...record('active'), legalName: 'Unrelated Specimen Ventures Ltd' };
+    const output = await runCaseInvestigation(companyCase(), adapters({ registries: [registry(unrelated)] }));
+    const match = output.checks.find((check) => check.kind === 'company_registry');
+    expect(match?.status).toBe('review');
+    expect(match?.reasonCodes).toContain('COMPANY_NAME_MISMATCH');
+    expect(match?.detail).toContain('different');
+    expectEveryNonPassCoded(output.checks);
+  });
+
   it('holds an otherwise identified UBO when a controlling corporate owner cannot be resolved', async () => {
     const root: RegistryCompanyRecord = {
       ...record('active'),
