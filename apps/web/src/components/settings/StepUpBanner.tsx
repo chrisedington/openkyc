@@ -68,8 +68,8 @@ export function StepUpBanner({
                 : 'Confirm identity for sensitive changes'}
             </p>
             <p className="text-[12px] text-ink-500">
-              Needed to change how the workspace presents itself, create API keys and webhooks, and manage the
-              team.
+              Needed to publish verification rules and flows, change workspace settings, and manage keys,
+              webhooks and the team.
               {!active && !hasPassword && ' Your sign-in from the last five minutes confirms it is you.'}
             </p>
           </div>

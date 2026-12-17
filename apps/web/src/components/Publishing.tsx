@@ -12,7 +12,7 @@ export const withPublished = <T extends { slug: string }>(rows: T[], row: T): T[
  * Publishing a flow, questionnaire or policy makes a version every case opened afterwards uses.
  * Says what happened either way, and hands back the published row so the editor stays on it.
  */
-export function usePublish() {
+export function usePublish(onStepUpNeeded: () => void) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -29,6 +29,7 @@ export function usePublish() {
       });
       return row;
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'step_up_required') onStepUpNeeded();
       const why = e instanceof ApiError ? e.message : 'Check your connection and try again.';
       setNotice({ ok: false, text: `Not published. ${why}` });
       return null;

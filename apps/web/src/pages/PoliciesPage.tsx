@@ -1,8 +1,9 @@
 import { ArrowRight, Braces, RotateCcw, ScrollText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 import { isAdminRole, PolicyConfigSchema, type PolicyConfig } from '@openkyc/core/browser';
-import type { MePayload } from '../components/AppShell.tsx';
+import { hasPassword, type MePayload } from '../components/AppShell.tsx';
 import { PublishButton, PublishNotice, usePublish, withPublished } from '../components/Publishing.tsx';
 import { LeaveGuard } from '../components/LeaveGuard.tsx';
 import { StatusChip } from '../components/StatusChip.tsx';
@@ -13,6 +14,7 @@ import { apiFetch } from '../lib/api.ts';
 import { useDrafts } from '../lib/use-drafts.ts';
 import { useSavedList } from '../lib/use-saved-list.ts';
 import { SavedListState } from '../components/SavedListState.tsx';
+import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
 
 interface PolicyRow {
   id: string;
@@ -30,7 +32,12 @@ export function PoliciesPage({ me }: { me: MePayload }) {
   const { list, setList, load, reload } = useSavedList('/api/v1/policies', pickPolicies);
   // Fields hold their text as typed; a new key remounts them after a discard or a publish.
   const [resets, setResets] = useState(0);
-  const { busy, notice, publish } = usePublish();
+  const [stepUpOk, setStepUpOk] = useState(me.security.stepUpActive);
+  const needStepUp = () => {
+    flushSync(() => setStepUpOk(false));
+    focusStepUp();
+  };
+  const { busy, notice, publish } = usePublish(needStepUp);
   const canEdit = isAdminRole(me.user.role);
 
   // How many models can judge, for the rule that asks for two or more, as the investigation counts
@@ -97,6 +104,16 @@ export function PoliciesPage({ me }: { me: MePayload }) {
         agree, how long it may wait and what it keeps. Publishing makes a new version for new cases; open
         cases keep the one they started with.
       </p>
+
+      {canEdit && (
+        <div className="mt-5">
+          <StepUpBanner
+            active={stepUpOk}
+            hasPassword={hasPassword(me)}
+            onConfirmed={() => setStepUpOk(true)}
+          />
+        </div>
+      )}
 
       <div className="mt-6">
         <SavedListState load={load} what="Policies" testId="policies" onRetry={() => void reload()} />
