@@ -332,6 +332,16 @@ export function createAuth(db: OpenKycDb, config: ServerConfig) {
         rpName: 'OpenKYC',
         origin: parsedOrigin.origin,
         authenticatorSelection: { userVerification: 'required' },
+        authentication: {
+          async afterVerification({ verification }) {
+            const { credentialID, userVerified } = verification.authenticationInfo;
+            if (!userVerified) return;
+            await db
+              .update(schema.passkeys)
+              .set({ verifiedSignIn: true })
+              .where(eq(schema.passkeys.credentialID, credentialID));
+          },
+        },
       }),
       organization({
         allowUserToCreateOrganization: config.deploymentMode === 'cloud',

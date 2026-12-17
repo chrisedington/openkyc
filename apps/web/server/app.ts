@@ -79,6 +79,10 @@ export async function createServer(options?: {
   // last sign-in method. Keep deletion behind OpenKYC's own method guard.
   app.all('/api/auth/passkey/delete-passkey', (c) => c.json({ error: 'not_found' }, 404));
 
+  // The library counts stored accounts, including disabled ones, when unlinking. Use the local
+  // route for every sign-in method so its usable-method check cannot be bypassed.
+  app.all('/api/auth/unlink-account', (c) => c.json({ error: 'not_found' }, 404));
+
   // The email-code plugin also resets passwords and changes addresses by emailed code. The console
   // uses neither: someone who forgot a password signs in with a code and sets a new one. Closed,
   // the only route that emails a code is the one whose limits auth.ts enforces.
