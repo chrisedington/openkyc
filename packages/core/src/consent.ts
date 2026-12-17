@@ -37,10 +37,15 @@ export function consentNotice(input: {
   steps: readonly WorkflowStepKind[];
   retentionDays: number;
   privacyPolicyUrl?: string | null;
+  /** The flow asks the person for their home address, because the business did not send it. */
+  asksAddress?: boolean;
 }): ConsentNotice {
   const { business, steps } = input;
   const face = steps.includes('liveness_selfie');
-  const collects = [...new Set(steps.map((kind) => COLLECTS[kind]).filter((line) => line !== undefined))];
+  const collects = [
+    ...(input.asksAddress ? ['Your home address'] : []),
+    ...new Set(steps.map((kind) => COLLECTS[kind]).filter((line) => line !== undefined)),
+  ];
   const company = input.subjectType === 'business';
   return {
     version: CONSENT_NOTICE_VERSION,

@@ -10,7 +10,12 @@ import {
   type DbRuntime,
   type TenantTx,
 } from '@openkyc/db';
-import { resolveApplicantCase, type ApplicantCase } from './applicant-case.ts';
+import {
+  applicantProfile,
+  asksForAddress,
+  resolveApplicantCase,
+  type ApplicantCase,
+} from './applicant-case.ts';
 import type { ServerConfig } from './config.ts';
 import { createRateLimiter, type AppVariables } from './middleware.ts';
 
@@ -26,6 +31,7 @@ const UNNAMED: NoticeBusiness = { name: 'OpenKYC', privacyPolicyUrl: null };
 export function noticeOf(
   found: ApplicantCase,
   business: NoticeBusiness | undefined,
+  asksAddress: boolean,
 ): { notice: ConsentNotice; sha256: string } {
   const { name, privacyPolicyUrl } = business ?? UNNAMED;
   const notice = consentNotice({
@@ -34,17 +40,18 @@ export function noticeOf(
     subjectType: found.subjectType,
     steps: found.workflowSnapshot.steps.filter((s) => s.enabled).map((s) => s.kind),
     retentionDays: found.policySnapshot.retention.documentImagesDays,
+    asksAddress,
   });
   return { notice, sha256: consentNoticeSha256(notice) };
 }
 
-async function noticeFor(tx: TenantTx, found: ApplicantCase) {
+async function noticeFor(runtime: DbRuntime, tx: TenantTx, found: ApplicantCase) {
   const [org] = await tx
     .select({ name: organizations.name, privacyPolicyUrl: organizations.privacyPolicyUrl })
     .from(organizations)
     .where(eq(organizations.id, found.tenantId))
     .limit(1);
-  return noticeOf(found, org);
+  return noticeOf(found, org, asksForAddress(found, await applicantProfile(runtime, tx, found)));
 }
 
 const ConsentBody = z.object({ noticeSha256: z.string().regex(/^[0-9a-f]{64}$/) });
@@ -78,7 +85,7 @@ export function registerApplicantConsentRoutes(
       return c.json({ error: 'validation_error', message: 'Send the notice you agreed to.' }, 400);
 
     const outcome = await withTenant(runtime.db, found.tenantId, async (tx) => {
-      const { notice, sha256 } = await noticeFor(tx, found);
+      const { notice, sha256 } = await noticeFor(runtime, tx, found);
       if (sha256 !== body.data.noticeSha256) return { changed: true } as const;
       const [agreed] = await tx
         .update(cases)

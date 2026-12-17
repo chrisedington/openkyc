@@ -2,19 +2,20 @@ import { describe, expect, it } from 'vitest';
 import {
   BusinessProfileSchema,
   countriesIn,
+  COUNTRY_CODES,
   countryCode,
   crossCheckMrzAgainstProfile,
   DEFAULT_KYC_POLICY,
-  ICAO_SPECIMEN_MRZ_TD3,
-  PersonProfileSchema,
-  scoreWatchlistCandidate,
-  validateMrz,
   evaluatePolicy,
   evaluateWorkflowBranches,
+  ICAO_SPECIMEN_MRZ_TD3,
+  PersonProfileSchema,
   PolicyConfigSchema,
+  scoreWatchlistCandidate,
   STARTER_KYC_WORKFLOW,
-  WorkflowDefinitionSchema,
   type WorkflowDefinition,
+  validateMrz,
+  WorkflowDefinitionSchema,
 } from '../src/index.ts';
 
 const noChecks = { checks: [], matches: [] } as const;
@@ -158,5 +159,14 @@ describe('countries compared elsewhere', () => {
     expect(
       BusinessProfileSchema.safeParse({ legalName: 'Invented Ltd', jurisdiction: 'Atlantis' }).success,
     ).toBe(false);
+  });
+});
+
+describe('the countries a person can pick', () => {
+  it('lists every country once, Kosovo included, and no specimen or stateless code', () => {
+    expect(new Set(COUNTRY_CODES).size).toBe(COUNTRY_CODES.length);
+    expect(COUNTRY_CODES).toContain('XK');
+    expect(COUNTRY_CODES).toContain('ZA');
+    for (const code of ['UTO', 'XXA', 'EUE']) expect(COUNTRY_CODES).not.toContain(code);
   });
 });

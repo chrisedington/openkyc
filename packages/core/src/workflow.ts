@@ -71,6 +71,15 @@ export const WorkflowDefinitionSchema = z.object({
 });
 export type WorkflowDefinition = z.infer<typeof WorkflowDefinitionSchema>;
 
+/**
+ * Steps that compare the person's home address, so a person's flow asks for it when the business
+ * did not send one.
+ */
+export const STEPS_NEEDING_ADDRESS: ReadonlySet<WorkflowStepKind> = new Set([
+  'proof_of_address',
+  'identity_records',
+]);
+
 const STEP_TO_CHECKS: Record<WorkflowStepKind, readonly CheckKind[]> = {
   id_document: ['id_document'],
   liveness_selfie: ['liveness_face'],

@@ -1,6 +1,7 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { expectAccessible, expectAccessibleScreen } from './accessibility.ts';
 import { agreeToNotice, fixture, maybeShot } from './helpers.ts';
+import { fillHomeAddress } from './address.ts';
 import { announcer, sendPhotoWith } from './announcements.ts';
 import { contextWithCamera } from './camera.ts';
 
@@ -34,6 +35,7 @@ export async function applicantProblemsSayWhatToDo(page: Page, browser: Browser)
 
   await applicant.goto(applicantUrl);
   await agreeToNotice(applicant);
+  await fillHomeAddress(applicant);
   await expectAccessibleScreen(applicant, 'step-id-document', 'ID document');
 
   // A file that is not a photo is refused with a reason, and the person can choose another.

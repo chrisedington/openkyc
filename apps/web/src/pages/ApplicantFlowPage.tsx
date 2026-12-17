@@ -8,6 +8,16 @@ import type {
   QuestionnaireTemplate,
   WorkflowStep,
 } from '@openkyc/core/browser';
+import {
+  ADDRESS_COPY,
+  ADDRESS_STEP,
+  AddressStep,
+  addressComplete,
+  EMPTY_ADDRESS,
+  savedAddress,
+  suggestedCountry,
+  type HomeAddress,
+} from '../components/applicant/AddressStep.tsx';
 import { ApplicantShell, ScreenHeading, type Brand } from '../components/applicant/ApplicantShell.tsx';
 import { CompleteScreen } from '../components/applicant/CompleteScreen.tsx';
 import { ConsentScreen } from '../components/applicant/ConsentScreen.tsx';
@@ -37,6 +47,8 @@ interface ApplicantPayload {
   workflow: { name: string; steps: WorkflowStep[] };
   questionnaire: QuestionnaireTemplate;
   profile: Record<string, unknown>;
+  /** The flow compares a home address the business did not send, so it asks the person. */
+  asksAddress: boolean;
   progress: ApplicantProgress;
   missingSteps: string[];
   questionnaireAnswers: QuestionnaireAnswers;
@@ -47,17 +59,26 @@ const activeStepsOf = (flow: ApplicantPayload) =>
     ? flow.workflow.steps.filter((s) => flow.requestedSteps.includes(s.kind))
     : flow.workflow.steps;
 
+type ApplicantStep = WorkflowStep | typeof ADDRESS_STEP;
+
+/** The flow's steps, with the address first when it asks for one: it stays once shown, so the steps do not shift. */
+const stepsOf = (flow: ApplicantPayload, withAddress: boolean): ApplicantStep[] =>
+  withAddress ? [ADDRESS_STEP, ...activeStepsOf(flow)] : activeStepsOf(flow);
+
+const isDone = (step: ApplicantStep, flow: ApplicantPayload) =>
+  step.kind === 'home_address' ? !flow.asksAddress : stepDone(step.kind, flow.progress);
+
 /**
  * Where to pick the flow up: the first step not done once anything has been sent, so a second
  * device, or a reload after the phone's camera app, does not start over. A fresh flow starts at
  * the beginning, since steps with nothing to send cannot say whether they were seen.
  */
-function resumeAt(flow: ApplicantPayload): number {
-  const steps = activeStepsOf(flow);
+function resumeAt(flow: ApplicantPayload, withAddress: boolean): number {
+  const steps = stepsOf(flow, withAddress);
   const { uploads, liveness, questionnaire } = flow.progress;
   const started = Object.values(uploads).some((n) => n > 0) || liveness.state !== null || questionnaire;
   if (!started) return 0;
-  const next = steps.findIndex((s) => !stepDone(s.kind, flow.progress));
+  const next = steps.findIndex((s) => !isDone(s, flow));
   return next >= 0 ? next : Math.max(steps.length - 1, 0);
 }
 
@@ -85,6 +106,8 @@ export function ApplicantFlowPage() {
   const [companyActivity, setCompanyActivity] = useState('');
   const [registryMatch, setRegistryMatch] = useState<RegistrySuggestion | null>(null);
   const [answers, setAnswers] = useState<QuestionnaireAnswers>({});
+  const [addressStep, setAddressStep] = useState(false);
+  const [address, setAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
   const [submittedState, setSubmittedState] = useState<CaseState | null>(null);
   const [justSubmitted, setJustSubmitted] = useState(false);
 
@@ -105,7 +128,9 @@ export function ApplicantFlowPage() {
     apiFetch<ApplicantPayload>(`/api/applicant/${token}`)
       .then((res) => {
         setFlow(res);
-        setStepIdx(resumeAt(res));
+        setAddressStep(res.asksAddress);
+        if (res.asksAddress) setAddress({ ...EMPTY_ADDRESS, country: suggestedCountry(res.profile) });
+        setStepIdx(resumeAt(res, res.asksAddress));
         setAnswers(res.questionnaireAnswers ?? {});
         if (res.subjectType === 'business') {
           setCompanyName(text(res.profile['legalName']));
@@ -149,13 +174,17 @@ export function ApplicantFlowPage() {
     );
   }
 
-  const activeSteps = activeStepsOf(flow);
+  const activeSteps = stepsOf(flow, addressStep);
   const currentStep = activeSteps[stepIdx];
   const isLast = stepIdx === activeSteps.length - 1;
   const { uploads, liveness } = flow.progress;
   // The questionnaire is saved when the person moves on, so its own step never waits on it.
   const complete =
-    !currentStep || currentStep.kind === 'questionnaire' ? true : stepDone(currentStep.kind, flow.progress);
+    !currentStep || currentStep.kind === 'questionnaire'
+      ? true
+      : currentStep.kind === 'home_address'
+        ? addressComplete(address)
+        : stepDone(currentStep.kind, flow.progress);
   const canContinue = complete || !currentStep?.required;
 
   const lookupRegistry = async () => {
@@ -203,6 +232,20 @@ export function ApplicantFlowPage() {
           ),
         });
       }
+      // Once saved, the address is kept as given: going back shows it, and moving on sends nothing.
+      if (currentStep.kind === 'home_address' && flow.asksAddress) {
+        const saved = await apiFetch<{ ignored: string[] }>(`/api/applicant/${token}/profile`, {
+          method: 'POST',
+          body: JSON.stringify({ address: withoutBlanks({ ...address }) }),
+        });
+        const latest = await refresh();
+        const stored = latest ? savedAddress(latest.profile) : null;
+        if (stored) setAddress(stored);
+        if (saved.ignored.includes('address')) {
+          setError('Your address was already saved, so it was kept as it was.');
+          return;
+        }
+      }
       if (currentStep.kind === 'questionnaire') {
         await apiFetch(`/api/applicant/${token}/questionnaire`, {
           method: 'POST',
@@ -238,10 +281,17 @@ export function ApplicantFlowPage() {
   };
 
   const onUploaded = () => void refresh();
-  const copy = currentStep ? STEP_COPY[currentStep.kind] : undefined;
+  const copy =
+    currentStep?.kind === 'home_address'
+      ? ADDRESS_COPY
+      : currentStep
+        ? STEP_COPY[currentStep.kind]
+        : undefined;
 
   // On a computer, a flow with photos to take starts by offering the person's phone.
-  const cameraLeft = activeSteps.some((s) => CAMERA_STEPS.has(s.kind) && !stepDone(s.kind, flow.progress));
+  const cameraLeft = activeStepsOf(flow).some(
+    (s) => CAMERA_STEPS.has(s.kind) && !stepDone(s.kind, flow.progress),
+  );
   // Nothing is taken until the person has read what will be and agreed.
   const needsConsent = !submittedState && !flow.consent.given;
   const onPhone =
@@ -251,7 +301,7 @@ export function ApplicantFlowPage() {
   const continueHere = () => {
     setDevice('here');
     void refresh().then((latest) => {
-      if (latest) setStepIdx(resumeAt(latest));
+      if (latest) setStepIdx(resumeAt(latest, addressStep));
     });
   };
 
@@ -291,7 +341,7 @@ export function ApplicantFlowPage() {
       ) : onPhone ? (
         <PhoneHandoff
           token={token}
-          steps={activeSteps}
+          steps={activeStepsOf(flow)}
           progress={flow.progress}
           onFinished={finishedOnPhone}
           onContinueHere={continueHere}
@@ -320,17 +370,28 @@ export function ApplicantFlowPage() {
               <p className="body-pretty w-full text-[13.5px] leading-relaxed text-ink-500">{copy.lead}</p>
             )}
           </div>
-          {isComputer && !handedOff && CAMERA_STEPS.has(currentStep.kind) && (
-            <button
-              type="button"
-              onClick={() => setDevice('phone')}
-              data-testid="handoff-switch"
-              className="-mt-2 mb-4 inline-flex items-center gap-1.5 self-start text-[12.5px] font-medium text-ink-500 underline-offset-2 hover:text-ink-900 hover:underline"
-            >
-              <Smartphone size={13} /> Use your phone’s camera instead
-            </button>
-          )}
+          {isComputer &&
+            !handedOff &&
+            currentStep.kind !== 'home_address' &&
+            CAMERA_STEPS.has(currentStep.kind) && (
+              <button
+                type="button"
+                onClick={() => setDevice('phone')}
+                data-testid="handoff-switch"
+                className="-mt-2 mb-4 inline-flex items-center gap-1.5 self-start text-[12.5px] font-medium text-ink-500 underline-offset-2 hover:text-ink-900 hover:underline"
+              >
+                <Smartphone size={13} /> Use your phone’s camera instead
+              </button>
+            )}
 
+          {currentStep.kind === 'home_address' && (
+            <AddressStep
+              value={address}
+              onChange={setAddress}
+              saved={!flow.asksAddress}
+              business={flow.brand.name}
+            />
+          )}
           {currentStep.kind === 'id_document' && (
             <IdDocumentStep token={token} uploads={uploads} onUploaded={onUploaded} />
           )}

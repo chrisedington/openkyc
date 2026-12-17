@@ -1,10 +1,40 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
-import { hashSecret } from '@openkyc/core';
-import { cases, evidence, getOrCreateTenantDek, type DbRuntime, type TenantTx } from '@openkyc/db';
+import { hashSecret, STEPS_NEEDING_ADDRESS } from '@openkyc/core';
+import { cases, evidence, getOrCreateTenantDek, subjects, type DbRuntime, type TenantTx } from '@openkyc/db';
 import type { ServerConfig } from './config.ts';
 
 export type ApplicantCase = typeof cases.$inferSelect;
+
+/**
+ * Whether the flow asks the person for their home address: one of its steps compares it, and the
+ * business sent none. A business's own address is never asked for this way.
+ */
+export function asksForAddress(found: ApplicantCase, profile: Record<string, unknown>): boolean {
+  const address = profile['address'];
+  const given = typeof address === 'object' && address !== null && 'line1' in address;
+  return (
+    found.subjectType === 'person' &&
+    !given &&
+    found.workflowSnapshot.steps.some((s) => s.enabled && STEPS_NEEDING_ADDRESS.has(s.kind))
+  );
+}
+
+/** The case's subject as the business and the applicant gave it, read in the case's own tenant. */
+export async function applicantProfile(
+  runtime: DbRuntime,
+  tx: TenantTx,
+  found: ApplicantCase,
+): Promise<Record<string, unknown>> {
+  const [sub] = await tx
+    .select({ encryptedProfile: subjects.encryptedProfile })
+    .from(subjects)
+    .where(and(eq(subjects.id, found.subjectId), eq(subjects.tenantId, found.tenantId)))
+    .limit(1);
+  if (!sub) return {};
+  const dek = await getOrCreateTenantDek(tx, runtime.crypto, found.tenantId);
+  return runtime.crypto.decryptJson<Record<string, unknown>>(dek, found.tenantId, sub.encryptedProfile);
+}
 
 /**
  * How many times an applicant may send one document. Every retake is stored, so this bounds what a
