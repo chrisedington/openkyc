@@ -61,6 +61,7 @@ export function registerVersionRoutes(
   auth: OpenKycAuth,
 ): void {
   const guard = createGuard(runtime, auth);
+  const publishGuard = guard({ sessionOnly: true, roles: ADMIN_ROLES, stepUp: true });
 
   app.get('/api/v1/workflows', guard({ scope: 'workflows:manage' }), async (c) => {
     const { tenantId } = c.get('auth');
@@ -68,8 +69,8 @@ export function registerVersionRoutes(
     return c.json({ workflows: rows });
   });
 
-  // Each publish changes what every new case is held to, so only an admin, signed in, publishes.
-  app.post('/api/v1/workflows', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+  // Each publish changes what every new case is held to, so admins confirm before publishing.
+  app.post('/api/v1/workflows', publishGuard, async (c) => {
     const authCtx = sessionAuth(c);
     const { tenantId } = authCtx;
     const parsed = WorkflowDefinitionSchema.safeParse(await c.req.json().catch(() => null));
@@ -116,7 +117,7 @@ export function registerVersionRoutes(
     return c.json({ questionnaires: rows });
   });
 
-  app.post('/api/v1/questionnaires', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+  app.post('/api/v1/questionnaires', publishGuard, async (c) => {
     const authCtx = sessionAuth(c);
     const { tenantId } = authCtx;
     const parsed = QuestionnaireTemplateSchema.safeParse(await c.req.json().catch(() => null));
@@ -159,7 +160,7 @@ export function registerVersionRoutes(
     return c.json({ policies: rows });
   });
 
-  app.post('/api/v1/policies', guard({ sessionOnly: true, roles: ADMIN_ROLES }), async (c) => {
+  app.post('/api/v1/policies', publishGuard, async (c) => {
     const authCtx = sessionAuth(c);
     const { tenantId } = authCtx;
     const parsed = PolicyConfigSchema.safeParse(await c.req.json().catch(() => null));

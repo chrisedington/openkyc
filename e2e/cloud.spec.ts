@@ -308,3 +308,43 @@ test.describe.serial('Cloud sign-up', () => {
     await turnOnTwoFactor(page, browser, operator);
   });
 });
+
+test('a passwordless owner can sign in again and publish the open draft', async ({ page }) => {
+  const email = 'editor@example.com';
+  await page.goto('/login?new=1&next=%2Fnew-workspace');
+  await proveAddress(page, email);
+  await nameWorkspace(page, 'Specimen Studio', 'Alex Example');
+  await page.goto('/flows');
+  await page.getByTestId('select-workflow-kyc-standard').click();
+  const name = page.getByTestId('workflow-name-input');
+  await name.fill('Studio identity check');
+  await page.getByTestId('publish-workflow-button').click();
+  await expect(page.getByTestId('step-up-confirm-button')).toBeFocused();
+
+  await page.route(
+    '**/api/security/confirm',
+    (route) =>
+      route.fulfill({
+        status: 401,
+        json: { error: 'sign_in_again', message: 'Sign in again to confirm it is you.' },
+      }),
+    { times: 1 },
+  );
+  await page.getByTestId('step-up-confirm-button').click();
+  const again = page.getByTestId('step-up-sign-in-again');
+  await expect(again).toHaveAttribute('target', '_blank');
+  await maybeShot(page, 'cloud-publish-sign-in-again.png', { fullPage: false });
+  const opened = page.context().waitForEvent('page');
+  await again.click();
+  const login = await opened;
+  await proveAddress(login, email);
+  await expect(login).toHaveURL(/\/cases$/);
+  await login.close();
+
+  await expect(name).toHaveValue('Studio identity check');
+  await page.getByTestId('step-up-confirm-button').click();
+  await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
+  await page.getByTestId('publish-workflow-button').click();
+  await expect(page.getByTestId('workflow-saved-banner')).toContainText('Published kyc-standard v2');
+  await expect(name).toHaveValue('Studio identity check');
+});

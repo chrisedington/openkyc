@@ -2,6 +2,19 @@ import { expect, type Page } from '@playwright/test';
 import { maybeShot } from './helpers.ts';
 import { leavingFlowsAsksFirst } from './leave-guard.ts';
 
+/** Confirm in the editor after a refused publish, keeping its unsaved draft. */
+export async function confirmBeforePublishingFlow(page: Page): Promise<void> {
+  await page.getByTestId('publish-workflow-button').click();
+  await expect(page.getByTestId('workflow-saved-banner-error')).toContainText('Confirm it is you');
+  await expect(page.getByTestId('workflow-unpublished')).toBeVisible();
+  await expect(page.getByTestId('step-up-password-input')).toBeVisible();
+  await maybeShot(page, '11-flows-confirm-before-publish-desktop.png');
+  await page.getByTestId('step-up-password-input').fill('OpenKycPassphrase2026!');
+  await page.getByTestId('step-up-confirm-button').click();
+  await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
+  await page.getByTestId('publish-workflow-button').click();
+}
+
 /**
  * Edits that are not published stay with their flow or questionnaire while an admin looks at others,
  * the list marks them, and Discard drops them. Leaves both unchanged.

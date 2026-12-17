@@ -6,9 +6,24 @@ import { useLocation, useNavigate } from 'react-router';
  * whose emailed code does not arrive can still use the console. For someone with an authenticator
  * app it ends there, as the app is asked for: Better Auth clears the session cookie at that step.
  */
-export function SignInAgainButton({ testId, className }: { testId: string; className: string }) {
+export function SignInAgainButton({
+  testId,
+  className,
+  newTab,
+}: {
+  testId: string;
+  className: string;
+  newTab?: boolean;
+}) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  if (newTab) {
+    return (
+      <a href="/login" target="_blank" rel="noopener" data-testid={testId} className={className}>
+        Sign in again
+      </a>
+    );
+  }
   return (
     <button
       type="button"

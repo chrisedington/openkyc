@@ -20,7 +20,7 @@ Flows, policies and questionnaires are published as numbered versions of a slug:
 
 ## Consequences
 
-- Publishing is now a live control. A policy published in the console applies to every case opened afterwards; the console needs no step-up to publish one, which the maintainers may want to add.
+- Publishing is now a live control. A policy published in the console applies to every case opened afterwards; a signed-in admin must first confirm their identity as [0006](0006-authentication-and-tenancy.md) requires.
 - An API key can no longer publish a flow or a questionnaire. Nothing in the SDK or the guides did.
 - **Existing workspaces change on upgrade.** Versions published before this change never reached a case. After it, the newest version of each slug does, so whatever an admin published last, perhaps as an experiment that seemed to do nothing, applies to the next case. Admins should look over Flows, Questionnaires and Policies after upgrading.
 - A flow and its policy both say which checks a case needs, and the flow wins: its enabled steps become the case's required checks, as they did before this change (`compileWorkflowToPolicySnapshot`). A flow without document and selfie steps opens cases that need neither, whatever the policy lists. Making the policy a floor the flow cannot go below is a separate decision.
