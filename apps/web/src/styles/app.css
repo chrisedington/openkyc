@@ -256,7 +256,8 @@ body {
   }
 }
 
-/* A dialog rises into place; its backdrop fades in with it. */
+/* A dialog rises into place; its backdrop fades in with it. The backdrop only dims: a blur is drawn
+   again on every frame of the animation, which made a dialog take a second to settle in Safari's engine. */
 .dialog-in {
   animation: dialog-in 220ms var(--ease-out) both;
 }

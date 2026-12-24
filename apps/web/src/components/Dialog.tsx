@@ -54,7 +54,7 @@ export function Dialog({
       onClick={(event) => {
         if (pressedBackdrop.current && onBackdrop(event)) onClose();
       }}
-      className={`overflow-visible bg-transparent p-0 text-ink-700 backdrop:bg-ink-950/35 backdrop:backdrop-blur-[2px] ${className}`}
+      className={`overflow-visible bg-transparent p-0 text-ink-700 backdrop:bg-ink-950/45 ${className}`}
     >
       {children}
     </dialog>

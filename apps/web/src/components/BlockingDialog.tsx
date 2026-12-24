@@ -39,7 +39,7 @@ export function BlockingDialog({
       aria-labelledby={titleId}
       onCancel={(event) => event.preventDefault()}
       data-testid={testId}
-      className="fade-in m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-white p-6 text-ink-700 shadow-[var(--elev-md)] backdrop:bg-ink-950/35 backdrop:backdrop-blur-[2px]"
+      className="fade-in m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-white p-6 text-ink-700 shadow-[var(--elev-md)] backdrop:bg-ink-950/45"
     >
       <h2 id={titleId} className="text-[16px] font-semibold text-ink-950">
         {title}
