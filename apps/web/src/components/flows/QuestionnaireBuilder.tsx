@@ -1,26 +1,41 @@
-import { Eye, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ClipboardList, Eye, Pencil, Plus } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  evaluateQuestionnaire,
-  QUESTION_FIELD_TYPES,
-  STARTER_KYC_QUESTIONNAIRE,
+  questionnaireProblems,
+  QuestionnaireTemplateSchema,
   type QuestionField,
   type QuestionnaireAnswers,
+  type QuestionnaireProblem,
   type QuestionnaireTemplate,
+  type QuestionSection,
 } from '@openkyc/core/browser';
 import { apiFetch } from '../../lib/api.ts';
+import { plural } from '../../lib/text.ts';
+import { thenFocus } from '../../lib/then-focus.ts';
 import { useDrafts } from '../../lib/use-drafts.ts';
 import { useSavedList } from '../../lib/use-saved-list.ts';
-import { SavedListState } from '../SavedListState.tsx';
+import { useWindowFocus } from '../../lib/use-window-focus.ts';
 import {
-  ChangedMark,
+  DiscardedChanges,
+  PublishBlocked,
   PublishButton,
+  publishLabel,
   PublishNotice,
   UnpublishedChanges,
   usePublish,
   withPublished,
 } from '../Publishing.tsx';
+import { SavedItems } from '../SavedItems.tsx';
+import { SavedListState } from '../SavedListState.tsx';
+import { EmptyState } from '../States.tsx';
 import { StatusChip } from '../StatusChip.tsx';
+import { FieldProblem } from './fields.tsx';
+import { freshId } from './ids.ts';
+import { QuestionnairePreview } from './QuestionnairePreview.tsx';
+import { QuestionnaireRules } from './QuestionnaireRules.tsx';
+import { QuestionRow, withField } from './QuestionRow.tsx';
+import { useReportNames } from './use-report-names.ts';
+import { conditionGroupWords, SUBJECT_WORDS } from './words.ts';
 
 interface QuestionnaireRow {
   id: string;
@@ -32,6 +47,16 @@ interface QuestionnaireRow {
 }
 
 const pickQuestionnaires = (response: { questionnaires: QuestionnaireRow[] }) => response.questionnaires;
+const NO_VALUES: ReadonlySet<string> = new Set();
+
+/** What the schema says is wrong under one path, keyed from it: `label` for `sections.0.fields.2.label`. */
+function under(issues: ReadonlyMap<string, string>, prefix: string): Map<string, string> {
+  return new Map(
+    [...issues].flatMap(([path, message]) =>
+      path.startsWith(prefix) ? [[path.slice(prefix.length), message] as const] : [],
+    ),
+  );
+}
 
 export function QuestionnaireBuilder({
   canPublish,
@@ -43,66 +68,37 @@ export function QuestionnaireBuilder({
   onUnpublished: (names: string[]) => void;
   onStepUpNeeded: () => void;
 }) {
-  const { list, setList, load, reload } = useSavedList('/api/v1/questionnaires', pickQuestionnaires);
-  const drafts = useDrafts(list, STARTER_KYC_QUESTIONNAIRE);
-  const unpublishedNames = drafts.unpublished.map((q) => q.name);
-  const unpublishedKey = JSON.stringify(unpublishedNames);
-  useEffect(() => {
-    onUnpublished(JSON.parse(unpublishedKey) as string[]);
-  }, [unpublishedKey, onUnpublished]);
-  const template = drafts.current;
-  const setTemplate = drafts.edit;
+  const { list, setList, load, reload, refresh } = useSavedList('/api/v1/questionnaires', pickQuestionnaires);
+  const drafts = useDrafts(list);
+  useReportNames(
+    drafts.unpublished.map((q) => q.name),
+    onUnpublished,
+  );
   const [previewMode, setPreviewMode] = useState(false);
   const [previewAnswers, setPreviewAnswers] = useState<QuestionnaireAnswers>({});
-  const { busy, notice, publish } = usePublish(onStepUpNeeded);
+  const { busy, noticeFor, clearNotice, publish } = usePublish(onStepUpNeeded);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
 
-  const addField = (sectionId: string) => {
-    const newField: QuestionField = {
-      id: `field_${Date.now().toString().slice(-4)}`,
-      type: 'short_text',
-      label: 'New question',
-      required: false,
-    };
-    setTemplate({
-      ...template,
-      sections: template.sections.map((s) =>
-        s.id === sectionId ? { ...s, fields: [...s.fields, newField] } : s,
-      ),
-    });
-  };
+  const template = drafts.current;
+  const slug = drafts.slug;
+  const saved = list.find((q) => q.slug === slug);
+  const edited = slug !== undefined && drafts.changed(slug);
+  const issues = useMemo(() => {
+    const parsed = template ? QuestionnaireTemplateSchema.safeParse(template) : null;
+    return new Map(
+      parsed?.success === false ? parsed.error.issues.map((i) => [i.path.join('.'), i.message]) : [],
+    );
+  }, [template]);
+  const problems = useMemo(() => (template ? questionnaireProblems(template) : []), [template]);
 
-  const updateField = (sectionId: string, fieldId: string, patch: Partial<QuestionField>) => {
-    setTemplate({
-      ...template,
-      sections: template.sections.map((s) =>
-        s.id === sectionId
-          ? { ...s, fields: s.fields.map((f) => (f.id === fieldId ? { ...f, ...patch } : f)) }
-          : s,
-      ),
-    });
-  };
-
-  const removeField = (sectionId: string, fieldId: string) => {
-    setTemplate({
-      ...template,
-      sections: template.sections.map((s) =>
-        s.id === sectionId ? { ...s, fields: s.fields.filter((f) => f.id !== fieldId) } : s,
-      ),
-    });
-  };
-
-  const publishQuestionnaire = async () => {
-    const row = await publish(async () => {
-      const res = await apiFetch<{ questionnaire: QuestionnaireRow }>('/api/v1/questionnaires', {
-        method: 'POST',
-        body: JSON.stringify(template),
-      });
-      return res.questionnaire;
-    });
-    if (!row) return;
-    setList((rows) => withPublished(rows, row));
-    drafts.published(row.slug);
-  };
+  // Someone else may have published while this tab was away. With nothing edited here, show theirs.
+  const nothingEdited = drafts.unpublished.length === 0 && !busy;
+  useWindowFocus(
+    useCallback(() => {
+      if (nothingEdited) refresh();
+    }, [nothingEdited, refresh]),
+  );
 
   if (load !== 'ready') {
     return (
@@ -114,59 +110,139 @@ export function QuestionnaireBuilder({
       />
     );
   }
-
-  const previewEval = evaluateQuestionnaire(template, previewAnswers);
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-[260px_1fr]" data-testid="questionnaire-builder">
-      <div className="surface-card p-3 space-y-1.5 self-start">
-        <p className="px-2 py-1 font-mono text-[10px] tracking-wider text-ink-500 uppercase">Templates</p>
-        {list.map((q) => (
-          <button
-            key={q.id}
-            type="button"
-            data-testid={`select-questionnaire-${q.slug}`}
-            aria-pressed={drafts.slug === q.slug}
-            onClick={() => {
-              drafts.select(q.slug);
-              setPreviewAnswers({});
-            }}
-            className={`w-full rounded-xl p-2.5 text-left transition-colors ${
-              drafts.slug === q.slug ? 'bg-ink-950 text-white' : 'hover:bg-ink-50'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate font-medium text-[13px]">{q.name}</span>
-                {drafts.changed(q.slug) && <ChangedMark testId={`questionnaire-changed-${q.slug}`} />}
-              </span>
-              <span className="font-mono text-[11px] opacity-75">v{q.version}</span>
-            </div>
-            <p className="mt-0.5 font-mono text-[11px] opacity-70">
-              {q.definition.sections.reduce((acc, s) => acc + s.fields.length, 0)} questions ·{' '}
-              {q.definition.rules.length} rules
-            </p>
-          </button>
-        ))}
+  if (!template || !saved || slug === undefined) {
+    return (
+      <div className="surface-card">
+        <EmptyState icon={ClipboardList} title="No questionnaires yet" testId="questionnaires-empty">
+          A questionnaire is the set of questions a flow can ask an applicant. Each new workspace gets one for
+          people and one for businesses; this one has none, so publish one through the API to start again.
+        </EmptyState>
       </div>
+    );
+  }
 
-      <div className="surface-card p-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+  const find = (testId: string) =>
+    editor.current?.querySelector<HTMLInputElement>(`[data-testid="${testId}"]`);
+  const change = (next: QuestionnaireTemplate) => {
+    clearNotice();
+    drafts.edit(next);
+  };
+  const addField = (section: QuestionSection) => {
+    const taken = new Set(template.sections.flatMap((s) => s.fields.map((f) => f.id)));
+    const field: QuestionField = {
+      id: freshId('q_', taken),
+      type: 'short_text',
+      label: 'New question',
+      required: false,
+    };
+    thenFocus(
+      () =>
+        change({
+          ...template,
+          sections: template.sections.map((s) =>
+            s.id === section.id ? { ...s, fields: [...s.fields, field] } : s,
+          ),
+        }),
+      () => find(`question-label-${field.id}`),
+    );
+    // The words are a placeholder to type over.
+    find(`question-label-${field.id}`)?.select();
+  };
+  const publishedOptions = (fieldId: string): ReadonlySet<string> => {
+    const field = saved.definition.sections.flatMap((s) => s.fields).find((f) => f.id === fieldId);
+    return field?.options ? new Set(field.options.map((option) => option.value)) : NO_VALUES;
+  };
+  const problemsAt = (match: (at: QuestionnaireProblem['at']) => boolean) =>
+    problems.filter((problem) => match(problem.at));
+
+  const publishQuestionnaire = async () => {
+    const row = await publish(slug, async () => {
+      const res = await apiFetch<{ questionnaire: QuestionnaireRow }>('/api/v1/questionnaires', {
+        method: 'POST',
+        body: JSON.stringify(template),
+      });
+      return res.questionnaire;
+    });
+    if (!row) return;
+    setList((rows) => withPublished(rows, row));
+    drafts.published(row.slug);
+  };
+
+  const blocked = issues.size + problems.length;
+  const nameProblem = issues.get('name');
+  return (
+    <div className="grid gap-4 sm:gap-6 lg:grid-cols-[260px_1fr]" data-testid="questionnaire-builder">
+      <SavedItems
+        label="Questionnaires"
+        items={list}
+        selected={slug}
+        onSelect={(next) => {
+          drafts.select(next);
+          setPreviewAnswers({});
+        }}
+        changed={drafts.changed}
+        disabled={busy}
+        testId="questionnaire"
+        changedTestId="questionnaire-changed"
+        detail={(q) => {
+          const questions = q.definition.sections.reduce((count, s) => count + s.fields.length, 0);
+          const rules = q.definition.rules.length;
+          return `${plural(questions, 'question', 'questions')}${
+            rules > 0 ? ` · ${plural(rules, 'rule', 'rules')}` : ''
+          }`;
+        }}
+      />
+
+      <div className="surface-card min-w-0 space-y-6 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border pb-4">
           {/* The name keeps room to be read; the controls move under it when there is not enough. */}
           <div className="min-w-0 flex-[1_1_22rem]">
-            <input
-              value={template.name}
-              onChange={(e) => setTemplate({ ...template, name: e.target.value })}
-              disabled={!canPublish}
-              data-testid="questionnaire-name-input"
-              aria-label="Questionnaire name"
-              placeholder="Name this questionnaire"
-              className="w-full max-w-lg rounded-lg border border-transparent bg-transparent px-1 -ml-1 text-[17px] font-semibold text-ink-950 enabled:hover:border-border"
-            />
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12.5px] text-ink-500">
-              <p>Questions, and the rules for their answers.</p>
-              {drafts.changed(drafts.slug) && (
-                <UnpublishedChanges onDiscard={drafts.discard} testId="questionnaire-unpublished" />
+            <div className="flex items-center gap-2">
+              <input
+                ref={nameInput}
+                value={template.name}
+                onChange={(e) => change({ ...template, name: e.target.value })}
+                disabled={!canPublish || busy}
+                data-testid="questionnaire-name-input"
+                aria-label="Questionnaire name"
+                aria-invalid={Boolean(nameProblem)}
+                aria-describedby={nameProblem ? 'questionnaire-name-problem' : undefined}
+                placeholder="Name this questionnaire"
+                className={`-ml-1 w-full max-w-lg min-w-[12ch] rounded-lg border bg-transparent px-1 text-[17px] font-semibold text-ink-950 transition-colors field-sizing-content supports-[field-sizing:content]:w-auto ${
+                  nameProblem ? 'border-declined' : 'border-transparent enabled:hover:border-border'
+                } focus:border-ink-400`}
+              />
+              <StatusChip tone="brand" size="xs">
+                v{saved.version}
+              </StatusChip>
+            </div>
+            {nameProblem && (
+              <FieldProblem id="questionnaire-name-problem" testId="questionnaire-name-error">
+                {nameProblem}
+              </FieldProblem>
+            )}
+            <div className="mt-0.5 flex min-h-5 flex-wrap items-center gap-x-3 text-[12.5px] text-ink-600">
+              <p>
+                {SUBJECT_WORDS[template.subjectType]} ·{' '}
+                <span className="font-mono text-[12px]">{template.slug}</span>
+              </p>
+              {edited && (
+                <UnpublishedChanges
+                  onDiscard={() => {
+                    clearNotice();
+                    drafts.discard();
+                  }}
+                  disabled={busy}
+                  testId="questionnaire-unpublished"
+                />
+              )}
+              {!edited && drafts.discarded?.slug === slug && (
+                <DiscardedChanges
+                  onUndo={drafts.undoDiscard}
+                  onForget={drafts.forgetDiscarded}
+                  after={() => nameInput.current}
+                  testId="questionnaire-discarded"
+                />
               )}
             </div>
           </div>
@@ -174,234 +250,123 @@ export function QuestionnaireBuilder({
             <button
               type="button"
               data-testid="toggle-questionnaire-preview"
-              onClick={() => setPreviewMode((p) => !p)}
-              className="btn-press flex items-center gap-1.5 rounded-xl border border-border bg-white px-3 py-2 text-[12.5px] font-medium text-ink-800 hover:bg-ink-50"
+              onClick={() => setPreviewMode((was) => !was)}
+              className="btn-press flex items-center gap-1.5 rounded-xl border border-border bg-white px-3 py-2 text-[13px] font-medium text-ink-800 transition-colors hover:bg-ink-50"
             >
-              <Eye size={14} /> {previewMode ? 'Back to builder' : 'Live preview'}
+              {previewMode ? <Pencil size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
+              {previewMode ? 'Back to the questions' : 'Try it out'}
             </button>
             <PublishButton
               canPublish={canPublish}
               busy={busy}
-              label="Publish version"
+              disabled={!edited || blocked > 0}
+              label={publishLabel(edited, saved.version)}
               testId="publish-questionnaire-button"
               onPublish={publishQuestionnaire}
             />
           </div>
         </div>
 
-        <PublishNotice notice={notice} testId="questionnaire-published" />
+        <PublishNotice notice={noticeFor(slug)} testId="questionnaire-published" />
+        <PublishBlocked count={edited ? blocked : 0} testId="questionnaire-issues" />
 
         {previewMode ? (
-          <div className="space-y-5" data-testid="questionnaire-live-preview">
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-ink-50 p-3 text-[12px]">
-              <span className="font-medium text-ink-800">Live rules engine:</span>
-              <StatusChip tone={previewEval.requiresReview ? 'review' : 'approved'} size="xs">
-                {previewEval.requiresReview ? 'Routes to review' : 'Low risk'}
-              </StatusChip>
-              <span className="font-mono text-ink-500 tabular">Risk points: +{previewEval.riskPoints}</span>
-              {previewEval.triggeredRules.map((r) => (
-                <StatusChip key={r.ruleId} tone="review" size="xs">
-                  {r.name}
-                </StatusChip>
-              ))}
-            </div>
-
-            {template.sections.map((sec) => (
-              <div key={sec.id} className="space-y-3 rounded-xl border border-border p-4">
-                <h4 className="font-semibold text-ink-950">{sec.title}</h4>
-                {sec.fields
-                  .filter((f) => previewEval.visibleFieldIds.includes(f.id))
-                  .map((field) => (
-                    <div key={field.id}>
-                      <label className="block text-[12.5px] font-medium text-ink-800">
-                        {field.label} {field.required && <span className="text-declined">*</span>}
-                      </label>
-                      {field.type === 'single_choice' && (
-                        <select
-                          data-testid={`preview-answer-${field.id}`}
-                          value={String(previewAnswers[field.id] ?? '')}
-                          onChange={(e) =>
-                            setPreviewAnswers({ ...previewAnswers, [field.id]: e.target.value })
-                          }
-                          className="mt-1 w-full rounded-lg border border-border px-3 py-2 text-[13px]"
+          <QuestionnairePreview template={template} answers={previewAnswers} onAnswers={setPreviewAnswers} />
+        ) : (
+          // Read-only for anyone who cannot publish it, and held still while it is being published.
+          <div ref={editor} inert={busy} aria-busy={busy}>
+            <fieldset disabled={!canPublish} data-testid="questionnaire-editor" className="min-w-0 space-y-5">
+              {template.sections.map((section, sectionAt) => {
+                const sectionProblem = problemsAt(
+                  (at) => at.kind === 'section' && at.sectionId === section.id,
+                )[0];
+                return (
+                  <section
+                    key={section.id}
+                    className={`space-y-3 rounded-xl border bg-ink-50/50 p-2.5 sm:p-4 ${
+                      sectionProblem ? 'border-declined/60' : 'border-border'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-semibold text-ink-950">{section.title}</h4>
+                      {canPublish && (
+                        <button
+                          type="button"
+                          data-testid={`add-field-${section.id}`}
+                          onClick={() => addField(section)}
+                          className="btn-press flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-ink-800 transition-colors hover:bg-ink-50"
                         >
-                          <option value="">Select…</option>
-                          {field.options?.map((o) => (
-                            <option key={o.value} value={o.value}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {field.type === 'multi_choice' && (
-                        <div className="mt-1.5 flex flex-wrap gap-2">
-                          {field.options?.map((o) => {
-                            const cur = Array.isArray(previewAnswers[field.id])
-                              ? (previewAnswers[field.id] as string[])
-                              : [];
-                            const checked = cur.includes(o.value);
-                            return (
-                              <button
-                                key={o.value}
-                                type="button"
-                                aria-pressed={checked}
-                                data-testid={`preview-answer-${field.id}-${o.value}`}
-                                onClick={() =>
-                                  setPreviewAnswers({
-                                    ...previewAnswers,
-                                    [field.id]: checked
-                                      ? cur.filter((x) => x !== o.value)
-                                      : [...cur, o.value],
-                                  })
-                                }
-                                className={`rounded-lg border px-2.5 py-1 text-[12px] ${
-                                  checked ? 'border-brand bg-brand-soft text-brand-strong' : 'border-border'
-                                }`}
-                              >
-                                {o.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {field.type === 'boolean' && (
-                        <div className="mt-1.5 flex gap-2">
-                          {[true, false].map((val) => (
-                            <button
-                              key={String(val)}
-                              type="button"
-                              aria-pressed={previewAnswers[field.id] === val}
-                              data-testid={`preview-answer-${field.id}-${val ? 'yes' : 'no'}`}
-                              onClick={() => setPreviewAnswers({ ...previewAnswers, [field.id]: val })}
-                              className={`rounded-lg border px-3 py-1 text-[12.5px] ${
-                                previewAnswers[field.id] === val
-                                  ? 'border-brand bg-brand-soft text-brand-strong'
-                                  : 'border-border'
-                              }`}
-                            >
-                              {val ? 'Yes' : 'No'}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {(field.type === 'short_text' ||
-                        field.type === 'long_text' ||
-                        field.type === 'number' ||
-                        field.type === 'date' ||
-                        field.type === 'country') && (
-                        <input
-                          data-testid={`preview-answer-${field.id}`}
-                          type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
-                          value={String(previewAnswers[field.id] ?? '')}
-                          onChange={(e) =>
-                            setPreviewAnswers({
-                              ...previewAnswers,
-                              [field.id]: field.type === 'number' ? Number(e.target.value) : e.target.value,
-                            })
-                          }
-                          placeholder={field.placeholder}
-                          className="mt-1 w-full rounded-lg border border-border px-3 py-2 text-[13px]"
-                        />
+                          <Plus size={13} aria-hidden /> Add a question
+                        </button>
                       )}
                     </div>
-                  ))}
-              </div>
-            ))}
+                    {section.visibility && section.visibility.conditions.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-600">
+                        <span>Shown only when {conditionGroupWords(template, section.visibility)}.</span>
+                        {sectionProblem && canPublish && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const { visibility: _visibility, ...rest } = section;
+                              change({
+                                ...template,
+                                sections: template.sections.map((s) => (s.id === section.id ? rest : s)),
+                              });
+                            }}
+                            data-testid={`section-always-show-${section.id}`}
+                            className="btn-press rounded-md px-1.5 py-0.5 font-medium text-brand transition-colors hover:bg-brand-soft"
+                          >
+                            Always show it
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {sectionProblem && (
+                      <FieldProblem testId={`section-problem-${section.id}`}>
+                        {sectionProblem.message}
+                      </FieldProblem>
+                    )}
+
+                    {section.fields.length === 0 ? (
+                      <p className="rounded-lg border border-dashed border-border bg-white px-3 py-4 text-center text-[12.5px] text-ink-600">
+                        No questions in this section yet.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2.5">
+                        {section.fields.map((field, fieldAt) => (
+                          <QuestionRow
+                            key={field.id}
+                            template={template}
+                            field={field}
+                            publishedOptions={publishedOptions(field.id)}
+                            issues={under(issues, `sections.${sectionAt}.fields.${fieldAt}.`)}
+                            problems={problemsAt((at) => at.kind === 'field' && at.fieldId === field.id)}
+                            canEdit={canPublish}
+                            onChange={change}
+                            onRemove={() => {
+                              // The row that held the keyboard goes: on to the next question, or to Add.
+                              const next = section.fields[fieldAt + 1] ?? section.fields[fieldAt - 1];
+                              thenFocus(
+                                () => change(withField(template, field.id, null)),
+                                () => find(next ? `question-label-${next.id}` : `add-field-${section.id}`),
+                              );
+                            }}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                );
+              })}
+
+              <QuestionnaireRules
+                template={template}
+                problems={problems}
+                canEdit={canPublish}
+                onChange={change}
+              />
+            </fieldset>
           </div>
-        ) : (
-          // Read-only for anyone who cannot publish it; the live preview above stays open to all.
-          <fieldset disabled={!canPublish} data-testid="questionnaire-editor" className="min-w-0 space-y-5">
-            {template.sections.map((sec) => (
-              <div key={sec.id} className="rounded-xl border border-border bg-ink-50/40 p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-semibold text-ink-950">{sec.title}</h4>
-                  {canPublish && (
-                    <button
-                      type="button"
-                      data-testid={`add-field-${sec.id}`}
-                      onClick={() => addField(sec.id)}
-                      className="btn-press flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[12px] font-medium text-ink-800"
-                    >
-                      <Plus size={12} /> Add question
-                    </button>
-                  )}
-                </div>
-
-                {sec.fields.map((field) => (
-                  <div
-                    key={field.id}
-                    className="flex flex-wrap items-center gap-2.5 rounded-xl border border-border bg-white p-3"
-                  >
-                    <input
-                      value={field.label}
-                      onChange={(e) => updateField(sec.id, field.id, { label: e.target.value })}
-                      aria-label="Question"
-                      data-testid={`question-label-${field.id}`}
-                      className="min-w-[200px] flex-1 rounded-lg border border-border px-2.5 py-1.5 text-[13px] font-medium disabled:border-transparent disabled:bg-transparent"
-                    />
-                    <select
-                      value={field.type}
-                      onChange={(e) =>
-                        updateField(sec.id, field.id, { type: e.target.value as QuestionField['type'] })
-                      }
-                      aria-label="Answer type"
-                      data-testid={`question-type-${field.id}`}
-                      className="rounded-lg border border-border bg-ink-50 px-2.5 py-1.5 font-mono text-[11.5px]"
-                    >
-                      {QUESTION_FIELD_TYPES.map((ft) => (
-                        <option key={ft} value={ft}>
-                          {ft}
-                        </option>
-                      ))}
-                    </select>
-                    <label className="flex items-center gap-1.5 text-[12px] text-ink-600">
-                      <input
-                        type="checkbox"
-                        checked={field.required}
-                        onChange={(e) => updateField(sec.id, field.id, { required: e.target.checked })}
-                        data-testid={`question-required-${field.id}`}
-                      />
-                      Required
-                    </label>
-                    {field.visibility && (
-                      <StatusChip tone="agent" size="xs">
-                        Conditional
-                      </StatusChip>
-                    )}
-                    {canPublish && (
-                      <button
-                        type="button"
-                        onClick={() => removeField(sec.id, field.id)}
-                        aria-label={`Remove ${field.label}`}
-                        data-testid={`remove-question-${field.id}`}
-                        className="rounded-lg p-1.5 text-ink-500 hover:bg-declined-soft hover:text-declined"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ))}
-
-            <div className="rounded-xl border border-border p-4">
-              <h4 className="text-[13.5px] font-semibold text-ink-950">Compliance status rules</h4>
-              <div className="mt-2.5 space-y-2">
-                {template.rules.map((rule) => (
-                  <div
-                    key={rule.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-ink-50 px-3 py-2 text-[12.5px]"
-                  >
-                    <span className="font-medium text-ink-900">{rule.name}</span>
-                    <span className="text-ink-500">{rule.reason}</span>
-                    <StatusChip tone="review" size="xs">
-                      {rule.effect.replace(/_/g, ' ')} (+{rule.riskPoints})
-                    </StatusChip>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </fieldset>
         )}
       </div>
     </div>

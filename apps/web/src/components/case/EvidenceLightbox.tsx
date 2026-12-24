@@ -19,6 +19,9 @@ import {
 } from './EvidenceFile.tsx';
 import type { EvidenceRow } from './types.ts';
 
+/** Moves the viewer: one photo back or on, or to either end. */
+type Step = (to: -1 | 1 | 'first' | 'last') => void;
+
 /** How far a finger has to travel sideways for a swipe to move to the next photo. */
 const SWIPE_PX = 48;
 
@@ -47,8 +50,8 @@ export function EvidenceLightboxProvider({
   const photos = evidence.filter(isImage);
   const index = photos.findIndex((p) => p.id === shownId);
   const photo = photos[index];
-  const step = (delta: -1 | 1) => {
-    const next = photos[index + delta];
+  const step: Step = (to) => {
+    const next = to === 'first' ? photos[0] : to === 'last' ? photos.at(-1) : photos[index + to];
     if (next) setShownId(next.id);
   };
 
@@ -87,7 +90,7 @@ function EvidenceLightbox({
   photo: EvidenceRow;
   position: number;
   count: number;
-  onStep: (delta: -1 | 1) => void;
+  onStep: Step;
   onClose: () => void;
   opener: RefObject<HTMLElement | null>;
 }) {
@@ -112,10 +115,10 @@ function EvidenceLightbox({
 
   const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      event.preventDefault();
-      onStep(event.key === 'ArrowLeft' ? -1 : 1);
-    }
+    const to = ({ ArrowLeft: -1, ArrowRight: 1, Home: 'first', End: 'last' } as const)[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    onStep(to);
   };
 
   // A swipe with one finger moves between photos; two fingers are a pinch, and zoom instead.
@@ -163,8 +166,16 @@ function EvidenceLightbox({
               <h2 id={titleId} className="truncate text-[14px] font-medium text-white">
                 {photo.title}
               </h2>
-              <p className="text-[12px] text-white/70 tabular" data-testid="evidence-lightbox-position">
-                {position} of {count}
+              <p className="text-[12px] text-white/70 tabular">
+                <span data-testid="evidence-lightbox-position">
+                  {position} of {count}
+                </span>
+                {count > 1 && (
+                  <span className="hidden lg:inline" aria-hidden>
+                    {' '}
+                    · <kbd className="font-mono">←</kbd> <kbd className="font-mono">→</kbd> to move
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -177,7 +188,7 @@ function EvidenceLightbox({
             data-testid="evidence-lightbox-open-original"
             className="btn-press flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full px-3 text-[13px] font-medium text-white/90 hover:bg-white/10 hover:text-white sm:px-4"
           >
-            <ExternalLink size={16} strokeWidth={1.75} />
+            <ExternalLink size={16} strokeWidth={1.75} aria-hidden />
             <span className="hidden sm:inline">Open original</span>
           </a>
           <button
@@ -189,7 +200,7 @@ function EvidenceLightbox({
             data-testid="evidence-lightbox-close"
             className="btn-press flex size-11 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/10"
           >
-            <X size={20} strokeWidth={1.75} />
+            <X size={20} strokeWidth={1.75} aria-hidden />
           </button>
         </div>
 
@@ -227,7 +238,7 @@ function StepButton({
 }: {
   direction: 'prev' | 'next';
   enabled: boolean;
-  onStep: (delta: -1 | 1) => void;
+  onStep: Step;
 }) {
   const Icon = direction === 'prev' ? ChevronLeft : ChevronRight;
   return (
@@ -240,13 +251,13 @@ function StepButton({
         if (enabled) onStep(direction === 'prev' ? -1 : 1);
       }}
       data-testid={`evidence-lightbox-${direction}`}
-      className={`pointer-events-auto flex size-12 items-center justify-center rounded-full backdrop-blur-sm ${
+      className={`pointer-events-auto flex size-12 items-center justify-center rounded-full backdrop-blur-sm transition-colors ${
         enabled
           ? 'btn-press bg-white/10 text-white hover:bg-white/20'
           : 'cursor-not-allowed bg-white/5 text-white/30'
       }`}
     >
-      <Icon size={24} strokeWidth={1.75} />
+      <Icon size={24} strokeWidth={1.75} aria-hidden />
     </button>
   );
 }
@@ -261,7 +272,7 @@ function LargePhoto({ url, alt }: { url: string; alt: string }) {
         className="flex size-full flex-col items-center justify-center gap-2 px-6 text-center text-[13px] text-white/75"
         data-testid="evidence-lightbox-failed"
       >
-        <ImageOff size={22} strokeWidth={1.75} />
+        <ImageOff size={22} strokeWidth={1.75} aria-hidden />
         <p className="max-w-xs">The photo could not be shown. Open the original in a new tab to see why.</p>
       </div>
     );

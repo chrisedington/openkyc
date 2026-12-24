@@ -40,6 +40,8 @@ test.describe.serial('OpenKYC full end-to-end platform journey', () => {
     page,
     browser,
   }) => {
+    // From an empty server to an approved business case: close to a minute in the slowest browser on CI.
+    test.setTimeout(120_000);
     await claimWorkspace(page);
     await screeningListCompletesSetup(page);
     // Before any case is open, so turning a model on for a moment changes no investigation.

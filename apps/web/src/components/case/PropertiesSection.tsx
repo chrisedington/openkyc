@@ -2,16 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowUpRight, Check, Copy, Tags, X } from 'lucide-react';
 import { caseProperties, type CaseProperty } from '@openkyc/core/browser';
+import { formatDay, formatMoment } from '../../lib/time.ts';
 import { useCopy, type CopyResult } from '../../lib/use-copy.ts';
 import { Section } from './Section.tsx';
 import type { CaseDetailPayload } from './types.ts';
 
 /** Past this many characters a text value shows three lines and a button for the rest. */
 const LONG_TEXT = 160;
-
-// A date without a time is a calendar day, so it is shown in UTC and never slips to the day before.
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-const MOMENT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export const propertiesOf = (data: CaseDetailPayload): CaseProperty[] =>
   caseProperties(data.case.metadata, data.subject?.externalRef);
@@ -76,7 +73,7 @@ function PropertyValue({ property }: { property: CaseProperty }) {
     case 'date':
       return (
         <time data-testid={testId} dateTime={view.iso} title={view.iso}>
-          {(view.withTime ? MOMENT : DAY).format(new Date(view.iso))}
+          {view.withTime ? formatMoment(view.iso) : formatDay(view.iso)}
         </time>
       );
     case 'number':

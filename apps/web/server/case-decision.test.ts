@@ -262,7 +262,7 @@ describe('reading a case decision and hearing about status changes', () => {
           kind: 'sanctions_pep',
           label: 'Sanctions & PEP',
           status: 'passed',
-          detail: 'Clear across 1 screened name(s)',
+          detail: 'Clear across 1 screened name',
         }),
       );
       const res = await decide(id, { outcome: 'approved' });

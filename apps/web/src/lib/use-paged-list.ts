@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** One page from an endpoint that pages by cursor. */
 export interface Page<T> {
@@ -24,6 +24,9 @@ export function usePagedList<T>(key: string, fetchPage: (cursor?: string) => Pro
   const [result, setResult] = useState<{ key: string; outcome: Outcome<T> } | null>(null);
   const [more, setMore] = useState<{ key: string; state: 'loading' | 'failed' } | null>(null);
   const fullKey = `${key}|${attempt}`;
+  // The next page is asked for with the first page's cursor, so the first page stays as it is until
+  // the next one lands: a refresh in between would put rows of two different moments in one list.
+  const paging = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -52,6 +55,7 @@ export function usePagedList<T>(key: string, fetchPage: (cursor?: string) => Pro
     if (!cursor || moreState === 'loading') return;
     const startedKey = fullKey;
     setMore({ key: startedKey, state: 'loading' });
+    paging.current += 1;
     try {
       const page = await fetchPage(cursor);
       setResult((prev) =>
@@ -70,6 +74,8 @@ export function usePagedList<T>(key: string, fetchPage: (cursor?: string) => Pro
       setMore(null);
     } catch {
       setMore({ key: startedKey, state: 'failed' });
+    } finally {
+      paging.current -= 1;
     }
   };
 
@@ -84,12 +90,16 @@ export function usePagedList<T>(key: string, fetchPage: (cursor?: string) => Pro
         : prev,
     );
 
-  /** Fetches the first page again in place, unless more pages are loaded or the ask changed. */
+  /**
+   * Fetches the first page again in place, unless more pages are loaded or being loaded, or the
+   * ask changed.
+   */
   const refreshFirstPage = useCallback(() => {
+    if (paging.current > 0) return;
     fetchPage().then(
       (page) =>
         setResult((prev) =>
-          prev?.key === fullKey && prev.outcome.ok && prev.outcome.pages === 1
+          paging.current === 0 && prev?.key === fullKey && prev.outcome.ok && prev.outcome.pages === 1
             ? { key: fullKey, outcome: { ok: true, ...page, pages: 1 } }
             : prev,
         ),

@@ -1,4 +1,4 @@
-import { ShieldAlert } from 'lucide-react';
+import { Check, ShieldAlert } from 'lucide-react';
 import {
   DECLINE_REASON_COPY,
   DECLINE_REASONS,
@@ -34,7 +34,7 @@ export function DeclineReasonPicker({
           return (
             <label
               key={code}
-              className={`btn-press flex cursor-pointer items-center rounded-lg border px-2.5 py-1 text-[12.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink-950/30 ${
+              className={`btn-press flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink-950/30 ${
                 on
                   ? 'border-ink-950 bg-ink-950 text-white'
                   : 'border-border bg-white text-ink-700 hover:border-ink-300'
@@ -50,6 +50,7 @@ export function DeclineReasonPicker({
                 onChange={() => onChange(code)}
                 data-testid={`decline-reason-${code}`}
               />
+              {on && <Check size={12} strokeWidth={2.5} aria-hidden />}
               {DECLINE_REASON_COPY[code].label}
             </label>
           );

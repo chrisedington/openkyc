@@ -130,6 +130,7 @@ export async function inviteTeammate(page: Page, browser: Browser, waitingCase: 
   const omarLink = await inviteFromTeamTab(page, 'omar.haddad@example.com', 'viewer');
   await maybeShot(page, '14f-team-with-member-desktop.png');
   await page.locator('[data-testid^="team-invitation-revoke-"]').click();
+  await page.locator('[data-testid^="team-invitation-revoke-"][data-testid$="-confirm"]').click();
   await expect(page.getByTestId('team-invitations')).toBeHidden();
   const visitor = await phone.newPage();
   await visitor.goto(omarLink);

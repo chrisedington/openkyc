@@ -1,9 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router';
 import { AppShell, type MePayload } from './components/AppShell.tsx';
+import {
+  ConsoleLoading,
+  ConsoleUnavailable,
+  RouteError,
+  SignedOutNotice,
+} from './components/shell/ConsoleStates.tsx';
 import { AccountChangedNotice } from './components/AccountChangedNotice.tsx';
 import { WorkspaceChangedNotice } from './components/WorkspaceChangedNotice.tsx';
-import { ApiError, apiFetch, onSessionChanged, showConsole, type SessionChange } from './lib/api.ts';
+import {
+  ApiError,
+  apiFetch,
+  onSessionChanged,
+  onSignedOut,
+  showConsole,
+  type SessionChange,
+} from './lib/api.ts';
 import { ApplicantFlowPage } from './pages/ApplicantFlowPage.tsx';
 import { SetupPage } from './pages/AuthPages.tsx';
 import { CaseDetailPage } from './pages/CaseDetailPage.tsx';
@@ -55,6 +68,9 @@ function ProtectedApp() {
   const location = useLocation();
   const [me, setMe] = useState<MePayload | null>(null);
   const [checked, setChecked] = useState(false);
+  // The server did not say who is signed in: unknown is not signed out.
+  const [unreachable, setUnreachable] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [noWorkspace, setNoWorkspace] = useState(false);
   const [caseCrumbs, setCaseCrumbs] = useState<string[] | null>(null);
@@ -64,6 +80,7 @@ function ProtectedApp() {
     () => onSessionChanged((change) => setSessionChange((now) => (now === 'account' ? now : change))),
     [],
   );
+  useEffect(() => onSignedOut(() => setSignedOut(true)), []);
 
   // Read again after a change in Settings. Only a session or a membership that has gone takes the
   // page away: a refusal because the browser changed hands is the notice's to handle, and a read
@@ -83,51 +100,56 @@ function ProtectedApp() {
     }
   }, []);
 
+  /** Finds out who is signed in. Resolves once the console knows what to show. */
+  const openConsole = useCallback(async (isActive: () => boolean = () => true) => {
+    try {
+      const data = await apiFetch<MePayload>('/api/security/me');
+      if (!isActive()) return;
+      // Every later request names this workspace and account, for as long as the console shows them.
+      showConsole(data.tenant && data.user.id ? { workspace: data.tenant.id, account: data.user.id } : null);
+      setUnreachable(false);
+      setMe(data);
+    } catch (e: unknown) {
+      if (!isActive()) return;
+      setMe(null);
+      if (e instanceof ApiError && e.code === 'no_workspace') {
+        setNoWorkspace(true);
+      } else if (e instanceof ApiError && e.status === 401) {
+        const needs = await instanceNeedsSetup();
+        if (isActive()) setNeedsSetup(needs);
+      } else {
+        // No answer, or a fault: sending someone who is signed in to the sign-in page would be wrong.
+        setUnreachable(true);
+      }
+    } finally {
+      if (isActive()) setChecked(true);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    apiFetch<MePayload>('/api/security/me')
-      .then((data) => {
-        if (!active) return;
-        // Every later request names this workspace and account, for as long as the console shows them.
-        showConsole(
-          data.tenant && data.user.id ? { workspace: data.tenant.id, account: data.user.id } : null,
-        );
-        setMe(data);
-      })
-      .catch(async (e: unknown) => {
-        if (!active) return;
-        setMe(null);
-        if (e instanceof ApiError && e.code === 'no_workspace') {
-          setNoWorkspace(true);
-          return;
-        }
-        const needs = await instanceNeedsSetup();
-        if (active) setNeedsSetup(needs);
-      })
-      .finally(() => {
-        if (active) setChecked(true);
-      });
+    // oxlint-disable-next-line react/set-state-in-effect -- every state change in it follows the server's answer.
+    void openConsole(() => active);
     return () => {
       active = false;
       showConsole(null);
     };
-  }, []);
+  }, [openConsole]);
 
   const seg = location.pathname.split('/').find(Boolean) ?? 'cases';
   const crumbs =
     location.pathname.startsWith('/cases/') && caseCrumbs ? caseCrumbs : [ROUTE_LABELS[seg] ?? 'Cases'];
 
-  if (!checked) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-ink-50 text-[13px] text-ink-500">
-        Loading workspace…
-      </div>
-    );
-  }
+  if (!checked) return <ConsoleLoading />;
 
   if (!me && noWorkspace) return <NoWorkspacePage />;
+  if (!me && unreachable) return <ConsoleUnavailable onRetry={openConsole} />;
   if (!me) {
-    return <Navigate to={needsSetup ? '/setup' : '/login'} replace />;
+    // Signing in comes back to the page that was asked for, not always to the queue.
+    const asked = `${location.pathname}${location.search}`;
+    const signIn =
+      asked === '/' || asked === '/cases' ? '/login' : `/login?next=${encodeURIComponent(asked)}`;
+    return <Navigate to={needsSetup ? '/setup' : signIn} replace />;
   }
 
   return (
@@ -144,7 +166,7 @@ function ProtectedApp() {
         <Route path="/screening" element={<ScreeningPage />} />
         <Route path="/policies" element={<PoliciesPage me={me} />} />
         <Route path="/flows" element={<FlowsPage me={me} />} />
-        <Route path="/agents" element={<AgentsPage />} />
+        <Route path="/agents" element={<AgentsPage me={me} />} />
         <Route path="/providers" element={<ProvidersPage me={me} />} />
         <Route path="/lists" element={<ListsPage me={me} />} />
         <Route path="/audit" element={<AuditLogPage />} />
@@ -154,6 +176,8 @@ function ProtectedApp() {
       </Routes>
       {sessionChange === 'account' ? (
         <AccountChangedNotice />
+      ) : signedOut ? (
+        <SignedOutNotice />
       ) : (
         sessionChange === 'workspace' &&
         me.tenant && (
@@ -190,7 +214,7 @@ function Root() {
 
 // A data router, so a page with unpublished edits can ask before someone leaves it (useBlocker).
 // Its one route holds the console's routes as they are declared above.
-const router = createBrowserRouter([{ path: '*', element: <Root /> }]);
+const router = createBrowserRouter([{ path: '*', element: <Root />, errorElement: <RouteError /> }]);
 
 export function App() {
   return <RouterProvider router={router} />;

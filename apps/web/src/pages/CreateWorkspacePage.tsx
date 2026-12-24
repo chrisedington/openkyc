@@ -1,9 +1,11 @@
-import { ArrowLeft, Building2, Loader2 } from 'lucide-react';
+import { ArrowLeft, Building2, Loader2, RotateCw, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { AuthFrame } from '../components/AuthFrame.tsx';
-import { ApiError, apiFetch, authClient } from '../lib/api.ts';
+import { FormNotice, SubmitButton, TextField } from '../components/auth/fields.tsx';
+import { ApiError, apiFetch, signOut } from '../lib/api.ts';
+import { UNREACHABLE } from '../lib/auth-errors.ts';
 
 const NewWorkspaceContextSchema = z.object({
   email: z.string(),
@@ -17,13 +19,13 @@ type NewWorkspaceContext = z.infer<typeof NewWorkspaceContextSchema>;
 
 type View =
   | { kind: 'loading' }
+  /** The server did not answer, or faulted: not a refusal, so the page offers to try again. */
+  | { kind: 'unreachable' }
   | { kind: 'closed'; message: string }
   | { kind: 'unverified'; message: string }
   | { kind: 'ready'; context: NewWorkspaceContext };
 
 const SIGN_UP = `/login?new=1&next=${encodeURIComponent('/new-workspace')}`;
-
-const field = 'mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-[14px] text-ink-950';
 
 /**
  * Where a new account names its first workspace, and an owner starts another. Someone signed out
@@ -55,12 +57,10 @@ export function CreateWorkspacePage() {
               navigate(SIGN_UP, { replace: true });
             } else if (e instanceof ApiError && e.code === 'email_unverified') {
               setView({ kind: 'unverified', message: e.message });
+            } else if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) {
+              setView({ kind: 'closed', message: e.message });
             } else {
-              setView({
-                kind: 'closed',
-                message:
-                  e instanceof ApiError ? e.message : 'This page could not load. Try again in a moment.',
-              });
+              setView({ kind: 'unreachable' });
             }
           },
         ),
@@ -95,7 +95,7 @@ export function CreateWorkspacePage() {
       // A full load, so the console starts in the new workspace.
       window.location.assign('/cases');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'That did not go through. Try again.');
+      setError(err instanceof ApiError ? err.message : UNREACHABLE);
       setBusy(false);
       // The page showed an account or terms that are no longer current: show the current ones.
       if (err instanceof ApiError && (err.code === 'account_changed' || err.code === 'terms_changed')) {
@@ -107,17 +107,42 @@ export function CreateWorkspacePage() {
 
   if (view.kind === 'loading') {
     return (
-      <AuthFrame testId="new-workspace-loading">
-        <div className="mt-8 flex justify-center text-ink-500">
-          <Loader2 className="animate-spin" size={20} />
+      <AuthFrame testId="new-workspace-loading" title="New workspace">
+        <div role="status" className="mt-8 flex items-center justify-center gap-2 text-[13px] text-ink-500">
+          <Loader2 className="animate-spin" size={16} aria-hidden /> One moment…
         </div>
+      </AuthFrame>
+    );
+  }
+
+  if (view.kind === 'unreachable') {
+    return (
+      <AuthFrame testId="new-workspace-unreachable" title="New workspace">
+        <WifiOff className="mt-6 text-ink-500" size={26} aria-hidden />
+        <h1 className="mt-3 text-[20px] font-semibold tracking-tight text-ink-950">
+          We could not reach the server
+        </h1>
+        <p className="body-pretty mt-1.5 text-[13.5px] leading-relaxed text-ink-500">
+          Nothing was created. Check your connection, then try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setView({ kind: 'loading' });
+            void load();
+          }}
+          data-testid="new-workspace-retry"
+          className="btn-press mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800"
+        >
+          <RotateCw size={15} aria-hidden /> Try again
+        </button>
       </AuthFrame>
     );
   }
 
   if (view.kind === 'closed') {
     return (
-      <AuthFrame testId="new-workspace-closed">
+      <AuthFrame testId="new-workspace-closed" title="New workspace">
         <h1 className="mt-6 text-[20px] font-semibold tracking-tight text-ink-950">
           Sign-up is not open here
         </h1>
@@ -135,19 +160,34 @@ export function CreateWorkspacePage() {
 
   if (view.kind === 'unverified') {
     return (
-      <AuthFrame testId="new-workspace-unverified">
+      <AuthFrame testId="new-workspace-unverified" title="New workspace">
         <h1 className="mt-6 text-[20px] font-semibold tracking-tight text-ink-950">
           Confirm your email first
         </h1>
         <p className="body-pretty mt-1.5 text-[13.5px] leading-relaxed text-ink-500">{view.message}</p>
         <button
           type="button"
-          onClick={() => void authClient.signOut().then(() => navigate(SIGN_UP))}
+          disabled={busy}
+          aria-busy={busy}
+          onClick={() => {
+            setBusy(true);
+            setError('');
+            void signOut().then((left) => {
+              if (left) return void navigate(SIGN_UP);
+              setError('You are still signed in: the server did not answer. Try again.');
+              setBusy(false);
+            });
+          }}
           data-testid="new-workspace-confirm-email"
-          className="btn-press mt-6 w-full rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800"
+          className="btn-press mt-6 w-full rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white enabled:hover:bg-ink-800 disabled:opacity-60"
         >
-          Sign in with an emailed code
+          {busy ? 'One moment…' : 'Sign in with an emailed code'}
         </button>
+        {error && (
+          <FormNotice kind="error" testId="new-workspace-confirm-email-error">
+            {error}
+          </FormNotice>
+        )}
       </AuthFrame>
     );
   }
@@ -157,7 +197,7 @@ export function CreateWorkspacePage() {
 
   if (context.owned >= context.limit) {
     return (
-      <AuthFrame testId="new-workspace-limit">
+      <AuthFrame testId="new-workspace-limit" title="New workspace">
         <h1 className="mt-6 text-[20px] font-semibold tracking-tight text-ink-950">
           You have all your workspaces
         </h1>
@@ -177,9 +217,9 @@ export function CreateWorkspacePage() {
   }
 
   return (
-    <AuthFrame testId="new-workspace">
+    <AuthFrame testId="new-workspace" title="New workspace">
       <div className="mt-6 flex size-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
-        <Building2 size={20} strokeWidth={1.75} />
+        <Building2 size={20} strokeWidth={1.75} aria-hidden />
       </div>
       <h1 className="heading-balance mt-4 text-[22px] font-semibold tracking-tight text-ink-950">
         {another ? 'Create another workspace' : 'Name your workspace'}
@@ -190,56 +230,40 @@ export function CreateWorkspacePage() {
       </p>
 
       {error && (
-        <div
-          role="alert"
-          data-testid="new-workspace-error"
-          className="mt-4 rounded-lg border border-declined/20 bg-declined-soft px-3.5 py-2.5 text-[13px] text-declined"
-        >
+        <FormNotice kind="error" testId="new-workspace-error">
           {error}
-        </div>
+        </FormNotice>
       )}
 
       <form onSubmit={(e) => void submit(e, context)} className="mt-6 space-y-4">
         {context.needsName && (
-          <div>
-            <label className="block text-[12px] font-medium text-ink-700" htmlFor="ws-your-name">
-              Your name
-            </label>
-            <input
-              id="ws-your-name"
-              data-testid="new-workspace-your-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="name"
-              autoFocus
-              required
-              maxLength={80}
-              placeholder="Maya Okafor"
-              className={field}
-            />
-            <p className="mt-1 text-[11.5px] text-ink-500">As teammates will see it.</p>
-          </div>
-        )}
-        <div>
-          <label className="block text-[12px] font-medium text-ink-700" htmlFor="ws-name">
-            Workspace name
-          </label>
-          <input
-            id="ws-name"
-            data-testid="new-workspace-name"
-            value={workspaceName}
-            onChange={(e) => setWorkspaceName(e.target.value)}
-            autoComplete="organization"
-            autoFocus={!context.needsName}
+          <TextField
+            label="Your name"
+            testId="new-workspace-your-name"
+            name="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="name"
+            autoFocus
             required
-            maxLength={120}
-            placeholder="Acme Pay"
-            className={field}
+            maxLength={80}
+            placeholder="Maya Okafor"
+            hint="As teammates will see it."
           />
-          <p className="mt-1 text-[11.5px] text-ink-500">
-            Usually your company. Applicants see it on their verification page; you can change it later.
-          </p>
-        </div>
+        )}
+        <TextField
+          label="Workspace name"
+          testId="new-workspace-name"
+          name="organization"
+          value={workspaceName}
+          onChange={(e) => setWorkspaceName(e.target.value)}
+          autoComplete="organization"
+          autoFocus={!context.needsName}
+          required
+          maxLength={120}
+          placeholder="Acme Pay"
+          hint="Usually your company. Applicants see it on their verification page; you can change it later."
+        />
 
         {context.termsUrl && (
           <label className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-700">
@@ -294,15 +318,9 @@ export function CreateWorkspacePage() {
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={busy}
-          data-testid="new-workspace-submit"
-          className="btn-press flex w-full items-center justify-center gap-2 rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800 disabled:opacity-60"
-        >
-          {busy && <Loader2 className="animate-spin" size={15} />}
-          {busy ? 'Setting up your workspace…' : 'Create workspace'}
-        </button>
+        <SubmitButton busy={busy} busyLabel="Setting up your workspace…" testId="new-workspace-submit">
+          Create workspace
+        </SubmitButton>
       </form>
 
       {another && (
@@ -311,7 +329,7 @@ export function CreateWorkspacePage() {
           data-testid="new-workspace-cancel"
           className="mt-4 flex items-center justify-center gap-1.5 text-[13px] text-ink-500 hover:text-ink-800"
         >
-          <ArrowLeft size={14} /> Back to your workspace
+          <ArrowLeft size={14} aria-hidden /> Back to your workspace
         </Link>
       )}
     </AuthFrame>

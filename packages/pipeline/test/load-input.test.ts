@@ -86,7 +86,7 @@ describe('investigation input', () => {
     expect(loaded).not.toBeNull();
     const report = await new BuiltinDeviceIpAdapter().analyze(loaded!.input.deviceIpInput!);
     expect(report.riskPoints).toBe(18);
-    expect(report.warnings).toContain('Device fingerprint seen on 1 other case(s) in this tenant.');
+    expect(report.warnings).toContain('Device fingerprint seen on 1 other case in this tenant.');
   });
 
   it('keeps the place found when the applicant submitted, without looking it up again', async () => {

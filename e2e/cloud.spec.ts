@@ -345,6 +345,6 @@ test('a passwordless owner can sign in again and publish the open draft', async 
   await page.getByTestId('step-up-confirm-button').click();
   await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
   await page.getByTestId('publish-workflow-button').click();
-  await expect(page.getByTestId('workflow-saved-banner')).toContainText('Published kyc-standard v2');
+  await expect(page.getByTestId('workflow-saved-banner')).toContainText('Published Studio identity check v2');
   await expect(name).toHaveValue('Studio identity check');
 });

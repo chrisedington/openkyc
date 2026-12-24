@@ -19,6 +19,9 @@ const openCaseInReview = async (page: Page, browser: Browser) => {
  */
 export async function declineWithAReason(page: Page, browser: Browser): Promise<void> {
   await openCaseInReview(page, browser);
+  // The business's browser has sent cases before. That makes this one high risk, so its decline
+  // waits for a second reviewer.
+  await expect(page.getByTestId('device-duplicate-cases')).toBeVisible();
   await page.getByTestId('decline-case-button').click();
   const composer = page.getByTestId('decision-composer');
   await expect(composer).toHaveAttribute('data-mode', 'decline');

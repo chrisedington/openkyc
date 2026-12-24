@@ -1,5 +1,7 @@
 import { CheckCircle2, Eye, ListTree, Sparkles, Terminal, UserCheck } from 'lucide-react';
 import type { TraceStep } from '@openkyc/core/browser';
+import { plural } from '../../lib/text.ts';
+import { EmptyState } from '../States.tsx';
 
 function iconFor(kind: TraceStep['kind']) {
   switch (kind) {
@@ -18,6 +20,8 @@ function iconFor(kind: TraceStep['kind']) {
 export function AgentTracePanel({
   run,
   traces,
+  investigating,
+  closed,
 }: {
   run: {
     id: string;
@@ -28,11 +32,30 @@ export function AgentTracePanel({
     durationMs: number;
   } | null;
   traces: TraceStep[];
+  /** The agent is at work on the case now. */
+  investigating: boolean;
+  closed: boolean;
 }) {
   if (!run && traces.length === 0) {
     return (
-      <div className="surface-card p-8 text-center text-ink-500" data-testid="agent-trace-empty">
-        No agent investigation trace recorded yet. Submit applicant inputs or trigger an investigation run.
+      <div className="surface-card">
+        <EmptyState
+          icon={ListTree}
+          title={
+            investigating
+              ? 'The agent is working on this case'
+              : closed
+                ? 'No agent run is kept for this case'
+                : 'The agent has not run yet'
+          }
+          testId="agent-trace-empty"
+        >
+          {investigating
+            ? 'Each step it takes is listed here when the run finishes: the tool it called and what came back.'
+            : closed
+              ? 'The case closed before the agent investigated it, or its trace was removed with the case’s data.'
+              : 'It investigates once the applicant has sent everything. Each step it takes is then listed here: the tool it called and what came back.'}
+        </EmptyState>
       </div>
     );
   }
@@ -40,20 +63,24 @@ export function AgentTracePanel({
   return (
     <div className="surface-card overflow-hidden" data-testid="agent-trace-panel">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3.5">
-        <span className="flex size-7 items-center justify-center rounded-lg bg-agent-soft text-agent">
+        <span
+          className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-agent-soft text-agent"
+          aria-hidden
+        >
           <Sparkles size={15} />
         </span>
-        <div>
-          <p className="font-semibold text-ink-950">Replayable case agent trace</p>
-          <p className="font-mono text-[11.5px] text-ink-500">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-ink-950">What the agent did, step by step</p>
+          <p className="font-mono text-[11.5px] break-words text-ink-500">
             LLM: {run?.modelId ?? '—'} · Decision model: {run?.decisionModelId ?? '—'} · Prompt:{' '}
             {run?.promptVersion ?? '—'}
           </p>
         </div>
         {run && (
-          <span className="ml-auto flex items-center gap-1.5 rounded-full bg-approved-soft px-2.5 py-1 text-[12px] font-medium text-approved tabular">
-            <CheckCircle2 size={13} strokeWidth={2.25} />
-            Completed in {(run.durationMs / 1000).toFixed(2)}s · {run.toolCallCount} tool calls
+          <span className="flex items-center gap-1.5 rounded-full bg-approved-soft px-2.5 py-1 text-[12px] font-medium text-approved tabular">
+            <CheckCircle2 size={13} strokeWidth={2.25} aria-hidden />
+            Finished in {(run.durationMs / 1000).toFixed(1)}s ·{' '}
+            {plural(run.toolCallCount, 'tool call', 'tool calls')}
           </span>
         )}
       </div>
@@ -63,6 +90,7 @@ export function AgentTracePanel({
         {traces.map((step) => (
           <li key={step.id} className="relative flex gap-4 py-2.5">
             <span
+              aria-hidden
               className={`relative z-10 mt-0.5 flex size-[1.65rem] shrink-0 items-center justify-center rounded-full border bg-white ${
                 step.kind === 'decision_model' || step.kind === 'reason'
                   ? 'border-agent/35 text-agent'
@@ -74,8 +102,8 @@ export function AgentTracePanel({
               {iconFor(step.kind)}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="font-medium text-ink-950">{step.title}</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 font-medium break-words text-ink-950">{step.title}</span>
                 <span className="rounded bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 uppercase">
                   {step.specialist}
                 </span>
@@ -84,16 +112,22 @@ export function AgentTracePanel({
                 </span>
               </div>
               {step.toolCall && (
-                <code className="mt-1.5 block truncate rounded-md bg-ink-50 px-2.5 py-1.5 font-mono text-[11.5px] text-ink-700">
+                <code className="mt-1.5 block rounded-md bg-ink-50 px-2.5 py-1.5 font-mono text-[11.5px] break-all text-ink-700">
                   {step.toolCall}
                 </code>
               )}
               <p className="mt-1.5 flex items-start gap-1.5 leading-relaxed text-ink-600">
                 {step.tone === 'approved' && (
-                  <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-approved" />
+                  <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-approved" aria-hidden />
                 )}
-                {step.tone === 'review' && <Eye size={14} className="mt-0.5 shrink-0 text-review" />}
-                <span>{step.resultSummary}</span>
+                {step.tone === 'review' && (
+                  <Eye
+                    size={14}
+                    className="mt-0.5 shrink-0 text-review"
+                    aria-label="For a person to look at"
+                  />
+                )}
+                <span className="min-w-0 break-words">{step.resultSummary}</span>
               </p>
               {step.decisionProbabilities && (
                 <div className="mt-2 flex flex-wrap gap-2">

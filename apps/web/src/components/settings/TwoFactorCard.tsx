@@ -1,19 +1,17 @@
-import { Lock, ShieldCheck } from 'lucide-react';
+import { Loader2, Lock, ShieldCheck } from 'lucide-react';
 import QRCode from 'qrcode';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { authClient } from '../../lib/api.ts';
+import { authProblem } from '../../lib/auth-errors.ts';
+import { PasswordField } from '../auth/fields.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 import { RecoveryCodes } from './RecoveryCodes.tsx';
+import { BTN_PRIMARY, BTN_QUIET, BTN_SECONDARY, InlineError, INPUT, LABEL, SettingsCard } from './ui.tsx';
 
-const FIELD = 'min-w-0 flex-1 rounded-lg border border-border px-3 py-1.5 text-[13px]';
-const PRIMARY =
-  'btn-press shrink-0 rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-ink-800 disabled:opacity-50';
-const SECONDARY =
-  'btn-press shrink-0 rounded-lg border border-border bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-800 hover:bg-ink-50 disabled:opacity-50';
-const QUIET =
-  'btn-press shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-ink-600 hover:bg-ink-50 disabled:opacity-50';
 const DANGER =
-  'btn-press shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-declined hover:bg-declined-soft disabled:opacity-50';
+  'btn-press inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium text-declined enabled:hover:bg-declined-soft disabled:cursor-default disabled:opacity-50';
+
+const Spinner = () => <Loader2 size={13} className="animate-spin" aria-hidden />;
 
 /** What the server answers a change to the second factor until the person confirms it is them. */
 const STEP_UP_REQUIRED = 'STEP_UP_REQUIRED';
@@ -21,9 +19,17 @@ const STEP_UP_REQUIRED = 'STEP_UP_REQUIRED';
 type Change = 'set-up' | 'new-codes' | 'turn-off';
 
 const CHANGE: Record<Change, { asks: string; button: string; busy: string }> = {
-  'set-up': { asks: 'set up an authenticator app', button: 'Set up', busy: 'Setting up…' },
-  'new-codes': { asks: 'make new recovery codes', button: 'Make new codes', busy: 'Making codes…' },
-  'turn-off': { asks: 'turn the authenticator app off', button: 'Turn off', busy: 'Turning off…' },
+  'set-up': { asks: 'Your password, to set up an authenticator app', button: 'Set up', busy: 'Setting up…' },
+  'new-codes': {
+    asks: 'Your password, to make new recovery codes',
+    button: 'Make new codes',
+    busy: 'Making codes…',
+  },
+  'turn-off': {
+    asks: 'Your password, to turn the authenticator app off',
+    button: 'Turn off',
+    busy: 'Turning off…',
+  },
 };
 
 type View =
@@ -35,6 +41,7 @@ type View =
 interface AuthError {
   code?: string | undefined;
   message?: string | undefined;
+  status?: number | undefined;
 }
 
 /** Puts focus on an element as it appears, without scrolling the page or opening a keyboard. */
@@ -72,6 +79,7 @@ export function TwoFactorCard({
   const [code, setCode] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const codeId = useId();
 
   // Back from a step, focus returns to the card's first action rather than to the page.
   const firstAction = useRef<HTMLButtonElement>(null);
@@ -95,7 +103,11 @@ export function TwoFactorCard({
       onStepUpNeeded();
       return;
     }
-    setError(e.code === 'INVALID_PASSWORD' ? 'That password is not correct.' : (e.message ?? fallback));
+    setError(
+      e.code === 'INVALID_PASSWORD'
+        ? 'That password is not correct.'
+        : (authProblem(e, fallback) ?? fallback),
+    );
   };
 
   /** Runs one request, so the card never stays busy, and a dropped connection says so. */
@@ -158,13 +170,14 @@ export function TwoFactorCard({
   const activate = (event: FormEvent) => {
     event.preventDefault();
     void attempt(async () => {
-      const { error: e } = await authClient.twoFactor.verifyTotp({ code: code.trim() });
+      const { error: e } = await authClient.twoFactor.verifyTotp({ code });
       if (e?.status === 401 || e?.code === 'INVALID_CODE') {
         setError(
           'That code is not right. Enter the 6 digits the app shows now: they change every 30 seconds.',
         );
       } else if (e) {
-        setError(e.message ?? 'The app could not be turned on. Try again.');
+        const fallback = 'The app could not be turned on. Try again.';
+        setError(authProblem(e, fallback) ?? fallback);
       } else {
         back();
         setChanged({ from: false, to: true });
@@ -174,200 +187,214 @@ export function TwoFactorCard({
   };
 
   return (
-    <div className="surface-card space-y-4 p-5" data-testid="two-factor-card">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2 font-semibold text-ink-950">
-          <ShieldCheck size={16} className="shrink-0 text-brand" /> Authenticator app
-        </span>
+    <SettingsCard
+      icon={ShieldCheck}
+      title="Authenticator app"
+      description={
+        <>
+          {on
+            ? 'Sign-in asks for a code from your authenticator app after your password or emailed code. If you lose the app, a recovery code stands in for it, once each.'
+            : 'After your password or emailed code, sign-in also asks for a 6-digit code from an app such as 1Password, Google Authenticator or Microsoft Authenticator.'}{' '}
+          {usesGoogle
+            ? 'Signing in with a passkey or with Google skips it: each checks it is you on its own.'
+            : 'Signing in with a passkey skips it: a passkey is already a second factor.'}
+        </>
+      }
+      action={
         <StatusChip tone={on ? 'approved' : 'neutral'} size="xs" testId="two-factor-status">
           {on ? 'On' : 'Off'}
         </StatusChip>
-      </div>
-
-      {view.kind === 'scanning' ? (
-        <form onSubmit={(event) => void activate(event)} className="space-y-4">
-          <div className="space-y-3">
-            <p
-              ref={focusOnArrival}
-              tabIndex={-1}
-              className="text-[12.5px] font-medium text-ink-900 outline-none"
-            >
-              1. Scan the code with your authenticator app.
-            </p>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-              <img
-                src={view.qr}
-                alt="QR code to scan with your authenticator app"
-                className="size-40 shrink-0 rounded-lg border border-border p-1"
-              />
-              <div className="min-w-0 space-y-2 text-[12.5px] leading-relaxed text-ink-600">
-                <p>Can't scan it? Enter this key in the app instead:</p>
-                <code
-                  className="block rounded-lg bg-ink-50 px-2.5 py-1.5 font-mono text-[12px] tracking-wide break-words text-ink-900"
-                  data-testid="two-factor-secret"
-                >
-                  {view.secret.match(/.{1,4}/g)?.join(' ')}
-                </code>
+      }
+      testId="two-factor-card"
+    >
+      <div className="space-y-3 px-5 pb-5">
+        {view.kind === 'scanning' ? (
+          <form onSubmit={(event) => void activate(event)} className="space-y-4">
+            <div className="space-y-3">
+              <p
+                ref={focusOnArrival}
+                tabIndex={-1}
+                className="text-[12.5px] font-medium text-ink-900 outline-none"
+              >
+                1. Scan the code with your authenticator app.
+              </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                <img
+                  src={view.qr}
+                  alt="QR code to scan with your authenticator app"
+                  className="size-40 shrink-0 rounded-lg border border-border p-1"
+                />
+                <div className="min-w-0 space-y-2 text-[12.5px] leading-relaxed text-ink-600">
+                  <p>Can't scan it? Enter this key in the app instead:</p>
+                  <code
+                    className="block rounded-lg bg-ink-50 px-2.5 py-1.5 font-mono text-[12px] tracking-wide break-words text-ink-900 select-all"
+                    data-testid="two-factor-secret"
+                  >
+                    {view.secret.match(/.{1,4}/g)?.join(' ')}
+                  </code>
+                </div>
               </div>
             </div>
+            <RecoveryCodes
+              codes={view.backupCodes}
+              title="2. Save your recovery codes"
+              note="Each one signs you in once if you lose the app. Keep them in a password manager or on paper: they are shown only now."
+            />
+            <div>
+              <label htmlFor={codeId} className={LABEL}>
+                3. Enter the 6 digits the app shows.
+              </label>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                <input
+                  id={codeId}
+                  value={code}
+                  // A code pasted as "123 456" keeps only its digits.
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="123456"
+                  data-testid="two-factor-code-input"
+                  className={`${INPUT} w-32 min-w-0 flex-1 font-mono tracking-[0.2em] sm:flex-none`}
+                />
+                <button
+                  type="submit"
+                  disabled={pending || code.length !== 6}
+                  aria-busy={pending}
+                  data-testid="two-factor-activate"
+                  className={BTN_PRIMARY}
+                >
+                  {pending && <Spinner />}
+                  {pending ? 'Checking…' : 'Turn on'}
+                </button>
+                <button
+                  type="button"
+                  onClick={back}
+                  disabled={pending}
+                  data-testid="two-factor-cancel"
+                  className={`${BTN_QUIET} h-10`}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </form>
+        ) : view.kind === 'new-codes' ? (
+          <div className="space-y-3">
+            <RecoveryCodes
+              codes={view.backupCodes}
+              title="Your new recovery codes"
+              focusTitle
+              note="The old ones no longer work. Save these now: they are shown only once."
+            />
+            <button
+              type="button"
+              onClick={back}
+              data-testid="two-factor-codes-done"
+              className={BTN_SECONDARY}
+            >
+              I have saved them
+            </button>
           </div>
-          <RecoveryCodes
-            codes={view.backupCodes}
-            title="2. Save your recovery codes"
-            note="Each one signs you in once if you lose the app. Keep them in a password manager or on paper: they are shown only now."
-          />
-          <div className="space-y-2">
-            <label htmlFor="two-factor-code" className="block text-[12.5px] font-medium text-ink-900">
-              3. Enter the 6 digits the app shows.
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                id="two-factor-code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="123456"
-                data-testid="two-factor-code-input"
-                className={`${FIELD} font-mono`}
-              />
+        ) : view.kind === 'confirming' ? (
+          <form onSubmit={(event) => confirm(event, view.change)} className="space-y-2">
+            {!hasPassword && (
+              <p ref={focusOnArrival} tabIndex={-1} className="text-[12.5px] text-ink-700 outline-none">
+                Turn the authenticator app off? Sign-in will no longer ask for it.
+              </p>
+            )}
+            <div className="flex flex-wrap items-end gap-2">
+              {hasPassword && (
+                <div className="min-w-0 flex-1 basis-56">
+                  <PasswordField
+                    label={CHANGE[view.change].asks}
+                    testId="two-factor-password-input"
+                    name="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    autoFocus
+                  />
+                </div>
+              )}
               <button
                 type="submit"
-                disabled={pending || code.trim().length === 0}
-                data-testid="two-factor-activate"
-                className={PRIMARY}
+                disabled={pending || (hasPassword && password.length === 0)}
+                aria-busy={pending}
+                data-testid="two-factor-confirm"
+                className={
+                  view.change === 'turn-off' ? `${DANGER} h-10 border border-declined/30` : BTN_PRIMARY
+                }
               >
-                {pending ? 'Checking…' : 'Turn on'}
+                {pending && <Spinner />}
+                {pending ? CHANGE[view.change].busy : CHANGE[view.change].button}
               </button>
               <button
                 type="button"
                 onClick={back}
                 disabled={pending}
                 data-testid="two-factor-cancel"
-                className={QUIET}
+                className={`${BTN_QUIET} h-10`}
               >
-                Cancel
+                {view.change === 'turn-off' ? 'Keep it on' : 'Cancel'}
               </button>
             </div>
-          </div>
-        </form>
-      ) : view.kind === 'new-codes' ? (
-        <div className="space-y-3">
-          <RecoveryCodes
-            codes={view.backupCodes}
-            title="Your new recovery codes"
-            focusTitle
-            note="The old ones no longer work. Save these now: they are shown only once."
-          />
-          <button type="button" onClick={back} data-testid="two-factor-codes-done" className={SECONDARY}>
-            Done
-          </button>
-        </div>
-      ) : view.kind === 'confirming' ? (
-        <form onSubmit={(event) => confirm(event, view.change)} className="space-y-2">
-          {hasPassword ? (
-            <label htmlFor="two-factor-password" className="block text-[12.5px] text-ink-600">
-              Enter your password to {CHANGE[view.change].asks}.
-            </label>
-          ) : (
-            <p ref={focusOnArrival} tabIndex={-1} className="text-[12.5px] text-ink-600 outline-none">
-              Turn the authenticator app off? Sign-in will no longer ask for it.
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {hasPassword && (
-              <input
-                id="two-factor-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                autoFocus
-                data-testid="two-factor-password-input"
-                className={FIELD}
-              />
-            )}
-            <button
-              type="submit"
-              disabled={pending || (hasPassword && password.length === 0)}
-              data-testid="two-factor-confirm"
-              className={view.change === 'turn-off' ? `${DANGER} border border-declined/30` : PRIMARY}
-            >
-              {pending ? CHANGE[view.change].busy : CHANGE[view.change].button}
-            </button>
-            <button
-              type="button"
-              onClick={back}
-              disabled={pending}
-              data-testid="two-factor-cancel"
-              className={QUIET}
-            >
-              {view.change === 'turn-off' ? 'Keep it on' : 'Cancel'}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div className="space-y-3">
-          <p className="text-[12.5px] leading-relaxed text-ink-600">
-            {on
-              ? 'Sign-in asks for a code from your authenticator app after your password or emailed code. If you lose the app, a recovery code stands in for it, once each.'
-              : 'After your password or emailed code, sign-in also asks for a 6-digit code from an app such as 1Password, Google Authenticator or Microsoft Authenticator.'}{' '}
-            {usesGoogle
-              ? 'Signing in with a passkey or with Google skips it: each checks it is you on its own.'
-              : 'Signing in with a passkey skips it: a passkey is already a second factor.'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {on ? (
-              <>
+          </form>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {on ? (
+                <>
+                  <button
+                    ref={firstAction}
+                    type="button"
+                    onClick={() => ask('new-codes')}
+                    disabled={pending}
+                    aria-busy={pending}
+                    data-testid="two-factor-new-codes"
+                    className={BTN_SECONDARY}
+                  >
+                    {pending && <Spinner />}
+                    {pending ? CHANGE['new-codes'].busy : 'New recovery codes'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => ask('turn-off')}
+                    disabled={pending}
+                    data-testid="two-factor-turn-off"
+                    className={DANGER}
+                  >
+                    Turn off
+                  </button>
+                </>
+              ) : (
                 <button
                   ref={firstAction}
                   type="button"
-                  onClick={() => ask('new-codes')}
+                  onClick={() => ask('set-up')}
                   disabled={pending}
-                  data-testid="two-factor-new-codes"
-                  className={SECONDARY}
+                  aria-busy={pending}
+                  data-testid="two-factor-set-up"
+                  className={BTN_PRIMARY}
                 >
-                  {pending ? CHANGE['new-codes'].busy : 'New recovery codes'}
+                  {pending && <Spinner />}
+                  {pending ? CHANGE['set-up'].busy : 'Set up'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => ask('turn-off')}
-                  disabled={pending}
-                  data-testid="two-factor-turn-off"
-                  className={DANGER}
-                >
-                  Turn off
-                </button>
-              </>
-            ) : (
-              <button
-                ref={firstAction}
-                type="button"
-                onClick={() => ask('set-up')}
-                disabled={pending}
-                data-testid="two-factor-set-up"
-                className={PRIMARY}
+              )}
+            </div>
+            {!hasPassword && !stepUpOk && !error && (
+              <p
+                className="flex items-center gap-1.5 text-[12px] text-ink-500"
+                data-testid="two-factor-confirm-first"
               >
-                {pending ? CHANGE['set-up'].busy : 'Set up'}
-              </button>
+                <Lock size={12} className="shrink-0" aria-hidden /> Changes here need you to confirm it is you
+                first.
+              </p>
             )}
-          </div>
-          {!hasPassword && !stepUpOk && !error && (
-            <p
-              className="flex items-center gap-1.5 text-[12px] text-ink-500"
-              data-testid="two-factor-confirm-first"
-            >
-              <Lock size={12} className="shrink-0" /> Changes here need you to confirm it is you first.
-            </p>
-          )}
-        </div>
-      )}
+          </>
+        )}
 
-      {error && (
-        <p role="alert" className="text-[12.5px] text-declined" data-testid="two-factor-error">
-          {error}
-        </p>
-      )}
-    </div>
+        {error && <InlineError testId="two-factor-error">{error}</InlineError>}
+      </div>
+    </SettingsCard>
   );
 }

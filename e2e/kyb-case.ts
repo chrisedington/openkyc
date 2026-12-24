@@ -2,6 +2,9 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { nextStep } from './accessibility.ts';
 import { agreeToNotice } from './helpers.ts';
 
+/** The id Kestrelmoor's browser keeps in its storage, where the applicant page puts one. */
+const KESTRELMOOR_DEVICE_ID = '5f0c1a52-3b7e-4c7d-9a41-0d2e6b8f4c13';
+
 /**
  * Opens a business case for Kestrelmoor Trading Ltd (fixture 99481736, owned through Vossmeer Holdings
  * B.V.) from the console, and completes its hosted flow as the applicant would, in a browser of its
@@ -28,8 +31,10 @@ export async function openBusinessCase(
   const applicantUrl = (await applicantUrlEl.textContent())?.trim() ?? '';
   expect(applicantUrl).toContain('/verify/');
 
-  // The applicant's browser shares nothing with the console's.
+  // The applicant's browser shares nothing with the console's. It is the one browser the business
+  // uses each time, so every case after its first is noticed as sent from a device seen before.
   const applicantCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await applicantCtx.addInitScript((id) => localStorage.setItem('openkyc.device', id), KESTRELMOOR_DEVICE_ID);
   const applicant = await applicantCtx.newPage();
   await applicant.goto(applicantUrl);
   await agreeToNotice(applicant);

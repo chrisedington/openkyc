@@ -71,10 +71,10 @@ export function registerCaseScreeningRoutes(
             status: confirmedCount > 0 ? 'failed' : pendingCount > 0 ? 'review' : 'passed',
             detail:
               confirmedCount > 0
-                ? `${confirmedCount} confirmed match(es)`
+                ? `${confirmedCount} confirmed ${confirmedCount === 1 ? 'match' : 'matches'}`
                 : pendingCount > 0
-                  ? `${pendingCount} possible match(es) remaining`
-                  : 'All possible matches dismissed by reviewer',
+                  ? `${pendingCount} possible ${pendingCount === 1 ? 'match' : 'matches'} still to resolve`
+                  : 'A reviewer marked every possible match as not a match',
             updatedAt: new Date(),
           })
           .where(

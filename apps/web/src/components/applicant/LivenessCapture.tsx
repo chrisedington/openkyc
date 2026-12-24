@@ -1,9 +1,19 @@
-import { Check, ChevronLeft, ChevronRight, RotateCcw, ScanFace, UserCheck, VideoOff } from 'lucide-react';
+import { Check, RotateCcw, ScanFace, VideoOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LivenessHint, LivenessPose, LivenessState } from '@openkyc/core/browser';
 import { apiFetch, ApiError } from '../../lib/api.ts';
+import { plural } from '../../lib/text.ts';
 import { useKeepFocus } from '../../lib/use-keep-focus.ts';
 import { useAnnounceChange } from './announcer.tsx';
+import { flowClosed, problemText } from './flow.ts';
+import { useHeld } from './use-held.ts';
+import {
+  HINT_COPY,
+  INSTRUCTION,
+  LivenessHandedOff,
+  LivenessPassed,
+  LivenessViewfinder,
+} from './LivenessViews.tsx';
 
 interface FrameAnswer {
   state: LivenessState;
@@ -19,7 +29,7 @@ type Phase =
   | { kind: 'running'; steps: LivenessPose[]; stepIndex: number; hint: LivenessHint }
   | { kind: 'passed' }
   /** The step is settled without a pass: the applicant moves on and a person looks instead. */
-  | { kind: 'handed_off' }
+  | { kind: 'handed_off'; noSelfie: boolean }
   | { kind: 'retry'; reason: string }
   | { kind: 'camera_error'; reason: string };
 
@@ -29,20 +39,13 @@ const FRAME_INTERVAL_MS = 330;
 // times a second, which read out would bury the instructions.
 const HINT_HOLD_MS = 1_000;
 const FRAME_WIDTH = 640;
+/** One frame that does not get through is a phone's signal dipping, not the end of the attempt. */
+const FRAME_TIMEOUT_MS = 8_000;
+const MAX_FRAME_FAILURES = 4;
+/** While the server still holds the last attempt open, ask how it stands this often. */
+const SETTLE_POLL_MS = 4_000;
 
-const INSTRUCTION: Record<LivenessPose, string> = {
-  center: 'Look straight at the camera',
-  left: 'Slowly turn your head to your left',
-  right: 'Slowly turn your head to your right',
-};
-const POSE_LABEL: Record<LivenessPose, string> = { center: 'Straight', left: 'Left', right: 'Right' };
-/** Corrections the person needs to make; shown in amber with the oval. */
-const HINT_COPY: Partial<Record<LivenessHint, string>> = {
-  no_face: 'We can’t see your face',
-  multiple_faces: 'Make sure only you are in view',
-  move_closer: 'Move a little closer',
-  look_straight: 'Face the camera first',
-};
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function cameraProblem(error: unknown): string {
   const name = error instanceof DOMException ? error.name : '';
@@ -50,10 +53,10 @@ function cameraProblem(error: unknown): string {
     return 'Camera access is blocked. Allow the camera for this page in your browser settings, then try again.';
   }
   if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-    return 'No camera was found. Open this link on a phone or a computer with a camera.';
+    return 'No camera was found. Open this link on a device with a camera, or carry on without a selfie.';
   }
   if (name === 'NotReadableError') return 'Another app is using the camera. Close it, then try again.';
-  return 'The camera could not start. Try again, or open this link on your phone.';
+  return 'The camera could not start. Try again, or carry on without a selfie.';
 }
 
 /**
@@ -68,14 +71,19 @@ export interface LivenessProgress {
 
 function initialPhase(progress: LivenessProgress): Phase {
   if (progress.state === 'passed') return { kind: 'passed' };
-  if (progress.settled) return { kind: 'handed_off' };
+  if (progress.settled) return { kind: 'handed_off', noSelfie: false };
   if (progress.state === 'expired') return { kind: 'retry', reason: RETRY_REASON };
   return { kind: 'intro' };
 }
 
 const RETRY_REASON = 'That took a little too long. It only needs a few seconds, so let’s try again.';
 
-export function LivenessCapture(props: { token: string; progress: LivenessProgress; onChange: () => void }) {
+export function LivenessCapture(props: {
+  token: string;
+  progress: LivenessProgress;
+  /** Something changed on the server: ask it again. `passed` is already known, so it need not wait. */
+  onChange: (now?: 'passed') => void;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const runRef = useRef(0);
@@ -101,13 +109,43 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
     void video.play().catch(() => undefined);
   }, [running]);
 
+  /** Ends the attempt on this side and says why; the server's count of attempts is asked for again. */
+  const interrupt = useCallback(
+    (reason: string) => {
+      stopCamera();
+      setPhase({ kind: 'retry', reason });
+      onChange();
+    },
+    [stopCamera, onChange],
+  );
+
+  // A phone takes the camera away when the page is left, for a call or another app, and the frames
+  // sent after that show nothing: stop and say so rather than run the attempt out on a frozen picture.
+  useEffect(() => {
+    if (!running) return;
+    const left = () => {
+      if (document.visibilityState === 'hidden') {
+        interrupt('The camera stopped when you left this page. Stay on it for the few seconds this takes.');
+      }
+    };
+    const ended = () => interrupt('The camera stopped. Check nothing else is using it, then try again.');
+    const track = streamRef.current?.getVideoTracks()[0];
+    document.addEventListener('visibilitychange', left);
+    track?.addEventListener('ended', ended);
+    return () => {
+      document.removeEventListener('visibilitychange', left);
+      track?.removeEventListener('ended', ended);
+    };
+  }, [running, interrupt]);
+
   const sendFrames = async (run: number, sessionId: string) => {
     const canvas = document.createElement('canvas');
+    let failures = 0;
     while (runRef.current === run) {
       const startedAt = performance.now();
       const video = videoRef.current;
       if (!video || video.videoWidth === 0) {
-        await new Promise((r) => setTimeout(r, 100));
+        await sleep(100);
         continue;
       }
       canvas.width = FRAME_WIDTH;
@@ -115,25 +153,41 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
       canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
       if (!blob || runRef.current !== run) {
-        await new Promise((r) => setTimeout(r, 100));
+        await sleep(100);
         continue;
       }
       const form = new FormData();
       form.set('frame', blob, 'frame.jpg');
       let answer: FrameAnswer;
+      const giveUp = new AbortController();
+      const timer = setTimeout(() => giveUp.abort(), FRAME_TIMEOUT_MS);
       try {
         answer = await apiFetch<FrameAnswer>(`/api/applicant/${token}/liveness/${sessionId}/frames`, {
           method: 'POST',
           body: form,
+          signal: giveUp.signal,
         });
+        failures = 0;
       } catch (error) {
+        if (runRef.current !== run) return;
         if (error instanceof ApiError && error.status === 429) {
-          await new Promise((r) => setTimeout(r, 1000));
+          await sleep(1000);
           continue;
         }
-        stopCamera();
-        setPhase({ kind: 'retry', reason: 'We lost the connection. Check your signal and try again.' });
+        failures += 1;
+        // The server allows a gap between frames, so one that is lost only restarts the turn.
+        if (!flowClosed(error) && failures <= MAX_FRAME_FAILURES) {
+          await sleep(400);
+          continue;
+        }
+        interrupt(
+          error instanceof ApiError
+            ? problemText(error)
+            : 'We lost the connection. Check your signal and try again.',
+        );
         return;
+      } finally {
+        clearTimeout(timer);
       }
       if (runRef.current !== run) return;
       if (answer.acceptedPose) {
@@ -149,14 +203,14 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
             ? { kind: 'passed' }
             : answer.state === 'expired'
               ? { kind: 'retry', reason: RETRY_REASON }
-              : { kind: 'handed_off' },
+              : { kind: 'handed_off', noSelfie: false },
         );
-        onChange();
+        onChange(answer.state === 'passed' ? 'passed' : undefined);
         return;
       }
       setPhase({ kind: 'running', steps: answer.steps, stepIndex: answer.stepIndex, hint: answer.hint });
       const wait = FRAME_INTERVAL_MS - (performance.now() - startedAt);
-      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      if (wait > 0) await sleep(wait);
     }
   };
 
@@ -171,14 +225,12 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
       });
     } catch (error) {
       if (!(error instanceof ApiError && error.code === 'attempts_exhausted')) {
-        setPhase({
-          kind: 'camera_error',
-          reason: error instanceof Error ? error.message : 'Please try again.',
-        });
+        setPhase({ kind: 'camera_error', reason: problemText(error) });
+        if (flowClosed(error)) onChange();
         return;
       }
     }
-    setPhase({ kind: 'handed_off' });
+    setPhase({ kind: 'handed_off', noSelfie: true });
     onChange();
   };
 
@@ -201,9 +253,10 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
         { method: 'POST' },
       );
       onChange();
+      if (runRef.current !== run) return;
       if (challenge.state !== 'active') {
         stopCamera();
-        setPhase({ kind: 'handed_off' });
+        setPhase({ kind: 'handed_off', noSelfie: true });
         return;
       }
       setPhase({ kind: 'running', steps: challenge.steps, stepIndex: 0, hint: 'hold_still' });
@@ -211,19 +264,33 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
     } catch (error) {
       stopCamera();
       if (error instanceof ApiError && error.code === 'attempts_exhausted') {
-        setPhase({ kind: 'handed_off' });
+        setPhase({ kind: 'handed_off', noSelfie: false });
         onChange();
         return;
       }
+      if (flowClosed(error)) onChange();
       setPhase(
         error instanceof ApiError
-          ? { kind: 'retry', reason: error.message }
+          ? { kind: 'retry', reason: problemText(error) }
           : { kind: 'camera_error', reason: cameraProblem(error) },
       );
     }
   };
 
-  const handedOff = phase.kind === 'handed_off' || (phase.kind === 'retry' && props.progress.settled);
+  // Nothing left to try with, whatever ended the last attempt: a person looks instead.
+  const handedOff =
+    phase.kind === 'handed_off' || (phase.kind === 'retry' && (props.progress.settled || attemptsLeft === 0));
+  // Out of attempts while the server still holds the last one open (it was cut off, not finished):
+  // the step settles when that attempt's time runs out, so keep asking until it has.
+  const unsettled = handedOff && !props.progress.settled;
+  useEffect(() => {
+    if (!unsettled) return;
+    const poll = setInterval(() => onChange(), SETTLE_POLL_MS);
+    return () => clearInterval(poll);
+  }, [unsettled, onChange]);
+  // The answer to the first ask is usually already on its way: only a real wait is shown as one.
+  const finishing = useHeld(unsettled, 1_500);
+
   const liveHint = phase.kind === 'running' ? phase.hint : null;
   const [steadyHint, setSteadyHint] = useState<LivenessHint | null>(null);
   useEffect(() => {
@@ -241,7 +308,9 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
         : phase.kind === 'passed'
           ? 'Selfie done. That’s all we need from the camera.'
           : handedOff
-            ? 'You can carry on. A person will compare your photos instead.'
+            ? finishing
+              ? 'Finishing up. This can take a minute. Keep this page open.'
+              : 'You can carry on. A person will check your details instead.'
             : null,
   );
   const startRef = useRef<HTMLButtonElement>(null);
@@ -249,135 +318,57 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
 
   if (phase.kind === 'passed') {
     return (
-      <div
-        className="fade-in flex flex-col items-center rounded-2xl bg-approved-soft px-6 py-8 text-center"
-        data-testid="liveness-passed"
-        {...keepFocus}
-      >
-        <span className="capture-pop flex size-14 items-center justify-center rounded-full bg-approved text-white">
-          <Check size={28} strokeWidth={2.5} />
-        </span>
-        <p className="mt-4 text-[15px] font-semibold text-ink-950">Selfie done</p>
-        <p className="mt-1 text-[12.5px] text-ink-600">Thanks — that’s all we need from the camera.</p>
+      <div {...keepFocus}>
+        <LivenessPassed />
       </div>
     );
   }
 
-  // Out of attempts after an expiry: the server has settled the step.
   if (handedOff) {
     return (
-      <div
-        className="fade-in flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-8 text-center"
-        data-testid="liveness-handed-off"
-        {...keepFocus}
-      >
-        <span className="capture-pop flex size-14 items-center justify-center rounded-full bg-white text-brand shadow-sm">
-          <UserCheck size={26} />
-        </span>
-        <p className="mt-4 text-[15px] font-semibold text-ink-950">You can carry on</p>
-        <p className="body-pretty mt-1 max-w-[30ch] text-[12.5px] leading-relaxed text-ink-600">
-          We couldn’t finish the video selfie this time. A person will compare your photos instead, which can
-          take a little longer.
-        </p>
+      <div {...keepFocus}>
+        <LivenessHandedOff noSelfie={phase.kind === 'handed_off' && phase.noSelfie} finishing={finishing} />
       </div>
     );
   }
 
   if (phase.kind === 'running') {
-    const pose = phase.steps[phase.stepIndex] ?? 'center';
-    const hint = HINT_COPY[phase.hint];
     return (
-      <div className="space-y-3" data-testid="liveness-running" {...keepFocus}>
-        <div className="relative mx-auto aspect-[3/4] w-full max-w-[340px] overflow-hidden rounded-3xl bg-ink-950">
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            className="absolute inset-0 size-full -scale-x-100 object-cover"
-            data-testid="liveness-video"
-          />
-          <svg viewBox="0 0 300 400" className="absolute inset-0 size-full" aria-hidden>
-            <defs>
-              <mask id="liveness-oval">
-                <rect width="300" height="400" fill="white" />
-                <ellipse cx="150" cy="185" rx="104" ry="138" fill="black" />
-              </mask>
-            </defs>
-            <rect width="300" height="400" fill="rgb(11 21 23 / 0.55)" mask="url(#liveness-oval)" />
-            <ellipse
-              cx="150"
-              cy="185"
-              rx="104"
-              ry="138"
-              fill="none"
-              strokeWidth="3"
-              className={`transition-[stroke] duration-300 ${flash ? 'stroke-verdigris-300' : hint ? 'stroke-amber-300' : 'stroke-white/90'}`}
-            />
-          </svg>
-          {pose !== 'center' && (
-            <div
-              className={`absolute top-1/2 -translate-y-1/2 text-white ${pose === 'left' ? 'left-2' : 'right-2'}`}
-              style={{ ['--nudge' as string]: pose === 'left' ? '-8px' : '8px' }}
-            >
-              <span className="capture-nudge block">
-                {pose === 'left' ? (
-                  <ChevronLeft size={34} strokeWidth={2.5} />
-                ) : (
-                  <ChevronRight size={34} strokeWidth={2.5} />
-                )}
-              </span>
-            </div>
-          )}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-950/85 to-transparent px-4 pt-10 pb-4 text-center">
-            <p className="text-[16px] font-semibold text-white" data-testid="liveness-instruction">
-              {INSTRUCTION[pose]}
-            </p>
-            <p className="mt-0.5 h-4 text-[12.5px] text-amber-200" data-testid="liveness-hint">
-              {hint ?? ''}
-            </p>
-          </div>
-        </div>
-        <ol className="flex justify-center gap-2" aria-label="Progress">
-          {phase.steps.map((step, i) => (
-            <li
-              key={step}
-              aria-current={i === phase.stepIndex ? 'step' : undefined}
-              className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors duration-300 ${
-                i < phase.stepIndex
-                  ? 'bg-approved-soft text-approved'
-                  : i === phase.stepIndex
-                    ? 'bg-ink-950 text-white'
-                    : 'bg-ink-100 text-ink-500'
-              }`}
-            >
-              {i < phase.stepIndex && <Check size={11} strokeWidth={3} />}
-              {POSE_LABEL[step]}
-              {i < phase.stepIndex && <span className="sr-only">, done</span>}
-            </li>
-          ))}
-        </ol>
+      <div {...keepFocus}>
+        <LivenessViewfinder
+          videoRef={videoRef}
+          steps={phase.steps}
+          stepIndex={phase.stepIndex}
+          hint={phase.hint}
+          flash={flash}
+        />
       </div>
     );
   }
 
   const problem = phase.kind === 'retry' || phase.kind === 'camera_error' ? phase.reason : null;
+  const starting = phase.kind === 'starting';
   return (
     <div className="space-y-4" data-testid="liveness-intro" {...keepFocus}>
       <div className="flex flex-col items-center rounded-2xl bg-surface-2 px-6 py-7 text-center">
         <span className="flex size-14 items-center justify-center rounded-2xl bg-white text-brand shadow-sm">
-          {phase.kind === 'camera_error' ? <VideoOff size={26} /> : <ScanFace size={28} />}
+          {phase.kind === 'camera_error' ? (
+            <VideoOff size={26} aria-hidden />
+          ) : (
+            <ScanFace size={28} aria-hidden />
+          )}
         </span>
         {phase.kind === 'retry' && (
-          <p className="mt-4 text-[15px] font-semibold text-ink-950">Let’s try that again</p>
+          <p className="mt-4 text-[16px] font-semibold text-ink-950">Let’s try that again</p>
         )}
-        <p className="body-pretty mt-3 max-w-[30ch] text-[13px] leading-relaxed text-ink-600">
+        <p className="body-pretty mt-3 max-w-[30ch] text-[14px] leading-relaxed text-ink-600">
           Look at the camera, then turn your head slowly to each side when asked. It takes about ten seconds.
         </p>
-        <ul className="mt-4 grid w-full gap-1.5 text-left text-[12.5px] text-ink-700">
+        <ul className="mt-4 grid w-full gap-1.5 text-left text-[13.5px] text-ink-700">
           {['Find good, even light', 'Take off sunglasses or a hat', 'Make sure no one else is in view'].map(
             (tip) => (
-              <li key={tip} className="flex items-center gap-2 rounded-lg bg-white px-3 py-2">
-                <Check size={13} className="text-brand" /> {tip}
+              <li key={tip} className="flex items-center gap-2 rounded-lg bg-white px-3 py-2.5">
+                <Check size={14} className="shrink-0 text-brand" aria-hidden /> {tip}
               </li>
             ),
           )}
@@ -385,7 +376,7 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
       </div>
       {problem && (
         <p
-          className="fade-in rounded-xl bg-review-soft px-3.5 py-2.5 text-[12.5px] text-review"
+          className="fade-in rounded-xl bg-review-soft px-3.5 py-2.5 text-[13px] leading-snug text-review"
           role="alert"
           data-testid="liveness-problem"
         >
@@ -396,39 +387,35 @@ export function LivenessCapture(props: { token: string; progress: LivenessProgre
       <button
         ref={startRef}
         type="button"
-        onClick={phase.kind === 'starting' ? undefined : () => void start()}
-        aria-disabled={phase.kind === 'starting' || undefined}
+        onClick={starting ? undefined : () => void start()}
+        aria-disabled={starting || undefined}
         data-testid="liveness-start"
-        className="btn-press flex w-full items-center justify-center gap-2 rounded-xl bg-ink-950 py-3 text-[13.5px] font-medium text-white hover:bg-ink-800 aria-disabled:opacity-60"
+        className="btn-press flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink-950 px-4 text-[15px] font-medium text-white hover:bg-ink-800 aria-disabled:opacity-60"
       >
         {phase.kind === 'retry' || phase.kind === 'camera_error' ? (
-          <RotateCcw size={15} />
+          <RotateCcw size={16} aria-hidden />
         ) : (
-          <ScanFace size={16} />
+          <ScanFace size={17} aria-hidden />
         )}
-        {phase.kind === 'starting'
-          ? 'Starting camera…'
-          : phase.kind === 'intro'
-            ? 'Start camera'
-            : 'Try again'}
+        {starting ? 'Starting camera…' : phase.kind === 'intro' ? 'Start camera' : 'Try again'}
       </button>
       {phase.kind === 'camera_error' && (
         <button
           type="button"
           onClick={() => void skipWithoutCamera()}
           data-testid="liveness-no-camera"
-          className="btn-press w-full rounded-xl py-2.5 text-[13px] font-medium text-ink-700 hover:bg-surface-2"
+          className="btn-press min-h-11 w-full rounded-xl px-4 text-[14px] font-medium text-ink-700 hover:bg-surface-2"
         >
           Continue without a selfie
         </button>
       )}
       {phase.kind === 'retry' && attemptsLeft > 0 && (
-        <p className="text-center text-[12px] text-ink-500" data-testid="liveness-attempts-left">
-          {attemptsLeft === 1 ? 'Last try' : `${attemptsLeft} tries left`}
+        <p className="text-center text-[13px] text-ink-500" data-testid="liveness-attempts-left">
+          {attemptsLeft === 1 ? 'This is your last try.' : `${plural(attemptsLeft, 'try', 'tries')} left.`}
         </p>
       )}
-      <p className="text-center text-[11.5px] text-ink-500">
-        Your camera is used only for this step. We keep still frames, not a video.
+      <p className="body-pretty text-center text-[12.5px] leading-relaxed text-ink-500">
+        Your camera is used only for this step. We keep still photos from it, not a video.
       </p>
     </div>
   );

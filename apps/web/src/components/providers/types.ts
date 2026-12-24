@@ -1,5 +1,8 @@
 import type { CatalogEntry, CheckReadiness, ModelPlan } from '@openkyc/core/browser';
 
+/** The id of the page's note that only an admin changes providers, which every switch they cannot use points at. */
+export const READ_ONLY_NOTE_ID = 'providers-read-only-note';
+
 export interface SavedProvider {
   family: string;
   provider: string;

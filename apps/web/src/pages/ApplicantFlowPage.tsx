@@ -1,16 +1,9 @@
-import { ArrowRight, Link2Off, Loader2, Smartphone } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Smartphone } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import type {
-  CaseState,
-  ConsentNotice,
-  QuestionnaireAnswers,
-  QuestionnaireTemplate,
-  WorkflowStep,
-} from '@openkyc/core/browser';
+import type { CaseState, QuestionnaireAnswers } from '@openkyc/core/browser';
 import {
   ADDRESS_COPY,
-  ADDRESS_STEP,
   AddressStep,
   addressComplete,
   EMPTY_ADDRESS,
@@ -18,84 +11,51 @@ import {
   suggestedCountry,
   type HomeAddress,
 } from '../components/applicant/AddressStep.tsx';
-import { ApplicantShell, ScreenHeading, type Brand } from '../components/applicant/ApplicantShell.tsx';
+import { ApplicantShell, ScreenHeading } from '../components/applicant/ApplicantShell.tsx';
 import { CompleteScreen } from '../components/applicant/CompleteScreen.tsx';
 import { ConsentScreen } from '../components/applicant/ConsentScreen.tsx';
+import { deviceId } from '../components/applicant/device.ts';
+import type { UploadSlot } from '../components/applicant/DocumentCapture.tsx';
+import { focusFirstProblem, nextFieldOnEnter } from '../components/applicant/fields.tsx';
+import {
+  activeStepsOf,
+  flowClosed,
+  problemText,
+  resumeAt,
+  stepsOf,
+  type ApplicantPayload,
+} from '../components/applicant/flow.ts';
 import {
   CompanyDetailsStep,
   CorporateDocumentsStep,
   RegistryOwnershipStep,
-  type RegistrySuggestion,
 } from '../components/applicant/KybSteps.tsx';
 import { IdDocumentStep, ProofOfAddressStep, SelfieStep } from '../components/applicant/KycSteps.tsx';
+import { LinkUnavailable, LoadFailed, LoadingScreen } from '../components/applicant/LoadScreens.tsx';
+import { NextBar, type NextAction } from '../components/applicant/NextBar.tsx';
 import { PhoneHandoff, useIsComputer } from '../components/applicant/PhoneHandoff.tsx';
+import { answerProblems, askedAnswers } from '../components/applicant/questionnaire-answers.ts';
 import { QuestionnaireStep } from '../components/applicant/QuestionnaireStep.tsx';
-import { CAMERA_STEPS, STEP_COPY, stepDone, type ApplicantProgress } from '../components/applicant/steps.ts';
+import { CAMERA_STEPS, STEP_COPY, stepDone, WAITING_FOR } from '../components/applicant/steps.ts';
+import { useApplicantFlow } from '../components/applicant/use-applicant-flow.ts';
+import { useCompany } from '../components/applicant/use-company.ts';
 import { apiFetch, ApiError } from '../lib/api.ts';
 
-interface ApplicantSummary {
-  caseId: string;
-  referenceCode: string;
-  returnUrl: string | null;
-  retentionDays: number;
-  brand: Brand;
-}
-
-interface ActiveApplicantPayload extends ApplicantSummary {
-  state: 'awaiting_applicant';
-  subjectType: 'person' | 'business';
-  consent: { given: boolean; notice: ConsentNotice; noticeSha256: string };
-  requestedSteps: string[];
-  rfiMessage: string | null;
-  workflow: { name: string; steps: WorkflowStep[] };
-  questionnaire: QuestionnaireTemplate;
-  profile: Record<string, unknown>;
-  /** The flow compares a home address the business did not send, so it asks the person. */
-  asksAddress: boolean;
-  progress: ApplicantProgress;
-  missingSteps: string[];
-  questionnaireAnswers: QuestionnaireAnswers;
-}
-
-interface ClosedApplicantPayload extends ApplicantSummary {
-  state: Exclude<CaseState, 'awaiting_applicant'>;
-}
-
-type ApplicantPayload = ActiveApplicantPayload | ClosedApplicantPayload;
-
-const activeStepsOf = (flow: ActiveApplicantPayload) =>
-  flow.requestedSteps.length > 0
-    ? flow.workflow.steps
-        .filter((s) => flow.requestedSteps.includes(s.kind))
-        .map((s) => ({ ...s, required: true }))
-    : flow.workflow.steps;
-
-type ApplicantStep = WorkflowStep | typeof ADDRESS_STEP;
-
-/** The flow's steps, with the address first when it asks for one: it stays once shown, so the steps do not shift. */
-const stepsOf = (flow: ActiveApplicantPayload, withAddress: boolean): ApplicantStep[] =>
-  withAddress ? [ADDRESS_STEP, ...activeStepsOf(flow)] : activeStepsOf(flow);
-
-const isDone = (step: ApplicantStep, flow: ActiveApplicantPayload) =>
-  step.kind === 'home_address' ? !flow.asksAddress : stepDone(step.kind, flow.progress);
-
-/**
- * Where to pick the flow up: the first step not done once anything has been sent, so a second
- * device, or a reload after the phone's camera app, does not start over. A fresh flow starts at
- * the beginning, since steps with nothing to send cannot say whether they were seen.
- */
-function resumeAt(flow: ActiveApplicantPayload, withAddress: boolean): number {
-  const steps = stepsOf(flow, withAddress);
-  const { uploads, liveness, questionnaire } = flow.progress;
-  const started = Object.values(uploads).some((n) => n > 0) || liveness.state !== null || questionnaire;
-  if (!started) return 0;
-  const next = steps.findIndex((s) => !isDone(s, flow));
-  return next >= 0 ? next : Math.max(steps.length - 1, 0);
-}
-
-const text = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
 const withoutBlanks = (fields: Record<string, string>) =>
   Object.fromEntries(Object.entries(fields).filter(([, v]) => v.trim() !== ''));
+
+const CHECK_MARKED = 'Check the answers marked above.';
+
+/** The browser tab's name while the flow is open; what it was before comes back when the page goes. */
+function useTabTitle(title: string) {
+  useEffect(() => {
+    const before = document.title;
+    document.title = title;
+    return () => {
+      document.title = before;
+    };
+  }, [title]);
+}
 
 export function ApplicantFlowPage() {
   const { token } = useParams();
@@ -104,82 +64,88 @@ export function ApplicantFlowPage() {
   const handedOff = params.get('handoff') === '1';
   const isComputer = useIsComputer();
   const [device, setDevice] = useState<'phone' | 'here' | null>(null);
-  const [flow, setFlow] = useState<ApplicantPayload | null>(null);
   const [stepIdx, setStepIdx] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Set by a try to go on: what is missing is pointed out from then, not while the form is fresh.
+  const [showProblems, setShowProblems] = useState(false);
+  const [problemsShown, setProblemsShown] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
 
-  const [companyName, setCompanyName] = useState('');
-  const [companyReg, setCompanyReg] = useState('');
-  const [companyJurisdiction, setCompanyJurisdiction] = useState('GB');
-  const [companyWebsite, setCompanyWebsite] = useState('');
-  const [companyActivity, setCompanyActivity] = useState('');
-  const [registryMatch, setRegistryMatch] = useState<RegistrySuggestion | null>(null);
   const [answers, setAnswers] = useState<QuestionnaireAnswers>({});
   const [addressStep, setAddressStep] = useState(false);
   const [address, setAddress] = useState<HomeAddress>(EMPTY_ADDRESS);
+  const [idStepLabel, setIdStepLabel] = useState<string | null>(null);
   const [submittedState, setSubmittedState] = useState<CaseState | null>(null);
+  // Who is being verified. A closed verification no longer says, so it is kept from when it did.
+  const [subject, setSubject] = useState<'person' | 'business'>();
 
-  const refresh = useCallback(async () => {
-    if (!token) return;
-    const res = await apiFetch<ApplicantPayload>(`/api/applicant/${token}`);
-    setFlow(res);
-    return res;
-  }, [token]);
+  const goTo = useCallback((index: number) => {
+    setStepIdx(index);
+    setError('');
+    setShowProblems(false);
+    window.scrollTo(0, 0);
+  }, []);
+
+  const { flow, load, stale, refreshing, refresh, reload, note } = useApplicantFlow(
+    token,
+    (res: ApplicantPayload) => {
+      if (res.state !== 'awaiting_applicant') return;
+      setSubject(res.subjectType);
+      setAddressStep(res.asksAddress);
+      if (res.asksAddress) setAddress({ ...EMPTY_ADDRESS, country: suggestedCountry(res.profile) });
+      setStepIdx(resumeAt(res, res.asksAddress));
+      setAnswers(res.questionnaireAnswers ?? {});
+    },
+  );
+  const active = flow?.state === 'awaiting_applicant' ? flow : null;
+
+  // Refused because the verification closed elsewhere: asking again shows where it ended.
+  const onClosed = useCallback(() => void refresh(), [refresh]);
+  const company = useCompany(token ?? '', active?.profile ?? null, onClosed);
+
+  // The server has stored the file: the step can go on now, whatever becomes of the refresh.
+  const onUploaded = useCallback(
+    (slot: UploadSlot) => {
+      note((f) => ({
+        ...f,
+        progress: { ...f.progress, uploads: { ...f.progress.uploads, [slot]: f.progress.uploads[slot] + 1 } },
+      }));
+      void refresh();
+    },
+    [note, refresh],
+  );
+  const onLivenessChange = useCallback(
+    (now?: 'passed') => {
+      if (now === 'passed') {
+        note((f) => ({
+          ...f,
+          progress: { ...f.progress, liveness: { ...f.progress.liveness, state: 'passed', settled: true } },
+        }));
+      }
+      void refresh();
+    },
+    [note, refresh],
+  );
 
   useEffect(() => {
-    if (!token) return;
-    apiFetch<ApplicantPayload>(`/api/applicant/${token}`)
-      .then((res) => {
-        setFlow(res);
-        if (res.state !== 'awaiting_applicant') return;
-        setAddressStep(res.asksAddress);
-        if (res.asksAddress) setAddress({ ...EMPTY_ADDRESS, country: suggestedCountry(res.profile) });
-        setStepIdx(resumeAt(res, res.asksAddress));
-        setAnswers(res.questionnaireAnswers ?? {});
-        if (res.subjectType === 'business') {
-          setCompanyName(text(res.profile['legalName']));
-          setCompanyReg(text(res.profile['registrationNumber']));
-          setCompanyJurisdiction(text(res.profile['jurisdiction'], 'GB'));
-          setCompanyWebsite(text(res.profile['website']));
-          setCompanyActivity(text(res.profile['declaredActivity']));
-        }
-      })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Unable to load verification link.'))
-      .finally(() => setLoading(false));
-  }, [token]);
+    if (problemsShown > 0) focusFirstProblem(form.current);
+  }, [problemsShown]);
 
-  if (loading) {
-    return (
-      <div
-        className="flex min-h-dvh items-center justify-center bg-ink-50 text-ink-500"
-        data-testid="applicant-loading"
-      >
-        <Loader2 size={22} className="animate-spin" aria-hidden="true" />
-        <span className="sr-only">Loading your verification…</span>
-      </div>
-    );
-  }
-  if (!flow || !token) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center bg-ink-50 p-4">
-        <div className="surface-card max-w-sm p-7 text-center" data-testid="applicant-link-unavailable">
-          <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-surface-2 text-ink-500">
-            <Link2Off size={22} aria-hidden="true" />
-          </span>
-          <ScreenHeading className="text-[15px] font-semibold text-ink-950">
-            This link isn’t working
-          </ScreenHeading>
-          <p className="body-pretty mt-1.5 text-[13px] leading-relaxed text-ink-500">
-            {error || 'It may have expired or been withdrawn.'} Ask the business that sent it for a new one.
-          </p>
-        </div>
-      </main>
-    );
-  }
+  const brandName = flow?.brand.name;
+  const doing =
+    subject === 'business'
+      ? 'Verify your company'
+      : subject === 'person'
+        ? 'Verify your identity'
+        : 'Verification';
+  // Before the flow has loaded there is no business to name.
+  useTabTitle(brandName ? `${doing} · ${brandName}` : 'Verification');
 
-  if (flow.state !== 'awaiting_applicant' || submittedState) {
+  if (!token || load === 'missing') return <LinkUnavailable />;
+  if (!flow) return load === 'failed' ? <LoadFailed onRetry={reload} /> : <LoadingScreen />;
+
+  if (!active || submittedState) {
     return (
       <ApplicantShell brand={flow.brand}>
         <CompleteScreen
@@ -188,6 +154,7 @@ export function ApplicantFlowPage() {
           brandName={flow.brand.name}
           referenceCode={flow.referenceCode}
           retentionDays={flow.retentionDays}
+          subject={subject}
           returnUrl={handedOff ? null : flow.returnUrl}
           autoReturn={submittedState !== null}
           handedOff={handedOff}
@@ -196,114 +163,131 @@ export function ApplicantFlowPage() {
     );
   }
 
-  const activeSteps = stepsOf(flow, addressStep);
+  const activeSteps = stepsOf(active, addressStep);
   const currentStep = activeSteps[stepIdx];
   const isLast = stepIdx === activeSteps.length - 1;
-  const { uploads, liveness } = flow.progress;
-  // The questionnaire is saved when the person moves on, so its own step never waits on it.
+  const { uploads, liveness } = active.progress;
+  const asked = askedAnswers(active.questionnaire, answers);
+  const answerIssues = answerProblems(active.questionnaire, asked);
+  // The address and the questions are checked when the person goes on, which says what is missing;
+  // a step with something to send waits for it.
   const complete =
-    !currentStep || currentStep.kind === 'questionnaire'
+    !currentStep || currentStep.kind === 'home_address'
       ? true
-      : currentStep.kind === 'home_address'
-        ? addressComplete(address)
-        : stepDone(currentStep.kind, flow.progress);
+      : currentStep.kind === 'questionnaire'
+        ? Object.keys(answerIssues).length === 0 || currentStep.required
+        : stepDone(currentStep.kind, active.progress);
   const canContinue = complete || !currentStep?.required;
 
-  const lookupRegistry = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const res = await apiFetch<{ found: boolean; company: RegistrySuggestion | null }>(
-        `/api/applicant/${token}/registry-lookup`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            jurisdiction: companyJurisdiction,
-            registrationNumber: companyReg || undefined,
-            legalName: companyName || undefined,
-          }),
-        },
-      );
-      if (res.found && res.company) {
-        setRegistryMatch(res.company);
-        setCompanyName(res.company.legalName);
-      } else {
-        setError('We couldn’t find the company automatically. You can continue and upload its certificate.');
-      }
-    } finally {
-      setBusy(false);
-    }
+  /** Stays on the step and takes the person to the first answer that needs another look. */
+  const pointOut = (message: string) => {
+    setShowProblems(true);
+    setProblemsShown((n) => n + 1);
+    setError(message);
   };
 
-  const handleNextOrSubmit = async () => {
-    if (!currentStep) return;
+  const save = async (): Promise<'saved' | 'stay'> => {
+    if (currentStep?.kind === 'company_details' || currentStep?.kind === 'registry_ownership') {
+      const result = await company.save();
+      note((f) => ({ ...f, profile: { ...f.profile, ...result.saved } }));
+      if (result.kept) {
+        await refresh();
+        setError(
+          'Some details were already saved, so they were kept as they were. Check them, then continue.',
+        );
+        return 'stay';
+      }
+    }
+    // Once saved, the address is kept as given: going back shows it, and moving on sends nothing.
+    if (currentStep?.kind === 'home_address' && active.asksAddress) {
+      const saved = await apiFetch<{ ignored: string[] }>(`/api/applicant/${token}/profile`, {
+        method: 'POST',
+        body: JSON.stringify({ address: withoutBlanks({ ...address }) }),
+      });
+      const kept = saved.ignored.includes('address');
+      // Saved as typed, which holds even if asking again fails; one kept from before is asked for.
+      if (!kept) note((f) => ({ ...f, asksAddress: false, profile: { ...f.profile, address } }));
+      const latest = await refresh();
+      const stored = latest?.state === 'awaiting_applicant' ? savedAddress(latest.profile) : null;
+      if (stored) setAddress(stored);
+      if (kept) {
+        setError('Your address was already saved, so it was kept as it was.');
+        return 'stay';
+      }
+    }
+    if (currentStep?.kind === 'questionnaire' && complete) {
+      await apiFetch(`/api/applicant/${token}/questionnaire`, {
+        method: 'POST',
+        body: JSON.stringify({ answers: asked }),
+      });
+      note((f) => ({ ...f, progress: { ...f.progress, questionnaire: true } }));
+    }
+    return 'saved';
+  };
+
+  const handleNextOrSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!currentStep || busy || !canContinue) return;
     setError('');
-    setBusy(true);
-    try {
-      if (currentStep.kind === 'company_details' || currentStep.kind === 'registry_ownership') {
-        await apiFetch(`/api/applicant/${token}/profile`, {
-          method: 'POST',
-          body: JSON.stringify(
-            withoutBlanks({
-              legalName: companyName,
-              registrationNumber: companyReg,
-              jurisdiction: companyJurisdiction,
-              website: companyWebsite,
-              declaredActivity: companyActivity,
-            }),
-          ),
-        });
-      }
-      // Once saved, the address is kept as given: going back shows it, and moving on sends nothing.
-      if (currentStep.kind === 'home_address' && flow.asksAddress) {
-        const saved = await apiFetch<{ ignored: string[] }>(`/api/applicant/${token}/profile`, {
-          method: 'POST',
-          body: JSON.stringify({ address: withoutBlanks({ ...address }) }),
-        });
-        const latest = await refresh();
-        const stored = latest?.state === 'awaiting_applicant' ? savedAddress(latest.profile) : null;
-        if (stored) setAddress(stored);
-        if (saved.ignored.includes('address')) {
-          setError('Your address was already saved, so it was kept as it was.');
-          return;
-        }
-      }
-      if (currentStep.kind === 'questionnaire') {
-        await apiFetch(`/api/applicant/${token}/questionnaire`, {
-          method: 'POST',
-          body: JSON.stringify({ answers }),
-        });
-      }
-      if (!isLast) {
-        setStepIdx((i) => i + 1);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (currentStep.kind === 'home_address' && active.asksAddress && !addressComplete(address)) {
+      pointOut('Add the details marked above.');
+      return;
+    }
+    if (currentStep.kind === 'questionnaire' && Object.keys(answerIssues).length > 0) {
+      if (complete) {
+        pointOut(CHECK_MARKED);
         return;
       }
+      // An optional set of questions is sent whole or not at all: say so once before leaving it out.
+      if (Object.keys(asked).length > 0 && !showProblems) {
+        pointOut('Answer the questions marked above, or skip this step. A part-finished set is not sent.');
+        return;
+      }
+    }
+    if (currentStep.kind === 'company_details' && company.websiteProblem) {
+      pointOut(CHECK_MARKED);
+      return;
+    }
+    setBusy(true);
+    let submitting = false;
+    try {
+      if ((await save()) === 'stay') return;
+      if (!isLast) {
+        goTo(stepIdx + 1);
+        return;
+      }
+      submitting = true;
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const res = await apiFetch<{ state: CaseState }>(`/api/applicant/${token}/submit`, {
         method: 'POST',
-        body: JSON.stringify({
-          fingerprintHash: btoa(`${navigator.userAgent}|${timezone}`).slice(0, 32),
-          timezone,
-          language: navigator.language,
-        }),
+        // No device id is sent when this browser cannot keep one; the server then compares nothing.
+        body: JSON.stringify({ fingerprintHash: deviceId(), timezone, language: navigator.language }),
       });
       setSubmittedState(res.state);
     } catch (e) {
+      // Closed from another device, or the answer to this request was lost on the way back: the
+      // server knows which, so ask it before saying anything went wrong.
+      if (flowClosed(e) || !(e instanceof ApiError)) {
+        const latest = await refresh();
+        if (latest && latest.state !== 'awaiting_applicant') {
+          if (submitting) setSubmittedState(latest.state);
+          return;
+        }
+      }
       if (e instanceof ApiError && e.code === 'incomplete') {
         const latest = await refresh();
         const firstMissing = activeSteps.findIndex(
           (s) => latest?.state === 'awaiting_applicant' && latest.missingSteps.includes(s.kind),
         );
-        if (firstMissing >= 0) setStepIdx(firstMissing);
+        if (firstMissing >= 0) goTo(firstMissing);
       }
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+      if (currentStep.kind === 'questionnaire') setShowProblems(true);
+      setError(problemText(e));
     } finally {
       setBusy(false);
     }
   };
 
-  const onUploaded = () => void refresh();
   const copy =
     currentStep?.kind === 'home_address'
       ? ADDRESS_COPY
@@ -311,65 +295,100 @@ export function ApplicantFlowPage() {
         ? STEP_COPY[currentStep.kind]
         : undefined;
 
+  const otherWayOn = currentStep?.kind === 'id_document' ? idStepLabel : null;
+  const action: NextAction = !currentStep
+    ? { kind: 'waiting', for: '' }
+    : !canContinue
+      ? {
+          kind: 'waiting',
+          for:
+            currentStep.kind === 'liveness_selfie' && liveness.attemptsLeft === 0
+              ? 'You can continue in a moment.'
+              : ((currentStep.kind === 'home_address' ? undefined : WAITING_FOR[currentStep.kind]) ??
+                'Finish this step to continue.'),
+        }
+      : {
+          kind: 'go',
+          label: isLast
+            ? complete
+              ? 'Submit'
+              : 'Submit without it'
+            : (otherWayOn ?? (complete ? 'Continue' : 'Skip for now')),
+          busyLabel: isLast ? 'Submitting…' : 'Saving…',
+          primary: complete && otherWayOn === null,
+          arrow: !isLast,
+        };
+
   // On a computer, a flow with photos to take starts by offering the person's phone.
-  const cameraLeft = activeStepsOf(flow).some(
-    (s) => CAMERA_STEPS.has(s.kind) && !stepDone(s.kind, flow.progress),
+  const cameraLeft = activeStepsOf(active).some(
+    (s) => CAMERA_STEPS.has(s.kind) && !stepDone(s.kind, active.progress),
   );
   // Nothing is taken until the person has read what will be and agreed.
-  const needsConsent = !flow.consent.given;
+  const needsConsent = !active.consent.given;
   const onPhone =
     !needsConsent && (device ?? (isComputer && !handedOff && cameraLeft ? 'phone' : 'here')) === 'phone';
   const continueHere = () => {
     setDevice('here');
     void refresh().then((latest) => {
-      if (latest?.state === 'awaiting_applicant') setStepIdx(resumeAt(latest, addressStep));
+      if (latest?.state === 'awaiting_applicant') goTo(resumeAt(latest, addressStep));
     });
   };
 
   return (
     <ApplicantShell
-      brand={flow.brand}
+      brand={active.brand}
       progress={needsConsent || onPhone ? undefined : { step: stepIdx + 1, total: activeSteps.length }}
-      onBack={!needsConsent && !onPhone && stepIdx > 0 ? () => setStepIdx((i) => i - 1) : undefined}
+      onBack={!needsConsent && !onPhone && stepIdx > 0 ? () => !busy && goTo(stepIdx - 1) : undefined}
     >
       {needsConsent ? (
         <ConsentScreen
           token={token}
-          brandName={flow.brand.name}
-          notice={flow.consent.notice}
-          noticeSha256={flow.consent.noticeSha256}
+          brandName={active.brand.name}
+          notice={active.consent.notice}
+          noticeSha256={active.consent.noticeSha256}
           onAgreed={refresh}
         />
       ) : onPhone ? (
         <PhoneHandoff
           token={token}
-          steps={activeStepsOf(flow)}
-          progress={flow.progress}
+          steps={activeStepsOf(active)}
+          progress={active.progress}
           onFinished={setSubmittedState}
           onContinueHere={continueHere}
         />
       ) : currentStep ? (
-        <div key={currentStep.id} className="fade-in flex flex-1 flex-col">
-          {flow.rfiMessage && (
-            <div className="mb-4 rounded-xl border border-review/25 bg-review-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-ink-800">
-              <strong className="block text-review">{flow.brand.name} asked for a little more</strong>
-              {flow.rfiMessage}
+        <form
+          key={currentStep.id}
+          ref={form}
+          noValidate
+          onSubmit={(e) => void handleNextOrSubmit(e)}
+          onKeyDown={nextFieldOnEnter}
+          className="fade-in flex flex-1 flex-col"
+          data-testid="applicant-step"
+        >
+          {active.rfiMessage && (
+            <div
+              className="mb-5 rounded-xl border border-review/25 bg-review-soft px-3.5 py-3 text-[13.5px] leading-relaxed text-ink-800"
+              data-testid="applicant-rfi"
+            >
+              <strong className="block text-review">{active.brand.name} asked for a little more</strong>
+              {active.rfiMessage}
             </div>
           )}
-          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <ScreenHeading className="heading-balance text-[22px] font-semibold tracking-tight text-ink-950">
               {copy?.title ?? currentStep.label}
             </ScreenHeading>
             {!currentStep.required && (
               <span
-                className="rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px] font-medium text-ink-600"
+                className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[12.5px] font-medium text-ink-600"
                 data-testid="applicant-step-optional"
               >
                 Optional
               </span>
             )}
             {copy?.lead && (
-              <p className="body-pretty w-full text-[13.5px] leading-relaxed text-ink-500">{copy.lead}</p>
+              <p className="body-pretty w-full text-[14px] leading-relaxed text-ink-600">{copy.lead}</p>
             )}
           </div>
           {isComputer &&
@@ -380,103 +399,88 @@ export function ApplicantFlowPage() {
                 type="button"
                 onClick={() => setDevice('phone')}
                 data-testid="handoff-switch"
-                className="-mt-2 mb-4 inline-flex items-center gap-1.5 self-start text-[12.5px] font-medium text-ink-500 underline-offset-2 hover:text-ink-900 hover:underline"
+                className="btn-press -mt-3 mb-3 -ml-2 inline-flex min-h-11 items-center gap-1.5 self-start rounded-xl px-2 text-[13.5px] font-medium text-ink-600 underline-offset-2 hover:text-ink-950 hover:underline"
               >
-                <Smartphone size={13} /> Use your phone’s camera instead
+                <Smartphone size={14} aria-hidden /> Use your phone’s camera instead
               </button>
             )}
 
           {currentStep.kind === 'home_address' && (
             <AddressStep
               value={address}
-              onChange={setAddress}
-              saved={!flow.asksAddress}
-              business={flow.brand.name}
+              onChange={(next) => {
+                setAddress(next);
+                setError('');
+              }}
+              saved={!active.asksAddress}
+              business={active.brand.name}
+              showProblems={showProblems}
             />
           )}
           {currentStep.kind === 'id_document' && (
-            <IdDocumentStep token={token} uploads={uploads} onUploaded={onUploaded} />
+            <IdDocumentStep
+              token={token}
+              caseId={active.caseId}
+              uploads={uploads}
+              onOtherWayOn={setIdStepLabel}
+              onUploaded={onUploaded}
+              onClosed={onClosed}
+            />
           )}
           {currentStep.kind === 'liveness_selfie' && (
-            <SelfieStep token={token} progress={liveness} onChange={onUploaded} />
+            <SelfieStep token={token} progress={liveness} onChange={onLivenessChange} />
           )}
           {currentStep.kind === 'proof_of_address' && (
-            <ProofOfAddressStep token={token} uploads={uploads} onUploaded={onUploaded} />
+            <ProofOfAddressStep token={token} uploads={uploads} onUploaded={onUploaded} onClosed={onClosed} />
           )}
           {currentStep.kind === 'company_details' && (
             <CompanyDetailsStep
-              companyName={companyName}
-              companyReg={companyReg}
-              companyJurisdiction={companyJurisdiction}
-              companyWebsite={companyWebsite}
-              companyActivity={companyActivity}
-              onLookup={lookupRegistry}
-              onChange={(patch) => {
-                if (patch.companyName !== undefined) setCompanyName(patch.companyName);
-                if (patch.companyReg !== undefined) setCompanyReg(patch.companyReg);
-                if (patch.companyJurisdiction !== undefined)
-                  setCompanyJurisdiction(patch.companyJurisdiction);
-                if (patch.companyWebsite !== undefined) setCompanyWebsite(patch.companyWebsite);
-                if (patch.companyActivity !== undefined) setCompanyActivity(patch.companyActivity);
+              company={{
+                ...company,
+                set: (key, value) => {
+                  company.set(key, value);
+                  setError('');
+                },
               }}
+              business={active.brand.name}
             />
           )}
           {currentStep.kind === 'registry_ownership' && (
-            <RegistryOwnershipStep registryMatch={registryMatch} />
+            <RegistryOwnershipStep
+              registryMatch={company.lookup.state === 'found' ? company.lookup.company : null}
+              business={active.brand.name}
+            />
           )}
           {currentStep.kind === 'corporate_documents' && (
             <CorporateDocumentsStep
               token={token}
               uploaded={uploads.corporate_document > 0}
               onUploaded={onUploaded}
+              onClosed={onClosed}
             />
           )}
           {currentStep.kind === 'questionnaire' && (
-            <QuestionnaireStep questionnaire={flow.questionnaire} answers={answers} onChange={setAnswers} />
+            <QuestionnaireStep
+              questionnaire={active.questionnaire}
+              answers={answers}
+              onChange={(next) => {
+                setAnswers(next);
+                setError('');
+              }}
+              problems={showProblems ? answerIssues : {}}
+              business={active.brand.name}
+            />
           )}
 
-          {error && (
-            <p
-              data-testid="applicant-error"
-              role="alert"
-              className="fade-in mt-4 rounded-xl bg-declined-soft px-3.5 py-2.5 text-[12.5px] text-declined"
-            >
-              {error}
-            </p>
-          )}
-
-          {/* One button, once the step can go on: the step's own button does the asking until then. */}
-          <div className="sticky bottom-0 mt-auto bg-white pt-6 pb-1">
-            {canContinue && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleNextOrSubmit}
-                data-testid="applicant-next-button"
-                className={`btn-press fade-in flex h-12 w-full items-center justify-center gap-1.5 rounded-xl text-[14.5px] font-medium disabled:opacity-60 ${
-                  complete
-                    ? 'bg-ink-950 text-white hover:bg-ink-800'
-                    : 'border border-border bg-white text-ink-800 hover:bg-ink-50'
-                }`}
-              >
-                {busy ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <>
-                    {isLast
-                      ? complete
-                        ? 'Submit'
-                        : 'Submit without it'
-                      : complete
-                        ? 'Continue'
-                        : 'Skip for now'}
-                    {!isLast && <ArrowRight size={15} />}
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        </div>
+          <NextBar
+            action={action}
+            busy={busy}
+            error={error}
+            stale={stale}
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+          />
+        </form>
       ) : null}
     </ApplicantShell>
   );

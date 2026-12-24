@@ -1,27 +1,41 @@
+import { CornerDownRight } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
-/** A titled group of a policy's rules, laid out two to a row. */
+/** A titled group of a policy's rules: one row each, the rule on the left and its control on the right. */
 export function PolicySection(props: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-mono text-[10.5px] text-ink-500 uppercase">{props.title}</h2>
-        {props.note && <p className="text-[12px] text-ink-500">{props.note}</p>}
+    <section>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 px-0.5">
+        <h2 className="text-[13.5px] font-semibold text-ink-950">{props.title}</h2>
+        {props.note && <p className="text-[12.5px] text-ink-600">{props.note}</p>}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">{props.children}</div>
+      <div className="divide-y divide-border rounded-xl border border-border bg-white">{props.children}</div>
     </section>
   );
 }
 
-const CARD =
-  'rounded-xl border border-border p-3.5 transition-colors has-[:disabled]:cursor-default has-[:disabled]:hover:bg-transparent';
+const ROW = 'px-4 py-3.5 transition-colors first:rounded-t-[11px] last:rounded-b-[11px]';
 
-function Label(props: { title: string; help: string; children?: ReactNode }) {
+function Label(props: { title: string; help: string; dimmed?: boolean; children?: ReactNode }) {
   return (
     <span className="min-w-0">
-      <span className="block font-medium text-ink-950">{props.title}</span>
-      <span className="mt-0.5 block text-[12px] leading-relaxed text-ink-500">{props.help}</span>
+      <span className={`block font-medium ${props.dimmed ? 'text-ink-600' : 'text-ink-950'}`}>
+        {props.title}
+      </span>
+      <span className="mt-0.5 block max-w-[70ch] text-[12.5px] leading-relaxed text-ink-600">
+        {props.help}
+      </span>
       {props.children}
+    </span>
+  );
+}
+
+/** Why a rule cannot be changed just now: the rule it depends on is off. */
+function DependsOn({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <span id={id} className="mt-1.5 flex items-start gap-1.5 text-[12px] text-ink-600">
+      <CornerDownRight size={12} className="mt-[3px] shrink-0" aria-hidden />
+      {children}
     </span>
   );
 }
@@ -33,28 +47,39 @@ export function PolicyToggle(props: {
   checked: boolean;
   /** Off because another rule is off, rather than because the viewer cannot edit. */
   disabled?: boolean;
+  /** Which rule to turn on first, shown while `disabled`. */
+  dependsOn?: string;
   onChange: (checked: boolean) => void;
   testId: string;
   /** Shown under the help, such as what the rule depends on. */
   children?: ReactNode;
 }) {
+  const reasonId = useId();
+  const reason = props.disabled ? props.dependsOn : undefined;
   return (
     <label
-      className={`${CARD} flex cursor-pointer items-start justify-between gap-4 hover:bg-ink-50/60 ${
-        props.disabled ? 'opacity-50' : ''
-      }`}
+      className={`${ROW} flex cursor-pointer items-start justify-between gap-4 hover:bg-ink-50/70 has-[:disabled]:cursor-default has-[:disabled]:hover:bg-transparent`}
     >
-      <Label title={props.title} help={props.help}>
+      <Label title={props.title} help={props.help} dimmed={props.disabled}>
         {props.children}
+        {reason && <DependsOn id={reasonId}>{reason}</DependsOn>}
       </Label>
-      <input
-        type="checkbox"
-        className="mt-1 size-4 shrink-0 accent-[var(--ink-950)]"
-        checked={props.checked}
-        disabled={props.disabled}
-        onChange={(e) => props.onChange(e.target.checked)}
-        data-testid={props.testId}
-      />
+      <span className="relative mt-0.5 inline-flex h-6 w-10 shrink-0">
+        <input
+          type="checkbox"
+          role="switch"
+          className="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-default"
+          checked={props.checked}
+          disabled={props.disabled}
+          aria-describedby={reason ? reasonId : undefined}
+          onChange={(e) => props.onChange(e.target.checked)}
+          data-testid={props.testId}
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none flex h-6 w-10 items-center rounded-full bg-ink-200 transition-colors duration-200 ease-[var(--ease-out)] peer-checked:bg-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:opacity-50 after:size-5 after:translate-x-0.5 after:rounded-full after:bg-white after:shadow-[0_1px_3px_rgb(11_21_23/0.2)] after:transition-transform after:duration-200 after:ease-[var(--ease-out)] peer-checked:after:translate-x-[18px]"
+        />
+      </span>
     </label>
   );
 }
@@ -78,42 +103,57 @@ export function PolicyNumber(props: {
   const id = useId();
   const [text, setText] = useState(Number.isNaN(props.value) ? '' : String(props.value));
   return (
-    <div className={`${CARD} ${props.error ? 'border-declined/50 bg-declined-soft/30' : ''}`}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+    <div className={`${ROW} ${props.error ? 'bg-declined-soft/40' : ''}`}>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <label htmlFor={id} className="min-w-0">
           <Label title={props.title} help={props.help} />
         </label>
-        <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-ink-500">
-          <input
-            id={id}
-            type="number"
-            inputMode="numeric"
-            min={props.limit.min}
-            max={props.limit.max}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              props.onChange(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value));
-            }}
-            aria-invalid={Boolean(props.error)}
-            aria-describedby={props.error ? `${id}-error` : undefined}
-            data-testid={props.testId}
-            className="w-24 rounded-lg border border-border bg-white px-2.5 py-1.5 text-right font-mono text-[13px] text-ink-950 focus:border-ink-400 focus:outline-none disabled:bg-transparent"
-          />
-          {props.unit}
-        </span>
+        <div className="shrink-0 sm:text-right">
+          {/* The number and its unit read as one field: "336 hours". */}
+          <span
+            className={`inline-flex items-center rounded-lg border bg-white transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring has-[:disabled]:bg-ink-50 ${
+              props.error
+                ? 'border-declined'
+                : 'border-border hover:border-ink-300 has-[:focus]:border-ink-400'
+            }`}
+          >
+            <input
+              id={id}
+              type="number"
+              inputMode="numeric"
+              min={props.limit.min}
+              max={props.limit.max}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                props.onChange(e.target.value.trim() === '' ? Number.NaN : Number(e.target.value));
+              }}
+              aria-invalid={Boolean(props.error)}
+              aria-describedby={props.error ? `${id}-error` : props.hint ? `${id}-hint` : undefined}
+              data-testid={props.testId}
+              className="tabular w-[4.75rem] [appearance:textfield] rounded-l-lg bg-transparent py-1.5 pr-1 pl-2.5 text-right font-mono text-[13px] text-ink-950 outline-none! [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <label htmlFor={id} className="w-16 py-1.5 pr-2.5 pl-0.5 text-left text-[12.5px] text-ink-600">
+              {props.unit}
+            </label>
+          </span>
+          {props.error ? (
+            <p
+              id={`${id}-error`}
+              className="mt-1.5 text-[12px] text-declined"
+              data-testid={`${props.testId}-error`}
+            >
+              {props.error}
+            </p>
+          ) : (
+            props.hint && (
+              <p id={`${id}-hint`} className="mt-1 pr-0.5 text-[12px] text-ink-600">
+                {props.hint}
+              </p>
+            )
+          )}
+        </div>
       </div>
-      {props.error ? (
-        <p
-          id={`${id}-error`}
-          className="mt-2 text-right text-[12px] text-declined"
-          data-testid={`${props.testId}-error`}
-        >
-          {props.error}
-        </p>
-      ) : (
-        props.hint && <p className="mt-1.5 text-[11.5px] text-ink-500 sm:text-right">{props.hint}</p>
-      )}
     </div>
   );
 }
@@ -125,20 +165,23 @@ export function PolicyChoice<T extends string>(props: {
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   disabled?: boolean;
+  /** Which rule to turn on first, shown while `disabled`. */
+  dependsOn?: string;
   onChange: (value: T) => void;
   testId: string;
 }) {
+  const reasonId = useId();
+  const reason = props.disabled ? props.dependsOn : undefined;
   return (
-    <div
-      className={`${CARD} flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 ${
-        props.disabled ? 'opacity-50' : ''
-      }`}
-    >
-      <Label title={props.title} help={props.help} />
+    <div className={`${ROW} flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4`}>
+      <Label title={props.title} help={props.help} dimmed={props.disabled}>
+        {reason && <DependsOn id={reasonId}>{reason}</DependsOn>}
+      </Label>
       <span
         role="group"
         aria-label={props.title}
-        className="flex shrink-0 self-start rounded-lg bg-ink-50 p-0.5"
+        aria-describedby={reason ? reasonId : undefined}
+        className={`flex shrink-0 self-start rounded-lg bg-ink-100/80 p-0.5 ${props.disabled ? 'opacity-50' : ''}`}
       >
         {props.options.map((option) => (
           <button
@@ -148,10 +191,10 @@ export function PolicyChoice<T extends string>(props: {
             disabled={props.disabled}
             onClick={() => props.onChange(option.value)}
             data-testid={`${props.testId}-${option.value}`}
-            className={`rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors ${
+            className={`btn-press rounded-md px-3 py-1 text-[12.5px] font-medium transition-colors ${
               props.value === option.value
                 ? 'bg-white text-ink-950 shadow-sm'
-                : 'text-ink-500 enabled:hover:text-ink-800'
+                : 'text-ink-600 enabled:hover:text-ink-950'
             }`}
           >
             {option.label}

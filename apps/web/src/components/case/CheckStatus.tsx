@@ -1,6 +1,7 @@
 import { CheckCircle2, Eye, XCircle } from 'lucide-react';
 import { CHECK_REASON_CODES, isCheckReasonCode } from '@openkyc/core/browser';
 import { StatusChip, type ChipTone } from '../StatusChip.tsx';
+import { Citations } from './Citations.tsx';
 import { CheckAnswers } from './ModelAnswers.tsx';
 import type { CheckRow } from './types.ts';
 
@@ -15,15 +16,33 @@ const STATUS_LABEL: Record<string, string> = {
   review: 'Needs a person',
 };
 
-export function CheckIcon({ status, size = 16 }: { status: string; size?: number }) {
-  if (status === 'passed') return <CheckCircle2 size={size} className="shrink-0 text-approved" />;
-  if (status === 'failed') return <XCircle size={size} className="shrink-0 text-declined" />;
-  return <Eye size={size} className="shrink-0 text-review" />;
+/** A check's status as an icon. Where no word sits beside it, the icon says the status itself. */
+export function CheckIcon({
+  status,
+  size = 16,
+  decorative = false,
+}: {
+  status: string;
+  size?: number;
+  /** A word beside the icon already says the status. */
+  decorative?: boolean;
+}) {
+  const Icon = status === 'passed' ? CheckCircle2 : status === 'failed' ? XCircle : Eye;
+  const tone = status === 'passed' ? 'text-approved' : status === 'failed' ? 'text-declined' : 'text-review';
+  return (
+    <Icon
+      size={size}
+      className={`shrink-0 ${tone}`}
+      {...(decorative
+        ? { 'aria-hidden': true }
+        : { role: 'img', 'aria-label': STATUS_LABEL[status] ?? status })}
+    />
+  );
 }
 
 export function CheckChip({ status }: { status: string }) {
   return (
-    <StatusChip tone={checkTone(status)} size="xs" icon={<CheckIcon status={status} size={11} />}>
+    <StatusChip tone={checkTone(status)} size="xs" icon={<CheckIcon status={status} size={11} decorative />}>
       {STATUS_LABEL[status] ?? status}
     </StatusChip>
   );
@@ -41,8 +60,11 @@ export function ReasonList({ check }: { check: CheckRow }) {
     <ul className="mt-2 space-y-1" data-testid={`check-reasons-${check.kind}`}>
       {reasons.map((code) => (
         <li key={code} className="flex gap-2 text-[12.5px] text-ink-600">
-          <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${DOT[check.status] ?? 'bg-review'}`} />
-          <span>
+          <span
+            className={`mt-1.5 size-1.5 shrink-0 rounded-full ${DOT[check.status] ?? 'bg-review'}`}
+            aria-hidden
+          />
+          <span className="min-w-0 break-words">
             {CHECK_REASON_CODES[code]} <code className="font-mono text-[10.5px] text-ink-500">{code}</code>
           </span>
         </li>
@@ -59,7 +81,9 @@ export function CheckHeading({ check }: { check: CheckRow }) {
         <span className="font-medium text-ink-950">{check.label}</span>
         <CheckChip status={check.status} />
       </div>
-      <p className="mt-1 text-[12.5px] text-ink-600">{check.detail}</p>
+      <p className="mt-1 text-[12.5px] break-words text-ink-600">
+        {check.detail} <Citations ids={check.evidenceIds} testIdPrefix={`check-cite-${check.kind}`} />
+      </p>
       <ReasonList check={check} />
       {check.status !== 'passed' &&
         check.warnings

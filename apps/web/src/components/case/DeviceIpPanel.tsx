@@ -1,13 +1,19 @@
-import { AlertTriangle, CheckCircle2, Globe, Laptop, MapPin, Shield, Wifi } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Globe, Laptop, MapPin, MinusCircle, Shield, Wifi } from 'lucide-react';
+import { Link } from 'react-router';
 import type { DeviceIpSnapshot } from '@openkyc/core/browser';
+import { plural } from '../../lib/text.ts';
+import { EmptyState } from '../States.tsx';
 import { StatusChip } from '../StatusChip.tsx';
 import { distanceText, networkText, placeText } from './device-place.ts';
 
 export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
   if (!report) {
     return (
-      <div className="surface-card p-8 text-center text-ink-500" data-testid="device-ip-empty">
-        Device and IP intelligence is captured automatically when the applicant completes the hosted flow.
+      <div className="surface-card">
+        <EmptyState icon={Laptop} title="No device details yet" testId="device-ip-empty">
+          The applicant’s browser, network and rough location are recorded when they finish their link, and
+          shown here with anything unusual about them.
+        </EmptyState>
       </div>
     );
   }
@@ -44,7 +50,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
       label: 'Duplicate device fingerprint',
       flagged: report.duplicateFingerprintCaseIds.length > 0,
       safeText: 'Unique to this case',
-      riskText: `${report.duplicateFingerprintCaseIds.length} other case(s)`,
+      riskText: plural(report.duplicateFingerprintCaseIds.length, 'other case', 'other cases'),
     },
   ];
 
@@ -53,10 +59,12 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
       <div className="grid gap-4 md:grid-cols-3">
         <div className="surface-card p-4">
           <div className="flex items-center gap-2 text-ink-500">
-            <Wifi size={14} strokeWidth={1.75} />
+            <Wifi size={14} strokeWidth={1.75} aria-hidden />
             <span className="font-mono text-[10.5px] uppercase tracking-wider">Network & IP</span>
           </div>
-          <p className="mt-2 font-mono text-[16px] font-semibold text-ink-950 tabular">{report.ipAddress}</p>
+          <p className="mt-2 font-mono text-[16px] font-semibold break-all text-ink-950 tabular">
+            {report.ipAddress}
+          </p>
           <p className="mt-1 text-[12px] text-ink-500">
             {networkText(report)}
             {report.asn ? ` · ${report.asn}` : ''}
@@ -65,7 +73,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
 
         <div className="surface-card p-4">
           <div className="flex items-center gap-2 text-ink-500">
-            <Globe size={14} strokeWidth={1.75} />
+            <Globe size={14} strokeWidth={1.75} aria-hidden />
             <span className="font-mono text-[10.5px] uppercase tracking-wider">Geolocation</span>
           </div>
           <p
@@ -112,7 +120,7 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
 
         <div className="surface-card p-4">
           <div className="flex items-center gap-2 text-ink-500">
-            <Laptop size={14} strokeWidth={1.75} />
+            <Laptop size={14} strokeWidth={1.75} aria-hidden />
             <span className="font-mono text-[10.5px] uppercase tracking-wider">Device runtime</span>
           </div>
           <p className="mt-2 text-[16px] font-semibold text-ink-950">
@@ -131,16 +139,16 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
         <div className="surface-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <span className="flex items-center gap-2 font-medium text-ink-950">
-              <Shield size={15} className="text-brand" /> Risk & integrity signals
+              <Shield size={15} className="text-brand" aria-hidden /> Risk & integrity signals
             </span>
             <span className="font-mono text-[12px] text-ink-500 tabular">Risk +{report.riskPoints}</span>
           </div>
           <div className="divide-y divide-border">
             {signals.map((sig) => (
-              <div key={sig.label} className="flex items-center justify-between px-4 py-3">
+              <div key={sig.label} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <span className="text-ink-700">{sig.label}</span>
                 {sig.checked === false ? (
-                  <StatusChip tone="neutral" size="xs">
+                  <StatusChip tone="neutral" size="xs" icon={<MinusCircle size={11} />}>
                     Not checked
                   </StatusChip>
                 ) : (
@@ -154,12 +162,31 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
                 )}
               </div>
             ))}
+            {report.duplicateFingerprintCaseIds.length > 0 && (
+              <p className="px-4 py-3 text-[12.5px] text-ink-600" data-testid="device-duplicate-cases">
+                The same device sent{' '}
+                {report.duplicateFingerprintCaseIds.map((otherId, i) => (
+                  <span key={otherId}>
+                    {i > 0 && ', '}
+                    <Link
+                      to={`/cases/${otherId}`}
+                      data-testid={`device-duplicate-case-${otherId}`}
+                      className="rounded font-medium whitespace-nowrap text-brand underline-offset-4 hover:underline"
+                    >
+                      {report.duplicateFingerprintCaseIds.length === 1 ? 'another case' : `case ${i + 1}`}
+                    </Link>
+                  </span>
+                ))}
+                . Open {report.duplicateFingerprintCaseIds.length === 1 ? 'it' : 'each'} to compare the
+                applicants.
+              </p>
+            )}
           </div>
         </div>
 
         <div className="surface-card p-4">
           <div className="flex items-center gap-2 font-medium text-ink-950">
-            <MapPin size={15} className="text-brand" /> Distance cross-checks
+            <MapPin size={15} className="text-brand" aria-hidden /> Distance cross-checks
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-ink-50 p-3.5">
@@ -180,14 +207,15 @@ export function DeviceIpPanel({ report }: { report: DeviceIpSnapshot | null }) {
             <ul className="mt-4 space-y-1.5 rounded-xl bg-review-soft/70 p-3 text-[12.5px] text-review">
               {report.warnings.map((w) => (
                 <li key={w} className="flex items-start gap-2">
-                  <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-                  <span>{w}</span>
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
+                  <span className="min-w-0 break-words">{w}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-4 rounded-xl bg-approved-soft/60 px-3 py-2 text-[12.5px] text-approved">
-              No device or network anomalies detected for this session.
+            <p className="mt-4 flex items-start gap-2 rounded-xl bg-approved-soft/60 px-3 py-2 text-[12.5px] text-approved">
+              <CheckCircle2 size={13} className="mt-0.5 shrink-0" aria-hidden />
+              Nothing unusual about this device or network.
             </p>
           )}
         </div>

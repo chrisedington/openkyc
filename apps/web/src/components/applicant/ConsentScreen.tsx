@@ -3,6 +3,7 @@ import { ArrowRight, ChevronDown, ExternalLink, Loader2, ShieldCheck } from 'luc
 import { useState } from 'react';
 import { apiFetch, ApiError } from '../../lib/api.ts';
 import { ScreenHeading } from './ApplicantShell.tsx';
+import { flowClosed, problemText } from './flow.ts';
 
 /**
  * What the flow will take and why, shown exactly as the server wrote it, in layers: what will be
@@ -30,17 +31,19 @@ export function ConsentScreen(props: {
         method: 'POST',
         body: JSON.stringify({ noticeSha256: props.noticeSha256 }),
       });
-      await props.onAgreed();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'notice_changed') {
-        setError('The notice has just changed. Please read it again.');
-        await props.onAgreed();
-      } else {
-        setError(e instanceof ApiError ? e.message : 'That did not go through. Please try again.');
-      }
-    } finally {
+      const changed = e instanceof ApiError && e.code === 'notice_changed';
+      // A changed notice is opened whole, so what changed is in front of the person.
+      if (changed) setDetails(true);
+      setError(changed ? 'The notice has just changed. Please read it again.' : problemText(e));
+      // The new notice, or where a verification closed in the meantime ended, comes with the flow.
+      if (changed || flowClosed(e)) await props.onAgreed();
       setBusy(false);
+      return;
     }
+    // Agreed: the flow, asked again, moves on from this screen.
+    await props.onAgreed();
+    setBusy(false);
   };
 
   if (declined) {
@@ -62,7 +65,7 @@ export function ConsentScreen(props: {
           type="button"
           onClick={() => setDeclined(false)}
           data-testid="consent-reread"
-          className="btn-press mt-6 rounded-xl border border-border px-4 py-2.5 text-[13.5px] font-medium text-ink-800 hover:bg-ink-50"
+          className="btn-press mt-6 min-h-11 rounded-xl border border-border-strong px-5 text-[14px] font-medium text-ink-800 hover:bg-ink-50"
         >
           Read it again
         </button>
@@ -105,18 +108,19 @@ export function ConsentScreen(props: {
           aria-controls="consent-notice"
           onClick={() => setDetails(!details)}
           data-testid="consent-details-toggle"
-          className="btn-press mx-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[13px] font-medium text-ink-600 transition-colors hover:text-ink-950"
+          className="btn-press mx-auto flex min-h-11 items-center gap-1 rounded-xl px-3 text-[14px] font-medium text-ink-700 transition-colors hover:bg-ink-50 hover:text-ink-950"
         >
           How your data is used
           <ChevronDown
-            size={15}
+            size={16}
+            aria-hidden
             className={`transition-transform duration-200 ${details ? 'rotate-180' : ''}`}
           />
         </button>
         {details && (
           <div
             id="consent-notice"
-            className="fade-in mt-3 space-y-2.5 rounded-2xl bg-surface-2 p-4 text-[12.5px] leading-relaxed text-ink-600"
+            className="fade-in mt-1 space-y-2.5 rounded-2xl bg-surface-2 p-4 text-[13px] leading-relaxed text-ink-700"
             data-testid="consent-notice"
           >
             {notice.paragraphs.map((paragraph) => (
@@ -142,7 +146,7 @@ export function ConsentScreen(props: {
 
         <p
           id="consent-agreement"
-          className="body-pretty mt-4 text-center text-[12.5px] leading-relaxed text-ink-500"
+          className="body-pretty mt-3 text-center text-[13px] leading-relaxed text-ink-600"
           data-testid="consent-agreement"
         >
           {notice.agreement}
@@ -152,7 +156,7 @@ export function ConsentScreen(props: {
           <p
             role="alert"
             data-testid="consent-error"
-            className="fade-in mt-3 rounded-xl bg-declined-soft px-3.5 py-2.5 text-[12.5px] text-declined"
+            className="fade-in mt-3 rounded-xl bg-declined-soft px-3.5 py-2.5 text-[13px] leading-snug text-declined"
           >
             {error}
           </p>
@@ -165,13 +169,15 @@ export function ConsentScreen(props: {
             aria-disabled={busy || undefined}
             onClick={busy ? undefined : () => void agree()}
             data-testid="consent-agree"
-            className="btn-press flex h-12 items-center justify-center gap-1.5 rounded-xl bg-ink-950 text-[14.5px] font-medium text-white transition-colors hover:bg-ink-800 aria-disabled:opacity-60"
+            className="btn-press flex min-h-12 items-center justify-center gap-2 rounded-xl bg-ink-950 px-4 text-[15px] font-medium text-white transition-colors hover:bg-ink-800 aria-disabled:opacity-70"
           >
             {busy ? (
-              <Loader2 size={16} className="animate-spin" />
+              <>
+                <Loader2 size={16} className="animate-spin" aria-hidden /> Saving…
+              </>
             ) : (
               <>
-                Agree and continue <ArrowRight size={15} />
+                Agree and continue <ArrowRight size={16} aria-hidden />
               </>
             )}
           </button>
@@ -179,7 +185,7 @@ export function ConsentScreen(props: {
             type="button"
             onClick={() => setDeclined(true)}
             data-testid="consent-decline"
-            className="btn-press h-10 rounded-xl text-[13px] font-medium text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink-900"
+            className="btn-press min-h-11 rounded-xl text-[14px] font-medium text-ink-600 transition-colors hover:bg-ink-50 hover:text-ink-900"
           >
             Not now
           </button>

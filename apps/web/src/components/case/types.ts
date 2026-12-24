@@ -11,6 +11,7 @@ import {
   type TraceStep,
   type WorkflowDefinition,
 } from '@openkyc/core/browser';
+import type { DecisionRow } from './decisions.ts';
 
 export interface EvidenceRow {
   id: string;
@@ -142,15 +143,8 @@ export interface CaseDetailPayload {
   } | null;
   agentTraces: TraceStep[];
   recommendation: AgentRecommendation | null;
-  decisions: Array<{
-    id: string;
-    outcome: string;
-    stage: string;
-    reason: string;
-    actorKind: string;
-    policyVersion: number;
-    createdAt: string;
-  }>;
+  /** Newest first, as the server sends them. */
+  decisions: DecisionRow[];
   notes: Array<{
     id: string;
     body: string;
@@ -162,6 +156,8 @@ export interface CaseDetailPayload {
     id: string;
     action: string;
     actorKind: string;
+    /** The person who did it, when a person did. */
+    actorUserId?: string | null;
     previousState: string | null;
     newState: string | null;
     reason: string | null;

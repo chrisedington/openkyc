@@ -236,3 +236,52 @@ describe('requests refused because someone else signed in on the browser', () =>
     await expect(api.apiFetch('/api/signup/context')).resolves.toEqual({ ok: true });
   });
 });
+
+describe('requests refused because the session has ended', () => {
+  let api: Api;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    api = await import('./api.ts');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const signedOut = () =>
+    new Response(JSON.stringify({ error: 'unauthorized', message: 'Sign in to continue.' }), { status: 401 });
+  const wrongPassword = () =>
+    new Response(JSON.stringify({ error: 'invalid_credentials', message: 'That password is not correct.' }), {
+      status: 401,
+    });
+
+  it('tell the console, which says so in one place', async () => {
+    const { fetch } = fakeFetch([signedOut]);
+    vi.stubGlobal('fetch', fetch);
+    const told = vi.fn();
+    api.onSignedOut(told);
+    api.showConsole({ workspace: 'ws_labs', account: 'u_amara' });
+    await expect(api.apiFetch('/api/v1/queues')).rejects.toMatchObject({ status: 401 });
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it('are not confused with a wrong password at a confirmation', async () => {
+    const { fetch } = fakeFetch([wrongPassword]);
+    vi.stubGlobal('fetch', fetch);
+    const told = vi.fn();
+    api.onSignedOut(told);
+    api.showConsole({ workspace: 'ws_labs', account: 'u_amara' });
+    await expect(api.confirmIdentity('not-it')).rejects.toMatchObject({ code: 'invalid_credentials' });
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it('say nothing on a page outside the console, such as the one that finds out who is signed in', async () => {
+    const { fetch } = fakeFetch([signedOut]);
+    vi.stubGlobal('fetch', fetch);
+    const told = vi.fn();
+    api.onSignedOut(told);
+    await expect(api.apiFetch('/api/security/me')).rejects.toMatchObject({ status: 401 });
+    expect(told).not.toHaveBeenCalled();
+  });
+});

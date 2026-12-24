@@ -83,3 +83,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0055](0055-built-in-selfies-need-review-by-default.md) | Built-in selfies need review by default | Accepted |
 | [0056](0056-record-checks-require-recorded-agreement.md) | Record checks require recorded applicant agreement | Accepted |
 | [0057](0057-twilio-needs-more-than-a-surname.md) | Twilio needs more than a matching surname | Accepted |
+| [0058](0058-device-id-is-random-per-browser.md) | The device id is random and kept in the browser | Accepted |

@@ -1,320 +1,231 @@
-import { Fingerprint, Laptop } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { useCallback, useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { useSearchParams } from 'react-router';
 import { hasPassword, type MePayload } from '../components/AppShell.tsx';
+import { ApiKeysTab } from '../components/settings/ApiKeysTab.tsx';
+import type { ShownSecret } from '../components/settings/SecretCallout.tsx';
+import { SecurityTab } from '../components/settings/SecurityTab.tsx';
 import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
-import { TwoFactorCard } from '../components/settings/TwoFactorCard.tsx';
-import { ApiKeysTab } from '../components/SettingsIntegrationsTabs.tsx';
 import { TeamSettings } from '../components/settings/TeamSettings.tsx';
 import { WebhookSettings } from '../components/settings/WebhookSettings.tsx';
 import { WorkspaceSettings } from '../components/settings/WorkspaceSettings.tsx';
-import { StatusChip } from '../components/StatusChip.tsx';
-import { ApiError, apiFetch, authClient } from '../lib/api.ts';
+import { Tabs } from '../components/Tabs.tsx';
 
 const SETTINGS_TABS = ['security', 'workspace', 'team', 'api_keys', 'webhooks'] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
-interface SessionRow {
-  id: string;
-  ipAddress: string | null;
-  userAgent: string | null;
-  isCurrent: boolean;
-  updatedAt: string;
-}
-interface ApiKeyRow {
-  id: string;
-  name: string;
-  keyPrefix: string;
-  scopes: string[];
-  revokedAt: string | null;
-}
-const fetchSessions = () => apiFetch<{ sessions: SessionRow[] }>('/api/security/sessions');
-const fetchApiKeys = () => apiFetch<{ apiKeys: ApiKeyRow[] }>('/api/v1/api-keys');
+const TAB_LABEL: Record<SettingsTab, string> = {
+  security: 'Security',
+  workspace: 'Workspace',
+  team: 'Team',
+  api_keys: 'API keys',
+  webhooks: 'Webhooks',
+};
 
+const PANEL_ID = 'settings-panel';
+
+interface Notice {
+  kind: 'done' | 'problem';
+  text: string;
+}
+
+/** A tab that holds something the person has not dealt with yet, said to the eye and the ear. */
+function Marked({ label, mark }: { label: string; mark: string | null }): ReactNode {
+  if (!mark) return label;
+  return (
+    <>
+      {label}
+      <span className="size-1.5 rounded-full bg-review" aria-hidden />
+      <span className="sr-only">, {mark}</span>
+    </>
+  );
+}
+
+/**
+ * Settings: a header, the confirmation that sensitive changes wait for, and one panel per tab. Each
+ * panel reads and changes its own data. The page keeps only what has to outlast a look at another
+ * tab: the confirmation, a secret that is shown once, and edits to the workspace not saved yet.
+ */
 export function SettingsPage({ me, onRefreshMe }: { me: MePayload; onRefreshMe: () => void }) {
-  const [tab, setTab] = useState<SettingsTab>(() => {
-    const asked = new URLSearchParams(window.location.search).get('tab');
-    return SETTINGS_TABS.find((t) => t === asked) ?? 'security';
-  });
-  const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
+  // The tab lives in the address, so a link or a reload opens the same one. Security, the default,
+  // has no parameter.
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab');
+  const tab: SettingsTab = SETTINGS_TABS.find((t) => t === asked) ?? 'security';
 
-  // Security and step-up state
   const [stepUpOk, setStepUpOk] = useState(me.security.stepUpActive);
   // A change refused for want of confirmation brings the form back, even if the banner still said
-  // confirmed (the five minutes ran out), and puts the person on it.
-  const needStepUp = () => {
+  // confirmed, and puts the person on it.
+  const needStepUp = useCallback(() => {
     flushSync(() => setStepUpOk(false));
     focusStepUp();
-  };
-  const [msg, setMsg] = useState('');
-  const [err, setErr] = useState('');
+  }, []);
+  const stepUpExpired = useCallback(() => setStepUpOk(false), []);
 
-  // Create API key form
-  const [newKeyName, setNewKeyName] = useState('');
-  const [createdKeySecret, setCreatedKeySecret] = useState('');
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [apiKeySecret, setApiKeySecret] = useState<ShownSecret | null>(null);
+  const [webhookSecret, setWebhookSecret] = useState<ShownSecret | null>(null);
+  const [workspaceUnsaved, setWorkspaceUnsaved] = useState(false);
+  // Once opened, the workspace form stays, hidden, so its edits outlast a look at another tab.
+  const [workspaceOpened, setWorkspaceOpened] = useState(tab === 'workspace');
+  if (tab === 'workspace' && !workspaceOpened) setWorkspaceOpened(true);
 
-  // Every member sees their own sessions; only admins can read API keys. Loaded apart, so a refusal
-  // of one never hides the other.
-  const isAdmin = me.user.role === 'owner' || me.user.role === 'admin';
-
-  const loadAll = async () => {
-    setSessions((await fetchSessions()).sessions);
-    if (isAdmin) setApiKeys((await fetchApiKeys()).apiKeys);
-  };
-
-  useEffect(() => {
-    let active = true;
-    fetchSessions().then(
-      (res) => {
-        if (active) setSessions(res.sessions);
+  const selectTab = (next: SettingsTab) => {
+    setNotice(null);
+    setParams(
+      (current) => {
+        const to = new URLSearchParams(current);
+        if (next === 'security') to.delete('tab');
+        else to.set('tab', next);
+        return to;
       },
-      () => undefined,
+      { replace: true },
     );
-    if (isAdmin) {
-      fetchApiKeys().then(
-        (res) => {
-          if (active) setApiKeys(res.apiKeys);
-        },
-        () => undefined,
-      );
-    }
-    return () => {
-      active = false;
-    };
-  }, [isAdmin]);
+  };
 
-  const handleAddPasskey = async () => {
-    setErr('');
-    setMsg('');
-    const { error } = await authClient.passkey.addPasskey({ name: 'Browser passkey' });
-    if (error) {
-      if ('code' in error && error.code === 'STEP_UP_REQUIRED') needStepUp();
-      setErr(error.message ?? 'Unable to register passkey on this device.');
-    } else {
-      setMsg('Passkey registered.');
-      onRefreshMe();
+  // What the page said about the last action goes as the next one starts, whichever control starts it.
+  const clearOnAction = (event: MouseEvent) => {
+    if (notice && event.target instanceof Element && event.target.closest('button, a, select')) {
+      setNotice(null);
     }
   };
 
-  const handleCreateApiKey = async () => {
-    setErr('');
-    setCreatedKeySecret('');
-    try {
-      const res = await apiFetch<{ secret: string }>('/api/v1/api-keys', {
-        method: 'POST',
-        body: JSON.stringify({ name: newKeyName.trim(), scopes: ['*'] }),
-      });
-      setCreatedKeySecret(res.secret);
-      setNewKeyName('');
-      await loadAll();
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'step_up_required') needStepUp();
-      setErr(e instanceof ApiError ? e.message : 'Could not create API key.');
-    }
-  };
-
-  const handleRevokeApiKey = async (id: string) => {
-    setErr('');
-    try {
-      await apiFetch(`/api/v1/api-keys/${id}`, { method: 'DELETE' });
-      await loadAll();
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'step_up_required') needStepUp();
-      setErr(e instanceof ApiError ? e.message : 'Could not revoke API key.');
-    }
+  const role = me.user.role;
+  const marks: Record<SettingsTab, string | null> = {
+    security: null,
+    workspace: workspaceUnsaved ? 'changes not saved' : null,
+    team: null,
+    api_keys: apiKeySecret ? 'a new key to save' : null,
+    webhooks: webhookSecret ? 'a new signing secret to save' : null,
   };
 
   return (
-    <div className="p-6 space-y-5" data-testid="settings-page">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-5 p-4 sm:p-6" data-testid="settings-page" onClickCapture={clearOnAction}>
+      <div className="space-y-4">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">
-            Workspace & security settings
-          </h1>
-          <p className="mt-0.5 text-[13px] text-ink-500">
-            Passkeys, an authenticator app, active sessions, scoped API keys and signed webhooks.
+          <h1 className="text-[20px] font-semibold tracking-tight text-ink-950">Settings</h1>
+          <p className="body-pretty mt-0.5 max-w-3xl text-[13px] text-ink-600">
+            How you sign in, how applicants see your workspace, who is on the team, and the keys and webhooks
+            your own systems use.
           </p>
         </div>
-        <div className="flex max-w-full overflow-x-auto rounded-xl border border-border bg-white p-0.5 text-[12.5px] [scrollbar-width:none]">
-          {(
-            [
-              ['security', 'Security'],
-              ['workspace', 'Workspace'],
-              ['team', 'Team'],
-              ['api_keys', 'API Keys'],
-              ['webhooks', 'Webhooks'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              data-testid={`settings-tab-${id}`}
-              onClick={() => {
-                setTab(id);
-                setErr('');
-                setMsg('');
-              }}
-              className={`shrink-0 rounded-lg px-3 py-1.5 font-medium whitespace-nowrap ${
-                tab === id ? 'bg-ink-950 text-white' : 'text-ink-600 hover:text-ink-950'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          tabs={SETTINGS_TABS.map((id) => ({
+            id,
+            label: <Marked label={TAB_LABEL[id]} mark={marks[id]} />,
+            testId: `settings-tab-${id}`,
+          }))}
+          selected={tab}
+          onSelect={selectTab}
+          label="Settings"
+          panelId={PANEL_ID}
+          className="w-fit"
+        />
       </div>
 
-      {err && <div className="rounded-xl bg-declined-soft px-4 py-2.5 text-[13px] text-declined">{err}</div>}
-      {msg && <div className="rounded-xl bg-approved-soft px-4 py-2.5 text-[13px] text-approved">{msg}</div>}
+      {notice && (
+        <div
+          role={notice.kind === 'problem' ? 'alert' : 'status'}
+          data-testid="settings-notice"
+          className={`fade-in flex items-start gap-2 rounded-xl border px-4 py-2.5 text-[13px] leading-relaxed ${
+            notice.kind === 'problem'
+              ? 'border-declined/20 bg-declined-soft text-declined'
+              : 'border-approved/20 bg-approved-soft text-approved'
+          }`}
+        >
+          {notice.kind === 'problem' ? (
+            <AlertCircle size={15} className="mt-[3px] shrink-0" aria-hidden />
+          ) : (
+            <CheckCircle2 size={15} className="mt-[3px] shrink-0" aria-hidden />
+          )}
+          <span className="min-w-0 flex-1">{notice.text}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss"
+            data-testid="settings-notice-dismiss"
+            className="btn-press -my-0.5 -mr-1.5 shrink-0 rounded-lg p-1.5 opacity-70 hover:bg-white/60 hover:opacity-100"
+          >
+            <X size={14} aria-hidden />
+          </button>
+        </div>
+      )}
 
       <StepUpBanner
         active={stepUpOk}
         hasPassword={hasPassword(me)}
+        onExpired={stepUpExpired}
         onConfirmed={() => {
           setStepUpOk(true);
-          setErr('');
-          setMsg('Identity confirmed for the next 5 minutes.');
+          setNotice({ kind: 'done', text: 'Identity confirmed for the next 5 minutes.' });
           onRefreshMe();
         }}
       />
 
-      {tab === 'security' && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <div className="surface-card p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-semibold text-ink-950">
-                <Fingerprint size={16} className="text-brand" /> Passkeys (WebAuthn)
-              </span>
-              <button
-                type="button"
-                onClick={handleAddPasskey}
-                data-testid="add-passkey-button"
-                className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12px] font-medium text-white"
-              >
-                Add passkey
-              </button>
-            </div>
-            <p className="text-[12.5px] text-ink-500">
-              Sign in with Touch ID, Face ID, Windows Hello, or a hardware security key.
-            </p>
-            {me.security.passkeys.length === 0 ? (
-              <p className="rounded-lg bg-ink-50 p-3 text-[12.5px] text-ink-500">
-                No passkeys registered yet.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border rounded-xl border border-border">
-                {me.security.passkeys.map((pk) => (
-                  <li key={pk.id} className="flex items-center justify-between px-3 py-2 text-[12.5px]">
-                    <span className="font-medium text-ink-900">{pk.name}</span>
-                    <StatusChip tone="brand" size="xs">
-                      {pk.backedUp ? 'Synced' : 'Device-bound'}
-                    </StatusChip>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <TwoFactorCard
-            enabled={me.security.twoFactorEnabled}
-            hasPassword={hasPassword(me)}
-            usesGoogle={me.security.methods.some((m) => m.providerId === 'google')}
+      <div id={PANEL_ID} role="tabpanel" aria-label={TAB_LABEL[tab]}>
+        {tab === 'security' && (
+          <SecurityTab
+            me={me}
             stepUpOk={stepUpOk}
             onStepUpNeeded={needStepUp}
-            onChanged={(message) => {
+            onPasskeyAdded={(text) => {
+              setNotice({ kind: 'done', text });
+              onRefreshMe();
+            }}
+            onSecondFactorChanged={(text) => {
               // Turning the app on or off replaces the session, and a confirmation stays with the old one.
               setStepUpOk(false);
-              setErr('');
-              setMsg(message);
+              setNotice({ kind: 'done', text });
               onRefreshMe();
             }}
           />
+        )}
 
-          <div className="surface-card p-5 lg:col-span-2">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-semibold text-ink-950">
-                <Laptop size={16} className="text-brand" /> Active sessions
-              </span>
-              <button
-                type="button"
-                onClick={async () => {
-                  await apiFetch('/api/security/sessions/revoke-others', { method: 'POST' });
-                  await loadAll();
-                }}
-                data-testid="revoke-other-sessions-button"
-                className="btn-press rounded-lg border border-border px-3 py-1 text-[12px] font-medium text-ink-700 hover:bg-ink-50"
-              >
-                Sign out other sessions
-              </button>
-            </div>
-            <div className="mt-3 divide-y divide-border">
-              {sessions.map((s) => (
-                <div key={s.id} className="flex items-center justify-between py-2.5 text-[12.5px]">
-                  <div>
-                    <p className="font-medium text-ink-900">
-                      {s.userAgent?.slice(0, 64) ?? 'Browser session'}{' '}
-                      {s.isCurrent && (
-                        <StatusChip tone="brand" size="xs">
-                          This device
-                        </StatusChip>
-                      )}
-                    </p>
-                    <p className="font-mono text-[11px] text-ink-500">
-                      IP {s.ipAddress ?? 'local'} · Active {new Date(s.updatedAt).toLocaleString()}
-                    </p>
-                  </div>
-                  {!s.isCurrent && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await apiFetch(`/api/security/sessions/${s.id}`, { method: 'DELETE' });
-                        await loadAll();
-                      }}
-                      className="text-declined hover:underline"
-                    >
-                      Revoke
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+        {workspaceOpened && (
+          <div hidden={tab !== 'workspace'}>
+            <WorkspaceSettings
+              meRole={role}
+              stepUpOk={stepUpOk}
+              onStepUpNeeded={needStepUp}
+              onSaved={onRefreshMe}
+              onUnsavedChange={setWorkspaceUnsaved}
+            />
           </div>
-        </div>
-      )}
+        )}
 
-      {tab === 'api_keys' && (
-        <ApiKeysTab
-          apiKeys={apiKeys}
-          newKeyName={newKeyName}
-          createdKeySecret={createdKeySecret}
-          onChangeName={setNewKeyName}
-          onCreate={handleCreateApiKey}
-          onRevoke={(id) => void handleRevokeApiKey(id)}
-        />
-      )}
+        {tab === 'team' && (
+          <TeamSettings
+            meUserId={me.user.id}
+            meRole={role}
+            stepUpOk={stepUpOk}
+            onStepUpNeeded={needStepUp}
+            onOwnRoleChanged={onRefreshMe}
+          />
+        )}
 
-      {tab === 'webhooks' && (
-        <WebhookSettings meRole={me.user.role} stepUpOk={stepUpOk} onStepUpNeeded={needStepUp} />
-      )}
+        {tab === 'api_keys' && (
+          <ApiKeysTab
+            isAdmin={role === 'owner' || role === 'admin'}
+            stepUpOk={stepUpOk}
+            onStepUpNeeded={needStepUp}
+            created={apiKeySecret}
+            onCreated={setApiKeySecret}
+            onDismissCreated={() => setApiKeySecret(null)}
+          />
+        )}
 
-      {tab === 'workspace' && (
-        <WorkspaceSettings
-          meRole={me.user.role}
-          stepUpOk={stepUpOk}
-          onStepUpNeeded={needStepUp}
-          onSaved={onRefreshMe}
-        />
-      )}
-
-      {tab === 'team' && (
-        <TeamSettings
-          meUserId={me.user.id}
-          meRole={me.user.role}
-          stepUpOk={stepUpOk}
-          onStepUpNeeded={needStepUp}
-        />
-      )}
+        {tab === 'webhooks' && (
+          <WebhookSettings
+            meRole={role}
+            stepUpOk={stepUpOk}
+            onStepUpNeeded={needStepUp}
+            secret={webhookSecret}
+            onSecret={setWebhookSecret}
+            onDismissSecret={() => setWebhookSecret(null)}
+          />
+        )}
+      </div>
     </div>
   );
 }

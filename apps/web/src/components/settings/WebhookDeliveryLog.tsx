@@ -4,11 +4,15 @@ import type {
   WebhookDeliveryView,
   WebhookEndpointView,
 } from '@openkyc/core/browser';
-import { Check, ChevronDown, Copy, Loader2, RefreshCw, RotateCcw, Send } from 'lucide-react';
+import { Check, ChevronDown, Loader2, RefreshCw, RotateCcw, Send } from 'lucide-react';
 import { useState } from 'react';
-import { ApiError, apiFetch } from '../../lib/api.ts';
+import { apiFetch } from '../../lib/api.ts';
 import { plural } from '../../lib/text.ts';
-import { timeAgo } from '../../lib/time.ts';
+import { formatClock, formatMoment, timeAgo } from '../../lib/time.ts';
+import { CopyButton } from '../CopyButton.tsx';
+import { EmptyState } from '../States.tsx';
+import { failureWords } from './failures.ts';
+import { BTN_SECONDARY, HINT, InlineError } from './ui.tsx';
 
 export const STATE_COPY: Record<WebhookDeliveryState, { label: string; tone: string }> = {
   delivered: { label: 'Delivered', tone: 'bg-approved-soft text-approved' },
@@ -21,8 +25,6 @@ export const STATE_COPY: Record<WebhookDeliveryState, { label: string; tone: str
 /** A test is tried once, so for it "gave up" is just "failed". */
 export const stateLabel = (d: WebhookDeliveryView) =>
   d.state === 'gave_up' && d.maxAttempts === 1 ? STATE_COPY.failed.label : STATE_COPY[d.state].label;
-
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** Why an attempt got no answer, in words; the raw message is shown under it. */
 export function noAnswerReason(response: string): string {
@@ -53,7 +55,7 @@ function stateSentence(d: WebhookDeliveryView): string {
       return `Delivered on attempt ${ok?.attempt ?? tries}${d.maxAttempts > 1 ? ` of ${d.maxAttempts}` : ''}.`;
     }
     case 'retrying':
-      return `Attempt ${d.attempts[0]?.attempt ?? tries} of ${d.maxAttempts} failed.${d.nextAttemptAt ? ` Next try at ${clock(d.nextAttemptAt)}.` : ''}`;
+      return `Attempt ${d.attempts[0]?.attempt ?? tries} of ${d.maxAttempts} failed.${d.nextAttemptAt ? ` Next try at ${formatClock(d.nextAttemptAt)}.` : ''}`;
     case 'gave_up':
       return d.maxAttempts > 1
         ? `Gave up after ${plural(d.attempts[0]?.attempt ?? tries, 'attempt', 'attempts')}.`
@@ -86,11 +88,11 @@ export function WebhookDeliveryLog(props: {
   const shown = filter === 'all' ? props.deliveries : props.deliveries.filter(isFailure);
 
   return (
-    <section className="surface-card" data-testid="delivery-log">
+    <section className="surface-card min-w-0" data-testid="delivery-log">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
-        <div>
-          <h2 className="font-semibold text-ink-950">Recent deliveries</h2>
-          <p className="mt-0.5 text-[12.5px] text-ink-500">
+        <div className="min-w-0">
+          <h2 className="text-[14px] font-semibold text-ink-950">Recent deliveries</h2>
+          <p className="body-pretty mt-1 text-[12.5px] leading-relaxed text-ink-500">
             The last 50, kept for 30 days. Failed deliveries are retried for about a day.
           </p>
         </div>
@@ -107,7 +109,11 @@ export function WebhookDeliveryLog(props: {
                 onClick={() => setFilter(f)}
                 aria-pressed={filter === f}
                 data-testid={`deliveries-filter-${f}`}
-                className={`rounded-lg px-3 py-1.5 font-medium ${filter === f ? 'bg-ink-950 text-white' : 'text-ink-600 hover:text-ink-950'}`}
+                className={`rounded-[10px] px-3 py-1.5 font-medium transition-colors duration-150 ${
+                  filter === f
+                    ? 'bg-ink-950 text-white shadow-sm'
+                    : 'text-ink-600 hover:bg-ink-50 hover:text-ink-950'
+                }`}
               >
                 {f === 'all' ? 'All' : 'Failed'}
               </button>
@@ -116,29 +122,29 @@ export function WebhookDeliveryLog(props: {
           <button
             type="button"
             onClick={props.onRefresh}
-            aria-label="Refresh"
+            aria-label="Refresh the deliveries"
+            title="Refresh"
             data-testid="deliveries-refresh"
-            className="btn-press flex size-9 items-center justify-center rounded-xl border border-border text-ink-600 hover:bg-ink-50"
+            className="btn-press flex size-9 items-center justify-center rounded-xl border border-border bg-white text-ink-600 hover:border-border-strong hover:bg-ink-50 hover:text-ink-950"
           >
-            <RefreshCw size={14} className={props.refreshing ? 'animate-spin' : ''} />
+            <RefreshCw size={14} className={props.refreshing ? 'animate-spin' : ''} aria-hidden />
           </button>
         </div>
       </div>
 
       {shown.length === 0 ? (
-        <div className="flex flex-col items-center px-6 py-12 text-center" data-testid="deliveries-empty">
-          <span className="flex size-10 items-center justify-center rounded-full bg-surface-2 text-ink-500">
-            {filter === 'failed' ? <Check size={18} /> : <Send size={17} />}
-          </span>
-          <p className="mt-3 text-[13.5px] font-medium text-ink-900">
-            {filter === 'failed' ? 'No failed deliveries' : 'Nothing sent yet'}
-          </p>
-          <p className="body-pretty mt-1 max-w-[46ch] text-[12.5px] leading-relaxed text-ink-500">
-            {filter === 'failed'
-              ? 'Every recent delivery reached its endpoint, or is still on its way.'
-              : 'Each time a case changes status, its delivery shows here with what your endpoint answered. Send a test event to try one now.'}
-          </p>
-        </div>
+        filter === 'failed' ? (
+          <EmptyState icon={Check} title="No failed deliveries" testId="deliveries-empty">
+            Every recent delivery reached its endpoint, or is still on its way.
+          </EmptyState>
+        ) : (
+          <EmptyState icon={Send} title="Nothing sent yet" testId="deliveries-empty">
+            Each time a case changes status, its delivery shows here with what your endpoint answered.
+            {props.endpoints.length > 0
+              ? ' Send a test event above to try one now.'
+              : ' Add an endpoint above to start.'}
+          </EmptyState>
+        )
       ) : (
         <ul className="divide-y divide-border">
           {shown.map((d) => (
@@ -176,7 +182,7 @@ function DeliveryRow(props: {
         onClick={props.onToggle}
         aria-expanded={props.open}
         aria-controls={detailId}
-        className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-5 py-3 text-left hover:bg-surface-2 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,0.8fr)_auto]"
+        className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-5 py-3 text-left transition-colors duration-150 hover:bg-surface-2 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,0.8fr)_auto]"
       >
         <span
           className={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11.5px] font-medium ${copy.tone}`}
@@ -198,7 +204,7 @@ function DeliveryRow(props: {
           </span>
         </span>
         <span className="flex items-center gap-2 text-[12px] whitespace-nowrap text-ink-500">
-          <time dateTime={d.lastAt} title={new Date(d.lastAt).toLocaleString()}>
+          <time dateTime={d.lastAt} title={formatMoment(d.lastAt)}>
             {timeAgo(d.lastAt)}
           </time>
           <ChevronDown
@@ -217,27 +223,23 @@ function DeliveryDetail(props: { id: string; delivery: WebhookDeliveryView; onRe
   const d = props.delivery;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [sentAgain, setSentAgain] = useState(false);
   const body = JSON.stringify(d.body, null, 2);
   const canResend = d.state !== 'retrying' && d.state !== 'waiting';
 
   const resend = async () => {
     setSending(true);
     setError('');
+    setSentAgain(false);
     try {
       await apiFetch(`/api/v1/webhooks/deliveries/${d.id}/resend`, { method: 'POST' });
+      setSentAgain(true);
       props.onResent();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'It was not sent again. Try once more.');
+      setError(failureWords(e, 'It was not sent again. Try once more.'));
     } finally {
       setSending(false);
     }
-  };
-
-  const copyBody = async () => {
-    await navigator.clipboard.writeText(body);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -255,7 +257,9 @@ function DeliveryDetail(props: { id: string; delivery: WebhookDeliveryView; onRe
                 />
                 <span className="font-medium text-ink-900">Attempt {a.attempt}</span>
                 <span className="text-ink-600">{attemptSummary(a)}</span>
-                <span className="ml-auto text-ink-500">{new Date(a.at).toLocaleString()}</span>
+                <time dateTime={a.at} className="ml-auto text-ink-500">
+                  {formatMoment(a.at)}
+                </time>
               </div>
               {a.response && (
                 <pre className="mt-1.5 max-h-24 overflow-auto font-mono text-[11.5px] break-all whitespace-pre-wrap text-ink-600">
@@ -268,16 +272,13 @@ function DeliveryDetail(props: { id: string; delivery: WebhookDeliveryView; onRe
       )}
 
       <div>
-        <div className="mb-1.5 flex items-center justify-between">
+        <div className="mb-1.5 flex items-center justify-between gap-3">
           <p className="text-[12px] font-medium text-ink-700">What was sent</p>
-          <button
-            type="button"
-            onClick={copyBody}
-            data-testid={`delivery-copy-${d.id}`}
-            className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-600 hover:text-ink-950"
-          >
-            {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
-          </button>
+          <CopyButton
+            text={body}
+            testId={`delivery-copy-${d.id}`}
+            className="border border-border bg-white px-2.5 py-1 text-[12px] text-ink-700 hover:bg-ink-50"
+          />
         </div>
         <pre className="max-h-64 overflow-auto rounded-xl border border-border bg-white p-3.5 font-mono text-[11.5px] leading-relaxed text-ink-800">
           {body}
@@ -288,20 +289,28 @@ function DeliveryDetail(props: { id: string; delivery: WebhookDeliveryView; onRe
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={resend}
+            onClick={() => void resend()}
             disabled={sending}
+            aria-busy={sending}
             data-testid={`delivery-resend-${d.id}`}
-            className="btn-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-white px-3 text-[12.5px] font-medium text-ink-900 hover:bg-ink-50 disabled:opacity-50"
+            className={BTN_SECONDARY}
           >
-            {sending ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Send again
+            {sending ? (
+              <Loader2 size={13} className="animate-spin" aria-hidden />
+            ) : (
+              <RotateCcw size={13} aria-hidden />
+            )}
+            {sending ? 'Sending…' : 'Send again'}
           </button>
-          <span className="text-[12px] text-ink-500">
-            With the same event id, so a receiver that has it drops the repeat.
+          <span className={`${HINT} min-w-0 flex-1 basis-56`} role="status">
+            {sentAgain
+              ? 'Queued to send again. It appears at the top of the list once it is tried.'
+              : 'With the same event id, so a receiver that has it drops the repeat.'}
           </span>
           {error && (
-            <p role="alert" className="w-full text-[12.5px] text-declined">
-              {error}
-            </p>
+            <div className="w-full">
+              <InlineError testId={`delivery-error-${d.id}`}>{error}</InlineError>
+            </div>
           )}
         </div>
       )}

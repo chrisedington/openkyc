@@ -9,8 +9,12 @@ import { maybeShot } from './helpers.ts';
 export async function fillHomeAddress(page: Page, shot?: string): Promise<void> {
   await expect(page.getByTestId('step-home-address')).toBeVisible();
   await expectAccessible(page, 'home address');
-  // Nothing to continue with until a street, a town and a country are given.
-  await expect(page.getByTestId('applicant-next-button')).toHaveCount(0);
+  // Going on without a street, a town and a country stays on the step and marks what is missing.
+  await page.getByTestId('applicant-next-button').click();
+  await expect(page.getByTestId('address-line1')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('address-line1')).toBeFocused();
+  await expect(page.getByTestId('address-line1-error')).toHaveText('Enter your street address.');
+  await expect(page.getByTestId('step-home-address')).toBeVisible();
   await page.getByTestId('address-line1').fill('1 Test Street');
   await page.getByTestId('address-city').fill('Testville');
   await page.getByTestId('address-postal-code').fill('TE1 1ST');

@@ -1,30 +1,15 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Users } from 'lucide-react';
 import { SECOND_APPROVER_ROLES } from '@openkyc/core/browser';
-import { apiFetch } from '../../lib/api.ts';
+import { useTeam } from './use-team.ts';
 
 export const canConfirmSecondApproval = (role: string) =>
   (SECOND_APPROVER_ROLES as readonly string[]).includes(role);
 
 /** Whether anyone in the workspace other than this user could confirm a decision; null until known. */
-function useSomeoneElseConfirms(userId: string | undefined, enabled: boolean): boolean | null {
-  const [someone, setSomeone] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    apiFetch<{ members: Array<{ userId: string; role: string }> }>('/api/v1/team').then(
-      (team) => {
-        if (active)
-          setSomeone(team.members.some((m) => m.userId !== userId && canConfirmSecondApproval(m.role)));
-      },
-      () => undefined,
-    );
-    return () => {
-      active = false;
-    };
-  }, [userId, enabled]);
-  return someone;
+function useSomeoneElseConfirms(userId: string | undefined): boolean | null {
+  const team = useTeam();
+  return team ? team.some((m) => m.userId !== userId && canConfirmSecondApproval(m.role)) : null;
 }
 
 /**
@@ -38,7 +23,7 @@ export function NobodyElseConfirms({
   userId: string | undefined;
   waiting?: boolean;
 }) {
-  const someone = useSomeoneElseConfirms(userId, true);
+  const someone = useSomeoneElseConfirms(userId);
   if (someone !== false) return null;
   return (
     <p className="mt-1.5 text-ink-800" data-testid="second-reviewer-nobody">
@@ -77,8 +62,8 @@ export function SecondReviewerNote({ reasons, userId }: { reasons: string[]; use
       data-testid="second-reviewer-note"
     >
       <p className="flex items-center gap-1.5 font-medium text-ink-900">
-        <Users size={13} className="shrink-0 text-review" />A second reviewer confirms this before it takes
-        effect
+        <Users size={13} className="shrink-0 text-review" aria-hidden />A second reviewer confirms this before
+        it takes effect
       </p>
       <SecondApprovalReasons reasons={reasons} testId="second-reviewer-reasons" />
       <NobodyElseConfirms userId={userId} />

@@ -1,31 +1,16 @@
-import {
-  Building2,
-  ChevronRight,
-  ChevronsUpDown,
-  FileClock,
-  FolderOpen,
-  ListChecks,
-  LogOut,
-  Menu,
-  Plug,
-  Plus,
-  Route,
-  ScrollText,
-  Search,
-  Settings,
-  ShieldAlert,
-  Sparkles,
-  Timer,
-  UserRound,
-  X,
-} from 'lucide-react';
+import { roleLabel } from '@openkyc/core/browser';
+import { ChevronRight, LogOut, Menu, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { apiFetch, authClient } from '../lib/api.ts';
+import { apiFetch, signOut as endSession } from '../lib/api.ts';
 import { modalDialogOpen } from '../lib/dialog.ts';
 import { useLiveRefresh } from '../lib/use-live-refresh.ts';
 import { openWorkspace } from '../pages/SwitchWorkspacePage.tsx';
+import { Dialog } from './Dialog.tsx';
 import { Logo } from './Logo.tsx';
+import { CommandSearch, isApplePlatform } from './shell/CommandSearch.tsx';
+import { NAV_GROUPS } from './shell/nav.ts';
+import { WorkspaceMenu } from './shell/WorkspaceMenu.tsx';
 
 export interface MePayload {
   user: { id?: string; email?: string; name?: string; role: string };
@@ -56,24 +41,23 @@ export interface QueueCounts {
   totalCases: number;
 }
 
+const BASE_TITLE = 'OpenKYC';
+
+/** The initials an avatar shows: a name's first and last words, or the start of an email. */
+function initialsOf(me: MePayload): string {
+  const words = (me.user.name || me.user.email || 'OK').trim().split(/\s+/);
+  const first = words[0] ?? '';
+  const letters = words.length > 1 ? `${first[0] ?? ''}${words.at(-1)?.[0] ?? ''}` : first.slice(0, 2);
+  return letters.toUpperCase();
+}
+
 export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: string[]; children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [queues, setQueues] = useState<QueueCounts>({
-    needsReview: 0,
-    assignedToMe: 0,
-    waitingOnApplicant: 0,
-    highRisk: 0,
-    investigating: 0,
-    totalCases: 0,
-  });
+  const [queues, setQueues] = useState<QueueCounts | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<
-    Array<{ id: string; referenceCode: string; state: string; subject: { displayName: string } }>
-  >([]);
-  const [wsOpen, setWsOpen] = useState(false);
+  const [signOut, setSignOut] = useState<'idle' | 'busy' | 'failed'>('idle');
 
   const routeKey = `${location.pathname}${location.search}`;
 
@@ -85,143 +69,127 @@ export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: stri
   }, [routeKey, loadCounts]);
   // The counts and the agents-working pill follow the work without a reload: a page left open shows
   // the pill go once the checks finish, and the case it left waiting in Needs review.
-  useLiveRefresh(loadCounts, { busy: queues.investigating > 0 });
+  const investigating = queues?.investigating ?? 0;
+  useLiveRefresh(loadCounts, { busy: investigating > 0 });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (modalDialogOpen()) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        // Another dialog has the keyboard; the search itself closes on the same keys.
+        if (modalDialogOpen() && !searchOpen) return;
         e.preventDefault();
         setSearchOpen((prev) => !prev);
-      } else if (e.key === 'Escape') {
-        setSearchOpen(false);
-        setWsOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [searchOpen]);
 
+  // The drawer is the phone's navigation: once the sidebar shows, it has nothing left to do.
   useEffect(() => {
-    if (!searchOpen) return;
-    let active = true;
-    apiFetch<{
-      cases: Array<{ id: string; referenceCode: string; state: string; subject: { displayName: string } }>;
-    }>(`/api/v1/cases?q=${encodeURIComponent(searchQuery)}`)
-      .then((res) => {
-        if (active) setSearchResults(res.cases.slice(0, 8));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
+    if (!mobileOpen) return;
+    const wide = window.matchMedia('(min-width: 768px)');
+    const close = () => {
+      if (wide.matches) setMobileOpen(false);
     };
-  }, [searchOpen, searchQuery]);
+    wide.addEventListener('change', close);
+    return () => wide.removeEventListener('change', close);
+  }, [mobileOpen]);
+
+  // The tab says where it is, so several open cases can be told apart.
+  const workspaceName = me.tenant?.name;
+  const titleParts = crumbs.toReversed().join(' · ');
+  useEffect(() => {
+    document.title = [titleParts, workspaceName, BASE_TITLE].filter(Boolean).join(' · ');
+    return () => {
+      document.title = BASE_TITLE;
+    };
+  }, [titleParts, workspaceName]);
 
   const queueItems = [
     {
       label: 'Needs review',
-      count: queues.needsReview,
+      count: queues?.needsReview,
       to: '/cases?queue=needs_review',
-      tone: queues.needsReview > 0 ? 'text-review' : 'text-ink-500',
+      tone: queues?.needsReview ? 'bg-review-soft text-review' : 'text-ink-500',
       testId: 'queue-needs-review',
     },
     {
       label: 'Assigned to me',
-      count: queues.assignedToMe,
+      count: queues?.assignedToMe,
       to: '/cases?queue=assigned',
       tone: 'text-ink-500',
       testId: 'queue-assigned',
     },
     {
       label: 'Waiting on applicant',
-      count: queues.waitingOnApplicant,
+      count: queues?.waitingOnApplicant,
       to: '/cases?queue=waiting',
       tone: 'text-ink-500',
       testId: 'queue-waiting',
     },
     {
       label: 'High risk',
-      count: queues.highRisk,
+      count: queues?.highRisk,
       to: '/cases?queue=high_risk',
-      tone: queues.highRisk > 0 ? 'text-declined' : 'text-ink-500',
+      tone: queues?.highRisk ? 'bg-declined-soft text-declined' : 'text-ink-500',
       testId: 'queue-alerts',
     },
   ];
 
-  const navGroups = [
-    {
-      title: 'Verify',
-      items: [
-        { label: 'Cases', to: '/cases', icon: FolderOpen, testId: 'nav-cases' },
-        { label: 'People', to: '/people', icon: UserRound, testId: 'nav-people' },
-        { label: 'Businesses', to: '/businesses', icon: Building2, testId: 'nav-businesses' },
-        { label: 'Screening', to: '/screening', icon: ListChecks, testId: 'nav-screening' },
-      ],
-    },
-    {
-      title: 'Configure',
-      items: [
-        { label: 'Policies', to: '/policies', icon: ScrollText, testId: 'nav-policies' },
-        { label: 'Flows', to: '/flows', icon: Route, testId: 'nav-flows' },
-        { label: 'Agents', to: '/agents', icon: Sparkles, testId: 'nav-agents' },
-        { label: 'Screening lists', to: '/lists', icon: ShieldAlert, testId: 'nav-lists' },
-        { label: 'Providers', to: '/providers', icon: Plug, testId: 'nav-providers' },
-      ],
-    },
-    {
-      title: 'Trust',
-      items: [
-        { label: 'Audit log', to: '/audit', icon: FileClock, testId: 'nav-audit' },
-        { label: 'Data retention', to: '/retention', icon: Timer, testId: 'nav-retention' },
-        { label: 'Settings', to: '/settings', icon: Settings, testId: 'nav-settings' },
-      ],
-    },
-  ];
-
-  const initials = (me.user.name || me.user.email || 'OK')
-    .split(/\s+/)
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
   const handleSignOut = async () => {
-    await authClient.signOut();
-    navigate('/login');
+    setSignOut('busy');
+    // A full load, so nothing the last person's console held stays in memory for the next. A failed
+    // sign-out is said: a sign-in page would bounce someone still signed in straight back here.
+    if (await endSession()) window.location.assign('/login');
+    else setSignOut('failed');
   };
 
   const handleSwitchWorkspace = (orgId: string) => {
-    setWsOpen(false);
     if (orgId !== me.tenant?.id) openWorkspace(navigate, orgId);
     // Choosing the workspace on screen asks the server whether the session is still in it: when
     // another tab has moved it, the refusal opens the notice that offers to move it back.
     else void apiFetch('/api/security/me').catch(() => undefined);
   };
 
+  const itemClass = (active: boolean) =>
+    `flex items-center rounded-lg px-2.5 py-1.5 transition-colors duration-150 ${
+      active
+        ? 'bg-white font-medium text-ink-950 shadow-[0_1px_2px_rgb(11_21_23/0.06),0_0_0_1px_rgb(11_21_23/0.05)]'
+        : 'hover:bg-ink-100/70 hover:text-ink-950'
+    }`;
+
   const sidebarContent = (
     <nav className="flex h-full flex-col px-3 py-4 text-[13px] text-ink-700" aria-label="Main navigation">
       <p className="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-500 uppercase">Queues</p>
       <div className="space-y-0.5">
         {queueItems.map((q) => {
-          const active = `${location.pathname}${location.search}` === q.to;
+          const active = routeKey === q.to;
           return (
             <Link
               key={q.label}
               to={q.to}
               data-testid={q.testId}
+              aria-current={active ? 'page' : undefined}
               onClick={() => setMobileOpen(false)}
-              className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 transition-colors ${
-                active ? 'bg-white font-medium text-ink-950 shadow-sm' : 'hover:bg-ink-100/70'
-              }`}
+              className={`${itemClass(active)} justify-between`}
             >
               <span>{q.label}</span>
-              <span className={`tabular text-[12px] font-medium ${q.tone}`}>{q.count}</span>
+              {q.count === undefined ? (
+                <span className="h-3 w-4 animate-pulse rounded bg-ink-200/70" aria-hidden />
+              ) : (
+                <span
+                  className={`tabular min-w-5 rounded-full px-1.5 text-center text-[11.5px] font-medium ${q.tone}`}
+                >
+                  {q.count}
+                </span>
+              )}
             </Link>
           );
         })}
       </div>
 
-      {navGroups.map((group) => (
+      {NAV_GROUPS.map((group) => (
         <div key={group.title} className="pt-5">
           <p className="px-2 pb-2 font-mono text-[10px] tracking-wider text-ink-500 uppercase">
             {group.title}
@@ -237,12 +205,16 @@ export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: stri
                   key={item.to}
                   to={item.to}
                   data-testid={item.testId}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 transition-colors ${
-                    active ? 'bg-white font-medium text-ink-950 shadow-sm' : 'hover:bg-ink-100/70'
-                  }`}
+                  className={`${itemClass(active)} gap-2.5`}
                 >
-                  <Icon size={15} strokeWidth={1.75} className={active ? 'text-brand' : 'text-ink-500'} />
+                  <Icon
+                    size={15}
+                    strokeWidth={1.75}
+                    className={`transition-colors ${active ? 'text-brand' : 'text-ink-500'}`}
+                    aria-hidden
+                  />
                   {item.label}
                 </Link>
               );
@@ -251,119 +223,109 @@ export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: stri
         </div>
       ))}
 
-      <div className="mt-auto border-t border-border pt-3">
-        <div className="flex items-center justify-between px-2 py-1">
-          <div className="min-w-0">
-            <p className="truncate text-[12px] font-medium text-ink-900">{me.user.name || me.user.email}</p>
-            <p className="truncate text-[11px] text-ink-500">{me.user.role}</p>
+      <div className="mt-auto pt-5">
+        <div className="flex items-center gap-2.5 border-t border-border px-2 pt-3">
+          <span
+            aria-hidden
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-verdigris-100 text-[10px] font-semibold text-verdigris-800"
+          >
+            {initialsOf(me)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12px] font-medium text-ink-900" data-testid="sidebar-user-name">
+              {me.user.name || me.user.email}
+            </p>
+            <p className="truncate text-[11px] text-ink-500" data-testid="sidebar-user-role">
+              {roleLabel(me.user.role)}
+            </p>
           </div>
           <button
             type="button"
             onClick={handleSignOut}
+            disabled={signOut === 'busy'}
+            aria-busy={signOut === 'busy'}
             data-testid="sign-out-button"
+            aria-label="Sign out"
             title="Sign out"
-            className="btn-press rounded-lg p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
+            className="btn-press rounded-lg p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800 disabled:opacity-50"
           >
-            <LogOut size={15} strokeWidth={1.75} />
+            <LogOut size={15} strokeWidth={1.75} aria-hidden />
           </button>
         </div>
+        {signOut === 'failed' && (
+          <p role="alert" data-testid="sign-out-error" className="px-2 pt-2 text-[11.5px] text-declined">
+            You are still signed in: the server did not answer. Try again.
+          </p>
+        )}
       </div>
     </nav>
   );
 
+  const section = `/${location.pathname.split('/').find(Boolean) ?? 'cases'}`;
   return (
     <div className="flex min-h-screen flex-col bg-white text-[13px] text-ink-700" data-testid="app-shell">
-      <header className="sticky top-0 z-30 flex h-13 items-center gap-3 border-b border-border bg-white/95 px-4 backdrop-blur-sm">
+      <a
+        href="#main"
+        data-testid="skip-to-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-ink-950 focus:px-3 focus:py-2 focus:text-white"
+      >
+        Skip to content
+      </a>
+      <header className="sticky top-0 z-30 flex h-13 items-center gap-3 border-b border-border bg-white/90 px-4 backdrop-blur-md">
         <button
           type="button"
-          onClick={() => setMobileOpen((v) => !v)}
+          onClick={() => setMobileOpen(true)}
           data-testid="mobile-menu-toggle"
-          className="rounded-lg p-1.5 text-ink-600 hover:bg-ink-100 md:hidden"
-          aria-label="Toggle navigation"
+          className="btn-press -ml-1 rounded-lg p-1.5 text-ink-600 hover:bg-ink-100 md:hidden"
+          aria-label="Open navigation"
+          aria-haspopup="dialog"
         >
-          {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+          <Menu size={18} aria-hidden />
         </button>
 
-        <Link to="/cases" className="flex items-center" data-testid="brand-home-link">
+        <Link to="/cases" className="flex shrink-0 items-center rounded-md" data-testid="brand-home-link">
           <Logo className="h-[22px] w-auto" />
         </Link>
 
-        <div className="relative ml-2">
-          <button
-            type="button"
-            onClick={() => setWsOpen((v) => !v)}
-            data-testid="workspace-switcher"
-            className="btn-press flex items-center gap-2 rounded-lg px-2 py-1 font-medium text-ink-900 hover:bg-ink-50"
-          >
-            <span className="flex size-5 items-center justify-center rounded-md bg-ink-950 text-[10px] font-semibold text-white">
-              {(me.tenant?.name ?? 'O')[0]?.toUpperCase()}
-            </span>
-            <span className="hidden sm:inline">{me.tenant?.name ?? 'Workspace'}</span>
-            <ChevronsUpDown size={13} className="text-ink-500" />
-          </button>
+        <WorkspaceMenu me={me} onSwitch={handleSwitchWorkspace} />
 
-          {wsOpen && (
-            <div
-              className="surface-float absolute left-0 mt-1.5 w-56 p-1.5 z-40"
-              data-testid="workspace-menu"
-            >
-              <p className="px-2 py-1 font-mono text-[10px] tracking-wider text-ink-500 uppercase">
-                Workspaces
-              </p>
-              {me.workspaces.map((ws) => (
-                <button
-                  key={ws.id}
-                  type="button"
-                  onClick={() => handleSwitchWorkspace(ws.id)}
-                  data-testid={`switch-ws-${ws.slug}`}
-                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13px] ${
-                    ws.id === me.tenant?.id ? 'bg-ink-50 font-medium text-ink-950' : 'hover:bg-ink-50'
-                  }`}
-                >
-                  <span className="truncate">{ws.name}</span>
-                  <span className="text-[11px] text-ink-500">{ws.role}</span>
-                </button>
-              ))}
-              {me.canCreateWorkspace && (
-                <>
-                  <div className="my-1 h-px bg-border" />
+        <nav className="hidden min-w-0 items-center gap-1.5 text-ink-500 lg:flex" aria-label="Breadcrumb">
+          {crumbs.map((crumb, idx) => {
+            const last = idx === crumbs.length - 1;
+            return (
+              <span key={`${idx}-${crumb}`} className="flex min-w-0 items-center gap-1.5">
+                <ChevronRight size={13} className="shrink-0 text-ink-500" aria-hidden />
+                {last ? (
+                  <span className="truncate font-medium text-ink-900" aria-current="page">
+                    {crumb}
+                  </span>
+                ) : (
                   <Link
-                    to="/new-workspace"
-                    onClick={() => setWsOpen(false)}
-                    data-testid="new-workspace-link"
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] text-ink-700 hover:bg-ink-50 hover:text-ink-950"
+                    to={section}
+                    data-testid={`crumb-${idx}`}
+                    className="rounded transition-colors hover:text-ink-950"
                   >
-                    <Plus size={14} strokeWidth={1.75} className="text-ink-500" />
-                    New workspace
+                    {crumb}
                   </Link>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+                )}
+              </span>
+            );
+          })}
+        </nav>
 
-        <div className="hidden items-center gap-1.5 text-ink-500 lg:flex" aria-label="Breadcrumb">
-          {crumbs.map((crumb, idx) => (
-            <span key={crumb} className="flex items-center gap-1.5">
-              <ChevronRight size={13} className="text-ink-500" />
-              <span className={idx === crumbs.length - 1 ? 'font-medium text-ink-900' : ''}>{crumb}</span>
-            </span>
-          ))}
-        </div>
-
-        <div className="ml-auto flex items-center gap-2.5">
-          {queues.investigating > 0 && (
+        <div className="ml-auto flex shrink-0 items-center gap-2.5">
+          {investigating > 0 && (
             <Link
               to="/agents"
               data-testid="agents-working-pill"
-              className="hidden items-center gap-1.5 rounded-full bg-agent-soft px-2.5 py-1 text-[12px] font-medium text-agent sm:flex"
+              className="hidden items-center gap-1.5 rounded-full bg-agent-soft px-2.5 py-1 text-[12px] font-medium text-agent transition-colors hover:bg-agent/15 sm:flex"
             >
               <span className="relative flex size-1.5">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-agent opacity-60" />
                 <span className="relative size-1.5 rounded-full bg-agent" />
               </span>
-              <span className="tabular">{queues.investigating}</span> agent
-              {queues.investigating === 1 ? '' : 's'} working
+              <span className="tabular">{investigating}</span> agent
+              {investigating === 1 ? '' : 's'} working
             </Link>
           )}
 
@@ -371,15 +333,17 @@ export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: stri
             type="button"
             onClick={() => setSearchOpen(true)}
             data-testid="command-search-button"
-            className="btn-press flex items-center gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-ink-500 hover:border-border-strong hover:text-ink-700"
+            aria-haspopup="dialog"
+            aria-keyshortcuts={isApplePlatform() ? 'Meta+K' : 'Control+K'}
+            className="btn-press flex items-center gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-ink-500 hover:border-border-strong hover:text-ink-700 sm:min-w-44"
           >
             <Search size={13} strokeWidth={1.75} aria-hidden="true" />
-            <span className="sr-only sm:not-sr-only">Search cases</span>
+            <span className="sr-only sm:not-sr-only sm:flex-1 sm:text-left">Search</span>
             <kbd
               aria-hidden="true"
               className="hidden rounded bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 sm:inline"
             >
-              ⌘K
+              {isApplePlatform() ? '⌘K' : 'Ctrl K'}
             </kbd>
           </button>
 
@@ -387,79 +351,51 @@ export function AppShell({ me, crumbs, children }: { me: MePayload; crumbs: stri
             to="/settings"
             data-testid="user-avatar-link"
             title={me.user.email}
-            className="flex size-7 items-center justify-center rounded-full bg-verdigris-100 text-[10px] font-semibold text-verdigris-800"
+            // The name a control is called by has to hold what it shows: here, the initials.
+            aria-label={`Account settings for ${me.user.name || me.user.email}, ${initialsOf(me)}`}
+            className="flex size-7 items-center justify-center rounded-full bg-verdigris-100 text-[10px] font-semibold text-verdigris-800 transition-shadow hover:shadow-[0_0_0_3px_var(--verdigris-50)]"
           >
-            {initials}
+            {initialsOf(me)}
           </Link>
         </div>
       </header>
 
       <div className="flex flex-1">
-        <aside className="hidden w-[224px] shrink-0 border-r border-border bg-ink-50/60 md:block">
+        <aside className="sticky top-13 hidden h-[calc(100dvh-3.25rem)] w-[224px] shrink-0 self-start overflow-y-auto border-r border-border bg-ink-50/60 md:block">
           {sidebarContent}
         </aside>
 
         {mobileOpen && (
-          <div className="fixed inset-0 z-40 flex md:hidden">
-            <div className="w-64 border-r border-border bg-ink-50 shadow-xl">{sidebarContent}</div>
-            <button
-              type="button"
-              aria-label="Close menu"
-              className="flex-1 bg-ink-950/25"
-              onClick={() => setMobileOpen(false)}
-            />
-          </div>
+          <Dialog
+            label="Navigation"
+            testId="mobile-nav"
+            onClose={() => setMobileOpen(false)}
+            className="drawer-in m-0 h-dvh max-h-none w-72 max-w-[85vw] md:hidden"
+          >
+            <div className="flex h-full flex-col overflow-y-auto border-r border-border bg-ink-50">
+              <div className="flex h-13 shrink-0 items-center justify-between border-b border-border px-4">
+                <Logo className="h-[22px] w-auto" />
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  aria-label="Close navigation"
+                  data-testid="mobile-nav-close"
+                  className="btn-press -mr-1 rounded-lg p-1.5 text-ink-600 hover:bg-ink-100"
+                >
+                  <X size={18} aria-hidden />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1">{sidebarContent}</div>
+            </div>
+          </Dialog>
         )}
 
-        <main className="min-w-0 flex-1 overflow-x-clip bg-ink-50/35">{children}</main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-x-clip bg-ink-50/35 outline-none">
+          {children}
+        </main>
       </div>
 
-      {searchOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-ink-950/30 p-4 pt-20 backdrop-blur-[2px]"
-          onClick={() => setSearchOpen(false)}
-          data-testid="command-search-modal"
-        >
-          <div className="surface-float w-full max-w-lg overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-              <Search size={15} className="text-ink-500" />
-              <input
-                autoFocus
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by case reference, person, company, or registration..."
-                data-testid="command-search-input"
-                className="w-full bg-transparent text-[14px] text-ink-950 outline-none placeholder:text-ink-500"
-              />
-            </div>
-            <div className="max-h-72 overflow-y-auto p-2">
-              {searchResults.length === 0 ? (
-                <p className="px-3 py-6 text-center text-[13px] text-ink-500">No matching cases.</p>
-              ) : (
-                searchResults.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid={`search-result-${item.referenceCode}`}
-                    onClick={() => {
-                      setSearchOpen(false);
-                      navigate(`/cases/${item.id}`);
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-ink-50"
-                  >
-                    <div>
-                      <span className="font-mono text-[12px] text-brand">{item.referenceCode}</span>
-                      <span className="ml-2.5 font-medium text-ink-900">{item.subject.displayName}</span>
-                    </div>
-                    <span className="text-[11px] text-ink-500">{item.state.replace(/_/g, ' ')}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {searchOpen && <CommandSearch onClose={() => setSearchOpen(false)} />}
     </div>
   );
 }

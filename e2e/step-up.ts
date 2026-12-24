@@ -64,6 +64,8 @@ export async function revokingAKeyCanAskAgain(page: Page): Promise<void> {
   const revoke = page.locator('[data-testid^="revoke-api-key-"]').first();
   await expect(revoke).toBeVisible();
   await revoke.click();
+  // Revoking asks once before it runs; the refusal comes back at the confirmation.
+  await page.locator('[data-testid^="revoke-api-key-"][data-testid$="-confirm"]').click();
   const password = page.getByTestId('step-up-password-input');
   await expect(password).toBeVisible();
   await expect(password).toBeFocused();

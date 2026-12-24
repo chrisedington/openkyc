@@ -28,9 +28,9 @@ export function ApplicantHeader(props: {
             onClick={props.onBack}
             aria-label="Back"
             data-testid="applicant-back-button"
-            className="btn-press -ml-2 flex size-9 items-center justify-center rounded-xl text-ink-700 transition-colors hover:bg-ink-100"
+            className="btn-press -my-1.5 -ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-700 transition-colors hover:bg-ink-100"
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft size={19} aria-hidden />
           </button>
         )}
         {props.brand.logo ? (
@@ -48,10 +48,10 @@ export function ApplicantHeader(props: {
             {props.brand.name[0]?.toUpperCase()}
           </span>
         )}
-        <span className="text-[14px] font-semibold text-ink-950">{props.brand.name}</span>
+        <span className="min-w-0 truncate text-[15px] font-semibold text-ink-950">{props.brand.name}</span>
         {props.progress && (
-          <span className="tabular ml-auto text-[12px] text-ink-500" aria-hidden>
-            {props.progress.step} of {props.progress.total}
+          <span className="tabular ml-auto shrink-0 text-[13px] text-ink-600" aria-hidden>
+            Step {props.progress.step} of {props.progress.total}
           </span>
         )}
       </div>
@@ -69,7 +69,7 @@ export function ApplicantHeader(props: {
           {Array.from({ length: props.progress.total }, (_, i) => (
             <span
               key={i}
-              className="h-1 flex-1 rounded-full bg-ink-100 transition-colors duration-500"
+              className="h-1.5 flex-1 rounded-full bg-ink-100 transition-colors duration-500"
               style={i < (props.progress?.step ?? 0) ? { backgroundColor: color } : undefined}
             />
           ))}
@@ -119,9 +119,9 @@ export function ApplicantShell(props: {
           <ApplicantHeader brand={props.brand} progress={props.progress} onBack={props.onBack} />
           <main className="flex flex-1 flex-col px-5 pb-5 sm:px-7 sm:pb-7">{props.children}</main>
           <footer className="flex items-center justify-center gap-1.5 border-t border-border px-5 py-3.5 text-[11.5px] text-ink-500">
-            <Lock size={11} /> Encrypted · Verified with
+            <Lock size={11} aria-hidden /> Encrypted · Verified with
             <span className="inline-flex items-center gap-1 font-medium text-ink-600">
-              <ShieldCheck size={12} className="text-brand" /> OpenKYC
+              <ShieldCheck size={12} className="text-brand" aria-hidden /> OpenKYC
             </span>
           </footer>
         </div>

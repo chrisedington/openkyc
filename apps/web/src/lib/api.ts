@@ -91,6 +91,20 @@ export function onSessionChanged(listener: (change: SessionChange) => void): () 
   };
 }
 
+const signedOutListeners = new Set<() => void>();
+
+/**
+ * Calls `listener` when the server answers a console's request with "sign in to continue": the
+ * session ran out, or was ended from another tab or device. The page says so and offers the way
+ * back, in place of each screen failing in its own words.
+ */
+export function onSignedOut(listener: () => void): () => void {
+  signedOutListeners.add(listener);
+  return () => {
+    signedOutListeners.delete(listener);
+  };
+}
+
 /** Sets the headers that name the console a request comes from. */
 function nameConsole(set: (name: string, value: string) => void): void {
   if (!shownConsole) return;
@@ -180,6 +194,10 @@ function parseResponse<T>(status: number, text: string, sentBy: number): T {
     void holdReads();
     for (const listener of sessionChangedListeners) listener(change);
   }
+  // A wrong password at a confirmation is also a 401; only "unauthorized" means the session is gone.
+  if (status === 401 && data['error'] === 'unauthorized' && sentBy === consoleGeneration && shownConsole) {
+    for (const listener of signedOutListeners) listener();
+  }
   if (status < 200 || status >= 300) {
     throw new ApiError(
       status,
@@ -193,33 +211,70 @@ function parseResponse<T>(status: number, text: string, sentBy: number): T {
 /**
  * Posts a form and reports upload progress, which `fetch` cannot. Large photos on a phone
  * connection take seconds to send; a moving bar tells the person it is working.
+ *
+ * `signal` cancels it, rejecting with the code `cancelled`. One that stops moving for `stallMs` is
+ * given up on with the code `timeout`: a limit on the whole upload would cut off a slow connection
+ * that is still getting there, so the clock starts again each time more of the file goes.
  */
 export function uploadForm<T>(
   path: string,
   form: FormData,
   onProgress?: (fraction: number) => void,
+  options: { signal?: AbortSignal; stallMs?: number } = {},
 ): Promise<T> {
   const sentBy = consoleGeneration;
+  const { signal, stallMs = 60_000 } = options;
   return new Promise<T>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new ApiError(0, 'cancelled', 'The upload was cancelled.'));
+      return;
+    }
     const xhr = new XMLHttpRequest();
+    let stalled = false;
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const moving = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, stallMs);
+    };
+    const cancel = () => xhr.abort();
+    const settled = () => {
+      clearTimeout(stallTimer);
+      signal?.removeEventListener('abort', cancel);
+    };
     xhr.open('POST', path);
     xhr.withCredentials = true;
     nameConsole((name, value) => xhr.setRequestHeader(name, value));
     xhr.upload.addEventListener('progress', (e) => {
+      moving();
       if (e.lengthComputable) onProgress?.(e.loaded / e.total);
     });
     xhr.addEventListener('load', () => {
+      settled();
       try {
         resolve(parseResponse<T>(xhr.status, xhr.responseText, sentBy));
       } catch (error) {
         reject(error);
       }
     });
-    xhr.addEventListener('error', () =>
+    xhr.addEventListener('error', () => {
+      settled();
       reject(
         new ApiError(0, 'network_error', 'The upload did not reach us. Check your connection and try again.'),
-      ),
-    );
+      );
+    });
+    xhr.addEventListener('abort', () => {
+      settled();
+      reject(
+        stalled
+          ? new ApiError(0, 'timeout', 'The upload stopped moving. Check your connection and try again.')
+          : new ApiError(0, 'cancelled', 'The upload was cancelled.'),
+      );
+    });
+    signal?.addEventListener('abort', cancel);
+    moving();
     xhr.send(form);
   });
 }
@@ -233,4 +288,21 @@ export function confirmIdentity(password: string | null): Promise<{ expiresAt: s
     method: 'POST',
     body: JSON.stringify(password === null ? { method: 'recent_sign_in' } : { method: 'password', password }),
   });
+}
+
+/**
+ * Ends the session. False when the server refused or did not answer, so the person is still signed
+ * in and the page should say so: the auth client reports a refusal in its answer, and throws only
+ * when nothing answered.
+ */
+export async function signOut(): Promise<boolean> {
+  try {
+    const { error } = await authClient.signOut();
+    if (error) return false;
+  } catch {
+    return false;
+  }
+  // Requests still on their way would be refused; the console they belong to is closing.
+  showConsole(null);
+  return true;
 }

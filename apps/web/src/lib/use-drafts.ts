@@ -6,12 +6,24 @@ interface PublishedRow<D> {
   definition: D;
 }
 
-const sameDefinition = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+interface DraftOptions<D> {
+  /**
+   * The part of a definition that counts as a change, for telling a draft from what is published:
+   * a rule switched on and off again, or a setting that only says how the editor is laid out, is
+   * not one. Without it, the whole definition is compared.
+   */
+  comparable?: (definition: D) => unknown;
+}
 
 interface DraftActions<D> {
   select: (slug: string) => void;
   edit: (next: D) => void;
+  /** Drops the edits to the item on screen. They are kept for a moment, so the person can take it back. */
   discard: () => void;
+  /** The edits Discard just dropped, and whose they were; null once restored, forgotten or edited over. */
+  discarded: { slug: string; draft: D } | null;
+  undoDiscard: () => void;
+  forgetDiscarded: () => void;
   /** After publishing: the published version is the one to show, and the draft is done. */
   published: (slug: string) => void;
   /** The slug has edits that differ from what is published. */
@@ -33,15 +45,23 @@ type MaybeDrafts<D> = DraftActions<D> & { current: D | undefined; slug: string |
 export function useDrafts<D extends { slug: string }>(
   rows: ReadonlyArray<PublishedRow<D>>,
   starter: D,
+  options?: DraftOptions<D>,
 ): Drafts<D>;
-export function useDrafts<D extends { slug: string }>(rows: ReadonlyArray<PublishedRow<D>>): MaybeDrafts<D>;
+export function useDrafts<D extends { slug: string }>(
+  rows: ReadonlyArray<PublishedRow<D>>,
+  starter?: undefined,
+  options?: DraftOptions<D>,
+): MaybeDrafts<D>;
 export function useDrafts<D extends { slug: string }>(
   rows: ReadonlyArray<PublishedRow<D>>,
   starter?: D,
+  options?: DraftOptions<D>,
 ): MaybeDrafts<D> {
   const [chosen, setChosen] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Readonly<Record<string, D>>>({});
+  const [discarded, setDiscarded] = useState<{ slug: string; draft: D } | null>(null);
 
+  const comparable = options?.comparable ?? ((definition: D): unknown => definition);
   const slug = chosen ?? rows[0]?.slug ?? starter?.slug;
   const publishedOf = (s: string): D | undefined =>
     rows.find((r) => r.slug === s)?.definition ?? (s === starter?.slug ? starter : undefined);
@@ -49,7 +69,10 @@ export function useDrafts<D extends { slug: string }>(
     setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== s)));
   const changed = (s: string): boolean => {
     const draft = drafts[s];
-    return draft !== undefined && !sameDefinition(draft, publishedOf(s));
+    const published = publishedOf(s);
+    if (draft === undefined) return false;
+    if (published === undefined) return true;
+    return JSON.stringify(comparable(draft)) !== JSON.stringify(comparable(published));
   };
 
   return {
@@ -57,14 +80,29 @@ export function useDrafts<D extends { slug: string }>(
     slug,
     select: setChosen,
     edit: (next: D) => {
-      if (slug !== undefined) setDrafts((all) => ({ ...all, [slug]: next }));
+      if (slug === undefined) return;
+      setDrafts((all) => ({ ...all, [slug]: next }));
+      // Edits made after a discard are the ones to keep: Undo would put the old ones over them.
+      setDiscarded((was) => (was?.slug === slug ? null : was));
     },
     discard: () => {
-      if (slug !== undefined) without(slug);
+      if (slug === undefined) return;
+      const draft = drafts[slug];
+      if (draft !== undefined) setDiscarded({ slug, draft });
+      without(slug);
     },
+    discarded,
+    undoDiscard: () => {
+      if (!discarded) return;
+      setDrafts((all) => ({ ...all, [discarded.slug]: discarded.draft }));
+      setChosen(discarded.slug);
+      setDiscarded(null);
+    },
+    forgetDiscarded: () => setDiscarded(null),
     published: (s: string) => {
       without(s);
       setChosen(s);
+      setDiscarded((was) => (was?.slug === s ? null : was));
     },
     changed,
     unpublished: Object.entries(drafts).flatMap(([s, draft]) => (changed(s) ? [draft] : [])),

@@ -2,10 +2,11 @@ import type { CaseState, WorkflowStep } from '@openkyc/core/browser';
 import { Check, Copy, Monitor } from 'lucide-react';
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 import { apiFetch } from '../../lib/api.ts';
+import { useCopy } from '../../lib/use-copy.ts';
 import { QrCode } from './QrCode.tsx';
 import { STEP_COPY, stepDone, type ApplicantProgress } from './steps.ts';
 import { ScreenHeading } from './ApplicantShell.tsx';
-import { useAnnounceChange } from './announcer.tsx';
+import { useAnnounce, useAnnounceChange } from './announcer.tsx';
 
 const COMPUTER_QUERY = '(hover: hover) and (pointer: fine) and (min-width: 640px)';
 const POLL_MS = 4_000;
@@ -46,7 +47,10 @@ export function PhoneHandoff(props: {
   onContinueHere: () => void;
 }) {
   const [progress, setProgress] = useState(props.progress);
-  const [copied, setCopied] = useState(false);
+  const { copied: copyResult, copy } = useCopy();
+  // Once copying has been refused, the link stays on show to be selected by hand.
+  const [showLink, setShowLink] = useState(false);
+  const announce = useAnnounce();
   const finished = useEffectEvent((state: CaseState) => props.onFinished(state));
   const link = `${window.location.origin}${window.location.pathname}?handoff=1`;
   const { token } = props;
@@ -71,15 +75,13 @@ export function PhoneHandoff(props: {
     };
   }, [token]);
 
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // Without clipboard access the code is still there to scan.
-    }
-  };
+  const copied = copyResult?.ok === true;
+  const copyRefused = copyResult?.ok === false;
+  if (copyRefused && !showLink) setShowLink(true);
+  useEffect(() => {
+    if (!copyResult) return;
+    announce(copyResult.ok ? 'Link copied.' : 'The link could not be copied. It is shown below to select.');
+  }, [copyResult, announce]);
 
   const checklist = props.steps.filter(tracked);
   const sent = checklist.filter((step) => stepDone(step.kind, progress));
@@ -141,20 +143,43 @@ export function PhoneHandoff(props: {
       <div className="mt-auto flex flex-col gap-2 pt-7">
         <button
           type="button"
-          onClick={() => void copyLink()}
+          onClick={() => void copy('handoff-link', link)}
           data-testid="handoff-copy-link"
-          className="btn-press flex h-11 items-center justify-center gap-2 rounded-xl border border-border text-[13.5px] font-medium text-ink-800 transition-colors hover:bg-ink-50"
+          className="btn-press flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border text-[13.5px] font-medium text-ink-800 transition-colors hover:bg-ink-50"
         >
-          {copied ? <Check size={15} className="text-approved" /> : <Copy size={15} />}
-          {copied ? 'Link copied' : 'Copy the link to send to your phone'}
+          {copied ? (
+            <Check size={15} className="text-approved" aria-hidden />
+          ) : (
+            <Copy size={15} aria-hidden />
+          )}
+          {copied
+            ? 'Link copied'
+            : copyRefused
+              ? 'Couldn’t copy the link'
+              : 'Copy the link to send to your phone'}
         </button>
+        {showLink && (
+          <div className="fade-in">
+            <label htmlFor="handoff-link" className="block text-[12.5px] leading-relaxed text-ink-600">
+              Your browser would not copy it. Select the link and copy it yourself:
+            </label>
+            <input
+              id="handoff-link"
+              readOnly
+              value={link}
+              onFocus={(e) => e.target.select()}
+              data-testid="handoff-link"
+              className="mt-1.5 min-h-11 w-full rounded-xl border border-border-strong bg-surface-2 px-3 font-mono text-[13px] text-ink-900"
+            />
+          </div>
+        )}
         <button
           type="button"
           onClick={props.onContinueHere}
           data-testid="handoff-continue-here"
-          className="btn-press flex h-10 items-center justify-center gap-2 rounded-xl text-[13px] font-medium text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink-900"
+          className="btn-press flex min-h-11 items-center justify-center gap-2 rounded-xl text-[13.5px] font-medium text-ink-600 transition-colors hover:bg-ink-50 hover:text-ink-900"
         >
-          <Monitor size={14} /> Continue on this computer
+          <Monitor size={14} aria-hidden /> Continue on this computer
         </button>
       </div>
     </div>

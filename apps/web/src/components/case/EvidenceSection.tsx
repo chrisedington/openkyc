@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, FileSearch, History, Loader2 } from 'lucide-react';
 import { ApiError, apiFetch } from '../../lib/api.ts';
+import { plural } from '../../lib/text.ts';
+import { formatMoment } from '../../lib/time.ts';
 import { DataView } from './DataView.tsx';
 import { EvidenceDownload, EvidencePhoto, isImage } from './EvidenceFile.tsx';
 import { Section } from './Section.tsx';
-import type { CaseDetailPayload, EvidenceRow } from './types.ts';
+import { isClosed, type CaseDetailPayload, type EvidenceRow } from './types.ts';
 
 type Loaded =
   { state: 'loading' } | { state: 'ready'; payload: unknown } | { state: 'failed'; message: string };
@@ -22,7 +24,8 @@ function EvidenceDetail({ caseId, evidence }: { caseId: string; evidence: Eviden
       data-testid={`evidence-detail-${evidence.citationNumber}`}
     >
       <p className="text-[11.5px] text-ink-500">
-        {evidence.source} · fetched {new Date(evidence.fetchedAt).toLocaleString()} · opening a source is
+        {evidence.source} · fetched{' '}
+        <time dateTime={evidence.fetchedAt}>{formatMoment(evidence.fetchedAt)}</time> · opening a source is
         recorded in the audit log
       </p>
       {evidence.hasFile &&
@@ -83,14 +86,16 @@ function EvidenceRecord({
   if (loaded.state === 'loading') {
     return (
       <p className="flex items-center gap-2 text-ink-500">
-        <Loader2 size={13} className="animate-spin" /> Opening…
+        <Loader2 size={13} className="animate-spin" aria-hidden /> Opening…
       </p>
     );
   }
   if (loaded.state === 'failed') {
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p className="text-declined">{loaded.message}</p>
+        <p className="text-declined" role="alert">
+          {loaded.message}
+        </p>
         <button
           type="button"
           data-testid={`evidence-open-again-${evidence.citationNumber}`}
@@ -106,7 +111,6 @@ function EvidenceRecord({
   return <DataView value={shown} />;
 }
 
-/** Every source the checks used, numbered as the recommendation cites them. Opens in place. */
 /** One source in the list: its number, title and where it came from, opened in place. */
 function SourceRow({
   caseId,
@@ -136,14 +140,18 @@ function SourceRow({
             ev.earlierRun ? 'bg-ink-100 text-ink-600' : 'bg-brand-soft text-brand'
           }`}
         >
+          <span className="sr-only">Source </span>
           {ev.citationNumber}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium text-ink-900">{ev.title}</span>
+          <span className="line-clamp-2 block font-medium break-words text-ink-900 sm:line-clamp-1">
+            {ev.title}
+          </span>
           <span className="block truncate text-[12px] text-ink-500">{ev.source}</span>
         </span>
         <ChevronDown
           size={15}
+          aria-hidden
           className={`shrink-0 text-ink-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
         />
       </button>
@@ -152,6 +160,7 @@ function SourceRow({
   );
 }
 
+/** Every source the checks used, numbered as the recommendation cites them. Opens in place. */
 export function EvidenceSection({
   caseId,
   data,
@@ -176,8 +185,10 @@ export function EvidenceSection({
       <div className="surface-card overflow-hidden" data-testid="evidence-list">
         {data.evidence.length === 0 ? (
           <div className="flex items-center gap-3 p-4 text-ink-500">
-            <FileSearch size={18} className="shrink-0 text-ink-500" />
-            Sources appear here as the checks run: registry records, list entries, the applicant’s files.
+            <FileSearch size={18} className="shrink-0 text-ink-500" aria-hidden />
+            {isClosed(data.case.state)
+              ? 'No sources were collected before the case closed.'
+              : 'Sources appear here as the checks run: registry records, list entries, the applicant’s files. Every finding on this page links to the one it came from.'}
           </div>
         ) : (
           current.map(row)
@@ -196,13 +207,13 @@ export function EvidenceSection({
               data-testid="evidence-earlier-toggle"
               className="flex w-full items-center gap-2 px-4 py-2 text-left text-[12.5px] font-medium text-ink-600 transition-colors hover:bg-ink-100"
             >
-              <History size={14} className="shrink-0 text-ink-500" />
+              <History size={14} className="shrink-0 text-ink-500" aria-hidden />
               <span className="flex-1">
-                {earlier.length} {earlier.length === 1 ? 'source' : 'sources'} from before the checks ran
-                again
+                {plural(earlier.length, 'source', 'sources')} from before the checks ran again
               </span>
               <ChevronDown
                 size={15}
+                aria-hidden
                 className={`shrink-0 text-ink-500 transition-transform duration-200 ${earlierShown ? 'rotate-180' : ''}`}
               />
             </button>

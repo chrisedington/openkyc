@@ -9,6 +9,7 @@ import {
   type MrzProfileField,
   type RecommendationClaim,
   type FieldComparison,
+  plural,
 } from '@openkyc/core';
 import { identityImages } from './identity-images.ts';
 import { judge, judgmentUnavailableWarning } from './judge.ts';
@@ -326,7 +327,7 @@ export async function runDocumentSpecialist(
       kind: 'decision_model',
       specialist: 'document',
       title: 'Checked the identity document as read on the server',
-      toolCall: `document.verify(${sides.length} image(s))`,
+      toolCall: `document.verify(${plural(sides.length, 'image', 'images')})`,
       resultSummary: check.detail,
       tone: check.status === 'passed' ? 'approved' : check.status === 'failed' ? 'declined' : 'review',
       durationMs: Date.now() - t0,

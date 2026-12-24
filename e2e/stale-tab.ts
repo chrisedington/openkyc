@@ -6,7 +6,7 @@ export async function switchWorkspace(page: Page, workspace: string): Promise<vo
   await page.getByTestId('workspace-switcher').click();
   await page
     .getByTestId('workspace-menu')
-    .getByRole('button', { name: new RegExp(workspace) })
+    .getByRole('menuitemradio', { name: new RegExp(workspace) })
     .click();
 }
 

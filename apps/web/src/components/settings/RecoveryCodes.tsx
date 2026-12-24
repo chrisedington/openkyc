@@ -66,12 +66,16 @@ export function RecoveryCodes({
           data-testid="two-factor-copy-codes"
           className="btn-press inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 py-1 text-[12px] font-medium text-ink-800 hover:bg-ink-50"
         >
-          {copied === 'yes' ? <Check size={13} className="text-approved" /> : <Copy size={13} />}
-          {copied === 'yes' ? 'Copied' : 'Copy codes'}
+          {copied === 'yes' ? (
+            <Check size={13} className="text-approved" aria-hidden />
+          ) : (
+            <Copy size={13} aria-hidden />
+          )}
+          <span aria-live="polite">{copied === 'yes' ? 'Copied' : 'Copy codes'}</span>
         </button>
       </div>
       <p className="text-[12.5px] leading-relaxed text-ink-600">{note}</p>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[12.5px] tabular-nums text-ink-900">
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[12.5px] tabular-nums text-ink-900 select-all">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}

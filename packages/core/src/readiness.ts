@@ -10,6 +10,7 @@ import {
 import { countryCode } from './countries.ts';
 import { RECORD_SOURCE_KIND_LABELS } from './record-checks.ts';
 import { REQUIRED_SANCTIONS_CSV_COLUMNS, SANCTIONS_CSV_COLUMNS } from './sanctions-lists.ts';
+import { plural } from './text.ts';
 import type { DeploymentMode } from './types.ts';
 
 /** The checks the setup checklist describes, in the order it lists them. */
@@ -69,9 +70,6 @@ export interface ReadinessInput {
   /** The IP location database's edition, such as DB-IP Lite 2026-12, or null when none is installed. */
   ipLocation: string | null;
 }
-
-const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 
 const sentence = (items: readonly string[]): string =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
