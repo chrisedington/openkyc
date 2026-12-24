@@ -256,11 +256,74 @@ body {
   }
 }
 
+/* A dialog rises into place; its backdrop fades in with it. */
+.dialog-in {
+  animation: dialog-in 220ms var(--ease-out) both;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+dialog::backdrop {
+  animation: backdrop-in 200ms ease-out both;
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A menu grows from the control that opened it. */
+.pop-in {
+  animation: pop-in 140ms var(--ease-out) both;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The phone's navigation slides in from the edge it lives on. */
+.drawer-in {
+  animation: drawer-in 260ms var(--ease-out) both;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .capture-scan,
   .capture-nudge,
   .capture-pop,
-  .fade-in {
+  .fade-in,
+  .dialog-in,
+  .pop-in,
+  .drawer-in,
+  dialog::backdrop {
     animation: none;
   }
 }

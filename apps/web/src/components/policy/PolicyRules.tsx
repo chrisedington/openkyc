@@ -23,6 +23,25 @@ export function plainly(n: number, unit: 'hours' | 'minutes'): string | undefine
   return `${value} ${name}${value === 1 ? '' : 's'}`;
 }
 
+const NEEDS_AUTO_APPROVAL = 'Turn on “Allow automatic approval” to use this.';
+
+/**
+ * What counts as a change to a policy. A policy published before the API rules existed has no value
+ * for them, which means off: switching them on and off again leaves nothing to publish.
+ */
+export function comparablePolicy(config: PolicyConfig): unknown {
+  const api = config.apiDecisions;
+  return {
+    ...config,
+    apiDecisions: api?.enabled ? { enabled: true, allowApprove: api.allowApprove === true } : undefined,
+    autoApprove: {
+      ...config.autoApprove,
+      requireConsensus: config.autoApprove.requireConsensus === true ? true : undefined,
+      trustAddressProof: config.autoApprove.trustAddressProof === true ? true : undefined,
+    },
+  };
+}
+
 /**
  * Every rule of a policy a person can change, grouped by what it decides. `children` goes in the
  * risk group: the high-risk countries field, which keeps its own state.
@@ -53,7 +72,7 @@ export function PolicyRules(props: {
       <PolicySection title="Approving without a person">
         <PolicyToggle
           title="Allow automatic approval"
-          help="Only up to the risk level beside, with every check passed and no possible matches."
+          help="Only up to the risk level below, with every check passed and no possible matches."
           checked={p.autoApprove.enabled}
           onChange={(enabled) => auto({ enabled })}
           testId="policy-auto-approve"
@@ -67,6 +86,7 @@ export function PolicyRules(props: {
           ]}
           value={p.autoApprove.maxRiskLevel}
           disabled={!p.autoApprove.enabled}
+          dependsOn={NEEDS_AUTO_APPROVAL}
           onChange={(maxRiskLevel) => auto({ maxRiskLevel })}
           testId="policy-max-risk"
         />
@@ -89,6 +109,7 @@ export function PolicyRules(props: {
           help="Each model answers on its own, and the most cautious answer counts."
           checked={requireConsensus}
           disabled={!p.autoApprove.enabled}
+          dependsOn={NEEDS_AUTO_APPROVAL}
           onChange={(next) => auto({ requireConsensus: next })}
           testId="policy-require-consensus"
         >
@@ -138,6 +159,7 @@ export function PolicyRules(props: {
           help="Never over a sanctions match or an unresolved screening match."
           checked={p.apiDecisions?.allowApprove ?? false}
           disabled={!p.apiDecisions?.enabled}
+          dependsOn="Turn on “Accept declines through the API” first."
           onChange={(allowApprove) => onChange({ ...p, apiDecisions: { enabled: true, allowApprove } })}
           testId="policy-api-approvals"
         />

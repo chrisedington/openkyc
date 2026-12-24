@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import type { StorageAdapter } from '@openkyc/adapters';
-import { FINAL_CASE_STATES, WEBHOOK_DELIVERY_LOG_DAYS } from '@openkyc/core';
+import { FINAL_CASE_STATES, plural, WEBHOOK_DELIVERY_LOG_DAYS } from '@openkyc/core';
 import {
   appendAuditEvent,
   cases,
@@ -129,12 +129,13 @@ export async function purgeExpiredEvidence(
         tenantId,
         action: 'retention.purge_completed',
         actorKind: 'scheduler',
-        reason: `Purged ${purged} expired evidence item(s) under the tenant's retention policy.`,
+        reason: `Purged ${plural(purged, 'expired evidence item', 'expired evidence items')} under the tenant's retention policy.`,
         metadata: { purged, failed },
       }),
     );
   }
-  if (failed > 0) throw new Error(`Retention purge left ${failed} item(s) for the next run.`);
+  if (failed > 0)
+    throw new Error(`Retention purge left ${plural(failed, 'item', 'items')} for the next run.`);
   return { purged, failed };
 }
 
@@ -209,6 +210,6 @@ export async function purgeExpiredCaseData(
       );
     }
   }
-  if (failed > 0) throw new Error(`Retention left ${failed} case(s) for the next run.`);
+  if (failed > 0) throw new Error(`Retention left ${plural(failed, 'case', 'cases')} for the next run.`);
   return { removed, failed };
 }

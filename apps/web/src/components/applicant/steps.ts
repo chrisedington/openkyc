@@ -18,9 +18,9 @@ export const STEP_COPY: Partial<
     short: 'Photo of your ID',
   },
   liveness_selfie: {
-    title: 'Take a video selfie',
+    title: 'Take a selfie',
     lead: 'So we can match your face to your ID.',
-    short: 'Video selfie',
+    short: 'Selfie',
   },
   proof_of_address: {
     title: 'Confirm your address',
@@ -47,6 +47,17 @@ export const STEP_COPY: Partial<
     lead: 'About how you’ll use the account.',
     short: 'A few questions',
   },
+};
+
+/**
+ * What a step waits for before the flow can go on, said where the button will be. Only steps
+ * with something to send have one; the others can always go on.
+ */
+export const WAITING_FOR: Partial<Record<WorkflowStep['kind'], string>> = {
+  id_document: 'Add a photo of your ID to continue.',
+  liveness_selfie: 'Finish the selfie to continue.',
+  proof_of_address: 'Add your document to continue.',
+  corporate_documents: 'Add the certificate to continue.',
 };
 
 /** Steps that need a camera, which a phone does better than a computer. */

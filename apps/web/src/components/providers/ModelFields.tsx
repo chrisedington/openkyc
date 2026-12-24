@@ -51,6 +51,13 @@ export function ModelFields(props: {
     props.onJudges(setup.judges.map((value) => ({ key: `recommended-${value}-${Date.now()}`, value })));
     setFilled(true);
   };
+  // The setup's own words hold only while the fields still hold it: a discard, or a change made by
+  // hand, ends them.
+  const holdsPreset =
+    preset !== undefined &&
+    props.summary.trim() === preset.summary &&
+    props.judges.length === preset.judges.length &&
+    props.judges.every((row, i) => row.value.trim() === preset.judges[i]);
   // A recommended model still in a field that the loaded list lacks, however it got there.
   const chosen = new Set([props.summary, ...props.judges.map((r) => r.value)].map((v) => v.trim()));
   const listed = list.state.status === 'ready' ? new Set(list.state.models.map((m) => m.id)) : null;
@@ -83,7 +90,7 @@ export function ModelFields(props: {
           </button>
         </div>
       )}
-      {filled && (
+      {filled && holdsPreset && (
         <p
           role="status"
           className="fade-in flex items-center gap-1.5 text-[12.5px] text-approved"

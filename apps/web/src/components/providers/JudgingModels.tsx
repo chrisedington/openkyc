@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react';
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { MAX_JUDGE_MODELS, type TextModelProvider } from '@openkyc/core/browser';
 import { exampleId } from './model-format.ts';
 import { ModelPicker } from './ModelPicker.tsx';
@@ -17,8 +17,33 @@ export function JudgingModels(props: {
   const { provider, rows, list } = props;
   const helpId = useId();
   const full = rows.length >= MAX_JUDGE_MODELS;
+  const root = useRef<HTMLDivElement>(null);
+  // Where the keyboard goes once the rows have changed: a row's field, or the button that adds one.
+  // Read after every render, since the row it names exists only once the new rows are drawn.
+  const focusNext = useRef<number | 'add' | null>(null);
+  useEffect(() => {
+    const next = focusNext.current;
+    if (next === null) return;
+    focusNext.current = null;
+    const target =
+      next === 'add'
+        ? root.current?.querySelector<HTMLElement>('[data-judge-add]')
+        : root.current?.querySelectorAll<HTMLElement>('li input')[next];
+    target?.focus();
+  });
+
+  const add = () => {
+    focusNext.current = rows.length;
+    props.onChange([...rows, { key: freshJudgeKey(rows), value: '' }]);
+  };
+  // The row that takes the removed one's place gets the keyboard, so it is not dropped at the top of the page.
+  const remove = (index: number) => {
+    focusNext.current = rows.length > 1 ? Math.min(index, rows.length - 2) : 'add';
+    props.onChange(rows.filter((_, i) => i !== index));
+  };
+
   return (
-    <div className="space-y-1.5" data-testid={`provider-judges-${provider}`}>
+    <div ref={root} className="space-y-1.5" data-testid={`provider-judges-${provider}`}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[12px] font-medium text-ink-800">Judging models</span>
         <span className="font-mono text-[11px] text-ink-500 tabular-nums">
@@ -48,9 +73,9 @@ export function JudgingModels(props: {
               <button
                 type="button"
                 aria-label={`Remove judging model ${index + 1}`}
-                onClick={() => props.onChange(rows.filter((r) => r.key !== row.key))}
+                onClick={() => remove(index)}
                 data-testid={`provider-judge-remove-${provider}-${index}`}
-                className="btn-press grid size-8 shrink-0 place-items-center rounded-lg text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink-800"
+                className="btn-press grid size-8 shrink-0 place-items-center rounded-lg text-ink-500 transition-colors hover:bg-declined-soft hover:text-declined"
               >
                 <X size={14} aria-hidden />
               </button>
@@ -70,7 +95,8 @@ export function JudgingModels(props: {
       {!full && (
         <button
           type="button"
-          onClick={() => props.onChange([...rows, { key: freshJudgeKey(rows), value: '' }])}
+          onClick={add}
+          data-judge-add
           data-testid={`provider-judge-add-${provider}`}
           className="btn-press inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium text-brand transition-colors hover:bg-brand-soft"
         >

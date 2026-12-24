@@ -3,7 +3,7 @@ import { FINAL_CASE_STATES } from '@openkyc/core/browser';
 import { Building2, UserRound } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { timeAgo } from '../../lib/time.ts';
+import { formatMoment, timeAgo } from '../../lib/time.ts';
 import { CaseStateChip, RiskBadge, SubjectBadge } from '../StatusChip.tsx';
 import { WaitingReasons } from './WaitingReasons.tsx';
 
@@ -34,21 +34,25 @@ export function CaseRow({ item }: { item: CaseListItem }) {
     >
       <td className="px-4 py-3">
         <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink-100 text-ink-600">
+          <span
+            className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink-100 text-ink-600"
+            aria-hidden
+          >
             {item.subjectType === 'business' ? <Building2 size={15} /> : <UserRound size={15} />}
           </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-start gap-2">
               <Link
                 to={href}
                 data-queue-row
-                className="truncate rounded font-medium text-ink-950 outline-offset-2 group-hover:underline"
+                title={item.subject.displayName}
+                className="line-clamp-2 min-w-0 rounded font-medium break-words text-ink-950 outline-offset-2 group-hover:underline"
               >
                 {item.subject.displayName}
               </Link>
               <SubjectBadge type={item.subjectType} />
             </div>
-            <p className="mt-0.5 truncate text-[11.5px] text-ink-500">
+            <p className="mt-0.5 text-[11.5px] break-words text-ink-500">
               <span className="font-mono">{item.referenceCode}</span>
               {item.subject.registrationNumber ? ` · No. ${item.subject.registrationNumber}` : ''}
               {item.subject.jurisdiction ? ` · ${item.subject.jurisdiction}` : ''}
@@ -72,12 +76,15 @@ export function CaseRow({ item }: { item: CaseListItem }) {
       <td className="hidden px-4 py-3 sm:table-cell">
         <RiskBadge level={item.riskLevel} score={item.riskScore} assessed={item.checkCount > 0} />
       </td>
-      <td className="hidden px-4 py-3 font-mono text-[11.5px] text-ink-500 xl:table-cell">
-        {item.policySlug} v{item.policyVersion}
+      <td className="hidden px-4 py-3 font-mono text-[11.5px] whitespace-nowrap text-ink-500 xl:table-cell">
+        <span className="inline-block max-w-[150px] truncate align-bottom" title={item.policySlug}>
+          {item.policySlug}
+        </span>{' '}
+        v{item.policyVersion}
       </td>
       <td
         className="hidden px-4 py-3 text-right text-[12px] whitespace-nowrap text-ink-500 tabular md:table-cell"
-        title={new Date(item.updatedAt).toLocaleString()}
+        title={formatMoment(item.updatedAt)}
       >
         {timeAgo(item.updatedAt)}
       </td>

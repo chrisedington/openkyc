@@ -17,6 +17,7 @@ export * from './countries.ts';
 export * from './policy.ts';
 export * from './matching.ts';
 export * from './device-ip.ts';
+export * from './text.ts';
 export * from './liveness.ts';
 export * from './case-status.ts';
 export * from './case-properties.ts';

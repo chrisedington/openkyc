@@ -37,3 +37,43 @@ export const ALL = {
   emptyTitle: 'No verifications yet',
   emptyAbout: 'Start a KYC or KYB verification to get a link for the applicant.',
 };
+
+/**
+ * What the cases page says when a search or a filter leaves nothing to show: which of them did it,
+ * and a button that names what it clears.
+ */
+export function filteredEmptyCopy(by: {
+  search: string;
+  type: '' | 'person' | 'business';
+  oneSubject: boolean;
+  /** The queue's title, when one is chosen. */
+  queue?: string;
+}): { title: string; about: string; clear: string } {
+  const kind = by.type === 'person' ? 'KYC ' : by.type === 'business' ? 'KYB ' : '';
+  const where = by.queue ? ` in “${by.queue}”` : '';
+  if (by.search) {
+    const also = [
+      kind && `only ${kind}cases are shown`,
+      by.oneSubject && 'only one person’s or business’s cases are shown',
+    ].filter(Boolean);
+    return {
+      title: `No cases match “${by.search}”${where}`,
+      about: `Search looks at names, case references, company numbers and countries.${
+        also.length > 0 ? ` Here, ${also.join(' and ')}.` : ''
+      }`,
+      clear: also.length > 0 ? 'Clear the search and filters' : 'Clear the search',
+    };
+  }
+  if (by.oneSubject) {
+    return {
+      title: `No ${kind}cases for this person or business${where}`,
+      about: 'Any other cases of theirs are outside what is shown here.',
+      clear: 'Clear the filters',
+    };
+  }
+  return {
+    title: `No ${kind}cases${where}`,
+    about: `Only verifications of ${by.type === 'person' ? 'people' : 'businesses'} are shown.`,
+    clear: 'Show KYC and KYB',
+  };
+}

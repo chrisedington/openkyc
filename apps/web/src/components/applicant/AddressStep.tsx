@@ -1,5 +1,6 @@
-import { useMemo, type ReactNode } from 'react';
 import { COUNTRY_CODES, countryCode } from '@openkyc/core/browser';
+import { Lock } from 'lucide-react';
+import { CONTROL, CountryOptions, describedBy, Field } from './fields.tsx';
 
 export interface HomeAddress {
   line1: string;
@@ -35,9 +36,16 @@ export const ADDRESS_COPY = {
   short: 'Home address',
 };
 
-/** Enough to check: a street, a town and a country. */
-export const addressComplete = (a: HomeAddress) =>
-  a.line1.trim() !== '' && a.city.trim() !== '' && a.country !== '';
+/** What is still missing before the address can be checked: a street, a town and a country. */
+export function addressProblems(a: HomeAddress): Partial<Record<keyof HomeAddress, string>> {
+  return {
+    ...(a.line1.trim() === '' && { line1: 'Enter your street address.' }),
+    ...(a.city.trim() === '' && { city: 'Enter your town or city.' }),
+    ...(a.country === '' && { country: 'Choose your country.' }),
+  };
+}
+
+export const addressComplete = (a: HomeAddress) => Object.keys(addressProblems(a)).length === 0;
 
 /** An address already saved on the case, read back into the form. */
 export function savedAddress(profile: Record<string, unknown>): HomeAddress | null {
@@ -67,120 +75,87 @@ export function suggestedCountry(profile: Record<string, unknown>): string {
   return '';
 }
 
-const FIELD = 'mt-1 w-full rounded-xl border border-border bg-white px-3 py-2.5 text-[14px] text-ink-950';
-
-function Field(props: { id: string; label: string; optional?: boolean; children: ReactNode }) {
-  return (
-    <div>
-      <label htmlFor={props.id} className="text-[12.5px] font-medium text-ink-700">
-        {props.label}
-        {props.optional && <span className="font-normal text-ink-500"> (optional)</span>}
-      </label>
-      {props.children}
-    </div>
-  );
-}
-
 /** The person's home address, asked only when the business did not send it. */
 export function AddressStep({
   value,
   onChange,
   saved,
   business,
+  showProblems,
 }: {
   value: HomeAddress;
   onChange: (next: HomeAddress) => void;
   /** Already saved: it is kept as given, so it is shown and not edited. */
   saved: boolean;
   business: string;
+  /** The person tried to go on: say what is missing. Before that an empty form is not a mistake. */
+  showProblems: boolean;
 }) {
-  const countries = useMemo(() => {
-    const names = new Intl.DisplayNames(['en-GB'], { type: 'region' });
-    return COUNTRY_CODES.map((code) => ({ code, name: names.of(code) ?? code })).toSorted((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-  }, []);
   const set = (patch: Partial<HomeAddress>) => onChange({ ...value, ...patch });
+  const problems = showProblems && !saved ? addressProblems(value) : {};
+  const text = (
+    key: Exclude<keyof HomeAddress, 'country'>,
+    id: string,
+    more: { autoComplete: string; autoCapitalize: 'words' | 'characters'; upper?: boolean },
+  ) => (
+    <input
+      id={id}
+      name={id}
+      value={value[key]}
+      onChange={(e) => set({ [key]: more.upper ? e.target.value.toUpperCase() : e.target.value })}
+      autoComplete={more.autoComplete}
+      autoCapitalize={more.autoCapitalize}
+      enterKeyHint="next"
+      aria-invalid={problems[key] ? true : undefined}
+      aria-describedby={describedBy(id, { error: problems[key] })}
+      data-testid={id}
+      className={CONTROL}
+    />
+  );
 
   return (
-    <fieldset className="min-w-0 space-y-3.5" disabled={saved} data-testid="step-home-address">
+    <fieldset className="min-w-0 space-y-4" disabled={saved} data-testid="step-home-address">
       {saved && (
         <p
-          className="rounded-xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] text-ink-700"
+          className="flex items-center gap-2 rounded-xl bg-surface-2 px-3.5 py-3 text-[13px] text-ink-700"
           data-testid="address-saved"
         >
+          <Lock size={14} className="shrink-0 text-ink-500" aria-hidden />
           Saved. To change it, ask {business}.
         </p>
       )}
-      <Field id="address-line1" label="Street address">
-        <input
-          id="address-line1"
-          value={value.line1}
-          onChange={(e) => set({ line1: e.target.value })}
-          autoComplete="address-line1"
-          data-testid="address-line1"
-          className={FIELD}
-        />
+      <Field id="address-line1" label="Street address" error={problems.line1}>
+        {text('line1', 'address-line1', { autoComplete: 'address-line1', autoCapitalize: 'words' })}
       </Field>
       <Field id="address-line2" label="Apartment, unit or building" optional>
-        <input
-          id="address-line2"
-          value={value.line2}
-          onChange={(e) => set({ line2: e.target.value })}
-          autoComplete="address-line2"
-          data-testid="address-line2"
-          className={FIELD}
-        />
+        {text('line2', 'address-line2', { autoComplete: 'address-line2', autoCapitalize: 'words' })}
       </Field>
-      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2.5">
-        <Field id="address-city" label="Town or city">
-          <input
-            id="address-city"
-            value={value.city}
-            onChange={(e) => set({ city: e.target.value })}
-            autoComplete="address-level2"
-            data-testid="address-city"
-            className={FIELD}
-          />
-        </Field>
-        <Field id="address-postal-code" label="Postal code">
-          <input
-            id="address-postal-code"
-            value={value.postalCode}
-            onChange={(e) => set({ postalCode: e.target.value })}
-            autoComplete="postal-code"
-            data-testid="address-postal-code"
-            className={`${FIELD} uppercase`}
-          />
-        </Field>
-      </div>
+      <Field id="address-city" label="Town or city" error={problems.city}>
+        {text('city', 'address-city', { autoComplete: 'address-level2', autoCapitalize: 'words' })}
+      </Field>
+      <Field id="address-postal-code" label="Postal code" optional>
+        {text('postalCode', 'address-postal-code', {
+          autoComplete: 'postal-code',
+          autoCapitalize: 'characters',
+          upper: true,
+        })}
+      </Field>
       <Field id="address-region" label="Province, state or county" optional>
-        <input
-          id="address-region"
-          value={value.region}
-          onChange={(e) => set({ region: e.target.value })}
-          autoComplete="address-level1"
-          data-testid="address-region"
-          className={FIELD}
-        />
+        {text('region', 'address-region', { autoComplete: 'address-level1', autoCapitalize: 'words' })}
       </Field>
-      <Field id="address-country" label="Country">
+      <Field id="address-country" label="Country" error={problems.country}>
         <select
           id="address-country"
+          name="address-country"
           value={value.country}
           onChange={(e) => set({ country: e.target.value })}
           autoComplete="country"
+          aria-invalid={problems.country ? true : undefined}
+          aria-describedby={describedBy('address-country', { error: problems.country })}
           data-testid="address-country"
-          className={FIELD}
+          className={CONTROL}
         >
-          <option value="" disabled>
-            Choose your country
-          </option>
-          {countries.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.name}
-            </option>
-          ))}
+          <CountryOptions placeholder="Choose your country" />
         </select>
       </Field>
     </fieldset>

@@ -9,6 +9,10 @@ export function Switch(props: {
   testId: string;
   disabled?: boolean;
   busy?: boolean;
+  /** Held for a moment while something beside it is saved: it cannot be pressed, and looks as it did. */
+  held?: boolean;
+  /** The id of the text that says why it cannot be changed, or what it does. */
+  describedBy?: string;
 }) {
   return (
     <button
@@ -17,7 +21,8 @@ export function Switch(props: {
       aria-checked={props.checked}
       aria-label={props.label}
       aria-busy={props.busy}
-      disabled={props.disabled || props.busy}
+      aria-describedby={props.describedBy}
+      disabled={props.disabled || props.busy || props.held}
       onClick={() => props.onChange(!props.checked)}
       data-testid={props.testId}
       className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors duration-200 ease-[var(--ease-out)] disabled:cursor-not-allowed ${

@@ -12,6 +12,7 @@ import {
   type CheckResult,
   type DeviceIpSnapshot,
   type RecommendationClaim,
+  plural,
 } from '@openkyc/core';
 import { askUntilFirstFailure } from './judge.ts';
 import {
@@ -104,10 +105,10 @@ export async function runCaseInvestigation(
       status: qStatus,
       detail: !qEval.valid
         ? qEval.invalidFieldIds.length > 0
-          ? `Invalid answers for ${qEval.invalidFieldIds.length} field(s)`
-          : `Missing ${qEval.missingRequiredFieldIds.length} required field(s)`
+          ? `Invalid answers for ${plural(qEval.invalidFieldIds.length, 'field', 'fields')}`
+          : `Missing ${plural(qEval.missingRequiredFieldIds.length, 'required field', 'required fields')}`
         : qEval.triggeredRules.length > 0
-          ? `${qEval.triggeredRules.length} compliance rule(s) triggered`
+          ? `${plural(qEval.triggeredRules.length, 'compliance rule', 'compliance rules')} triggered`
           : 'Completed · no risk rules triggered',
       evidenceIds: [qEv.id],
       riskPoints: 0,
@@ -121,7 +122,7 @@ export async function runCaseInvestigation(
 
     if (qEval.triggeredRules.length > 0) {
       rawClaims.push({
-        text: `Questionnaire triggered ${qEval.triggeredRules.length} compliance rule(s): ${qEval.triggeredRules[0]?.reason ?? 'review required'}`,
+        text: `Questionnaire triggered ${plural(qEval.triggeredRules.length, 'compliance rule', 'compliance rules')}: ${qEval.triggeredRules[0]?.reason ?? 'review required'}`,
         evidenceIds: [qEv.id],
         tone: 'warning',
       });
@@ -293,7 +294,7 @@ export async function runCaseInvestigation(
     title: policyEval.eligibleForAutoApprove
       ? 'Prepared low-risk policy auto-approval'
       : 'Handed recommendation and evidence to reviewer',
-    resultSummary: `${validated.recommendation.claims.length} cited claim(s) · Risk ${policyEval.riskLevel} (${policyEval.riskScore}/100)`,
+    resultSummary: `${plural(validated.recommendation.claims.length, 'cited claim', 'cited claims')} · Risk ${policyEval.riskLevel} (${policyEval.riskScore}/100)`,
     tone: policyEval.eligibleForAutoApprove ? 'approved' : 'review',
     durationMs: Date.now() - startedAt,
     evidenceIds: evidence.map((e) => e.id),

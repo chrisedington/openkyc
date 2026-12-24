@@ -6,6 +6,7 @@ import {
   type CheckResult,
   type RecommendationClaim,
   type ScreeningMatchRecord,
+  plural,
 } from '@openkyc/core';
 import { judge, judgmentUnavailableWarning, type Judged } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
@@ -54,7 +55,7 @@ export async function runScreeningAndMediaSpecialist(
   const coverage = await adapters.screening.coverage();
   const screenEv = ledger.addEvidence({
     kind: 'screening_result',
-    title: `Screening across ${uniqueTargets.length} subject(s)`,
+    title: `Screening across ${plural(uniqueTargets.length, 'subject', 'subjects')}`,
     source: adapters.screening.descriptor.name,
     metadata: { screenedCount: uniqueTargets.length, coverage },
   });
@@ -148,10 +149,10 @@ export async function runScreeningAndMediaSpecialist(
       status: matches.length === 0 && failedNames.length === 0 ? 'passed' : 'review',
       detail:
         failedNames.length > 0
-          ? `Screening could not reach the list for ${failedNames.length} of ${uniqueTargets.length} name(s)`
+          ? `Screening could not reach the list for ${failedNames.length} of ${plural(uniqueTargets.length, 'name', 'names')}`
           : matches.length === 0
-            ? `Clear across ${uniqueTargets.length} screened name(s)`
-            : `${matches.length} possible match(es) waiting for human review`,
+            ? `Clear across ${plural(uniqueTargets.length, 'screened name', 'screened names')}`
+            : `${plural(matches.length, 'possible match', 'possible matches')} waiting for human review`,
       evidenceIds: [screenEv.id],
       riskPoints: matches.length > 0 ? 20 : 0,
       warnings: [
@@ -174,17 +175,19 @@ export async function runScreeningAndMediaSpecialist(
     const clear = matches.length === 0 && failedNames.length === 0;
     const findings = [
       ...(failedNames.length > 0
-        ? [`screening could not run for ${failedNames.length} of ${uniqueTargets.length} name(s)`]
+        ? [
+            `screening could not run for ${failedNames.length} of ${plural(uniqueTargets.length, 'name', 'names')}`,
+          ]
         : []),
       ...(matches.length > 0
         ? [
-            `${matches.length} possible sanctions/PEP match(es) identified; a reviewer must confirm or dismiss`,
+            `${plural(matches.length, 'possible sanctions/PEP match', 'possible sanctions/PEP matches')} identified; a reviewer must confirm or dismiss`,
           ]
         : []),
     ];
     claims.push({
       text: clear
-        ? `Sanctions and PEP screening clear across ${uniqueTargets.length} name(s).`
+        ? `Sanctions and PEP screening clear across ${plural(uniqueTargets.length, 'name', 'names')}.`
         : `${findings.join('; ')}.`.replace(/^./, (c) => c.toUpperCase()),
       evidenceIds: [screenEv.id],
       tone: clear ? 'positive' : 'warning',
@@ -193,7 +196,7 @@ export async function runScreeningAndMediaSpecialist(
     ledger.addTrace({
       kind: 'tool',
       specialist: 'screening',
-      title: `Screened ${uniqueTargets.length} name(s) against watchlists`,
+      title: `Screened ${plural(uniqueTargets.length, 'name', 'names')} against watchlists`,
       toolCall: `${adapters.screening.descriptor.id}.screen(${uniqueTargets.length} entities)`,
       resultSummary: clear ? 'No watchlist matches found' : findings.join('; '),
       tone: clear ? 'approved' : 'review',
@@ -305,7 +308,7 @@ async function judgeMedia(
   }
   const mediaEv = ledger.addEvidence({
     kind: 'media_result',
-    title: `Adverse media search · ${articleCount} article(s) across ${searches.length} name(s)`,
+    title: `Adverse media search · ${plural(articleCount, 'article', 'articles')} across ${plural(searches.length, 'name', 'names')}`,
     source,
     metadata: {
       articlesChecked: articleCount,
@@ -323,12 +326,12 @@ async function judgeMedia(
     status: clear ? 'passed' : 'review',
     detail:
       failedCount > 0
-        ? `Media search failed for ${failedCount} name(s); ${articleCount} article(s) checked`
+        ? `Media search failed for ${plural(failedCount, 'name', 'names')}; ${plural(articleCount, 'article', 'articles')} checked`
         : relevant.length > 0
-          ? `${relevant.length} potentially adverse article(s) flagged`
+          ? `${plural(relevant.length, 'potentially adverse article', 'potentially adverse articles')} flagged`
           : unjudged.length > 0
             ? `${unjudged.length} of ${articleCount} articles could not be judged`
-            : `${articleCount} articles checked across ${searches.length} name(s) · 0 relevant`,
+            : `${plural(articleCount, 'article', 'articles')} checked across ${plural(searches.length, 'name', 'names')} · 0 relevant`,
     evidenceIds: [mediaEv.id],
     riskPoints: relevant.length > 0 ? 18 : 0,
     warnings: [

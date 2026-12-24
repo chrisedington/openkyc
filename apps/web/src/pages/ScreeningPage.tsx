@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { AlertCircle, ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react';
+import { ArrowRight, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type {
   SanctionsListsResponse,
   ScreeningQueueItem,
   ScreeningQueuePage,
   ScreeningView,
 } from '@openkyc/core/browser';
-import { labelFromKey } from '@openkyc/core/browser';
-import { LikelyNotAMatch, matchStatusOf } from '../components/screening/match-status.tsx';
-import { StatusChip } from '../components/StatusChip.tsx';
+import {
+  LikelyNotAMatch,
+  listCategoryLabel,
+  MatchStatusChip,
+  subjectRoleLabel,
+} from '../components/screening/match-status.tsx';
+import { EmptyState, LoadError } from '../components/States.tsx';
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
-import { timeAgo } from '../lib/time.ts';
+import { formatMoment, timeAgo } from '../lib/time.ts';
 import { usePagedList, type Page } from '../lib/use-paged-list.ts';
 
 const VIEWS: Record<ScreeningView, { tab: string; emptyTitle: string; emptyAbout: string }> = {
@@ -29,29 +33,24 @@ const VIEWS: Record<ScreeningView, { tab: string; emptyTitle: string; emptyAbout
   },
 };
 
-const ICON = { approved: ShieldCheck, declined: ShieldX, review: ShieldAlert } as const;
-const ICON_TONE = { approved: 'text-approved', declined: 'text-declined', review: 'text-review' } as const;
-
 function MatchRow({ match }: { match: ScreeningQueueItem }) {
-  const status = matchStatusOf(match.status);
-  const Icon = ICON[status.tone];
+  const when = match.resolvedAt ?? match.createdAt;
   return (
     <Link
       to={`/cases/${match.caseId}#section-screening`}
       data-testid={`screening-match-${match.id}`}
       className="group flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-ink-50/70 focus-visible:bg-ink-50/70 sm:flex-nowrap sm:items-center"
     >
-      <Icon size={18} className={`mt-0.5 shrink-0 sm:mt-0 ${ICON_TONE[status.tone]}`} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-full sm:basis-auto">
         <p className="flex flex-wrap items-baseline gap-x-2 text-[13.5px]">
-          <span className="font-medium text-ink-950">{match.subjectName}</span>
+          <span className="min-w-0 font-medium break-words text-ink-950">{match.subjectName}</span>
           {match.subjectRole && (
-            <span className="text-[12px] text-ink-500">{labelFromKey(match.subjectRole)}</span>
+            <span className="text-[12px] text-ink-500">{subjectRoleLabel(match.subjectRole)}</span>
           )}
         </p>
-        <p className="mt-0.5 text-[12.5px] text-ink-600 sm:truncate">
+        <p className="mt-0.5 text-[12.5px] break-words text-ink-600">
           close to <span className="text-ink-900">{match.matchedName}</span> on {match.listName} ·{' '}
-          {labelFromKey(match.listCategory)}
+          {listCategoryLabel(match.listCategory)}
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink-500">
           <span className="font-mono text-brand">{match.caseReference}</span>
@@ -60,14 +59,18 @@ function MatchRow({ match }: { match: ScreeningQueueItem }) {
           {match.likelyNotAMatch !== null && <LikelyNotAMatch probability={match.likelyNotAMatch} />}
         </p>
       </div>
-      <div className="flex basis-full items-center gap-3 pl-[34px] sm:basis-auto sm:flex-col sm:items-end sm:gap-1 sm:pl-0">
-        <StatusChip tone={status.tone} size="xs">
-          {status.label}
-        </StatusChip>
-        <span className="text-[11.5px] text-ink-500 tabular">
-          {timeAgo(match.resolvedAt ?? match.createdAt)}
-        </span>
+      <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1">
+        <MatchStatusChip status={match.status} />
+        <time className="text-[11.5px] text-ink-500 tabular" dateTime={when} title={formatMoment(when)}>
+          {match.resolvedAt ? 'resolved ' : 'found '}
+          {timeAgo(when)}
+        </time>
       </div>
+      <ArrowRight
+        size={15}
+        aria-hidden
+        className="hidden shrink-0 text-ink-500 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-800 sm:block"
+      />
     </Link>
   );
 }
@@ -77,10 +80,9 @@ function SkeletonMatches() {
     <div aria-hidden className="divide-y divide-border">
       {Array.from({ length: 5 }, (_, i) => `skeleton-${i}`).map((key) => (
         <div key={key} className="flex items-center gap-4 px-4 py-4">
-          <span className="size-[18px] animate-pulse rounded-full bg-ink-100" />
-          <div className="flex-1 space-y-1.5">
-            <div className="h-3 w-40 animate-pulse rounded bg-ink-100" />
-            <div className="h-2.5 w-64 animate-pulse rounded bg-ink-100/70" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="h-3 w-40 max-w-full animate-pulse rounded bg-ink-100" />
+            <div className="h-2.5 w-64 max-w-full animate-pulse rounded bg-ink-100/70" />
           </div>
           <div className="h-5 w-24 animate-pulse rounded-full bg-ink-100" />
         </div>
@@ -116,6 +118,8 @@ export function ScreeningPage() {
   const list = usePagedList(view, fetchPage);
   const { current, shown, refreshing } = list;
   const failed = current?.ok === false;
+  // A view with nothing in it that is being read again is not known to be empty.
+  const unknown = !shown || (refreshing && shown.items.length === 0);
   const other: ScreeningView = view === 'open' ? 'resolved' : 'open';
   const show = (next: ScreeningView) => setParams(next === 'open' ? {} : { view: next });
 
@@ -138,8 +142,8 @@ export function ScreeningPage() {
             onClick={() => show(v)}
             aria-pressed={view === v}
             data-testid={`screening-view-${v}`}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1 font-medium transition-colors ${
-              view === v ? 'bg-ink-950 text-white' : 'text-ink-600 hover:text-ink-950'
+            className={`btn-press flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors ${
+              view === v ? 'bg-ink-950 text-white' : 'text-ink-600 hover:bg-ink-50 hover:text-ink-950'
             }`}
           >
             {VIEWS[v].tab}
@@ -151,63 +155,54 @@ export function ScreeningPage() {
       </div>
 
       <div
-        className={`surface-card mt-3 overflow-hidden transition-opacity ${refreshing ? 'opacity-60' : ''}`}
+        className={`surface-card mt-3 overflow-hidden transition-opacity ${refreshing && !unknown ? 'opacity-60' : ''}`}
         aria-busy={refreshing || !current}
         data-testid="screening-list"
       >
         {failed ? (
-          <div className="p-12 text-center" data-testid="screening-load-error">
-            <AlertCircle size={20} className="mx-auto text-declined" />
-            <p className="mt-2 font-medium text-ink-900">The matches did not load</p>
-            <p className="mt-1 text-[13px] text-ink-500">Check the connection and try again.</p>
-            <button
-              type="button"
-              onClick={list.reload}
-              data-testid="screening-retry"
-              className="btn-press mt-4 rounded-xl border border-border px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
-            >
-              Try again
-            </button>
-          </div>
-        ) : !shown ? (
+          <LoadError what="The matches" onRetry={list.reload} testId="screening-load-error" />
+        ) : unknown ? (
           <SkeletonMatches />
         ) : shown.items.length === 0 ? (
           view === 'open' && nothingToScreen ? (
-            <div
-              className="flex flex-col items-center px-6 py-14 text-center"
-              data-testid="screening-no-lists"
-            >
-              <ShieldAlert size={24} className="text-review" />
-              <p className="mt-3 font-medium text-ink-950">Nothing to screen against yet</p>
-              <p className="mt-1 max-w-md text-[13px] text-ink-500">
-                Screening checks every case&rsquo;s names against the sanctions, PEP and watch lists you
-                import. There are none yet, so screening cannot run, and each case&rsquo;s sanctions check
-                waits for a person instead of passing.
-              </p>
-              <Link
-                to="/lists"
-                data-testid="screening-import-list"
-                className="btn-press mt-4 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
-              >
-                Import a list
-              </Link>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center px-6 py-14 text-center" data-testid="screening-empty">
-              <ShieldCheck size={24} className="text-ink-500" />
-              <p className="mt-3 font-medium text-ink-950">{copy.emptyTitle}</p>
-              <p className="mt-1 max-w-md text-[13px] text-ink-500">{copy.emptyAbout}</p>
-              {counts && counts[other] > 0 && (
-                <button
-                  type="button"
-                  onClick={() => show(other)}
-                  data-testid="screening-show-other"
-                  className="btn-press mt-4 rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium text-ink-900 hover:bg-ink-50"
+            <EmptyState
+              icon={ShieldAlert}
+              title="Nothing to screen against yet"
+              testId="screening-no-lists"
+              action={
+                <Link
+                  to="/lists"
+                  data-testid="screening-import-list"
+                  className="btn-press rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
                 >
-                  {other === 'resolved' ? 'See resolved matches' : 'See matches ready to resolve'}
-                </button>
-              )}
-            </div>
+                  Import a list
+                </Link>
+              }
+            >
+              Screening checks every case&rsquo;s names against the sanctions, PEP and watch lists you import.
+              There are none yet, so screening cannot run, and each case&rsquo;s sanctions check waits for a
+              person instead of passing.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon={ShieldCheck}
+              title={copy.emptyTitle}
+              testId="screening-empty"
+              action={
+                counts && counts[other] > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => show(other)}
+                    data-testid="screening-show-other"
+                    className="btn-press rounded-xl border border-border bg-white px-4 py-2 text-[13px] font-medium text-ink-900 hover:bg-ink-50"
+                  >
+                    {other === 'resolved' ? 'See resolved matches' : 'See matches ready to resolve'}
+                  </button>
+                ) : undefined
+              }
+            >
+              {copy.emptyAbout}
+            </EmptyState>
           )
         ) : (
           <>

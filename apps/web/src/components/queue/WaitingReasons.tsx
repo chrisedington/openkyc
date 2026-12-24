@@ -49,11 +49,13 @@ export function WaitingReasons({ item, testId }: { item: CaseListItem; testId?: 
   const body = (() => {
     if (FINAL_CASE_STATES.has(item.state)) return <Quiet>Closed</Quiet>;
     if (item.state === 'investigating') {
-      return <Quiet icon={<Loader2 size={12} className="animate-spin text-agent" />}>Checking…</Quiet>;
+      return (
+        <Quiet icon={<Loader2 size={12} className="animate-spin text-agent" aria-hidden />}>Checking…</Quiet>
+      );
     }
     if (item.checkCount === 0) {
       return item.state === 'awaiting_applicant' ? (
-        <Quiet icon={<Clock size={12} />}>Applicant has not finished</Quiet>
+        <Quiet icon={<Clock size={12} aria-hidden />}>Applicant has not finished</Quiet>
       ) : (
         <Quiet>No checks ran</Quiet>
       );
@@ -62,7 +64,7 @@ export function WaitingReasons({ item, testId }: { item: CaseListItem; testId?: 
     const matchChips = (item.confirmedMatchCount > 0 ? 1 : 0) + (item.openMatchCount > 0 ? 1 : 0);
     if (codes.length === 0 && matchChips === 0) {
       return (
-        <Quiet icon={<CheckCircle2 size={12} className="text-approved" />}>
+        <Quiet icon={<CheckCircle2 size={12} className="text-approved" aria-hidden />}>
           <span className="text-ink-500">Every check passed</span>
         </Quiet>
       );
@@ -90,10 +92,11 @@ export function WaitingReasons({ item, testId }: { item: CaseListItem; testId?: 
         ))}
         {hidden.length > 0 && (
           <span
-            className="text-[11.5px] font-medium text-ink-500"
+            className="text-[11.5px] font-medium whitespace-nowrap text-ink-500"
             title={hidden.map((code) => CHECK_REASON_LABELS[code]).join(', ')}
           >
-            +{hidden.length}
+            +{hidden.length} more
+            <span className="sr-only">: {hidden.map((code) => CHECK_REASON_LABELS[code]).join(', ')}</span>
           </span>
         )}
       </>

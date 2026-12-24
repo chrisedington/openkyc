@@ -23,6 +23,7 @@ export * from './policy.ts';
 export * from './matching.ts';
 export * from './address-proof.ts';
 export * from './device-ip.ts';
+export * from './text.ts';
 export * from './outbound-address.ts';
 export * from './security.ts';
 export * from './web-address.ts';

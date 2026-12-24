@@ -7,6 +7,7 @@ import {
   type CheckResult,
   type OwnershipNode,
   type RecommendationClaim,
+  plural,
 } from '@openkyc/core';
 import { judge, judgmentUnavailableWarning } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
@@ -247,7 +248,7 @@ async function checkRegistry(
     status: rootRecord.officers.length > 0 ? 'passed' : 'review',
     detail:
       rootRecord.officers.length > 0
-        ? `${rootRecord.officers.length} officer(s) identified from registry`
+        ? `${plural(rootRecord.officers.length, 'officer', 'officers')} identified from registry`
         : 'No officers listed in registry',
     evidenceIds: [rootEv.id],
     riskPoints: rootRecord.officers.length > 0 ? 0 : 10,
@@ -341,7 +342,7 @@ async function checkRegistry(
               specialist: 'ownership',
               title: `Looked through holding company ${childRecord.legalName}`,
               toolCall: `${childRecord.provider}.lookupCompany(${childRecord.registrationNumber})`,
-              resultSummary: `Resolved ${childRecord.owners.length} upstream owner(s)`,
+              resultSummary: `Resolved ${plural(childRecord.owners.length, 'upstream owner', 'upstream owners')}`,
               tone: 'approved',
               durationMs: 120,
               evidenceIds: [childEv.id],
@@ -372,7 +373,7 @@ async function checkRegistry(
     detail: unresolvedControllingOwner
       ? `A shareholder at or above ${threshold}% could not be traced to natural persons`
       : ubos.length > 0
-        ? `${ubos.length} natural person(s) resolved at >= ${threshold}%`
+        ? `${plural(ubos.length, 'natural person', 'natural persons')} resolved at ${threshold}% or more`
         : `No natural person UBO resolved above ${threshold}%`,
     evidenceIds: [...uboEvidenceIds],
     riskPoints: ownershipResolved ? 0 : 12,
@@ -385,7 +386,7 @@ async function checkRegistry(
     text: isActive
       ? unresolvedControllingOwner
         ? `${rootRecord.legalName} is active in the ${rootRecord.jurisdiction} registry, but beneficial ownership of a controlling shareholder remains unresolved.`
-        : `${rootRecord.legalName} is active in the ${rootRecord.jurisdiction} registry with ${ubos.length} beneficial owner(s) over ${threshold}%.`
+        : `${rootRecord.legalName} is active in the ${rootRecord.jurisdiction} registry with ${plural(ubos.length, 'beneficial owner', 'beneficial owners')} over ${threshold}%.`
       : `${rootRecord.legalName} registry status is "${rootRecord.status}".`,
     evidenceIds: [...uboEvidenceIds],
     tone: isActive && ownershipResolved ? 'positive' : 'warning',

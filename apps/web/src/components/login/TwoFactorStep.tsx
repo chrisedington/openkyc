@@ -1,12 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { authClient } from '../../lib/api.ts';
+import { authProblem } from '../../lib/auth-errors.ts';
+import { SubmitButton, TextField } from '../auth/fields.tsx';
 
 const NOT_CHECKED = 'The code could not be checked. Check your connection and try again.';
 const ALREADY_SIGNED_IN =
   'Another tab signed this browser in meanwhile, so the code was not used. Sign out in that tab to finish here, or reload this page to use that sign-in.';
-
-const FIELD =
-  'mt-1 w-full rounded-lg border border-border px-3 py-2.5 text-center font-mono text-[18px] text-ink-950';
 
 /**
  * The second step of a sign-in, by password or emailed code, for someone with an authenticator app:
@@ -25,6 +24,7 @@ export function TwoFactorStep({
   const [busy, setBusy] = useState(false);
   // Off unless chosen: on a shared computer, a trusted browser skips this step for whoever is next.
   const [trustBrowser, setTrustBrowser] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -42,14 +42,18 @@ export function TwoFactorStep({
       }
       const { error } = useRecovery
         ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice: trustBrowser })
-        : await authClient.twoFactor.verifyTotp({ code: code.trim(), trustDevice: trustBrowser });
+        : await authClient.twoFactor.verifyTotp({ code, trustDevice: trustBrowser });
       if (error) {
         onError(
-          error.message ??
-            (useRecovery
+          authProblem(
+            error,
+            useRecovery
               ? 'That recovery code is not correct, or was used already.'
-              : 'Invalid authenticator code.'),
+              : 'That code is not right. Check the app and try again.',
+          ) ?? '',
         );
+        // A wrong code is typed again, so the field is ready for it.
+        field.current?.select();
       } else onSignedIn();
     } catch {
       onError(NOT_CHECKED);
@@ -60,25 +64,35 @@ export function TwoFactorStep({
 
   return (
     <form onSubmit={submit} className="mt-6 space-y-4" data-testid="two-factor-step">
-      <div>
-        <label className="block text-[12px] font-medium text-ink-700" htmlFor="totp-code">
-          {useRecovery ? 'Recovery code' : 'Authenticator code'}
-        </label>
-        <input
-          id="totp-code"
-          data-testid="totp-code-input"
-          inputMode={useRecovery ? 'text' : 'numeric'}
-          autoComplete="one-time-code"
-          autoCapitalize="off"
-          spellCheck={false}
-          maxLength={useRecovery ? 32 : 6}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder={useRecovery ? 'xxxxx-xxxxx' : '000000'}
-          required
-          className={`${FIELD} ${useRecovery ? 'tracking-[0.08em]' : 'tracking-[0.25em]'}`}
-        />
-      </div>
+      <TextField
+        // A new field for the other kind of code, so it takes focus and its own keyboard.
+        key={useRecovery ? 'recovery' : 'app'}
+        label={useRecovery ? 'Recovery code' : '6-digit code from your authenticator app'}
+        testId="totp-code-input"
+        inputRef={field}
+        name="code"
+        inputMode={useRecovery ? 'text' : 'numeric'}
+        autoComplete="one-time-code"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        autoFocus
+        pattern={useRecovery ? undefined : '[0-9]{6}'}
+        maxLength={useRecovery ? 32 : undefined}
+        value={code}
+        // An app's code pasted as "123 456" keeps only its digits; a recovery code is left as typed.
+        onChange={(e) =>
+          setCode(useRecovery ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))
+        }
+        placeholder={useRecovery ? 'xxxxx-xxxxx' : '123456'}
+        required
+        hint={
+          useRecovery ? 'One of the codes you saved when you set the app up. Each works once.' : undefined
+        }
+        inputClassName={`text-center font-mono !text-[18px] ${
+          useRecovery ? 'tracking-[0.08em]' : 'tracking-[0.25em]'
+        }`}
+      />
       <label className="flex cursor-pointer items-start gap-2.5 text-[12.5px] leading-snug text-ink-600">
         <input
           type="checkbox"
@@ -89,14 +103,9 @@ export function TwoFactorStep({
         />
         <span>Skip this step on this browser for 30 days. Leave it off on a shared computer.</span>
       </label>
-      <button
-        type="submit"
-        disabled={busy}
-        data-testid="totp-submit-button"
-        className="btn-press w-full rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800 disabled:opacity-60"
-      >
-        {busy ? 'Checking…' : useRecovery ? 'Use recovery code' : 'Verify code'}
-      </button>
+      <SubmitButton busy={busy} busyLabel="Checking…" testId="totp-submit-button">
+        {useRecovery ? 'Use recovery code' : 'Verify code'}
+      </SubmitButton>
       <button
         type="button"
         data-testid="two-factor-use-recovery"
@@ -105,7 +114,7 @@ export function TwoFactorStep({
           setCode('');
           onError('');
         }}
-        className="w-full text-center text-[12.5px] font-medium text-ink-600 underline-offset-2 hover:text-ink-950 hover:underline"
+        className="w-full rounded-lg py-1.5 text-center text-[12.5px] font-medium text-ink-600 underline-offset-2 transition-colors hover:text-ink-950 hover:underline"
       >
         {useRecovery ? 'Use a code from the app instead' : 'No access to the app? Use a recovery code'}
       </button>

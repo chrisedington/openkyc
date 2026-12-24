@@ -49,6 +49,22 @@ export function StatusChip({
   );
 }
 
+/** What each case state is called, wherever one is named: the chips, the search, the activity list. */
+export const CASE_STATE_LABEL: Record<string, string> = {
+  approved: 'Approved',
+  declined: 'Declined',
+  ready_for_review: 'Needs review',
+  in_review: 'In review',
+  awaiting_second_approval: 'Second approval',
+  investigating: 'Investigating',
+  awaiting_applicant: 'Waiting on applicant',
+  expired: 'Expired',
+  withdrawn: 'Withdrawn',
+};
+
+/** A state's name, or the stored value in words when this version does not know it. */
+export const caseStateLabel = (state: string): string => CASE_STATE_LABEL[state] ?? state.replace(/_/g, ' ');
+
 export function CaseStateChip({ state }: { state: string }) {
   switch (state) {
     case 'approved':

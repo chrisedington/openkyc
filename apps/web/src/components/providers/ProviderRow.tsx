@@ -1,5 +1,5 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink, Loader2 } from 'lucide-react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import {
   isTextModelProvider,
   JudgeModelIdsSchema,
@@ -12,7 +12,15 @@ import { Switch } from '../Switch.tsx';
 import { Field, FIELD_CLASS } from './Field.tsx';
 import { ModelFields } from './ModelFields.tsx';
 import { readsListAtOnce } from './model-format.ts';
-import { listSetting, textSetting, type JudgeRow, type ProviderSave, type SavedProvider } from './types.ts';
+import { RecordChecks } from './RecordChecks.tsx';
+import {
+  listSetting,
+  READ_ONLY_NOTE_ID,
+  textSetting,
+  type JudgeRow,
+  type ProviderSave,
+  type SavedProvider,
+} from './types.ts';
 
 type SaveState =
   | { status: 'idle' }
@@ -35,22 +43,24 @@ const messageOf = (error: unknown) =>
 
 /**
  * One provider: a switch that turns it on or off at once, and the fields it needs, saved together.
- * A provider that needs a key cannot be switched on until one is saved.
+ * A provider that needs a key cannot be switched on until one is saved. Every save sends the whole
+ * of the provider's settings, so the row sends one at a time: while the switch, the form or one of
+ * its record checks is being saved, the others wait.
  */
 export function ProviderRow(props: {
   item: CatalogEntry;
   saved?: SavedProvider;
   canManage: boolean;
   onSave: (body: ProviderSave) => Promise<void>;
+  /** Told the provider's name while the row holds edits that are not saved, and null once it holds none. */
+  onDirty?: (provider: string, name: string | null) => void;
   /** Shown in place of the switch, for a provider that is not turned on or off here. */
   control?: ReactNode;
   status?: ReactNode;
   /** Offer the page where the provider's key is made, or where it is downloaded. */
   showLink?: boolean;
-  /** More of the provider's settings, below its own, such as the checks a record provider runs. */
-  children?: ReactNode;
 }) {
-  const { item, saved, canManage } = props;
+  const { item, saved, canManage, onDirty } = props;
   const { provider } = item;
   const enabled = saved?.enabled ?? false;
   const keyMissing = (saved ? saved.keyNeeded : keyNeededToTurnOn(item)) && !saved?.hasCredentials;
@@ -61,6 +71,8 @@ export function ProviderRow(props: {
   const [judges, setJudges] = useState<JudgeRow[] | null>(null);
   const [state, setState] = useState<SaveState>({ status: 'idle' });
   const [toggling, setToggling] = useState(false);
+  const [checksBusy, setChecksBusy] = useState(false);
+  const whyHeldId = useId();
 
   const savedSummary = textSetting(saved?.settings, 'modelId');
   const savedJudges = listSetting(saved?.settings, 'judgeModelIds');
@@ -70,17 +82,34 @@ export function ProviderRow(props: {
     key.trim() !== '' ||
     (summary !== null && summary.trim() !== savedSummary) ||
     (judges !== null && !sameList(nextJudges, savedJudges));
+  const saving = state.status === 'saving';
   // Models can be chosen once the provider can be asked: a key saved, or one being typed to save with them.
   const showModels = isModel && (!keyMissing || key.trim() !== '');
   // Only an admin edits, so others see the row and its switch without the form.
   const hasFields = canManage && (item.requiresKey || isModel);
-  const showSave = dirty || state.status === 'saving' || state.status === 'saved';
+  const showSave = dirty || saving || state.status === 'saved';
+  const needsKeyNote = canManage && !enabled && keyMissing && !props.control;
+  const keyUnreadable = canManage && saved?.keyUnreadable === true;
+
+  useEffect(() => {
+    onDirty?.(provider, dirty ? item.name : null);
+  }, [onDirty, provider, item.name, dirty]);
+  // A row that goes, as when the page fails to load again, holds nothing to lose.
+  useEffect(() => () => onDirty?.(provider, null), [onDirty, provider]);
 
   const edited = () => {
-    if (state.status !== 'saving') setState({ status: 'idle' });
+    if (!saving) setState({ status: 'idle' });
+  };
+
+  const discard = () => {
+    setKey('');
+    setSummary(null);
+    setJudges(null);
+    setState({ status: 'idle' });
   };
 
   const toggle = async (on: boolean) => {
+    if (saving || toggling || checksBusy) return;
     setToggling(true);
     setState({ status: 'idle' });
     try {
@@ -94,6 +123,7 @@ export function ProviderRow(props: {
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving || toggling || checksBusy) return;
     let settings: Record<string, unknown> = { ...saved?.settings };
     if (isModel) {
       const checked = JudgeModelIdsSchema.safeParse(nextJudges);
@@ -118,9 +148,10 @@ export function ProviderRow(props: {
         settings,
         ...(key.trim() ? { credentials: { apiKey: key.trim() } } : {}),
       });
-      setKey('');
-      setSummary(null);
-      setJudges(null);
+      // Only what was sent is done with: anything typed while it was on its way stays to be saved.
+      setKey((now) => (now === key ? '' : now));
+      setSummary((now) => (now === summary ? null : now));
+      setJudges((now) => (now === judges ? null : now));
       setState({ status: 'saved' });
     } catch (error) {
       setState({ status: 'error', message: messageOf(error) });
@@ -149,11 +180,11 @@ export function ProviderRow(props: {
             {props.status ??
               (enabled &&
                 (keyMissing ? (
-                  <StatusChip tone="review" size="xs">
+                  <StatusChip tone="review" size="xs" icon={<AlertTriangle size={11} aria-hidden />}>
                     Needs a key
                   </StatusChip>
                 ) : (
-                  <StatusChip tone="approved" size="xs" icon={<CheckCircle2 size={11} />}>
+                  <StatusChip tone="approved" size="xs" icon={<CheckCircle2 size={11} aria-hidden />}>
                     On
                   </StatusChip>
                 )))}
@@ -168,7 +199,7 @@ export function ProviderRow(props: {
                   target="_blank"
                   rel="noreferrer"
                   data-testid={`provider-link-${provider}`}
-                  className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap text-brand underline-offset-4 hover:underline"
+                  className="inline-flex items-center gap-0.5 rounded font-medium whitespace-nowrap text-brand underline-offset-4 hover:underline"
                 >
                   {item.link.label}
                   <ExternalLink size={11} aria-hidden />
@@ -177,8 +208,9 @@ export function ProviderRow(props: {
               </>
             )}
           </p>
-          {canManage && saved?.keyUnreadable ? (
+          {keyUnreadable ? (
             <p
+              id={whyHeldId}
               className="mt-1.5 flex items-start gap-1.5 text-[12px] text-review"
               data-testid={`provider-key-unreadable-${provider}`}
             >
@@ -187,11 +219,12 @@ export function ProviderRow(props: {
               save.
             </p>
           ) : (
-            canManage &&
-            !enabled &&
-            keyMissing &&
-            !props.control && (
-              <p className="mt-1 text-[12px] text-ink-500" data-testid={`provider-needs-key-${provider}`}>
+            needsKeyNote && (
+              <p
+                id={whyHeldId}
+                className="mt-1 text-[12px] text-ink-500"
+                data-testid={`provider-needs-key-${provider}`}
+              >
                 Save an API key to turn this on.
               </p>
             )
@@ -205,12 +238,16 @@ export function ProviderRow(props: {
             testId={`provider-switch-${provider}`}
             disabled={!canManage || (!enabled && keyMissing)}
             busy={toggling}
+            held={saving || checksBusy}
+            describedBy={
+              !canManage ? READ_ONLY_NOTE_ID : keyUnreadable || needsKeyNote ? whyHeldId : undefined
+            }
           />
         )}
       </div>
 
       {hasFields && (
-        <form onSubmit={(e) => void save(e)} className="mt-3.5">
+        <form onSubmit={(e) => void save(e)} className="mt-3.5" aria-busy={saving}>
           <fieldset className="min-w-0 space-y-3.5">
             {item.requiresKey && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -220,7 +257,8 @@ export function ProviderRow(props: {
                 >
                   <input
                     type="password"
-                    autoComplete="off"
+                    // A key is not this person's password: the browser should neither fill one in nor offer to keep it.
+                    autoComplete="new-password"
                     value={key}
                     onChange={(e) => {
                       setKey(e.target.value);
@@ -264,19 +302,31 @@ export function ProviderRow(props: {
               />
             )}
             {showSave && (
-              <div className="fade-in flex flex-wrap items-center gap-3 pt-0.5">
+              <div className="fade-in flex flex-wrap items-center gap-2 pt-0.5">
                 <button
                   type="submit"
-                  disabled={!dirty || state.status === 'saving'}
+                  disabled={!dirty || saving || toggling || checksBusy}
+                  aria-busy={saving}
                   data-testid={`provider-save-${provider}`}
-                  className="btn-press rounded-lg bg-ink-950 px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors enabled:hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="btn-press inline-flex items-center gap-1.5 rounded-lg bg-ink-950 px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors enabled:hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {state.status === 'saving' ? 'Saving…' : 'Save changes'}
+                  {saving && <Loader2 size={13} className="animate-spin" aria-hidden />}
+                  {saving ? 'Saving…' : 'Save changes'}
                 </button>
+                {dirty && !saving && (
+                  <button
+                    type="button"
+                    onClick={discard}
+                    data-testid={`provider-discard-${provider}`}
+                    className="btn-press rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-ink-600 transition-colors hover:bg-ink-50 hover:text-ink-950"
+                  >
+                    Discard
+                  </button>
+                )}
                 {state.status === 'saved' && !dirty && (
                   <span
                     role="status"
-                    className="fade-in flex items-center gap-1 text-[12.5px] text-approved"
+                    className="fade-in ml-1 flex items-center gap-1 text-[12.5px] text-approved"
                     data-testid={`provider-saved-${provider}`}
                   >
                     <CheckCircle2 size={13} aria-hidden /> Saved
@@ -297,7 +347,17 @@ export function ProviderRow(props: {
           {state.message}
         </p>
       )}
-      {props.children}
+      {item.family === 'identity_records' && (
+        <RecordChecks
+          family={item.family}
+          provider={provider}
+          saved={saved}
+          canManage={canManage}
+          onSave={props.onSave}
+          held={saving || toggling}
+          onBusy={setChecksBusy}
+        />
+      )}
     </div>
   );
 }

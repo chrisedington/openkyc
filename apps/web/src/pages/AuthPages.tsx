@@ -1,7 +1,10 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
-import { Logo } from '../components/Logo.tsx';
+import { Terminal } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { AuthFrame } from '../components/AuthFrame.tsx';
+import { FormNotice, PasswordField, SubmitButton, TextField } from '../components/auth/fields.tsx';
 import { apiFetch, ApiError } from '../lib/api.ts';
+import { UNREACHABLE } from '../lib/auth-errors.ts';
 
 export interface SetupStatus {
   claimed: boolean;
@@ -15,16 +18,35 @@ export interface SetupStatus {
   signUpOpen?: boolean;
 }
 
+/**
+ * Where the person who runs a new server makes its first workspace and owner. The link that opens
+ * it, with its single-use token, is printed in the server log: reading the log is the proof.
+ */
 export function SetupPage({ onAuthenticated }: { onAuthenticated: () => void }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const token = params.get('token') ?? '';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [workspaceName, setWorkspaceName] = useState('Acme Pay');
-  const [setupToken, setSetupToken] = useState(params.get('token') ?? '');
+  const [workspaceName, setWorkspaceName] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [claimed, setClaimed] = useState(false);
+
+  // A server someone has claimed already has nothing to set up: its people sign in.
+  useEffect(() => {
+    let active = true;
+    apiFetch<SetupStatus>('/api/setup/status').then(
+      (status) => {
+        if (active) setClaimed(status.claimed);
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -34,129 +56,153 @@ export function SetupPage({ onAuthenticated }: { onAuthenticated: () => void }) 
       await apiFetch('/api/setup/claim', {
         method: 'POST',
         body: JSON.stringify({
-          name,
-          email,
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
           password,
-          workspaceName,
-          setupToken: setupToken || undefined,
+          workspaceName: workspaceName.trim(),
+          setupToken: token,
         }),
       });
       onAuthenticated();
-      navigate('/cases');
+      void navigate('/cases');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to complete setup.');
-    } finally {
+      setError(err instanceof ApiError ? err.message : UNREACHABLE);
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-ink-50/60 px-4 py-10">
-      <div className="surface-float w-full max-w-md p-8">
-        <Logo className="h-7 w-auto" />
-        <h1 className="heading-balance mt-6 text-[22px] font-semibold tracking-tight text-ink-950">
-          Claim your OpenKYC instance
+  if (claimed) {
+    return (
+      <AuthFrame testId="setup-claimed" title="Set up">
+        <h1 className="heading-balance mt-6 text-[20px] font-semibold tracking-tight text-ink-950">
+          This server is already set up
         </h1>
         <p className="body-pretty mt-1.5 text-[13.5px] leading-relaxed text-ink-500">
-          Create the first workspace owner account. Once claimed, self-hosted instances switch to invite-only
-          registration automatically.
+          Someone has created its first workspace. Sign in, or ask an admin of your workspace for an
+          invitation.
         </p>
+        <Link
+          to="/login"
+          data-testid="setup-go-sign-in"
+          className="btn-press mt-6 block w-full rounded-xl bg-ink-950 py-2.5 text-center text-[14px] font-medium text-white hover:bg-ink-800"
+        >
+          Go to sign in
+        </Link>
+      </AuthFrame>
+    );
+  }
 
-        {error && (
-          <div
-            data-testid="setup-error"
-            className="mt-4 rounded-lg border border-declined/20 bg-declined-soft px-3.5 py-2.5 text-[13px] text-declined"
-          >
-            {error}
-          </div>
-        )}
+  if (!token) {
+    return (
+      <AuthFrame testId="setup-needs-link" title="Set up">
+        <span className="mt-6 flex size-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
+          <Terminal size={19} strokeWidth={1.75} aria-hidden />
+        </span>
+        <h1 className="heading-balance mt-4 text-[20px] font-semibold tracking-tight text-ink-950">
+          Open the setup link from the server log
+        </h1>
+        <p className="body-pretty mt-1.5 text-[13.5px] leading-relaxed text-ink-500">
+          This server has no workspace yet. When it starts, it prints a one-time setup link in its log. Only
+          someone who can read the log can create the first owner account, so the link is the way in.
+        </p>
+        <ol className="mt-4 space-y-2 text-[13px] leading-relaxed text-ink-700">
+          <li className="flex gap-2.5">
+            <span className="tabular mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-ink-100 text-[11px] font-semibold text-ink-700">
+              1
+            </span>
+            <span>
+              Look in the server log for a line that ends in{' '}
+              <code className="rounded bg-ink-100 px-1 py-0.5 font-mono text-[12px] text-ink-800">
+                /setup?token=…
+              </code>
+            </span>
+          </li>
+          <li className="flex gap-2.5">
+            <span className="tabular mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-ink-100 text-[11px] font-semibold text-ink-700">
+              2
+            </span>
+            <span>Open that link in this browser. It works once, for 24 hours.</span>
+          </li>
+          <li className="flex gap-2.5">
+            <span className="tabular mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-ink-100 text-[11px] font-semibold text-ink-700">
+              3
+            </span>
+            <span>Link used up or expired? Restart the server and it prints a new one.</span>
+          </li>
+        </ol>
+      </AuthFrame>
+    );
+  }
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label className="block text-[12px] font-medium text-ink-700" htmlFor="setup-ws">
-              Workspace name
-            </label>
-            <input
-              id="setup-ws"
-              data-testid="setup-workspace-input"
-              value={workspaceName}
-              onChange={(e) => setWorkspaceName(e.target.value)}
-              required
-              className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-[14px] text-ink-950 focus:border-brand"
-            />
-          </div>
-          <div>
-            <label className="block text-[12px] font-medium text-ink-700" htmlFor="setup-name">
-              Your name
-            </label>
-            <input
-              id="setup-name"
-              data-testid="setup-name-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Maya Osei"
-              required
-              className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-[14px] text-ink-950 focus:border-brand"
-            />
-          </div>
-          <div>
-            <label className="block text-[12px] font-medium text-ink-700" htmlFor="setup-email">
-              Work email
-            </label>
-            <input
-              id="setup-email"
-              data-testid="setup-email-input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="maya@example.com"
-              required
-              className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-[14px] text-ink-950 focus:border-brand"
-            />
-          </div>
-          <div>
-            <label className="block text-[12px] font-medium text-ink-700" htmlFor="setup-password">
-              Passphrase (8–128 characters)
-            </label>
-            <input
-              id="setup-password"
-              data-testid="setup-password-input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={8}
-              required
-              className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-[14px] text-ink-950 focus:border-brand"
-            />
-            <p className="mt-1 text-[11.5px] text-ink-500">
-              Commonly breached passwords are refused. Add a passkey and TOTP 2FA after signing in.
-            </p>
-          </div>
-          {params.get('token') && (
-            <div>
-              <label className="block text-[12px] font-medium text-ink-700" htmlFor="setup-token">
-                Claim token
-              </label>
-              <input
-                id="setup-token"
-                data-testid="setup-token-input"
-                value={setupToken}
-                onChange={(e) => setSetupToken(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-ink-50 px-3 py-2 font-mono text-[12px] text-ink-700"
-              />
-            </div>
-          )}
+  return (
+    <AuthFrame testId="setup-page" title="Set up">
+      <h1 className="heading-balance mt-6 text-[22px] font-semibold tracking-tight text-ink-950">
+        Set up this OpenKYC server
+      </h1>
+      <p className="body-pretty mt-1.5 text-[13.5px] leading-relaxed text-ink-500">
+        Name the first workspace and create its owner account. After this, people join by invitation.
+      </p>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            data-testid="setup-submit-button"
-            className="btn-press w-full rounded-xl bg-ink-950 py-2.5 text-[14px] font-medium text-white hover:bg-ink-800 disabled:opacity-50"
-          >
-            {submitting ? 'Setting up workspace…' : 'Create owner account'}
-          </button>
-        </form>
-      </div>
-    </div>
+      {error && (
+        <FormNotice kind="error" testId="setup-error">
+          {error}
+        </FormNotice>
+      )}
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
+        <TextField
+          label="Workspace name"
+          testId="setup-workspace-input"
+          name="organization"
+          autoComplete="organization"
+          autoFocus
+          value={workspaceName}
+          onChange={(e) => setWorkspaceName(e.target.value)}
+          placeholder="Acme Pay"
+          maxLength={120}
+          required
+          hint="Usually your company. Applicants see it on their verification page; you can change it later."
+        />
+        <TextField
+          label="Your name"
+          testId="setup-name-input"
+          name="name"
+          autoComplete="name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Maya Osei"
+          maxLength={80}
+          required
+        />
+        <TextField
+          label="Work email"
+          testId="setup-email-input"
+          type="email"
+          name="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="maya@example.com"
+          required
+        />
+        <PasswordField
+          label="Password"
+          testId="setup-password-input"
+          name="new-password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          minLength={8}
+          maxLength={128}
+          required
+          hint="8 to 128 characters. Passwords found in known breaches are refused. You can add a passkey and an authenticator app once you are in."
+        />
+        <SubmitButton busy={submitting} busyLabel="Setting up…" testId="setup-submit-button">
+          Create workspace and owner account
+        </SubmitButton>
+      </form>
+    </AuthFrame>
   );
 }

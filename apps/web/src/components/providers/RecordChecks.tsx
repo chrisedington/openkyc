@@ -10,7 +10,7 @@ import {
 } from '@openkyc/core/browser';
 import { ApiError } from '../../lib/api.ts';
 import { Switch } from '../Switch.tsx';
-import { listSetting, type ProviderSave, type SavedProvider } from './types.ts';
+import { listSetting, READ_ONLY_NOTE_ID, type ProviderSave, type SavedProvider } from './types.ts';
 
 const FIELD_WORDS: Partial<Record<RecordField, string>> = {
   first_name: 'name',
@@ -55,7 +55,8 @@ interface Country {
 
 /**
  * The checks a record provider offers, by country, each with its own switch: each is billed by the
- * provider for every case it runs on, so only the ones turned on run. A change saves at once.
+ * provider for every case it runs on, so only the ones turned on run. A change saves at once, and
+ * sends the provider's whole settings, so it waits its turn with the rest of the provider's row.
  */
 export function RecordChecks(props: {
   family: string;
@@ -63,6 +64,10 @@ export function RecordChecks(props: {
   saved?: SavedProvider;
   canManage: boolean;
   onSave: (body: ProviderSave) => Promise<void>;
+  /** The row is saving something else, so no check can change until it is done. */
+  held: boolean;
+  /** Told while a check is being saved, so the row holds its switch and its form. */
+  onBusy: (busy: boolean) => void;
 }) {
   const catalogue = isRecordProvider(props.provider) ? RECORD_CATALOGUE[props.provider] : NO_CHECKS;
   const on = useMemo(() => new Set(listSetting(props.saved?.settings, 'services')), [props.saved]);
@@ -71,6 +76,8 @@ export function RecordChecks(props: {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Countries the person opened by hand, which stay open when a search is cleared.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
 
   const countries = useMemo(() => {
     const byCode = new Map<string, Country>();
@@ -107,8 +114,10 @@ export function RecordChecks(props: {
     );
 
   const toggle = async (id: string, next: boolean) => {
+    if (props.held || busy !== null) return;
     const services = catalogue.map((s) => s.id).filter((s) => (s === id ? next : on.has(s)));
     setBusy(id);
+    props.onBusy(true);
     setError(null);
     try {
       await props.onSave({
@@ -123,7 +132,20 @@ export function RecordChecks(props: {
       );
     } finally {
       setBusy(null);
+      props.onBusy(false);
     }
+  };
+
+  // While a search holds every match open, opening and closing says nothing about what to keep open.
+  const remember = (code: string, open: boolean) => {
+    if (needle !== '') return;
+    setOpened((was) => {
+      if (was.has(code) === open) return was;
+      const next = new Set(was);
+      if (open) next.add(code);
+      else next.delete(code);
+      return next;
+    });
   };
 
   if (!props.canManage && on.size === 0) return null;
@@ -158,7 +180,7 @@ export function RecordChecks(props: {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find a country"
               data-testid={`record-checks-search-${props.provider}`}
-              className="w-full rounded-lg border border-border bg-white py-1.5 pr-2.5 pl-7.5 text-[12.5px] text-ink-950 placeholder:text-ink-500 focus:border-brand focus:outline-none"
+              className="w-full rounded-lg border border-border bg-white py-1.5 pr-2.5 pl-7.5 text-[12.5px] text-ink-950 transition-colors placeholder:text-ink-500 hover:border-border-strong focus:border-brand focus:outline-none"
             />
           </label>
         )}
@@ -191,10 +213,16 @@ export function RecordChecks(props: {
               <li key={country.code}>
                 <details
                   className="group"
-                  open={needle !== '' || countries.length === 1 || (!props.canManage && count > 0)}
+                  open={
+                    needle !== '' ||
+                    countries.length === 1 ||
+                    (!props.canManage && count > 0) ||
+                    opened.has(country.code)
+                  }
+                  onToggle={(e) => remember(country.code, e.currentTarget.open)}
                 >
                   <summary
-                    className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-[13px] text-ink-900 transition-colors hover:bg-ink-50 [&::-webkit-details-marker]:hidden"
+                    className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-[13px] text-ink-900 transition-colors hover:bg-ink-50 active:bg-ink-100 [&::-webkit-details-marker]:hidden"
                     data-testid={`record-country-${props.provider}-${country.code}`}
                   >
                     <ChevronRight
@@ -230,8 +258,10 @@ export function RecordChecks(props: {
                           onChange={(next) => void toggle(service.id, next)}
                           label={`${country.name}: ${service.name}`}
                           testId={`record-check-switch-${service.id}`}
-                          disabled={!props.canManage || (busy !== null && busy !== service.id)}
+                          disabled={!props.canManage}
                           busy={busy === service.id}
+                          held={props.held || (busy !== null && busy !== service.id)}
+                          describedBy={props.canManage ? undefined : READ_ONLY_NOTE_ID}
                         />
                       </li>
                     ))}

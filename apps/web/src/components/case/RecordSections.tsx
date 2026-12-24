@@ -1,44 +1,24 @@
-import { labelFromKey } from '@openkyc/core/browser';
 import { useState } from 'react';
-import { ClipboardList } from 'lucide-react';
+import { ArrowRight, ClipboardList } from 'lucide-react';
+import { auditActionLabel, auditActorLabel } from '../../lib/audit-labels.ts';
 import { plural } from '../../lib/text.ts';
+import { formatMoment } from '../../lib/time.ts';
 import { AuditCheckButton, AuditCheckResult, useAuditCheck } from '../AuditVerify.tsx';
+import { caseStateLabel } from '../StatusChip.tsx';
+import { answerText, NOT_ANSWERED } from './answers.ts';
 import { Section } from './Section.tsx';
 import { isClosed, type CaseDetailPayload } from './types.ts';
+import type { NameOf } from './use-team.ts';
 
-const ACTION_LABELS: Record<string, string> = {
-  'case.created': 'Case created',
-  'case.seeded': 'Case created',
-  'case.applicant_submitted': 'Applicant finished',
-  'case.applicant_timed_out': 'Applicant’s link expired',
-  'case.investigation_completed': 'Checks finished',
-  'case.rerun_requested': 'Checks run again',
-  'case.documents_reread': 'Identity photos read again',
-  'case.claimed': 'Reviewer picked it up',
-  'case.released': 'Reviewer put it back',
-  'case.claim_expired': 'Review timed out',
-  'case.information_requested': 'More information requested',
-  'case.decided': 'Decision recorded',
-  'case.api_decided': 'Decision recorded through the API',
-  'case.confirmed': 'Second reviewer confirmed',
-  'case.disagreed': 'Second reviewer returned it',
-  'case.withdrawn': 'Withdrawn',
-  'case.exported': 'Exported',
-  'case.note_added': 'Note added',
-  'evidence.viewed': 'Source opened',
-  'evidence.file_viewed': 'File viewed',
-  'applicant.consented': 'Applicant agreed to the notice',
-  'applicant.document_uploaded': 'Applicant sent a document',
-  'applicant.liveness_started': 'Applicant started the selfie',
-  'applicant.liveness_finished': 'Applicant finished the selfie',
-  'screening.false_positive': 'Match marked not a match',
-  'screening.confirmed_match': 'Match confirmed',
-  'screening.escalated': 'Match escalated',
-  'retention.case_data_removed': 'Personal data removed at the end of its retention period',
-};
+/** Reasons the system writes that only repeat what the entry's own label says. */
+const REDUNDANT_REASON =
+  /^(SLA alert triggered|Applicant timeout reached|Investigation timed out|Reviewer claim lease expired|Second approval (confirmed|disagreed)\b)/;
 
-const actionLabel = (action: string) =>
-  ACTION_LABELS[action] ?? labelFromKey(action.replace(/^[a-z]+\./, ''));
+/** The reason on an entry, and whether a person wrote it: only a person's words are shown as a quote. */
+function entryReason(ev: AuditEntry): { text: string; quoted: boolean } | null {
+  if (!ev.reason || REDUNDANT_REASON.test(ev.reason)) return null;
+  return { text: ev.reason, quoted: ev.actorKind !== 'worker' && ev.actorKind !== 'scheduler' };
+}
 
 export function QuestionnaireSection({ data }: { data: CaseDetailPayload }) {
   const qr = data.questionnaireResponse;
@@ -59,7 +39,7 @@ export function QuestionnaireSection({ data }: { data: CaseDetailPayload }) {
           className="surface-card flex items-center gap-3 p-4 text-ink-500"
           data-testid="case-questionnaire-tab"
         >
-          <ClipboardList size={18} className="shrink-0 text-ink-500" />
+          <ClipboardList size={18} className="shrink-0 text-ink-500" aria-hidden />
           {isClosed(data.case.state)
             ? 'No questionnaire was answered before the case closed.'
             : 'The applicant has not answered the questionnaire yet.'}
@@ -85,21 +65,20 @@ export function QuestionnaireSection({ data }: { data: CaseDetailPayload }) {
                 {sec.fields
                   .filter((f) => f.type !== 'statement' && qr.answers[f.id] !== undefined)
                   .map((f) => {
-                    const val = qr.answers[f.id];
+                    const answer = answerText(f, qr.answers[f.id]);
                     return (
                       <div
                         key={f.id}
                         className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3.5 py-2.5"
+                        data-testid={`questionnaire-answer-${f.id}`}
                       >
                         <dt className="text-ink-600">{f.label}</dt>
-                        <dd className="font-medium text-ink-950">
-                          {Array.isArray(val)
-                            ? val.join(', ')
-                            : typeof val === 'boolean'
-                              ? val
-                                ? 'Yes'
-                                : 'No'
-                              : String(val)}
+                        <dd
+                          className={`max-w-full break-words whitespace-pre-line sm:max-w-[60%] sm:text-right ${
+                            answer === NOT_ANSWERED ? 'text-ink-500' : 'font-medium text-ink-950'
+                          }`}
+                        >
+                          {answer}
                         </dd>
                       </div>
                     );
@@ -107,7 +86,9 @@ export function QuestionnaireSection({ data }: { data: CaseDetailPayload }) {
               </dl>
             </div>
           ))}
-          <p className="text-[11.5px] text-ink-500">Answered {new Date(qr.submittedAt).toLocaleString()}</p>
+          <p className="text-[11.5px] text-ink-500">
+            Answered <time dateTime={qr.submittedAt}>{formatMoment(qr.submittedAt)}</time>
+          </p>
         </div>
       )}
     </Section>
@@ -122,7 +103,7 @@ type ActivityRow = { id: string; latest: AuditEntry; entries: AuditEntry[] };
 const VIEW_ACTIONS = new Set(['evidence.viewed', 'evidence.file_viewed']);
 
 /**
- * Newest first, with each run of "viewed" entries by one kind of actor folded into one row: a
+ * Newest first, with each run of "viewed" entries by one person folded into one row: a
  * reviewer opening a case loads every photo, and each load is its own entry in the chain.
  */
 function activityRows(entries: AuditEntry[]): ActivityRow[] {
@@ -133,7 +114,8 @@ function activityRows(entries: AuditEntry[]): ActivityRow[] {
       VIEW_ACTIONS.has(entry.action) &&
       last &&
       VIEW_ACTIONS.has(last.latest.action) &&
-      last.latest.actorKind === entry.actorKind
+      last.latest.actorKind === entry.actorKind &&
+      (last.latest.actorUserId ?? null) === (entry.actorUserId ?? null)
     ) {
       last.entries.push(entry);
     } else {
@@ -144,7 +126,7 @@ function activityRows(entries: AuditEntry[]): ActivityRow[] {
 }
 
 function rowLabel(row: ActivityRow): string {
-  if (!VIEW_ACTIONS.has(row.latest.action)) return actionLabel(row.latest.action);
+  if (!VIEW_ACTIONS.has(row.latest.action)) return auditActionLabel(row.latest.action);
   const files = row.entries.filter((e) => e.action === 'evidence.file_viewed').length;
   const sources = row.entries.length - files;
   const parts = [
@@ -154,7 +136,15 @@ function rowLabel(row: ActivityRow): string {
   return `Viewed ${parts.filter(Boolean).join(' and ')}`;
 }
 
-export function ActivitySection({ caseId, data }: { caseId: string; data: CaseDetailPayload }) {
+export function ActivitySection({
+  caseId,
+  data,
+  nameOf,
+}: {
+  caseId: string;
+  data: CaseDetailPayload;
+  nameOf: NameOf;
+}) {
   const check = useAuditCheck(caseId);
   const [all, setAll] = useState(false);
   const rows = activityRows(data.auditEvents);
@@ -177,25 +167,41 @@ export function ActivitySection({ caseId, data }: { caseId: string; data: CaseDe
         <ol className="relative space-y-3 border-l border-border pl-4" data-testid="activity-list">
           {shown.map((row) => {
             const ev = row.latest;
+            const reason = entryReason(ev);
+            const moved = ev.newState && ev.previousState !== ev.newState ? ev.newState : null;
             return (
-              <li key={row.id} className="relative">
-                <span className="absolute top-1.5 -left-[21px] size-2 rounded-full border-2 border-white bg-ink-300" />
+              <li key={row.id} className="relative" data-testid="activity-entry">
+                <span
+                  className={`absolute top-1.5 -left-[21px] size-2 rounded-full border-2 border-white ${moved ? 'bg-ink-600' : 'bg-ink-300'}`}
+                  aria-hidden
+                />
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="font-medium text-ink-900">{rowLabel(row)}</span>
                   <time className="text-[11.5px] text-ink-500 tabular" dateTime={ev.createdAt}>
-                    {new Date(ev.createdAt).toLocaleString()}
+                    {formatMoment(ev.createdAt)}
                   </time>
                 </div>
-                <p className="text-[12px] text-ink-500">
-                  {labelFromKey(ev.actorKind)}
-                  {ev.newState && ev.previousState !== ev.newState
-                    ? ` · now ${ev.newState.replace(/_/g, ' ')}`
-                    : ''}
-                  <span className="ml-2 font-mono text-[10.5px] text-ink-500">
+                <p className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-ink-500">
+                  <span>{nameOf(ev.actorUserId) ?? auditActorLabel(ev.actorKind)}</span>
+                  {moved && (
+                    <span className="inline-flex items-center gap-1">
+                      <ArrowRight size={11} aria-hidden />
+                      <span className="sr-only">moved the case to</span>
+                      {caseStateLabel(moved)}
+                    </span>
+                  )}
+                  <span
+                    className="font-mono text-[10.5px] text-ink-500"
+                    title="The start of this entry’s hash in the audit log"
+                  >
                     {ev.entryHash.slice(0, 10)}
                   </span>
                 </p>
-                {ev.reason && <p className="mt-0.5 text-[12.5px] text-ink-700">“{ev.reason}”</p>}
+                {reason && (
+                  <p className="mt-0.5 text-[12.5px] break-words text-ink-700">
+                    {reason.quoted ? `“${reason.text}”` : reason.text}
+                  </p>
+                )}
               </li>
             );
           })}

@@ -98,7 +98,7 @@ export async function allowApiDeclines(page: Page): Promise<void> {
   await page.getByTestId('step-up-confirm-button').click();
   await expect(page.getByTestId('step-up-unlocked')).toBeVisible();
   await page.getByTestId('publish-policy-button').click();
-  const published = page.getByText(/Published kyc-standard v(\d+)\. New cases use it/);
+  const published = page.getByText(/Published KYC Standard v(\d+)\. New cases use it/);
   await expect(published).toBeVisible();
   const version = /v(\d+)/.exec((await published.textContent()) ?? '')?.[1];
   await maybeShot(page, '16-policy-api-decisions-desktop.png');

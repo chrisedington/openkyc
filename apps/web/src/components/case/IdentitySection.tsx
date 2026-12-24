@@ -1,4 +1,4 @@
-import { Check, ScanFace, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, MinusCircle, ScanFace, X, XCircle } from 'lucide-react';
 import {
   DocumentFindingsSchema,
   FaceFindingsSchema,
@@ -110,10 +110,11 @@ function DocumentFacts({ findings }: { findings: DocumentFindings }) {
         <div key={label} className="min-w-0">
           <dt className="text-[11px] text-ink-500">{label}</dt>
           <dd
-            className={`break-words font-medium sm:truncate ${bad ? 'text-declined' : 'text-ink-900'}`}
+            className={`flex items-center gap-1 font-medium ${bad ? 'text-declined' : 'text-ink-900'}`}
             title={value}
           >
-            {value}
+            {bad && <AlertTriangle size={12} className="shrink-0" aria-label="Problem:" />}
+            <span className="min-w-0 break-words sm:truncate">{value}</span>
           </dd>
         </div>
       ))}
@@ -130,19 +131,22 @@ function SimilarityMeter({ match }: { match: FaceFindings['match'] }) {
   }
   const verdict =
     match.similarity < match.threshold
-      ? { label: 'Different people', tone: 'text-declined' }
+      ? { label: 'Different people', tone: 'text-declined', Icon: XCircle }
       : match.similarity < match.reviewBelow
-        ? { label: 'Uncertain', tone: 'text-review' }
-        : { label: 'Same person', tone: 'text-approved' };
+        ? { label: 'Uncertain', tone: 'text-review', Icon: AlertTriangle }
+        : { label: 'Same person', tone: 'text-approved', Icon: CheckCircle2 };
   return (
     <div data-testid="face-similarity">
       <div className="flex items-baseline justify-between">
-        <span className={`font-medium ${verdict.tone}`}>{verdict.label}</span>
+        <span className={`flex items-center gap-1 font-medium ${verdict.tone}`}>
+          <verdict.Icon size={13} aria-hidden />
+          {verdict.label}
+        </span>
         <span className="font-mono text-[12px] text-ink-500 tabular">
           similarity {match.similarity.toFixed(2)}
         </span>
       </div>
-      <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-ink-100">
+      <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-ink-100" aria-hidden>
         <div className="absolute inset-y-0 left-0 bg-declined/25" style={{ width: pct(match.threshold) }} />
         <div
           className="absolute inset-y-0 bg-review/25"
@@ -167,7 +171,6 @@ function SimilarityMeter({ match }: { match: FaceFindings['match'] }) {
   );
 }
 
-/** The person's documents and face, with what was read from them beside the photos. */
 /** The identity files and checks a case holds, for the page to decide whether to show the section. */
 export function identityContent(data: CaseDetailPayload) {
   const byKind = (kind: string) => data.evidence.filter((e) => e.kind === kind && e.hasFile);
@@ -189,6 +192,7 @@ export function identityContent(data: CaseDetailPayload) {
   return { ...content, empty };
 }
 
+/** The person's documents and face, with what was read from them beside the photos. */
 export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDetailPayload }) {
   const { documents, selfies, addressFiles, documentCheck, faceCheck, addressCheck, recordCheck, empty } =
     identityContent(data);
@@ -206,7 +210,7 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
       )}
       {empty ? (
         <div className="surface-card flex items-center gap-3 p-5 text-ink-500" data-testid="identity-empty">
-          <ScanFace size={20} className="shrink-0 text-ink-500" />
+          <ScanFace size={20} className="shrink-0 text-ink-500" aria-hidden />
           <p>
             {erased
               ? 'The photos and what was read from them were removed.'
@@ -271,7 +275,7 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
                       <div className="rounded-xl bg-ink-50/70 p-3.5">
                         <p className="text-[11px] text-ink-500">Liveness</p>
                         <p
-                          className={`mt-0.5 font-medium ${
+                          className={`mt-0.5 flex items-center gap-1 font-medium ${
                             faceFindings.data.liveness.status === 'passed'
                               ? 'text-approved'
                               : faceFindings.data.liveness.status === 'failed'
@@ -279,6 +283,13 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
                                 : 'text-review'
                           }`}
                         >
+                          {faceFindings.data.liveness.status === 'passed' ? (
+                            <CheckCircle2 size={13} aria-hidden />
+                          ) : faceFindings.data.liveness.status === 'failed' ? (
+                            <XCircle size={13} aria-hidden />
+                          ) : (
+                            <MinusCircle size={13} aria-hidden />
+                          )}
                           {faceFindings.data.liveness.status === 'passed'
                             ? 'A live person'
                             : faceFindings.data.liveness.status === 'failed'
@@ -310,6 +321,11 @@ export function IdentitySection({ caseId, data }: { caseId: string; data: CaseDe
                         <EvidenceDownload caseId={caseId} evidence={ev} />
                       </div>
                     ),
+                  )}
+                  {addressFiles.length === 0 && (
+                    <p className="col-span-2 rounded-lg bg-ink-50 p-3 text-[12.5px] text-ink-500">
+                      No proof of address is stored for this case.
+                    </p>
                   )}
                 </div>
                 {addressCheck && <CheckHeading check={addressCheck} />}

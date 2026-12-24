@@ -2,7 +2,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { createGateway, generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
-import type { TextModelProvider } from '@openkyc/core';
+import { plural, type TextModelProvider } from '@openkyc/core';
 import type { AdapterDescriptor, ModelAdapter } from './contracts.ts';
 
 const CaseSummarySchema = z.object({
@@ -110,19 +110,19 @@ export class DeterministicModelAdapter implements ModelAdapter {
 
     if (failed.length > 0) {
       return {
-        headline: `Manual review required: ${failed.length} check(s) failed`,
+        headline: `Manual review required: ${plural(failed.length, 'check', 'checks')} failed`,
         notes: failed.map((c) => `${c.label}: ${c.detail}`),
       };
     }
     if (input.pendingMatchCount > 0) {
       return {
-        headline: `Review ${input.pendingMatchCount} possible screening match(es) before deciding`,
+        headline: `Review ${plural(input.pendingMatchCount, 'possible screening match', 'possible screening matches')} before deciding`,
         notes: ['All possible screening matches require human confirmation or dismissal.'],
       };
     }
     if (review.length > 0) {
       return {
-        headline: `Review flagged item(s) before approval`,
+        headline: 'Review the flagged checks before approval',
         notes: review.map((c) => `${c.label}: ${c.detail}`),
       };
     }

@@ -1,6 +1,6 @@
 import { BookOpen, CreditCard } from 'lucide-react';
-import { useState } from 'react';
-import { DocumentCapture } from './DocumentCapture.tsx';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { DocumentCapture, type CaptureEvents, type UploadSlot } from './DocumentCapture.tsx';
 import { LivenessCapture, type LivenessProgress } from './LivenessCapture.tsx';
 
 export interface UploadCounts {
@@ -11,6 +11,31 @@ export interface UploadCounts {
 }
 
 type DocumentType = 'passport' | 'id_card';
+const TYPE_NAME: Record<DocumentType, string> = { passport: 'passport', id_card: 'ID card' };
+
+/**
+ * The server keeps one "front" photo whatever the document is, so the page remembers which kind
+ * it was sent as: a passport page must not show as the front of an ID card. Kept for the tab, so
+ * it is still known after the reload a phone's camera app can cause. It names no person.
+ */
+const typeKey = (caseId: string) => `openkyc.id-type.${caseId}`;
+
+function rememberedType(caseId: string): DocumentType | null {
+  try {
+    const kept = sessionStorage.getItem(typeKey(caseId));
+    return kept === 'passport' || kept === 'id_card' ? kept : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberType(caseId: string, type: DocumentType): void {
+  try {
+    sessionStorage.setItem(typeKey(caseId), type);
+  } catch {
+    // Storage is off: the type is still known until the page reloads.
+  }
+}
 
 /** Line drawings of the side to photograph; the highlighted part is what the server reads. */
 function PassportArt() {
@@ -116,33 +141,56 @@ function StatementArt() {
   );
 }
 
+const TYPE_OPTIONS: Array<{ value: DocumentType; label: string; sub: string; icon: typeof BookOpen }> = [
+  { value: 'passport', label: 'Passport', sub: 'Photo page', icon: BookOpen },
+  { value: 'id_card', label: 'ID card', sub: 'Front and back', icon: CreditCard },
+];
+
+/** A radio group: one stop for Tab, and the arrow keys move the choice, as the pattern expects. */
 function DocumentTypeChoice(props: { value: DocumentType; onChange: (v: DocumentType) => void }) {
-  const options: Array<{ value: DocumentType; label: string; sub: string; icon: typeof BookOpen }> = [
-    { value: 'passport', label: 'Passport', sub: 'Photo page', icon: BookOpen },
-    { value: 'id_card', label: 'ID card', sub: 'Front and back', icon: CreditCard },
-  ];
+  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
+  const onKeyDown = (event: KeyboardEvent, index: number) => {
+    const step =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown'
+        ? 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+          ? -1
+          : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = (index + step + TYPE_OPTIONS.length) % TYPE_OPTIONS.length;
+    const option = TYPE_OPTIONS[next];
+    if (!option) return;
+    props.onChange(option.value);
+    buttons.current[next]?.focus();
+  };
   return (
     <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Document type">
-      {options.map((o) => {
+      {TYPE_OPTIONS.map((o, i) => {
         const active = props.value === o.value;
         return (
           <button
             key={o.value}
+            ref={(el) => {
+              buttons.current[i] = el;
+            }}
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => props.onChange(o.value)}
+            onKeyDown={(e) => onKeyDown(e, i)}
             data-testid={`document-type-${o.value}`}
-            className={`btn-press flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left ${
+            className={`btn-press flex min-h-12 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left ${
               active
                 ? 'border-ink-950 bg-ink-950 text-white'
-                : 'border-border bg-white text-ink-800 hover:border-ink-300'
+                : 'border-border-strong bg-white text-ink-800 hover:border-ink-400 hover:bg-ink-50'
             }`}
           >
-            <o.icon size={17} className={active ? 'text-verdigris-300' : 'text-ink-500'} />
+            <o.icon size={18} className={active ? 'text-verdigris-300' : 'text-ink-500'} aria-hidden />
             <span>
-              <span className="block text-[13px] font-semibold">{o.label}</span>
-              <span className={`block text-[11.5px] ${active ? 'text-white/60' : 'text-ink-500'}`}>
+              <span className="block text-[14px] font-semibold">{o.label}</span>
+              <span className={`block text-[12.5px] ${active ? 'text-white/70' : 'text-ink-500'}`}>
                 {o.sub}
               </span>
             </span>
@@ -153,8 +201,48 @@ function DocumentTypeChoice(props: { value: DocumentType; onChange: (v: Document
   );
 }
 
-export function IdDocumentStep(props: { token: string; uploads: UploadCounts; onUploaded: () => void }) {
-  const [type, setType] = useState<DocumentType>(props.uploads.id_back > 0 ? 'id_card' : 'passport');
+export function IdDocumentStep(
+  props: {
+    token: string;
+    caseId: string;
+    uploads: UploadCounts;
+    /**
+     * What the page's button should say while this step has more to ask for than the server needs:
+     * the other side of a card, or a document of the kind now chosen. Null when it is just "Continue".
+     */
+    onOtherWayOn: (label: string | null) => void;
+  } & CaptureEvents,
+) {
+  const { uploads, onOtherWayOn } = props;
+  const [sentAs, setSentAs] = useState<DocumentType | null>(
+    () =>
+      rememberedType(props.caseId) ??
+      (uploads.id_front > 0 ? (uploads.id_back > 0 ? 'id_card' : 'passport') : null),
+  );
+  const [type, setType] = useState<DocumentType>(sentAs ?? 'passport');
+  const frontSent = uploads.id_front > 0 && sentAs === type;
+
+  const onUploaded = (slot: UploadSlot) => {
+    if (slot === 'id_front') {
+      setSentAs(type);
+      rememberType(props.caseId, type);
+    }
+    props.onUploaded(slot);
+  };
+
+  const otherWayOn =
+    uploads.id_front === 0
+      ? null
+      : !frontSent && sentAs
+        ? `Continue with the ${TYPE_NAME[sentAs]} you sent`
+        : type === 'id_card' && uploads.id_back === 0
+          ? 'Continue without the back'
+          : null;
+  useEffect(() => {
+    onOtherWayOn(otherWayOn);
+    return () => onOtherWayOn(null);
+  }, [otherWayOn, onOtherWayOn]);
+
   return (
     <div className="space-y-4" data-testid="step-id-document">
       <DocumentTypeChoice value={type} onChange={setType} />
@@ -167,8 +255,9 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
           expects="mrz"
           description="Lay it flat with the two lines of code at the bottom in view."
           illustration={<PassportArt />}
-          alreadyUploaded={props.uploads.id_front > 0}
-          onUploaded={props.onUploaded}
+          alreadyUploaded={frontSent}
+          onUploaded={onUploaded}
+          onClosed={props.onClosed}
         />
       ) : (
         <>
@@ -180,8 +269,9 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
             expects="portrait"
             description="The side with your photo. Fit all four corners in the frame."
             illustration={<CardArt side="front" />}
-            alreadyUploaded={props.uploads.id_front > 0}
-            onUploaded={props.onUploaded}
+            alreadyUploaded={frontSent}
+            onUploaded={onUploaded}
+            onClosed={props.onClosed}
           />
           <DocumentCapture
             key="card-back"
@@ -191,8 +281,9 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
             expects="code"
             description="Include any barcode or lines of code."
             illustration={<CardArt side="back" />}
-            alreadyUploaded={props.uploads.id_back > 0}
-            onUploaded={props.onUploaded}
+            alreadyUploaded={uploads.id_back > 0}
+            onUploaded={onUploaded}
+            onClosed={props.onClosed}
           />
         </>
       )}
@@ -200,7 +291,11 @@ export function IdDocumentStep(props: { token: string; uploads: UploadCounts; on
   );
 }
 
-export function SelfieStep(props: { token: string; progress: LivenessProgress; onChange: () => void }) {
+export function SelfieStep(props: {
+  token: string;
+  progress: LivenessProgress;
+  onChange: (now?: 'passed') => void;
+}) {
   return (
     <div data-testid="step-selfie">
       <LivenessCapture token={props.token} progress={props.progress} onChange={props.onChange} />
@@ -208,7 +303,7 @@ export function SelfieStep(props: { token: string; progress: LivenessProgress; o
   );
 }
 
-export function ProofOfAddressStep(props: { token: string; uploads: UploadCounts; onUploaded: () => void }) {
+export function ProofOfAddressStep(props: { token: string; uploads: UploadCounts } & CaptureEvents) {
   return (
     <div data-testid="step-poa">
       <DocumentCapture
@@ -221,6 +316,7 @@ export function ProofOfAddressStep(props: { token: string; uploads: UploadCounts
         note="The PDF your bank or supplier sent, under 5 MB, is read automatically. A photo or a scan is checked by a person."
         alreadyUploaded={props.uploads.proof_of_address > 0}
         onUploaded={props.onUploaded}
+        onClosed={props.onClosed}
       />
     </div>
   );

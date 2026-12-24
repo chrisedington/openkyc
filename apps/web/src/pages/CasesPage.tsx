@@ -1,22 +1,33 @@
 import type { CaseListItem, CaseListPage } from '@openkyc/core';
-import { AlertCircle, Plus, X } from 'lucide-react';
+import { Inbox, Plus, SearchX, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { isAdminRole } from '@openkyc/core/browser';
 import type { MePayload } from '../components/AppShell.tsx';
 import { NewCaseModal } from '../components/NewCaseModal.tsx';
 import { SearchField } from '../components/SearchField.tsx';
 import { SetupCard } from '../components/setup/SetupCard.tsx';
+import { EmptyState, LoadError } from '../components/States.tsx';
 import { CaseRow, QUEUE_COLUMNS, SkeletonRows } from '../components/queue/CaseRow.tsx';
-import { ALL, QUEUES } from '../components/queue/queue-copy.ts';
+import { ALL, filteredEmptyCopy, QUEUES } from '../components/queue/queue-copy.ts';
 import { apiFetch } from '../lib/api.ts';
 import { plural } from '../lib/text.ts';
-import { useDebouncedValue } from '../lib/use-debounced-value.ts';
 import { useLiveRefresh } from '../lib/use-live-refresh.ts';
 import { usePagedList, type Page } from '../lib/use-paged-list.ts';
 import { useReadiness } from '../lib/use-readiness.ts';
+import { useUrlSearch } from '../lib/use-url-search.ts';
 
-type SubjectFilter = '' | 'person' | 'business';
+const SUBJECT_FILTERS = [
+  { value: '', label: 'All', name: 'every case' },
+  { value: 'person', label: 'KYC', name: 'people' },
+  { value: 'business', label: 'KYB', name: 'businesses' },
+] as const;
+type SubjectFilter = (typeof SUBJECT_FILTERS)[number]['value'];
+
+const PRIMARY_BUTTON =
+  'btn-press inline-flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800';
+const QUIET_BUTTON =
+  'btn-press rounded-xl border border-border bg-white px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50';
 
 export function CasesPage({ me }: { me: MePayload }) {
   const [params, setParams] = useSearchParams();
@@ -26,9 +37,21 @@ export function CasesPage({ me }: { me: MePayload }) {
   // One person's or business's cases, opened from the directory. The URL carries the id, never the name.
   const subjectId = params.get('subject') ?? '';
   const copy = QUEUES[queue] ?? ALL;
-  const [query, setQuery] = useState(params.get('q') ?? '');
-  const search = useDebouncedValue(query.trim(), 250);
-  const [typeFilter, setTypeFilter] = useState<SubjectFilter>('');
+  // The search and the KYC/KYB choice live in the address, so a reload, a link and Back keep them.
+  const { text: query, search, setText: setQuery } = useUrlSearch();
+  const typeFilter: SubjectFilter =
+    SUBJECT_FILTERS.find((f) => f.value !== '' && f.value === params.get('type'))?.value ?? '';
+  const narrow = (change: (next: URLSearchParams) => void, replace = true) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        change(next);
+        return next;
+      },
+      { replace },
+    );
+  const setTypeFilter = (type: SubjectFilter) =>
+    narrow((next) => (type ? next.set('type', type) : next.delete('type')));
   const [modalOpen, setModalOpen] = useState(false);
   // The dialog warns from the workspace's setup as it is now, not as it was when the page opened.
   const openNewCase = () => {
@@ -80,18 +103,24 @@ export function CasesPage({ me }: { me: MePayload }) {
   }, [modalOpen]);
 
   const checking = shown?.items.some((c) => c.state === 'investigating') ?? false;
-  const live = shown !== null && shown.pages === 1 && !refreshing;
+  const live = shown !== null && shown.pages === 1 && !refreshing && list.more !== 'loading';
+  // A list with no rows that is being read again is not known to be empty.
+  const unknown = !shown || (refreshing && shown.items.length === 0);
 
   // The first page stays current by itself, so a case that finishes its checks shows up without a
   // reload. Once the reviewer has loaded more pages, the list holds still under them.
   useLiveRefresh(refreshFirstPage, { busy: checking, enabled: live });
   const filtered = Boolean(search) || typeFilter !== '' || subjectId !== '';
   const subjectName = shown?.items.find((c) => c.subject.id === subjectId)?.subject.displayName;
-  const showEverySubject = () =>
-    setParams((p) => {
-      p.delete('subject');
-      return p;
-    });
+  // Leaving one person's cases is a step Back can undo; narrowing a list is not.
+  const showEverySubject = () => narrow((next) => next.delete('subject'), false);
+  const clearFilters = () => narrow((next) => ['q', 'type', 'subject'].forEach((name) => next.delete(name)));
+  const nothingMatches = filteredEmptyCopy({
+    search,
+    type: typeFilter,
+    oneSubject: subjectId !== '',
+    queue: queue ? copy.title : undefined,
+  });
 
   return (
     // Whether the setup has been read, so a test can tell no card from a card not yet decided.
@@ -103,13 +132,8 @@ export function CasesPage({ me }: { me: MePayload }) {
           </h1>
           <p className="mt-0.5 text-[13px] text-ink-500">{copy.about}</p>
         </div>
-        <button
-          type="button"
-          onClick={openNewCase}
-          data-testid="new-case-button"
-          className="btn-press flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
-        >
-          <Plus size={15} strokeWidth={2} /> New verification
+        <button type="button" onClick={openNewCase} data-testid="new-case-button" className={PRIMARY_BUTTON}>
+          <Plus size={15} strokeWidth={2} aria-hidden /> New verification
         </button>
       </div>
 
@@ -125,25 +149,32 @@ export function CasesPage({ me }: { me: MePayload }) {
         <SearchField
           value={query}
           onChange={setQuery}
-          placeholder="Name, reference or company number"
+          placeholder="Name, case reference or company number"
           label="Search cases"
           testIdPrefix="cases"
           inputRef={searchRef}
           shortcutHint
         />
-        <div className="flex rounded-xl border border-border bg-white p-0.5 text-[12.5px]">
-          {(['', 'person', 'business'] as const).map((t) => (
+        <div
+          className="flex rounded-xl border border-border bg-white p-0.5 text-[12.5px]"
+          role="group"
+          aria-label="Show cases for"
+        >
+          {SUBJECT_FILTERS.map((f) => (
             <button
-              key={t || 'all'}
+              key={f.value || 'all'}
               type="button"
-              data-testid={`filter-type-${t || 'all'}`}
-              aria-pressed={typeFilter === t}
-              onClick={() => setTypeFilter(t)}
-              className={`rounded-lg px-3 py-1 font-medium transition-colors ${
-                typeFilter === t ? 'bg-ink-950 text-white' : 'text-ink-600 hover:text-ink-950'
+              data-testid={`filter-type-${f.value || 'all'}`}
+              aria-pressed={typeFilter === f.value}
+              title={`Show ${f.name}`}
+              onClick={() => setTypeFilter(f.value)}
+              className={`btn-press rounded-lg px-3 py-1.5 font-medium transition-colors ${
+                typeFilter === f.value
+                  ? 'bg-ink-950 text-white'
+                  : 'text-ink-600 hover:bg-ink-50 hover:text-ink-950'
               }`}
             >
-              {t === '' ? 'All' : t === 'person' ? 'KYC' : 'KYB'}
+              {f.label}
             </button>
           ))}
         </div>
@@ -167,7 +198,7 @@ export function CasesPage({ me }: { me: MePayload }) {
               data-testid="cases-clear-subject"
               className="rounded-lg p-1 text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-800"
             >
-              <X size={13} />
+              <X size={13} aria-hidden />
             </button>
           </span>
         )}
@@ -179,57 +210,51 @@ export function CasesPage({ me }: { me: MePayload }) {
         aria-busy={refreshing || !current}
       >
         {current && !current.ok ? (
-          <div className="p-12 text-center" data-testid="cases-load-error">
-            <AlertCircle size={20} className="mx-auto text-declined" />
-            <p className="mt-2 font-medium text-ink-900">The cases did not load</p>
-            <p className="mt-1 text-[13px] text-ink-500">Check the connection and try again.</p>
-            <button
-              type="button"
-              onClick={list.reload}
-              data-testid="cases-retry"
-              className="btn-press mt-4 rounded-xl border border-border px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
-            >
-              Try again
-            </button>
-          </div>
+          <LoadError what="The cases" onRetry={list.reload} testId="cases-load-error" />
         ) : shown && shown.items.length === 0 && !refreshing ? (
-          <div className="p-12 text-center" data-testid="cases-empty">
-            {filtered ? (
-              <>
-                <p className="font-medium text-ink-900">
-                  No cases match{search ? ` “${search}”` : ' this filter'}
-                </p>
-                <p className="mt-1 text-[13px] text-ink-500">
-                  Search looks at names, references, company numbers and countries.
-                </p>
+          filtered ? (
+            <EmptyState
+              icon={SearchX}
+              title={nothingMatches.title}
+              testId="cases-empty"
+              action={
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuery('');
-                    setTypeFilter('');
-                    showEverySubject();
-                  }}
+                  onClick={clearFilters}
                   data-testid="cases-reset-filters"
-                  className="btn-press mt-4 rounded-xl border border-border px-4 py-2 text-[13px] font-medium text-ink-800 hover:bg-ink-50"
+                  className={QUIET_BUTTON}
                 >
-                  Clear the search
+                  {nothingMatches.clear}
                 </button>
-              </>
-            ) : (
-              <>
-                <p className="font-medium text-ink-900">{copy.emptyTitle}</p>
-                <p className="mx-auto mt-1 max-w-md text-[13px] text-ink-500">{copy.emptyAbout}</p>
-                <button
-                  type="button"
-                  onClick={openNewCase}
-                  data-testid="empty-new-case-button"
-                  className="btn-press mt-4 inline-flex items-center gap-1.5 rounded-xl bg-ink-950 px-4 py-2 text-[13px] font-medium text-white hover:bg-ink-800"
-                >
-                  <Plus size={14} /> New verification
-                </button>
-              </>
-            )}
-          </div>
+              }
+            >
+              {nothingMatches.about}
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon={Inbox}
+              title={copy.emptyTitle}
+              testId="cases-empty"
+              action={
+                queue ? (
+                  <Link to="/cases" data-testid="empty-all-cases-link" className={QUIET_BUTTON}>
+                    See every case
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openNewCase}
+                    data-testid="empty-new-case-button"
+                    className={PRIMARY_BUTTON}
+                  >
+                    <Plus size={14} aria-hidden /> New verification
+                  </button>
+                )
+              }
+            >
+              {copy.emptyAbout}
+            </EmptyState>
+          )
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
@@ -243,12 +268,16 @@ export function CasesPage({ me }: { me: MePayload }) {
                 </tr>
               </thead>
               <tbody
-                className={`divide-y divide-border transition-opacity duration-150 ${refreshing ? 'opacity-50' : ''}`}
+                className={`divide-y divide-border transition-opacity duration-150 ${refreshing && !unknown ? 'opacity-50' : ''}`}
               >
-                {shown ? shown.items.map((item) => <CaseRow key={item.id} item={item} />) : <SkeletonRows />}
+                {unknown ? (
+                  <SkeletonRows />
+                ) : (
+                  shown.items.map((item) => <CaseRow key={item.id} item={item} />)
+                )}
               </tbody>
             </table>
-            {shown && (
+            {shown && !unknown && (
               <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5">
                 <p className="hidden text-[11.5px] text-ink-500 lg:block">
                   <kbd className="font-mono">J</kbd> <kbd className="font-mono">K</kbd> to move,{' '}
@@ -269,8 +298,9 @@ export function CasesPage({ me }: { me: MePayload }) {
                         : 'Show more cases'}
                   </button>
                 ) : (
-                  <p className="mx-auto text-[11.5px] text-ink-500 lg:mx-0">
+                  <p className="mx-auto text-[11.5px] text-ink-500 lg:mx-0" data-testid="cases-count">
                     {plural(shown.items.length, 'case', 'cases')}
+                    {search ? ` matching “${search}”` : ''}
                   </p>
                 )}
               </div>

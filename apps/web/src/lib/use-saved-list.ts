@@ -42,5 +42,26 @@ export function useSavedList<R, T>(path: string, pick: (response: R) => T[]) {
     return fetchList();
   };
 
-  return { list, setList, load, reload };
+  /**
+   * Reads the list again where it stands, such as on coming back to the tab: another admin may have
+   * published a newer version meanwhile. A read that fails keeps what is shown.
+   */
+  const refresh = useCallback(() => {
+    if (load !== 'ready') return;
+    const request = ++latest.current;
+    apiFetch<R>(path).then(
+      (response) => {
+        if (request === latest.current) setList(pick(response));
+      },
+      () => undefined,
+    );
+  }, [load, path, pick]);
+
+  /** Changes the list in place, after a publish. A refresh still on its way would undo it, so it is dropped. */
+  const update = useCallback((change: (rows: T[]) => T[]) => {
+    latest.current += 1;
+    setList(change);
+  }, []);
+
+  return { list, setList: update, load, reload, refresh };
 }

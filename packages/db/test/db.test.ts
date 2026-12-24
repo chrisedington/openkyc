@@ -181,7 +181,11 @@ describe('PostgreSQL schema, tenant scoping, append-only audit log, jobs, and tr
 
     // A queued job is not the worker's to complete: it has to claim it again first.
     expect(await completeJob(runtime.db, claimed)).toBe(false);
-    await runtime.db.update(schema.jobs).set({ runAt: new Date() }).where(eq(schema.jobs.id, id1));
+    // Due by the database's clock, not this machine's: the two can differ by a few milliseconds.
+    await runtime.db
+      .update(schema.jobs)
+      .set({ runAt: sql`NOW()` })
+      .where(eq(schema.jobs.id, id1));
     const again = await claimNextJob(runtime.db, 'worker-test-1');
     expect(again?.id).toBe(id1);
     if (!again) return;

@@ -12,6 +12,9 @@ export const ROLE_COPY: Record<TenantRole, { label: string; description: string 
   viewer: { label: 'Viewer', description: 'Reads cases and changes nothing.' },
 };
 
+/** A role as the console shows it. A role this version does not know is shown as stored. */
+export const roleLabel = (role: string): string => ROLE_COPY[role as TenantRole]?.label ?? role;
+
 /** Roles from most to least access, for lists and pickers. */
 export const ROLES_BY_ACCESS: readonly TenantRole[] = [
   'owner',

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CheckReasonCode } from './reason-codes.ts';
 import { countryCode } from './countries.ts';
+import { plural } from './text.ts';
 
 export const DeviceIpSnapshotSchema = z.object({
   ipAddress: z.string(),
@@ -230,7 +231,7 @@ const DEVICE_IP_RULES: ReadonlyArray<{
     riskPoints: 18,
     applies: (s) => s.duplicateFingerprintCaseIds.length > 0,
     warning: (s) =>
-      `Device fingerprint seen on ${s.duplicateFingerprintCaseIds.length} other case(s) in this tenant.`,
+      `Device fingerprint seen on ${plural(s.duplicateFingerprintCaseIds.length, 'other case', 'other cases')} in this tenant.`,
   },
   {
     code: 'IP_SEEN_ON_OTHER_CASES',

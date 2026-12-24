@@ -72,7 +72,7 @@ async function draftsSurviveMovingAround(page: Page): Promise<void> {
 }
 
 /**
- * An admin renames the second flow and publishes it, and the second questionnaire, and the editor stays
+ * An admin renames the second flow and publishes it, then the second questionnaire, and the editor stays
  * on each with what was published.
  */
 export async function publishKeepsTheEditor(page: Page): Promise<void> {
@@ -83,7 +83,7 @@ export async function publishKeepsTheEditor(page: Page): Promise<void> {
   const renamed = `${await name.inputValue()} for trading companies`;
   await name.fill(renamed);
   await page.getByTestId('publish-workflow-button').click();
-  await expect(page.getByTestId('workflow-saved-banner')).toContainText('Published kyb-standard v2');
+  await expect(page.getByTestId('workflow-saved-banner')).toContainText(`Published ${renamed} v2`);
   await expect(name).toHaveValue(renamed);
   await expect(page.getByTestId('select-workflow-kyb-standard')).toContainText(renamed);
   await expect(page.getByTestId('workflow-unpublished')).toBeHidden();
@@ -94,10 +94,18 @@ export async function publishKeepsTheEditor(page: Page): Promise<void> {
 
   await page.getByTestId('flows-tab-questionnaires').click();
   await page.getByTestId('select-questionnaire-kyb-business-profile').click();
-  await page.getByTestId('publish-questionnaire-button').click();
+  // With nothing changed there is nothing to publish.
+  const publishQuestionnaire = page.getByTestId('publish-questionnaire-button');
+  await expect(publishQuestionnaire).toBeDisabled();
+  await expect(publishQuestionnaire).toHaveText(/No changes/);
+  const questionnaireName = page.getByTestId('questionnaire-name-input');
+  const renamedQuestionnaire = `${await questionnaireName.inputValue()} for trading companies`;
+  await questionnaireName.fill(renamedQuestionnaire);
+  await publishQuestionnaire.click();
   await expect(page.getByTestId('questionnaire-published')).toContainText(
-    'Published kyb-business-profile v2',
+    `Published ${renamedQuestionnaire} v2`,
   );
+  await expect(questionnaireName).toHaveValue(renamedQuestionnaire);
   await expect(page.getByTestId('select-questionnaire-kyb-business-profile')).toHaveAttribute(
     'aria-pressed',
     'true',

@@ -30,16 +30,23 @@ export const WorkflowStepSchema = z.object({
 });
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
 
+const REASON_NEEDED = 'Write the reason reviewers will see.';
+
 export const WorkflowBranchRuleSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1).max(140),
+  name: z.string().min(1, 'Give the rule a name.').max(140, 'Keep the name under 140 characters.'),
   sourceNodeId: z.string().min(1),
   condition: z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('country_in'),
-      countries: z.array(z.string().refine(isCountryCode, COUNTRY_CODE_HINT)).min(1),
+      countries: z
+        .array(z.string().refine(isCountryCode, COUNTRY_CODE_HINT))
+        .min(1, 'Add at least one country.'),
     }),
-    z.object({ kind: z.literal('risk_score_gte'), threshold: z.number().min(0).max(100) }),
+    z.object({
+      kind: z.literal('risk_score_gte'),
+      threshold: z.number('Enter a score from 0 to 100.').min(0, 'At least 0.').max(100, 'At most 100.'),
+    }),
     z.object({ kind: z.literal('questionnaire_flag'), flag: z.enum(['review', 'edd', 'second_approval']) }),
     z.object({
       kind: z.literal('check_status'),
@@ -50,9 +57,9 @@ export const WorkflowBranchRuleSchema = z.object({
     z.object({ kind: z.literal('device_vpn_detected') }),
   ]),
   action: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('route_review'), reason: z.string().min(1) }),
-    z.object({ kind: z.literal('require_second_approval'), reason: z.string().min(1) }),
-    z.object({ kind: z.literal('add_tag'), tag: z.string().min(1) }),
+    z.object({ kind: z.literal('route_review'), reason: z.string().min(1, REASON_NEEDED) }),
+    z.object({ kind: z.literal('require_second_approval'), reason: z.string().min(1, REASON_NEEDED) }),
+    z.object({ kind: z.literal('add_tag'), tag: z.string().min(1, 'Write the tag.') }),
   ]),
 });
 export type WorkflowBranchRule = z.infer<typeof WorkflowBranchRuleSchema>;
@@ -60,13 +67,13 @@ export type WorkflowBranchRule = z.infer<typeof WorkflowBranchRuleSchema>;
 export const WorkflowDefinitionSchema = z.object({
   id: z.string().min(1),
   slug: z.string().min(1).max(80),
-  name: z.string().min(1).max(160),
+  name: z.string().min(1, 'Give the flow a name.').max(160, 'Keep the name under 160 characters.'),
   description: z.string().max(400).default(''),
   subjectType: z.enum(SUBJECT_TYPES),
   mode: z.enum(['simple', 'advanced']).default('simple'),
   version: z.number().int().positive().default(1),
   policyId: z.string().min(1),
-  steps: z.array(WorkflowStepSchema).min(1),
+  steps: z.array(WorkflowStepSchema).min(1, 'A flow needs at least one step.'),
   branches: z.array(WorkflowBranchRuleSchema).default([]),
 });
 export type WorkflowDefinition = z.infer<typeof WorkflowDefinitionSchema>;

@@ -6,6 +6,7 @@ import {
   type BusinessProfile,
   type LivenessState,
   type PersonProfile,
+  plural,
 } from '@openkyc/core';
 import {
   cases,
@@ -121,7 +122,7 @@ async function loadFaceInputs(
     passed: 'Looked at the camera and turned to both sides as asked, in one unbroken run.',
     failed: session.progress.failureReason ?? 'The challenge failed.',
     unavailable: session.progress.failureReason ?? 'Face checks could not run on this server.',
-    expired: `The applicant did not finish the challenge (${sessions.length} attempt(s)).`,
+    expired: `The applicant did not finish the challenge (${plural(sessions.length, 'attempt', 'attempts')}).`,
     active: 'The applicant did not finish the challenge.',
   };
   return {

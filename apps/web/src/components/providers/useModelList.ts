@@ -26,19 +26,27 @@ export interface ModelList {
 export function useModelList(provider: string, providerLabel: string): ModelList {
   const [state, setState] = useState<ModelListState>({ status: 'idle' });
   const asked = useRef(false);
+  // Each read takes the next number and only the newest may answer, so a slow first read cannot
+  // put its failure over the list a later try brought.
+  const latest = useRef(0);
   const read = useCallback(() => {
     asked.current = true;
+    const request = ++latest.current;
     setState({ status: 'loading' });
     apiFetch<TextModelList>(`/api/v1/providers/${encodeURIComponent(provider)}/models`).then(
-      (list) => setState({ status: 'ready', models: list.models }),
-      (error: unknown) =>
+      (list) => {
+        if (request === latest.current) setState({ status: 'ready', models: list.models });
+      },
+      (error: unknown) => {
+        if (request !== latest.current) return;
         setState({
           status: 'error',
           message:
             error instanceof ApiError && SAID_BY_SERVER.has(error.code)
               ? error.message
               : `${providerLabel}'s list of models did not load. Type a model id instead.`,
-        }),
+        });
+      },
     );
   }, [provider, providerLabel]);
   const load = useCallback(() => {

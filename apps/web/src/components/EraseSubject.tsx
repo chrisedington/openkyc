@@ -37,18 +37,18 @@ export function EraseSubjectForm({
     return (
       <div className="flex flex-wrap items-center gap-3" data-testid="erase-blocked">
         <p className="flex w-full items-start gap-2 text-[13px] text-ink-700 sm:w-auto sm:min-w-0 sm:flex-1">
-          <AlertTriangle size={16} className="mt-px shrink-0 text-review" />
+          <AlertTriangle size={16} className="mt-px shrink-0 text-review" aria-hidden />
           <span>
             {subject.displayName} has {plural(subject.openCaseCount, 'open case', 'open cases')}. Withdraw or
             decide {subject.openCaseCount === 1 ? 'it' : 'them'} before erasing.
           </span>
         </p>
         <Link
-          to={`/cases?q=${encodeURIComponent(subject.displayName)}`}
+          to={`/cases?subject=${encodeURIComponent(subject.id)}`}
           data-testid="erase-view-cases"
-          className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white"
+          className="btn-press rounded-lg bg-ink-950 px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-ink-800"
         >
-          View cases
+          {subject.caseCount === 1 ? 'View the case' : 'View their cases'}
         </Link>
         <button
           type="button"
@@ -105,7 +105,7 @@ export function EraseSubjectForm({
   return (
     <form
       onSubmit={submit}
-      onKeyDown={(e) => e.key === 'Escape' && onCancel()}
+      onKeyDown={(e) => e.key === 'Escape' && !pending && onCancel()}
       className="fade-in space-y-3"
       data-testid="erase-form"
     >
@@ -129,7 +129,7 @@ export function EraseSubjectForm({
             maxLength={500}
             placeholder="The person asked us to delete their data."
             data-testid="erase-reason-input"
-            className="mt-1 block w-full rounded-lg border border-border bg-white px-3 py-1.5 text-[13px] font-normal text-ink-950"
+            className="mt-1 block w-full rounded-lg border border-border bg-white px-3 py-1.5 text-[13px] font-normal text-ink-950 placeholder:text-ink-500"
           />
         </label>
         {askPassword && (
@@ -141,24 +141,26 @@ export function EraseSubjectForm({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               data-testid="erase-password-input"
-              className="mt-1 block w-full rounded-lg border border-border bg-white px-3 py-1.5 text-[13px] font-normal"
+              className="mt-1 block w-full rounded-lg border border-border bg-white px-3 py-1.5 text-[13px] font-normal text-ink-950"
             />
           </label>
         )}
         <button
           type="submit"
           disabled={!ready || pending}
+          aria-busy={pending}
           data-testid="erase-confirm-button"
-          className="btn-press inline-flex items-center gap-1.5 rounded-lg bg-declined px-3 py-1.5 text-[12.5px] font-medium text-white disabled:opacity-40"
+          className="btn-press inline-flex items-center gap-1.5 rounded-lg bg-declined px-3 py-1.5 text-[12.5px] font-medium text-white hover:brightness-95 disabled:opacity-40"
         >
-          {pending && <Loader2 size={13} className="animate-spin" />}
+          {pending && <Loader2 size={13} className="animate-spin" aria-hidden />}
           {pending ? 'Erasing…' : 'Erase permanently'}
         </button>
         <button
           type="button"
           onClick={onCancel}
+          disabled={pending}
           data-testid="erase-cancel"
-          className="btn-press rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-ink-600 hover:bg-ink-100"
+          className="btn-press rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-ink-600 hover:bg-ink-100 disabled:opacity-50"
         >
           Cancel
         </button>

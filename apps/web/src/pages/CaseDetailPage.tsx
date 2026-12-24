@@ -1,11 +1,13 @@
-import { AlertCircle, ArrowLeft, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useLocation, useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { isAdminRole, isOpenScreeningStatus, REVIEWER_ROLES } from '@openkyc/core/browser';
 import { hasPassword, type MePayload } from '../components/AppShell.tsx';
+import { caseAbilities } from '../components/case/abilities.ts';
 import { AgentTracePanel } from '../components/case/AgentTracePanel.tsx';
-import { ActionButtons, CaseHeader, caseAbilities } from '../components/case/CaseHeader.tsx';
+import { ActionButtons, CaseHeader } from '../components/case/CaseHeader.tsx';
+import { CiteContext, type Cite } from '../components/case/Citations.tsx';
 import { CompanySection } from '../components/case/CompanySection.tsx';
 import { canConfirmSecondApproval } from '../components/case/SecondReviewerNote.tsx';
 import type { ComposerMode } from '../components/case/DecisionComposer.tsx';
@@ -15,15 +17,18 @@ import { EvidenceSection } from '../components/case/EvidenceSection.tsx';
 import { IdentitySection, identityContent } from '../components/case/IdentitySection.tsx';
 import { NotesSection } from '../components/case/NotesSection.tsx';
 import { NotSetUpBanner } from '../components/case/NotSetUpBanner.tsx';
+import { CaseLoadError, CaseSkeleton, noticeFor, StoppedUpdating } from '../components/case/PageStates.tsx';
 import { PropertiesSection, propertiesOf } from '../components/case/PropertiesSection.tsx';
 import { ActivitySection, QuestionnaireSection } from '../components/case/RecordSections.tsx';
 import { ScreeningSection } from '../components/case/ScreeningSection.tsx';
 import { Section, SectionNav, type SectionLink } from '../components/case/Section.tsx';
 import { SummarySection } from '../components/case/SummarySection.tsx';
 import { isClosed, type CaseDetailPayload } from '../components/case/types.ts';
+import { useNames } from '../components/case/use-team.ts';
 import { focusStepUp, StepUpBanner } from '../components/settings/StepUpBanner.tsx';
-import { ApiError, apiFetch } from '../lib/api.ts';
+import { ApiError, apiFetch, choosingWorkspace } from '../lib/api.ts';
 import { modalDialogOpen } from '../lib/dialog.ts';
+import { plural } from '../lib/text.ts';
 import { usePolling } from '../lib/use-live-refresh.ts';
 
 type Load =
@@ -46,73 +51,74 @@ const fetchCase = (id: string, signal?: AbortSignal): Promise<Load> =>
 /** How often to look again while the case is changing without the reviewer. */
 const POLL_MS: Partial<Record<string, number>> = { investigating: 3000, awaiting_applicant: 15000 };
 
+/** A timed look that fails once may be a blip; the second in a row is said. A reviewer's own is said at once. */
+const MISSES_BEFORE_SAYING = 2;
+
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-function CaseSkeleton() {
-  return (
-    <div className="animate-pulse" data-testid="case-loading" aria-busy="true">
-      <div className="border-b border-border bg-white px-6 py-6">
-        <div className="mx-auto flex max-w-6xl items-center gap-4">
-          <div className="size-10 rounded-xl bg-ink-100" />
-          <div className="space-y-2">
-            <div className="h-4 w-56 rounded bg-ink-100" />
-            <div className="h-3 w-80 rounded bg-ink-100" />
-          </div>
-        </div>
-      </div>
-      <div className="mx-auto grid max-w-6xl gap-4 p-6 lg:grid-cols-[7fr_5fr]">
-        <div className="h-56 rounded-xl bg-ink-100/70" />
-        <div className="h-56 rounded-xl bg-ink-100/70" />
-        <div className="h-64 rounded-xl bg-ink-100/70 lg:col-span-2" />
-      </div>
-    </div>
-  );
+interface CasePageProps {
+  me: MePayload;
+  onCrumbs?: (crumbs: string[]) => void;
 }
 
-export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (crumbs: string[]) => void }) {
+/**
+ * One case. Keyed by the case in the address, so everything the page holds for a case (a decision
+ * being written, a notice, an open source) goes when the reviewer moves on to the next one.
+ */
+export function CaseDetailPage(props: CasePageProps) {
   const { id = '' } = useParams();
-  // What was loaded, and for which case. A result for another case is never shown at this one's
-  // address, where its notes and actions would go to the case in the address.
-  const [loaded, setLoaded] = useState<{ id: string; load: Load }>({ id, load: LOADING });
-  const load = loaded.id === id ? loaded.load : LOADING;
-  // The requests made for the case on screen, cancelled when the page moves to another case, so a
-  // refresh held while the person chose a workspace is dropped rather than sent again.
-  const requests = useRef<{ id: string; controller: AbortController } | null>(null);
+  return <CasePage key={id} id={id} {...props} />;
+}
+
+function CasePage({ id, me, onCrumbs }: CasePageProps & { id: string }) {
+  const [load, setLoad] = useState<Load>(LOADING);
+  // The requests made for this case, cancelled when the page moves on, so a refresh held while the
+  // person chose a workspace is dropped rather than sent again.
+  const requests = useRef<AbortController | null>(null);
+  // Each read is numbered: one that lands after a newer one was shown is dropped.
+  const asked = useRef(0);
+  const shown = useRef<{ read: number; data: CaseDetailPayload | null }>({ read: 0, data: null });
+  const [misses, setMisses] = useState(0);
   const [composing, setComposing] = useState<ComposerMode | null>(null);
   const [openEvidence, setOpenEvidence] = useState<string | null>(null);
   const [showTrace, setShowTrace] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [exportStepUpCaseId, setExportStepUpCaseId] = useState<string | null>(null);
-  const exportNeedsStepUp = exportStepUpCaseId === id;
+  const [exportNeedsStepUp, setExportNeedsStepUp] = useState(false);
   const [notice, setNotice] = useState('');
   const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
   const [headerInView, setHeaderInView] = useState(true);
 
-  const reload = useCallback(async () => {
-    const current = requests.current;
-    // A refresh asked for by a case no longer on screen, such as by a note saved just before the
-    // page moved on, is not sent.
-    if (current?.id !== id) return;
-    const { signal } = current.controller;
-    const next = await fetchCase(id, signal);
-    if (signal.aborted) return;
-    // Keep showing the case if a refresh fails; the next action reports its own error.
-    setLoaded((prev) => ({
-      id,
-      load: next.state === 'ready' || prev.id !== id || prev.load.state !== 'ready' ? next : prev.load,
-    }));
-  }, [id]);
+  /** Reads the case again and answers with it as it is now shown; null when that is not known. */
+  const reload = useCallback(
+    async (by: 'timer' | 'person' = 'person'): Promise<CaseDetailPayload | null> => {
+      const controller = requests.current;
+      if (!controller) return null;
+      const read = (asked.current += 1);
+      const next = await fetchCase(id, controller.signal);
+      if (controller.signal.aborted) return null;
+      if (read < shown.current.read) return shown.current.data;
+      if (next.state === 'ready') {
+        shown.current = { read, data: next.data };
+        setLoad(next);
+        setMisses(0);
+        return next.data;
+      }
+      // Keep showing the case if a refresh fails, and say that it is no longer kept current.
+      setLoad((prev) => (prev.state === 'ready' ? prev : next));
+      setMisses((n) => (by === 'timer' ? n + 1 : MISSES_BEFORE_SAYING));
+      return null;
+    },
+    [id],
+  );
 
   useEffect(() => {
     const opened = new AbortController();
-    requests.current = { id, controller: opened };
-    void fetchCase(id, opened.signal).then((next) => {
-      if (!opened.signal.aborted) setLoaded({ id, load: next });
-    });
+    requests.current = opened;
+    void reload();
     return () => opened.abort();
-  }, [id]);
+  }, [reload]);
 
   const data = load.state === 'ready' ? load.data : null;
   const caseState = data?.case.state;
@@ -130,8 +136,19 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
     if (data) onCrumbs?.(['Cases', data.case.referenceCode]);
   }, [data, onCrumbs]);
 
-  const poll = useCallback(() => void reload(), [reload]);
-  usePolling(poll, caseState ? POLL_MS[caseState] : undefined);
+  // The case is looked at again on a timer while it changes by itself, only while the tab is in
+  // view, and once more when the tab comes back into view.
+  const every = caseState ? POLL_MS[caseState] : undefined;
+  const poll = useCallback(() => void reload('timer'), [reload]);
+  usePolling(poll, every, true);
+  useEffect(() => {
+    if (!every) return;
+    const cameBack = () => {
+      if (document.visibilityState === 'visible' && !choosingWorkspace()) poll();
+    };
+    document.addEventListener('visibilitychange', cameBack);
+    return () => document.removeEventListener('visibilitychange', cameBack);
+  }, [every, poll]);
 
   // Once the header's buttons scroll away, a smaller copy follows the reader.
   useEffect(() => {
@@ -146,6 +163,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const canAct = (REVIEWER_ROLES as readonly string[]).includes(me.user.role);
   const canConfirm = canConfirmSecondApproval(me.user.role);
   const canManage = isAdminRole(me.user.role);
+  const nameOf = useNames(me.user.id);
   const abilities = useMemo(
     () => (data ? caseAbilities(data, me.user.id, canAct, canConfirm, canManage) : null),
     [data, me.user.id, canAct, canConfirm, canManage],
@@ -177,21 +195,30 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
     return () => window.removeEventListener('keydown', onKey);
   }, [abilities, composing, compose]);
 
-  const cite = (evidenceId: string) => {
-    setOpenEvidence(evidenceId);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(`evidence-${evidenceId}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-    );
-  };
+  // Any finding on the page cites its source the way the recommendation does: the source opens in
+  // place, in Sources.
+  const evidence = data?.evidence;
+  const cite = useMemo<Cite>(() => {
+    const numbers = new Map((evidence ?? []).map((ev) => [ev.id, ev.citationNumber]));
+    return {
+      numberOf: (evidenceId) => numbers.get(evidenceId),
+      open: (evidenceId) => {
+        setOpenEvidence(evidenceId);
+        requestAnimationFrame(() =>
+          document
+            .getElementById(`evidence-${evidenceId}`)
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        );
+      },
+    };
+  }, [evidence]);
 
   const exportCase = async () => {
     setExporting(true);
     try {
       // Recorded in the audit log, so it runs only when asked: never held and sent again later.
       const bundle = await apiFetch<Record<string, unknown>>(`/api/v1/cases/${id}/export`, { action: true });
-      setExportStepUpCaseId(null);
+      setExportNeedsStepUp(false);
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }),
       );
@@ -200,9 +227,10 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
       a.download = `${data?.case.referenceCode ?? id}-export.json`;
       a.click();
       URL.revokeObjectURL(url);
+      setNotice('Export downloaded. The audit log records it.');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'step_up_required') {
-        flushSync(() => setExportStepUpCaseId(id));
+        flushSync(() => setExportNeedsStepUp(true));
         focusStepUp();
       }
       setNotice(e instanceof ApiError ? e.message : 'The export failed. Try again.');
@@ -214,33 +242,14 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   if (load.state === 'loading') return <CaseSkeleton />;
   if (load.state === 'failed') {
     return (
-      <div className="mx-auto max-w-md px-6 py-20 text-center" data-testid="case-load-error">
-        <AlertCircle size={24} className="mx-auto text-ink-500" />
-        <p className="mt-3 font-medium text-ink-900">
-          {load.notFound ? 'This case does not exist in this workspace.' : load.message}
-        </p>
-        <div className="mt-4 flex justify-center gap-2">
-          {!load.notFound && (
-            <button
-              type="button"
-              onClick={() => {
-                setLoaded({ id, load: LOADING });
-                void reload();
-              }}
-              data-testid="case-retry"
-              className="btn-press rounded-lg bg-ink-950 px-3.5 py-1.5 text-[13px] font-medium text-white"
-            >
-              Try again
-            </button>
-          )}
-          <Link
-            to="/cases"
-            className="btn-press flex items-center gap-1.5 rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-medium text-ink-700"
-          >
-            <ArrowLeft size={14} /> Back to cases
-          </Link>
-        </div>
-      </div>
+      <CaseLoadError
+        message={load.message}
+        notFound={load.notFound}
+        onRetry={() => {
+          setLoad(LOADING);
+          void reload();
+        }}
+      />
     );
   }
 
@@ -253,6 +262,7 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
   const openMatches = d.screeningMatches.filter((m) => isOpenScreeningStatus(m.status)).length;
   const investigating = d.case.state === 'investigating';
   const ab = abilities ?? caseAbilities(d, me.user.id, canAct, canConfirm, canManage);
+  const stoppedUpdating = misses >= MISSES_BEFORE_SAYING;
 
   const links: SectionLink[] = [
     { id: 'summary', label: 'Summary' },
@@ -269,32 +279,28 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
     { id: 'activity', label: 'Activity' },
     { id: 'trace', label: 'Agent trace' },
   ];
+  const sections = new Set(links.map((l) => l.id));
 
   return (
-    <div className="pb-16" data-testid="case-detail-page">
+    <div className="pb-24 lg:pb-16" data-testid="case-detail-page">
       <div ref={setHeaderEl}>
         <CaseHeader
           data={d}
           userId={me.user.id}
+          nameOf={nameOf}
           abilities={ab}
           composing={composing}
           exporting={exporting}
           onCompose={compose}
-          onComposed={(mode) => {
+          onComposed={async (mode) => {
+            // The composer stays busy until the case is read again, so the header never shows the
+            // state the decision just left.
+            const now = await reload();
             setComposing(null);
-            setNotice(
-              mode === 'request_info'
-                ? 'Request sent. The applicant sees your message the next time they open their link.'
-                : mode === 'withdraw'
-                  ? 'Case withdrawn.'
-                  : mode === 'rerun'
-                    ? 'Checks started again. Their results appear here when they finish.'
-                    : '',
-            );
-            void reload();
+            setNotice(noticeFor(mode, now?.case.state));
           }}
           onStale={() => void reload()}
-          onExport={exportCase}
+          onExport={() => void exportCase()}
         />
       </div>
 
@@ -312,80 +318,108 @@ export function CaseDetailPage({ me, onCrumbs }: { me: MePayload; onCrumbs?: (cr
       </div>
 
       <EvidenceLightboxProvider caseId={id} evidence={d.evidence}>
-        <div className="mx-auto max-w-6xl space-y-8 px-4 pt-6 sm:px-6">
-          {notice && (
-            <p
-              className="fade-in rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-700"
-              role={exportNeedsStepUp ? 'alert' : 'status'}
-              data-testid="case-notice"
-            >
-              {notice}
-            </p>
-          )}
-          {exportNeedsStepUp && (
-            <StepUpBanner
-              active={false}
-              hasPassword={hasPassword(me)}
-              onConfirmed={() => {
-                setExportStepUpCaseId(null);
-                setNotice('Identity confirmed. Choose Export again to download the archive.');
-              }}
-            />
-          )}
-          <NotSetUpBanner checks={d.checks} canManage={canManage} />
-          <SummarySection data={d} investigating={investigating} onCite={cite} />
-          <PropertiesSection data={d} />
-          {business && <CompanySection caseId={id} data={d} />}
-          {showIdentity && <IdentitySection caseId={id} data={d} />}
-          <ScreeningSection caseId={id} data={d} canAct={canAct} onChanged={reload} />
-          {links.some((l) => l.id === 'questionnaire') && <QuestionnaireSection data={d} />}
-          {links.some((l) => l.id === 'device') && (
-            <Section id="device" title="Device and network">
-              <DeviceIpPanel report={d.deviceIpReport} />
-            </Section>
-          )}
-          <EvidenceSection
-            caseId={id}
-            data={d}
-            openId={openEvidence}
-            onToggle={(evId) => setOpenEvidence(openEvidence === evId ? null : evId)}
-          />
-          <NotesSection caseId={id} data={d} onChanged={reload} />
-          <ActivitySection caseId={id} data={d} />
-          <Section
-            id="trace"
-            title="Agent trace"
-            aside={
-              d.agentTraces.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setShowTrace(!showTrace)}
-                  aria-expanded={showTrace}
-                  data-testid="trace-toggle"
-                  className="btn-press flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-brand hover:bg-brand-soft"
-                >
-                  {showTrace ? 'Hide' : `Show the ${d.agentTraces.length} steps`}
-                  <ChevronDown
-                    size={14}
-                    className={`transition-transform ${showTrace ? 'rotate-180' : ''}`}
+        <CiteContext value={cite}>
+          {/* Padding outside the measure, as in the header, so the sections line up with it. */}
+          <div className="px-4 pt-6 sm:px-6">
+            <div className="mx-auto max-w-6xl space-y-8">
+              {stoppedUpdating && <StoppedUpdating onRetry={reload} />}
+              {/* Always on the page so a notice is read out; it takes no room while it is empty. */}
+              <div aria-live="polite" className="empty:mb-0">
+                {notice && (
+                  <p
+                    className="fade-in rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-700"
+                    role={exportNeedsStepUp ? 'alert' : undefined}
+                    data-testid="case-notice"
+                  >
+                    {notice}
+                  </p>
+                )}
+              </div>
+              {exportNeedsStepUp && (
+                <StepUpBanner
+                  active={false}
+                  hasPassword={hasPassword(me)}
+                  onConfirmed={() => {
+                    setExportNeedsStepUp(false);
+                    setNotice('Identity confirmed. Choose Export again to download the archive.');
+                  }}
+                />
+              )}
+              <NotSetUpBanner checks={d.checks} canManage={canManage} />
+              <SummarySection data={d} investigating={investigating} sections={sections} />
+              <PropertiesSection data={d} />
+              {business && <CompanySection caseId={id} data={d} />}
+              {showIdentity && <IdentitySection caseId={id} data={d} />}
+              <ScreeningSection caseId={id} data={d} canAct={canAct} onChanged={reload} />
+              {sections.has('questionnaire') && <QuestionnaireSection data={d} />}
+              {sections.has('device') && (
+                <Section id="device" title="Device and network">
+                  <DeviceIpPanel report={d.deviceIpReport} />
+                </Section>
+              )}
+              <EvidenceSection
+                caseId={id}
+                data={d}
+                openId={openEvidence}
+                onToggle={(evId) => setOpenEvidence(openEvidence === evId ? null : evId)}
+              />
+              <NotesSection caseId={id} data={d} onChanged={reload} />
+              <ActivitySection caseId={id} data={d} nameOf={nameOf} />
+              <Section
+                id="trace"
+                title="Agent trace"
+                aside={
+                  d.agentTraces.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowTrace(!showTrace)}
+                      aria-expanded={showTrace}
+                      data-testid="trace-toggle"
+                      className="btn-press flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-brand hover:bg-brand-soft"
+                    >
+                      {showTrace ? 'Hide' : `Show the ${plural(d.agentTraces.length, 'step', 'steps')}`}
+                      <ChevronDown
+                        size={14}
+                        className={`transition-transform ${showTrace ? 'rotate-180' : ''}`}
+                        aria-hidden
+                      />
+                    </button>
+                  ) : undefined
+                }
+              >
+                {showTrace || d.agentTraces.length === 0 ? (
+                  <AgentTracePanel
+                    run={d.agentRun}
+                    traces={d.agentTraces}
+                    investigating={investigating}
+                    closed={closed}
                   />
-                </button>
-              ) : undefined
-            }
-          >
-            {showTrace || d.agentTraces.length === 0 ? (
-              <AgentTracePanel run={d.agentRun} traces={d.agentTraces} />
-            ) : (
-              <p className="text-[12.5px] text-ink-500">
-                Every step the agent took, with the tool it called and what came back.
+                ) : (
+                  <p className="text-[12.5px] text-ink-500">
+                    Every step the agent took, with the tool it called and what came back.
+                  </p>
+                )}
+              </Section>
+              <p
+                className="hidden text-center text-[11.5px] text-ink-500 lg:block"
+                data-testid="case-shortcuts"
+              >
+                {ab.decide ? 'Shortcuts: ' : 'Shortcut: '}
+                {ab.decide && (
+                  <>
+                    <kbd className="font-mono">A</kbd> approve · <kbd className="font-mono">D</kbd> decline ·{' '}
+                    {ab.requestable.length > 0 && (
+                      <>
+                        <kbd className="font-mono">R</kbd> request info ·{' '}
+                      </>
+                    )}
+                  </>
+                )}
+                <kbd className="font-mono">N</kbd> note
               </p>
-            )}
-          </Section>
-          <p className="hidden text-center text-[11.5px] text-ink-500 lg:block">
-            Shortcuts: <kbd className="font-mono">A</kbd> approve · <kbd className="font-mono">D</kbd> decline
-            · <kbd className="font-mono">R</kbd> request info · <kbd className="font-mono">N</kbd> note
-          </p>
-        </div>
+            </div>
+          </div>
+        </CiteContext>
       </EvidenceLightboxProvider>
 
       {!composing && !headerInView && (ab.decide || ab.secondApprove) && (

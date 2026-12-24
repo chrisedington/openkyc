@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Loader2, MessageSquare } from 'lucide-react';
 import { NOTE_MAX_LENGTH } from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
+import { formatMoment } from '../../lib/time.ts';
 import { useGrowToFit } from '../../lib/use-grow-to-fit.ts';
 import { Section } from './Section.tsx';
 import type { CaseDetailPayload } from './types.ts';
@@ -49,7 +50,7 @@ export function NotesSection({
 }: {
   caseId: string;
   data: CaseDetailPayload;
-  onChanged: () => Promise<void>;
+  onChanged: () => Promise<unknown>;
 }) {
   const [body, setBody] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -133,7 +134,9 @@ export function NotesSection({
               <li key={n.id} className="fade-in rounded-lg bg-ink-50 px-3 py-2.5" data-testid="case-note">
                 <p className="flex justify-between gap-3 text-[11.5px] text-ink-500">
                   <span className="font-medium text-ink-700">{n.authorName ?? 'Through the API'}</span>
-                  <time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>
+                  <time dateTime={n.createdAt} className="shrink-0 tabular">
+                    {formatMoment(n.createdAt)}
+                  </time>
                 </p>
                 <NoteText note={n} />
               </li>

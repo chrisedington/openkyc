@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { isChoiceType } from './questionnaire-checks.ts';
+
+export * from './questionnaire-checks.ts';
 
 export const QUESTION_FIELD_TYPES = [
   'short_text',
@@ -43,16 +46,16 @@ export const ConditionGroupSchema = z.object({
 export type ConditionGroup = z.infer<typeof ConditionGroupSchema>;
 
 export const QuestionOptionSchema = z.object({
-  value: z.string().min(1),
-  label: z.string().min(1),
-  riskPoints: z.number().min(0).max(50).default(0),
+  value: z.string().min(1, 'Give the answer a value.'),
+  label: z.string().min(1, 'Write the answer.'),
+  riskPoints: z.number('Enter points from 0 to 50.').min(0, 'At least 0.').max(50, 'At most 50.').default(0),
 });
 export type QuestionOption = z.infer<typeof QuestionOptionSchema>;
 
 export const QuestionFieldSchema = z.object({
   id: z.string().min(1).max(80),
   type: z.enum(QUESTION_FIELD_TYPES),
-  label: z.string().min(1).max(240),
+  label: z.string().min(1, 'Write the question.').max(240, 'Keep the question under 240 characters.'),
   description: z.string().max(600).optional(),
   placeholder: z.string().max(160).optional(),
   required: z.boolean().default(false),
@@ -83,11 +86,11 @@ export type QuestionnaireRule = z.infer<typeof QuestionnaireRuleSchema>;
 export const QuestionnaireTemplateSchema = z.object({
   id: z.string().min(1),
   slug: z.string().min(1).max(80),
-  name: z.string().min(1).max(160),
+  name: z.string().min(1, 'Give the questionnaire a name.').max(160, 'Keep the name under 160 characters.'),
   description: z.string().max(500).default(''),
   subjectType: z.enum(['person', 'business']),
   version: z.number().int().positive().default(1),
-  sections: z.array(QuestionSectionSchema).min(1),
+  sections: z.array(QuestionSectionSchema).min(1, 'A questionnaire needs at least one section.'),
   rules: z.array(QuestionnaireRuleSchema).default([]),
 });
 export type QuestionnaireTemplate = z.infer<typeof QuestionnaireTemplateSchema>;
@@ -178,7 +181,9 @@ function answerMatchesField(field: QuestionField, value: QuestionnaireAnswers[st
       )
     );
   }
-  return typeof value === 'string' && (!field.options || field.options.some((o) => o.value === value));
+  if (typeof value !== 'string') return false;
+  // Only a choice is held to its options: a question changed to free text may keep the options it had.
+  return field.type !== 'single_choice' || !field.options || field.options.some((o) => o.value === value);
 }
 
 export function evaluateQuestionnaire(
@@ -210,7 +215,7 @@ export function evaluateQuestionnaire(
         missingRequiredFieldIds.push(field.id);
       }
 
-      if (field.options && !isEmpty) {
+      if (field.options && isChoiceType(field.type) && !isEmpty) {
         const selected = Array.isArray(value) ? value.map(String) : [String(value)];
         for (const opt of field.options) {
           if (selected.includes(opt.value)) {

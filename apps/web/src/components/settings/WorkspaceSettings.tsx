@@ -5,10 +5,15 @@ import {
   consentNotice,
   normalizeHexColor,
 } from '@openkyc/core/browser';
-import { Check, ExternalLink, ImagePlus, Loader2, Palette, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, apiFetch } from '../../lib/api.ts';
+import { Check, ExternalLink, ImagePlus, Loader2, Palette } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { apiFetch } from '../../lib/api.ts';
 import { ApplicantHeader } from '../applicant/ApplicantShell.tsx';
+import { ConfirmAction } from '../ConfirmAction.tsx';
+import { LoadError, SkeletonList } from '../States.tsx';
+import { attempt } from './failures.ts';
+import { BTN_PRIMARY, BTN_SECONDARY, CONFIRM_TRIGGER, HINT, InlineError, INPUT, LABEL } from './ui.tsx';
+import { useReloadable } from '../../lib/use-reloadable.ts';
 
 interface Workspace {
   name: string;
@@ -31,62 +36,59 @@ const draftOf = (w: Workspace): Draft => ({
 
 const SWATCHES = ['#0E7A6D', '#1D4ED8', '#7C3AED', '#BE123C', '#C2410C', '#111827'];
 
-const field =
-  'h-10 rounded-xl border border-border bg-white px-3 text-[13.5px] outline-none focus:border-ink-400 disabled:bg-ink-50 disabled:text-ink-500';
+/** How long "Saved" stays beside the button. */
+const SAVED_MS = 2500;
+const CONFIRM_FIRST = 'Confirm it is you first, at the top of this page.';
+
+interface Props {
+  meRole: string;
+  stepUpOk: boolean;
+  onStepUpNeeded: () => void;
+  onSaved: () => void;
+  /** Whether the form holds edits that are not saved yet, so the page can say so on its tab. */
+  onUnsavedChange?: (unsaved: boolean) => void;
+}
 
 /**
  * How the workspace presents itself to the people it verifies, with a preview of the top of the
  * applicant page. Changes need an admin who has confirmed it is them; the server re-checks both.
  */
-export function WorkspaceSettings(props: {
-  meRole: string;
-  stepUpOk: boolean;
-  onStepUpNeeded: () => void;
-  onSaved: () => void;
-}) {
+export function WorkspaceSettings(props: Props) {
+  const { data, failed, reload } = useReloadable<{ workspace: Workspace }>('/api/v1/workspace');
+  if (!data) {
+    return (
+      <div className="surface-card">
+        {failed ? (
+          <LoadError what="The workspace settings" onRetry={reload} testId="workspace-load-error" />
+        ) : (
+          <div data-testid="workspace-loading">
+            <p className="sr-only" role="status">
+              Loading the workspace settings…
+            </p>
+            <SkeletonList rows={4} />
+          </div>
+        )}
+      </div>
+    );
+  }
+  return <WorkspaceForm {...props} loaded={data.workspace} />;
+}
+
+function WorkspaceForm(props: Props & { loaded: Workspace }) {
   const isAdmin = props.meRole === 'owner' || props.meRole === 'admin';
-  const [saved, setSaved] = useState<Workspace | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [loadError, setLoadError] = useState('');
+  const [saved, setSaved] = useState(props.loaded);
+  const [draft, setDraft] = useState(() => draftOf(props.loaded));
   const [busy, setBusy] = useState<'save' | 'logo' | null>(null);
   const [error, setError] = useState('');
   const [justSaved, setJustSaved] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const ids = useId();
 
   useEffect(() => {
-    let active = true;
-    apiFetch<{ workspace: Workspace }>('/api/v1/workspace').then(
-      ({ workspace }) => {
-        if (!active) return;
-        setSaved(workspace);
-        setDraft(draftOf(workspace));
-      },
-      (e: unknown) => {
-        if (active) setLoadError(e instanceof ApiError ? e.message : 'Could not load the workspace.');
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (loadError) {
-    return (
-      <p className="surface-card p-5 text-[13px] text-declined" data-testid="workspace-load-error">
-        {loadError}
-      </p>
-    );
-  }
-  if (!saved || !draft) {
-    return (
-      <div
-        className="surface-card flex items-center gap-2 p-5 text-[13px] text-ink-500"
-        data-testid="workspace-loading"
-      >
-        <Loader2 size={15} className="animate-spin" /> Loading the workspace…
-      </div>
-    );
-  }
+    if (!justSaved) return;
+    const timer = window.setTimeout(() => setJustSaved(false), SAVED_MS);
+    return () => window.clearTimeout(timer);
+  }, [justSaved]);
 
   const color = normalizeHexColor(draft.brandColor);
   const ratio = color ? brandColorContrast(color) : 0;
@@ -96,22 +98,31 @@ export function WorkspaceSettings(props: {
     (color ?? draft.brandColor) !== saved.brandColor ||
     draft.privacyPolicyUrl.trim() !== (saved.privacyPolicyUrl ?? '');
 
+  const { onUnsavedChange, onSaved, onStepUpNeeded } = props;
+  useEffect(() => {
+    onUnsavedChange?.(dirty);
+  }, [dirty, onUnsavedChange]);
+  useEffect(() => () => onUnsavedChange?.(false), [onUnsavedChange]);
+
   /** Runs a change, and points at the step-up box when the server asks for it. */
-  const run = async (kind: 'save' | 'logo', request: () => Promise<{ workspace: Workspace }>) => {
+  const run = async (
+    kind: 'save' | 'logo',
+    request: () => Promise<{ workspace: Workspace }>,
+    fallback: string,
+  ) => {
     setBusy(kind);
     setError('');
+    setJustSaved(false);
     try {
-      const { workspace } = await request();
+      const { workspace } = await attempt(request, fallback, onStepUpNeeded);
       setSaved(workspace);
       if (kind === 'save') {
         setDraft(draftOf(workspace));
         setJustSaved(true);
-        setTimeout(() => setJustSaved(false), 2000);
       }
-      props.onSaved();
+      onSaved();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'step_up_required') props.onStepUpNeeded();
-      setError(e instanceof ApiError ? e.message : 'That did not save. Try again.');
+      setError(e instanceof Error ? e.message : fallback);
     } finally {
       setBusy(null);
     }
@@ -123,15 +134,18 @@ export function WorkspaceSettings(props: {
       props.onStepUpNeeded();
       return;
     }
-    void run('save', () =>
-      apiFetch('/api/v1/workspace', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          name: draft.name.trim(),
-          brandColor: color ?? draft.brandColor,
-          privacyPolicyUrl: draft.privacyPolicyUrl.trim() || null,
+    void run(
+      'save',
+      () =>
+        apiFetch('/api/v1/workspace', {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: draft.name.trim(),
+            brandColor: color ?? draft.brandColor,
+            privacyPolicyUrl: draft.privacyPolicyUrl.trim() || null,
+          }),
         }),
-      }),
+      'The changes were not saved. Try again.',
     );
   };
 
@@ -142,15 +156,25 @@ export function WorkspaceSettings(props: {
     }
     const form = new FormData();
     form.append('logo', file);
-    void run('logo', () => apiFetch('/api/v1/workspace/logo', { method: 'PUT', body: form }));
+    void run(
+      'logo',
+      () => apiFetch('/api/v1/workspace/logo', { method: 'PUT', body: form }),
+      'The logo was not uploaded. Try again.',
+    );
   };
 
-  const removeLogo = () => {
+  const removeLogo = async () => {
     if (!props.stepUpOk) {
       props.onStepUpNeeded();
-      return;
+      throw new Error(CONFIRM_FIRST);
     }
-    void run('logo', () => apiFetch('/api/v1/workspace/logo', { method: 'DELETE' }));
+    const { workspace } = await attempt(
+      () => apiFetch<{ workspace: Workspace }>('/api/v1/workspace/logo', { method: 'DELETE' }),
+      'The logo was not removed. Try again.',
+      onStepUpNeeded,
+    );
+    setSaved(workspace);
+    onSaved();
   };
 
   const set = (key: keyof Draft) => (value: string) => setDraft({ ...draft, [key]: value });
@@ -169,10 +193,14 @@ export function WorkspaceSettings(props: {
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" data-testid="workspace-settings">
-      <form onSubmit={save} className="surface-card divide-y divide-border" data-testid="workspace-form">
+      <form
+        onSubmit={save}
+        className="surface-card min-w-0 divide-y divide-border"
+        data-testid="workspace-form"
+      >
         <div className="p-5">
-          <h2 className="font-semibold text-ink-950">How applicants see you</h2>
-          <p className="mt-0.5 text-[12.5px] text-ink-500">
+          <h2 className="text-[14px] font-semibold text-ink-950">How applicants see you</h2>
+          <p className="body-pretty mt-1 max-w-[68ch] text-[12.5px] leading-relaxed text-ink-500">
             Your name, logo and colour head every page of the verification flow. The privacy policy is linked
             from the notice people agree to before they start.
           </p>
@@ -186,23 +214,29 @@ export function WorkspaceSettings(props: {
           )}
         </div>
 
-        <label className="block p-5">
-          <span className="text-[12.5px] font-medium text-ink-800">Name</span>
+        <div className="p-5">
+          <label htmlFor={`${ids}-name`} className={LABEL}>
+            Name
+          </label>
           <input
+            id={`${ids}-name`}
             value={draft.name}
             onChange={(e) => set('name')(e.target.value)}
             disabled={!isAdmin}
             required
             maxLength={120}
+            autoComplete="organization"
             data-testid="workspace-name"
-            className={`${field} mt-1.5 w-full`}
+            className={`${INPUT} mt-1.5 w-full`}
           />
-        </label>
+        </div>
 
-        <div className="p-5">
-          <span className="text-[12.5px] font-medium text-ink-800">Logo</span>
+        <div className="p-5" role="group" aria-labelledby={`${ids}-logo`}>
+          <p id={`${ids}-logo`} className={LABEL}>
+            Logo
+          </p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <span className="flex size-14 items-center justify-center overflow-hidden rounded-xl border border-border bg-[repeating-conic-gradient(var(--color-ink-50)_0_25%,white_0_50%)] bg-[length:12px_12px]">
+            <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-[repeating-conic-gradient(var(--color-ink-50)_0_25%,white_0_50%)] bg-[length:12px_12px]">
               {saved.logo ? (
                 <img
                   src={saved.logo}
@@ -211,7 +245,7 @@ export function WorkspaceSettings(props: {
                   data-testid="workspace-logo-preview"
                 />
               ) : (
-                <ImagePlus size={18} className="text-ink-500" />
+                <ImagePlus size={18} className="text-ink-500" aria-hidden />
               )}
             </span>
             {isAdmin && (
@@ -221,6 +255,7 @@ export function WorkspaceSettings(props: {
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   className="hidden"
+                  aria-label="Logo image"
                   data-testid="workspace-logo-input"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
@@ -232,34 +267,43 @@ export function WorkspaceSettings(props: {
                   type="button"
                   onClick={() => fileInput.current?.click()}
                   disabled={busy === 'logo'}
+                  aria-busy={busy === 'logo'}
                   data-testid="workspace-logo-upload"
-                  className="btn-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-[13px] font-medium text-ink-800 hover:bg-ink-50 disabled:opacity-40"
+                  className={BTN_SECONDARY}
                 >
-                  {busy === 'logo' ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
-                  {saved.logo ? 'Replace' : 'Upload a logo'}
+                  {busy === 'logo' ? (
+                    <Loader2 size={14} className="animate-spin" aria-hidden />
+                  ) : (
+                    <ImagePlus size={14} aria-hidden />
+                  )}
+                  {busy === 'logo' ? 'Uploading…' : saved.logo ? 'Replace' : 'Upload a logo'}
                 </button>
-                {saved.logo && (
-                  <button
-                    type="button"
-                    onClick={removeLogo}
-                    disabled={busy === 'logo'}
-                    data-testid="workspace-logo-remove"
-                    className="btn-press inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium text-declined hover:bg-declined-soft disabled:opacity-40"
-                  >
-                    <Trash2 size={14} /> Remove
-                  </button>
+                {saved.logo && busy !== 'logo' && (
+                  <ConfirmAction
+                    label="Remove"
+                    ariaLabel="Remove the logo"
+                    question="Applicants will see your initial instead."
+                    confirmLabel="Remove logo"
+                    busyLabel="Removing…"
+                    keepLabel="Keep it"
+                    run={removeLogo}
+                    testId="workspace-logo-remove"
+                    triggerClassName={CONFIRM_TRIGGER}
+                  />
                 )}
               </>
             )}
           </div>
-          <p className="mt-2 text-[12px] text-ink-500">
+          <p className={`${HINT} mt-2`}>
             PNG, JPEG or WebP, up to 2 MB. It is redrawn at up to 256 pixels, keeping transparency. Without
             one, applicants see your initial in your colour.
           </p>
         </div>
 
-        <div className="p-5">
-          <span className="text-[12.5px] font-medium text-ink-800">Colour</span>
+        <div className="p-5" role="group" aria-labelledby={`${ids}-colour`}>
+          <p id={`${ids}-colour`} className={LABEL}>
+            Colour
+          </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <label className="relative size-10 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-border">
               <span className="sr-only">Pick a colour</span>
@@ -277,19 +321,27 @@ export function WorkspaceSettings(props: {
               onChange={(e) => set('brandColor')(e.target.value)}
               disabled={!isAdmin}
               aria-label="Colour as a hex code"
+              aria-describedby={`${ids}-contrast`}
+              aria-invalid={!colorOk}
+              spellCheck={false}
+              autoComplete="off"
+              maxLength={9}
               data-testid="workspace-color"
-              className={`${field} w-28 font-mono uppercase`}
+              className={`${INPUT} w-28 font-mono uppercase`}
             />
             {isAdmin && (
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {SWATCHES.map((swatch) => (
                   <button
                     key={swatch}
                     type="button"
                     onClick={() => set('brandColor')(swatch)}
                     aria-label={`Use ${swatch}`}
+                    aria-pressed={color === swatch}
                     data-testid={`workspace-swatch-${swatch.slice(1)}`}
-                    className="btn-press size-6 rounded-full ring-offset-2 hover:ring-2 hover:ring-ink-200"
+                    className={`btn-press size-7 rounded-full ring-offset-2 transition-shadow hover:ring-2 hover:ring-ink-300 ${
+                      color === swatch ? 'ring-2 ring-ink-950' : ''
+                    }`}
                     style={{ backgroundColor: swatch }}
                   />
                 ))}
@@ -297,6 +349,7 @@ export function WorkspaceSettings(props: {
             )}
           </div>
           <p
+            id={`${ids}-contrast`}
             className={`mt-2 inline-flex items-center gap-1 text-[12px] ${colorOk ? 'text-ink-500' : 'text-declined'}`}
             data-testid="workspace-color-contrast"
           >
@@ -304,7 +357,8 @@ export function WorkspaceSettings(props: {
               'Give a hex code, like #0E7A6D.'
             ) : colorOk ? (
               <>
-                <Check size={12} className="text-approved" /> {ratio.toFixed(1)}:1 on white: easy to see.
+                <Check size={12} className="text-approved" aria-hidden /> {ratio.toFixed(1)}:1 on white: easy
+                to see.
               </>
             ) : (
               `${ratio.toFixed(1)}:1 on white is too light to see. Pick one with at least ${MIN_BRAND_CONTRAST}:1.`
@@ -312,58 +366,86 @@ export function WorkspaceSettings(props: {
           </p>
         </div>
 
-        <label className="block p-5">
-          <span className="text-[12.5px] font-medium text-ink-800">Privacy policy</span>
+        <div className="p-5">
+          <label htmlFor={`${ids}-privacy`} className={LABEL}>
+            Privacy policy
+          </label>
           <input
+            id={`${ids}-privacy`}
             type="url"
+            inputMode="url"
             value={draft.privacyPolicyUrl}
             onChange={(e) => set('privacyPolicyUrl')(e.target.value)}
             disabled={!isAdmin}
             placeholder="https://example.com/privacy"
             pattern="https://.*"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={`${ids}-privacy-hint`}
             data-testid="workspace-privacy-url"
-            className={`${field} mt-1.5 w-full`}
+            className={`${INPUT} mt-1.5 w-full`}
           />
-          <span className="mt-1.5 block text-[12px] text-ink-500">
+          <p id={`${ids}-privacy-hint`} className={`${HINT} mt-1.5`}>
             An https:// address. Leave it empty if you have none; the notice then names you without a link.
-          </span>
-        </label>
+          </p>
+        </div>
 
         {isAdmin && (
-          <div className="flex flex-wrap items-center gap-3 p-5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-5">
             <button
               type="submit"
               disabled={!dirty || !colorOk || !draft.name.trim() || busy === 'save'}
+              aria-busy={busy === 'save'}
               data-testid="workspace-save"
-              className="btn-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-ink-950 px-4 text-[13.5px] font-medium text-white hover:bg-ink-800 disabled:opacity-40"
+              className={BTN_PRIMARY}
             >
-              {busy === 'save' ? <Loader2 size={15} className="animate-spin" /> : 'Save changes'}
+              {busy === 'save' && <Loader2 size={14} className="animate-spin" aria-hidden />}
+              {busy === 'save' ? 'Saving…' : 'Save changes'}
             </button>
-            {justSaved && (
-              <span
-                className="fade-in inline-flex items-center gap-1 text-[12.5px] text-approved"
-                data-testid="workspace-saved"
+            {dirty && busy !== 'save' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(draftOf(saved));
+                  setError('');
+                }}
+                data-testid="workspace-discard"
+                className="btn-press inline-flex h-10 items-center rounded-xl px-3 text-[13px] font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-950"
               >
-                <Check size={13} /> Saved
-              </span>
+                Discard
+              </button>
             )}
+            <span role="status" className="text-[12.5px]">
+              {justSaved ? (
+                <span
+                  className="fade-in inline-flex items-center gap-1 text-approved"
+                  data-testid="workspace-saved"
+                >
+                  <Check size={13} aria-hidden /> Saved
+                </span>
+              ) : dirty && busy !== 'save' ? (
+                <span className="text-ink-500" data-testid="workspace-unsaved">
+                  You have changes that are not saved.
+                </span>
+              ) : null}
+            </span>
             {!props.stepUpOk && (
-              <span className="text-[12px] text-ink-500">
+              <p className={`${HINT} w-full`}>
                 Saving needs you to confirm it is you first, at the top of this page.
-              </span>
+              </p>
             )}
             {error && (
-              <p role="alert" className="w-full text-[12.5px] text-declined" data-testid="workspace-error">
-                {error}
-              </p>
+              <div className="w-full">
+                <InlineError testId="workspace-error">{error}</InlineError>
+              </div>
             )}
           </div>
         )}
       </form>
 
-      <aside className="lg:sticky lg:top-6 lg:self-start" data-testid="workspace-preview">
+      <aside className="min-w-0 lg:sticky lg:top-6 lg:self-start" data-testid="workspace-preview">
         <p className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-ink-500">
-          <Palette size={13} /> What applicants see
+          <Palette size={13} aria-hidden /> What applicants see
         </p>
         <div className="overflow-hidden rounded-3xl border border-border bg-white shadow-[var(--elev-md)]">
           <ApplicantHeader brand={preview} progress={{ step: 2, total: 4 }} />
