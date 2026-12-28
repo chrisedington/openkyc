@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.134",
-    "@aws-sdk/client-s3": "3.1189.0",
+    "@aws-sdk/client-s3": "3.1194.0",
     "@openkyc/core": "workspace:*",
     "@openrouter/ai-sdk-provider": "3.1.0",
     "@typesafe-ai/sdk": "0.7.0",
