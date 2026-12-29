@@ -11,7 +11,7 @@ Thanks for considering it. OpenKYC is pre-alpha: the most useful contributions r
 
 ## Setup
 
-You need Node 24 and pnpm 10 (`corepack enable` installs the version pinned in `package.json`).
+You need Node 26.15.1 and pnpm 10 (`npm install -g corepack && corepack enable` installs the version pinned in `package.json`).
 
 ```sh
 pnpm install

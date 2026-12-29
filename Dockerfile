@@ -2,7 +2,7 @@
 
 # Base images are pinned by digest, so a rebuild uses exactly the same ones. Debian rather than
 # Alpine: onnxruntime-node, which runs the face models, ships glibc builds only.
-ARG NODE_IMAGE=node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
+ARG NODE_IMAGE=node:26.15.1-trixie-slim@sha256:4c639e467eb49f2898bf18c790355d70dbc50d4b179af2370e202e30e57d96bf
 ARG BUN_IMAGE=oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
 
 # The face and OCR models, each checked against the SHA-256 pinned in models.json. The running
@@ -41,7 +41,7 @@ RUN find apps packages -type f ! -regex '\(apps\|packages\)/[^/]*/package\.json'
 
 FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@10.30.3 --activate
+RUN npm install -g corepack@0.36.0 && corepack enable && corepack prepare pnpm@10.30.3 --activate
 COPY --from=manifests /app ./
 COPY tsconfig.base.json ./
 # Only what the web server and the worker need; the marketing site is built separately.
