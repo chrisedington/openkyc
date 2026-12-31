@@ -7,13 +7,27 @@ async function main(): Promise<void> {
   // Read now, so the first applicant does not wait for the databases to load.
   const ipLocation = sharedIpLocator().open();
 
+  // A disconnected client can leave an upload handler running without an open connection.
+  const pending = new Set<Promise<Response>>();
+  const fetch: typeof app.fetch = async (...args) => {
+    const response = Promise.resolve(app.fetch(...args));
+    pending.add(response);
+    try {
+      return await response;
+    } finally {
+      pending.delete(response);
+    }
+  };
+  const options = { port: config.port, fetch };
   const bunRuntime = (
     globalThis as {
-      Bun?: { serve: (opts: { port: number; fetch: typeof app.fetch }) => { stop(): Promise<void> } };
+      Bun?: {
+        serve: (opts: typeof options & { idleTimeout: number }) => { stop(): Promise<void> };
+      };
     }
   ).Bun;
-  const options = { port: config.port, fetch: app.fetch };
-  const server = bunRuntime ? bunRuntime.serve(options) : serve(options);
+  // Bun's default would close a quiet request during a second registry lookup.
+  const server = bunRuntime ? bunRuntime.serve({ ...options, idleTimeout: 30 }) : serve(options);
 
   console.info(
     JSON.stringify({
@@ -49,9 +63,10 @@ async function main(): Promise<void> {
   });
   if ('stop' in server) await server.stop();
   else await server[Symbol.asyncDispose]();
+  await Promise.allSettled(pending);
   await runtime.close();
   // Bun can remain alive after serving uploads. An embedded server shares its process with the worker.
-  if (import.meta.url === `file://${process.argv[1]}`) process.exit(0);
+  if (import.meta.main) process.exit(0);
 }
 
 main().catch((err) => {

@@ -59,6 +59,8 @@ services:
       dockerfile: Dockerfile
     image: openkyc:local
     restart: unless-stopped
+    # A registry lookup can try two providers with a ten-second timeout each.
+    stop_grace_period: 30s
     depends_on:
       postgres:
         condition: service_healthy

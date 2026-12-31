@@ -119,7 +119,7 @@ export async function startWorker(): Promise<void> {
   console.info(JSON.stringify({ event: 'worker.stopped', workerId }));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.main) {
   startWorker().catch((err) => {
     console.error(err);
     process.exit(1);
