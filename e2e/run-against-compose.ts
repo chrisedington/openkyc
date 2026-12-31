@@ -62,6 +62,26 @@ try {
       env: { ...process.env, E2E_BASE_URL: BASE_URL, E2E_SETUP_TOKEN: setupToken },
     },
   );
+  // Compose reports a successful stop even if it had to kill a process after its grace period.
+  if (run(['stop', 'web', 'worker']) !== 0) throw new Error('Could not stop the services.');
+  const stopped = spawnSync(
+    'docker',
+    [
+      'ps',
+      '--all',
+      '--filter',
+      `label=com.docker.compose.project=${PROJECT}`,
+      '--filter',
+      'exited=0',
+      '--format',
+      '{{.Label "com.docker.compose.service"}}',
+    ],
+    { encoding: 'utf8' },
+  );
+  const clean = stopped.stdout?.trim().split('\n') ?? [];
+  for (const service of ['web', 'worker']) {
+    if (!clean.includes(service)) throw new Error(`${service} did not exit cleanly.`);
+  }
   exitCode = suite.status ?? 1;
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

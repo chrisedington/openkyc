@@ -166,6 +166,9 @@ importers:
       '@openkyc/pipeline':
         specifier: workspace:*
         version: link:../../packages/pipeline
+      '@openkyc/vision':
+        specifier: workspace:*
+        version: link:../../packages/vision
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
@@ -176,9 +179,6 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@openkyc/vision':
-        specifier: workspace:*
-        version: link:../../packages/vision
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1

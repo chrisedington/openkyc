@@ -16,6 +16,7 @@ import {
   pruneFinishedJobs,
   pruneWebhookDeliveries,
 } from '@openkyc/pipeline';
+import { stopMrzReader } from '@openkyc/vision';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 import { beat } from './heartbeat.ts';
 
@@ -74,6 +75,7 @@ export async function startWorker(): Promise<void> {
           console.warn(JSON.stringify({ event: 'jobs.stalled_released', ...released }));
         }
       }
+      if (state.shuttingDown) break;
       const job = await claimNextJob(runtime.db, workerId);
       beat();
       if (!job) {
@@ -110,11 +112,18 @@ export async function startWorker(): Promise<void> {
     }
   }
 
-  await runtime.close();
+  // The passport reader keeps its OCR thread alive between jobs.
+  try {
+    await Promise.all([stopMrzReader(), runtime.close()]);
+  } finally {
+    process.off('SIGINT', shutdown);
+    process.off('SIGTERM', shutdown);
+  }
   console.info(JSON.stringify({ event: 'worker.stopped', workerId }));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Early Node 24 releases expose the filename but do not set import.meta.main.
+if (import.meta.main ?? import.meta.filename === process.argv[1]) {
   startWorker().catch((err) => {
     console.error(err);
     process.exit(1);

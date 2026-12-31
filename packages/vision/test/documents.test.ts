@@ -24,6 +24,14 @@ afterAll(async () => {
 // Real OCR and barcode decoding on generated specimen documents. They fail, never skip, when the
 // OCR model is missing: run `pnpm models:fetch` first.
 describe('reading documents', () => {
+  it('finishes a queued passport read before stopping the shared OCR thread', async () => {
+    const finished: string[] = [];
+    const read = readMrz(await upload('specimen-passport-photo')).then(() => finished.push('read'));
+    const stop = stopMrzReader().then(() => finished.push('stop'));
+    await Promise.all([read, stop]);
+    expect(finished).toEqual(['read', 'stop']);
+  }, 30_000);
+
   it('reads and corrects the MRZ from a tilted, blurred photo of a specimen passport', async () => {
     const read = await readMrz(await upload('specimen-passport-photo'));
     expect(read?.format).toBe('TD3');
