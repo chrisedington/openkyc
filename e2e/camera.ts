@@ -70,25 +70,34 @@ function drawCameraOnCanvas({ loop, stateKey }: { loop: CanvasCameraLoop; stateK
     canvas.width = loop.width;
     canvas.height = loop.height;
     const context = canvas.getContext('2d');
-    const startedAt = performance.now();
-    const draw = () => {
+    // Linux WebKit can freeze on one pose if playback starts mid-stream. Let the preview
+    // load a blank frame before enabling the track and starting the loop.
+    const stream = canvas.captureStream(loop.fps);
+    const [track] = stream.getVideoTracks();
+    if (!track) throw new Error('The test camera has no video track.');
+    track.enabled = false;
+    let startedAt: number | undefined;
+    const timer = setInterval(() => {
+      if (track.readyState === 'ended') {
+        clearInterval(timer);
+        state.stops += 1;
+        return;
+      }
+      if (startedAt === undefined) {
+        const video = Array.from(document.querySelectorAll('video')).find((v) => v.srcObject === stream);
+        if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+          context?.fillRect(0, 0, loop.width, loop.height);
+          return;
+        }
+        track.enabled = true;
+        startedAt = performance.now();
+      }
       const index = Math.floor((performance.now() - startedAt) / loop.holdMs) % poses.length;
       const pose = poses[index];
       if (pose) context?.drawImage(pose, 0, 0, loop.width, loop.height);
       state.draws += 1;
       state.pose = index;
-    };
-    draw();
-    const timer = setInterval(draw, 1000 / loop.fps);
-    const stream = canvas.captureStream(loop.fps);
-    for (const track of stream.getTracks()) {
-      const stop = track.stop.bind(track);
-      track.stop = () => {
-        state.stops += 1;
-        clearInterval(timer);
-        stop();
-      };
-    }
+    }, 1000 / loop.fps);
     return stream;
   };
 }
