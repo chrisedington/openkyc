@@ -112,14 +112,18 @@ export async function startWorker(): Promise<void> {
     }
   }
 
-  process.off('SIGINT', shutdown);
-  process.off('SIGTERM', shutdown);
   // The passport reader keeps its OCR thread alive between jobs.
-  await Promise.all([stopMrzReader(), runtime.close()]);
+  try {
+    await Promise.all([stopMrzReader(), runtime.close()]);
+  } finally {
+    process.off('SIGINT', shutdown);
+    process.off('SIGTERM', shutdown);
+  }
   console.info(JSON.stringify({ event: 'worker.stopped', workerId }));
 }
 
-if (import.meta.main) {
+// Early Node 24 releases expose the filename but do not set import.meta.main.
+if (import.meta.main ?? import.meta.filename === process.argv[1]) {
   startWorker().catch((err) => {
     console.error(err);
     process.exit(1);

@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server';
 import { sharedIpLocator } from '@openkyc/adapters';
+import { stopMrzReader } from '@openkyc/vision';
 import { createServer } from './app.ts';
 
 async function main(): Promise<void> {
@@ -57,14 +58,18 @@ async function main(): Promise<void> {
   }
 
   // Let active requests finish while the database is still available.
+  let shutdown!: () => void;
   await new Promise<void>((resolve) => {
-    process.once('SIGINT', resolve);
-    process.once('SIGTERM', resolve);
+    shutdown = resolve;
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
   });
   if ('stop' in server) await server.stop();
   else await server[Symbol.asyncDispose]();
   await Promise.allSettled(pending);
-  await runtime.close();
+  await Promise.all([stopMrzReader(), runtime.close()]);
+  process.off('SIGINT', shutdown);
+  process.off('SIGTERM', shutdown);
   // Bun can remain alive after serving uploads. An embedded server shares its process with the worker.
   if (import.meta.main) process.exit(0);
 }

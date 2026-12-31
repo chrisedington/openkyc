@@ -132,8 +132,11 @@ function pickMrzLines(lines: string[]): ReturnType<typeof correctMrzOcr> {
   return null;
 }
 
-export async function stopMrzReader(): Promise<void> {
-  const pending = workerPromise;
-  workerPromise = null;
-  if (pending) await (await pending).terminate();
+// The web server and worker can share a process. Stopping mid-read would strand the upload.
+export function stopMrzReader(): Promise<void> {
+  return serialised(async () => {
+    const pending = workerPromise;
+    workerPromise = null;
+    if (pending) await (await pending).terminate();
+  });
 }
