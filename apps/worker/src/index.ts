@@ -16,6 +16,7 @@ import {
   pruneFinishedJobs,
   pruneWebhookDeliveries,
 } from '@openkyc/pipeline';
+import { stopMrzReader } from '@openkyc/vision';
 import { handleJob, type WorkerDeps } from './handlers.ts';
 import { beat } from './heartbeat.ts';
 
@@ -74,6 +75,7 @@ export async function startWorker(): Promise<void> {
           console.warn(JSON.stringify({ event: 'jobs.stalled_released', ...released }));
         }
       }
+      if (state.shuttingDown) break;
       const job = await claimNextJob(runtime.db, workerId);
       beat();
       if (!job) {
@@ -110,7 +112,10 @@ export async function startWorker(): Promise<void> {
     }
   }
 
-  await runtime.close();
+  process.off('SIGINT', shutdown);
+  process.off('SIGTERM', shutdown);
+  // The passport reader keeps its OCR thread alive between jobs.
+  await Promise.all([stopMrzReader(), runtime.close()]);
   console.info(JSON.stringify({ event: 'worker.stopped', workerId }));
 }
 

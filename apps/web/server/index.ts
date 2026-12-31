@@ -3,18 +3,17 @@ import { sharedIpLocator } from '@openkyc/adapters';
 import { createServer } from './app.ts';
 
 async function main(): Promise<void> {
-  const { app, config, setupLink } = await createServer();
+  const { app, config, runtime, setupLink } = await createServer();
   // Read now, so the first applicant does not wait for the databases to load.
   const ipLocation = sharedIpLocator().open();
 
   const bunRuntime = (
-    globalThis as { Bun?: { serve: (opts: { port: number; fetch: typeof app.fetch }) => void } }
+    globalThis as {
+      Bun?: { serve: (opts: { port: number; fetch: typeof app.fetch }) => { stop(): Promise<void> } };
+    }
   ).Bun;
-  if (bunRuntime) {
-    bunRuntime.serve({ port: config.port, fetch: app.fetch });
-  } else {
-    serve({ fetch: app.fetch, port: config.port });
-  }
+  const options = { port: config.port, fetch: app.fetch };
+  const server = bunRuntime ? bunRuntime.serve(options) : serve(options);
 
   console.info(
     JSON.stringify({
@@ -42,9 +41,20 @@ async function main(): Promise<void> {
   if (setupLink) {
     console.info(`\nOpenKYC is unclaimed. Claim the first owner account:\n  ${setupLink}\n`);
   }
+
+  // Let active requests finish while the database is still available.
+  await new Promise<void>((resolve) => {
+    process.once('SIGINT', resolve);
+    process.once('SIGTERM', resolve);
+  });
+  if ('stop' in server) await server.stop();
+  else await server[Symbol.asyncDispose]();
+  await runtime.close();
+  // Bun can remain alive after serving uploads. An embedded server shares its process with the worker.
+  if (import.meta.url === `file://${process.argv[1]}`) process.exit(0);
 }
 
 main().catch((err) => {
-  console.error('server: failed to start', err);
+  console.error('server: failed to start or stop', err);
   process.exit(1);
 });
