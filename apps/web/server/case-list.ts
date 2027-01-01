@@ -24,6 +24,10 @@ type CaseQueue = (typeof CASE_QUEUES)[number];
 
 /** Which cases a queue holds. Its list and its count both use this, so they cannot disagree. */
 function queueCondition(queue: CaseQueue, userId: string | null): SQL {
+  return sql`(${cases.externalSource} is null and ${queueState(queue, userId)})`;
+}
+
+function queueState(queue: CaseQueue, userId: string | null): SQL {
   switch (queue) {
     case 'needs_review':
       // A reviewer cannot confirm an outcome they proposed, so their own proposals do not wait on them.
@@ -199,6 +203,7 @@ export async function listCases(
     cases: page.map(({ caseRow, subject }): CaseListItem => ({
       id: caseRow.id,
       referenceCode: caseRow.referenceCode,
+      ...(caseRow.externalSource !== null ? { externalSource: caseRow.externalSource } : {}),
       externalRef: subject.externalRef,
       subjectType: caseRow.subjectType,
       status: publicCaseStatus(caseRow.state),

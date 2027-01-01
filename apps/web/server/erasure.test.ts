@@ -155,6 +155,16 @@ describe('erasing a person', () => {
     expect(stillOpen.status).toBe(409);
     expect(await stillOpen.json()).toMatchObject({ error: 'case_open' });
     expect((await erase(ws, 'sub_missing')).status).toBe(404);
+
+    // An imported copy has no local decision or link to close before erasure.
+    await withTenant(t.testDb.runtime.db, ws.tenant, (tx) =>
+      tx
+        .update(cases)
+        .set({ externalSource: 'Previous service', applicantTokenHash: null })
+        .where(and(eq(cases.tenantId, ws.tenant), eq(cases.id, open.id))),
+    );
+    expect(await listed(ws, open.subjectId)).toMatchObject({ caseCount: 1, openCaseCount: 0 });
+    expect((await erase(ws, open.subjectId)).status).toBe(200);
   });
 
   it('removes the files and everything read from them, and keeps what was decided', async () => {

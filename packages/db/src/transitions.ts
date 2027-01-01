@@ -67,6 +67,14 @@ export async function applyCaseTransition(
     return { ok: false, code: 'not_found', message: 'Case not found.' };
   }
 
+  if (current.externalSource !== null) {
+    return {
+      ok: false,
+      code: 'managed_externally',
+      message: 'This case is managed in its original service.',
+    };
+  }
+
   const expectedState = current.state;
   const result: TransitionResult = transition(
     {
@@ -135,6 +143,7 @@ export async function applyCaseTransition(
         eq(cases.id, caseId),
         eq(cases.tenantId, tenantId),
         eq(cases.state, expectedState),
+        isNull(cases.externalSource),
         expectedState === 'in_review'
           ? current.claimedByUserId
             ? eq(cases.claimedByUserId, current.claimedByUserId)

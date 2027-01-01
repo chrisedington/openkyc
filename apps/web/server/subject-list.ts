@@ -18,7 +18,7 @@ async function caseCountsOf(tx: TenantTx, tenantId: string, subjectIds: string[]
     .select({
       subjectId: cases.subjectId,
       caseCount: sql<number>`count(*)::int`,
-      openCaseCount: sql<number>`(count(*) filter (where ${notInArray(cases.state, [...FINAL_CASE_STATES])}))::int`,
+      openCaseCount: sql<number>`(count(*) filter (where ${cases.externalSource} is null and ${notInArray(cases.state, [...FINAL_CASE_STATES])}))::int`,
     })
     .from(cases)
     .where(and(eq(cases.tenantId, tenantId), inArray(cases.subjectId, subjectIds)))

@@ -26,13 +26,14 @@ export function caseAbilities(
   canManage: boolean,
 ) {
   const { state, firstReviewerUserId } = data.case;
+  const local = !data.case.externalSource;
   const ownProposal = state === 'awaiting_second_approval' && !!userId && firstReviewerUserId === userId;
   return {
     requestable: requestableSteps(data.case.workflowSnapshot),
-    decide: canAct && (state === 'ready_for_review' || state === 'in_review'),
-    secondApprove: canConfirm && state === 'awaiting_second_approval' && !ownProposal,
-    withdraw: canAct && !isClosed(state),
-    rerun: canManage && state === 'ready_for_review' && !data.case.dataRemovedAt,
+    decide: local && canAct && (state === 'ready_for_review' || state === 'in_review'),
+    secondApprove: local && canConfirm && state === 'awaiting_second_approval' && !ownProposal,
+    withdraw: local && canAct && !isClosed(state),
+    rerun: local && canManage && state === 'ready_for_review' && !data.case.dataRemovedAt,
     ownProposal,
   } satisfies CaseAbilities;
 }

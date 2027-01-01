@@ -28,7 +28,7 @@ export async function eraseSubject(
       .limit(1);
     if (!subject) return null;
     const subjectCases = await tx
-      .select({ id: cases.id, state: cases.state })
+      .select({ id: cases.id, state: cases.state, externalSource: cases.externalSource })
       .from(cases)
       .where(and(eq(cases.subjectId, subjectId), eq(cases.tenantId, tenantId)));
     const files = await caseFiles(
@@ -40,7 +40,7 @@ export async function eraseSubject(
   });
   if (!found) return { ok: false, code: 'not_found', message: 'No such person or business.' };
 
-  const open = found.subjectCases.filter((c) => !FINAL_CASE_STATES.has(c.state));
+  const open = found.subjectCases.filter((c) => c.externalSource === null && !FINAL_CASE_STATES.has(c.state));
   if (open.length > 0) {
     return {
       ok: false,

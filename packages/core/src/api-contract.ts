@@ -74,6 +74,8 @@ export const ListCasesQuerySchema = z.object({
 export type ListCasesFilters = z.input<typeof ListCasesQuerySchema>;
 
 export interface CaseListItem {
+  /** A copy whose decisions are still made in a different service. */
+  externalSource?: string;
   id: string;
   referenceCode: string;
   externalRef: string | null;

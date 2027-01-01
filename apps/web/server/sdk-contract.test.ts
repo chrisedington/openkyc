@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_KYC_POLICY, signWebhookPayload } from '@openkyc/core';
-import { getOrCreateTenantDek, jobs, webhooks, withTenant } from '@openkyc/db';
+import { cases, getOrCreateTenantDek, jobs, webhooks, withTenant } from '@openkyc/db';
 import { OpenKYCClient, OpenKYCSdkError, verifyWebhook } from '@openkyc/sdk';
 import { createApiFixture, fixturePhoto, type ApiFixture } from './api-test-fixture.ts';
 
@@ -118,6 +118,28 @@ describe('the SDK against the server', () => {
     );
     await sdk.withdrawCase(created.id, 'Finished elsewhere.');
     expect((await timers()).map((job) => job.status)).toEqual(['cancelled']);
+  });
+
+  it('shows externally managed cases without taking ownership of their decisions', async () => {
+    const before = await sdk.listQueues();
+    const created = await sdk.createCase({
+      subjectType: 'person',
+      person: { fullName: 'Imported Applicant' },
+    });
+    await withTenant(api.runtime.db, api.tenantA, (tx) =>
+      tx
+        .update(cases)
+        .set({ externalSource: 'Previous service', applicantTokenHash: null, state: 'ready_for_review' })
+        .where(and(eq(cases.tenantId, api.tenantA), eq(cases.id, created.id))),
+    );
+    const listed = await sdk.listCases();
+    expect(listed.cases.find((c) => c.id === created.id)?.externalSource).toBe('Previous service');
+    expect((await sdk.listQueues()).needsReview).toBe(before.needsReview);
+    expect(await refusalOf(sdk.withdrawCase(created.id, 'Already handled.'))).toEqual({
+      status: 409,
+      code: 'managed_externally',
+    });
+    expect((await sdk.getDecision(created.id)).state).toBe('ready_for_review');
   });
 
   it('verifies a delivery exactly as the worker signs it', async () => {

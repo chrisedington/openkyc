@@ -142,6 +142,8 @@ export const cases = pgTable(
     policySnapshot: jsonb('policy_snapshot').$type<PolicyConfig>().notNull(),
     workflowId: text('workflow_id').references(() => workflows.id, { onDelete: 'set null' }),
     workflowSnapshot: jsonb('workflow_snapshot').$type<WorkflowDefinition>().notNull(),
+    /** Set by an import while the source service still owns the decision. */
+    externalSource: text('external_source'),
     applicantTokenHash: text('applicant_token_hash').unique(),
     requestedSteps: jsonb('requested_steps').$type<string[]>().notNull().default([]),
     rfiMessage: text('rfi_message'),

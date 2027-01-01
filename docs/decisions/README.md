@@ -84,3 +84,4 @@ What becomes easier, what becomes harder, what we give up.
 | [0056](0056-record-checks-require-recorded-agreement.md) | Record checks require recorded applicant agreement | Accepted |
 | [0057](0057-twilio-needs-more-than-a-surname.md) | Twilio needs more than a matching surname | Accepted |
 | [0058](0058-device-id-is-random-per-browser.md) | The device id is random and kept in the browser | Accepted |
+| [0059](0059-externally-managed-cases.md) | Keep one service in charge of a copied case | Accepted |

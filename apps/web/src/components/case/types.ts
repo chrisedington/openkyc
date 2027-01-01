@@ -83,6 +83,7 @@ export interface CaseDetailPayload {
   case: {
     id: string;
     referenceCode: string;
+    externalSource?: string | null;
     subjectType: 'person' | 'business';
     state: CaseState;
     riskLevel: string;
