@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { ScreeningRefusedError, type JudgmentFailure, type MediaArticle } from '@openkyc/adapters';
 import {
   JUDGMENT_LINES,
+  hasUnscreenedNames,
+  isOpenScreeningStatus,
   type CheckReasonCode,
   type CheckResult,
   type RecommendationClaim,
@@ -11,7 +13,7 @@ import {
 import { judge, judgmentUnavailableWarning, type Judged } from './judge.ts';
 import type { EvidenceLedger } from './ledger.ts';
 import type { ScreeningTarget } from './specialist-registry.ts';
-import type { AgentAdapters } from './types.ts';
+import type { AgentAdapters, CaseInvestigationInput } from './types.ts';
 
 /** A judgment kept with what it judged, or the failures in its place. */
 function judgmentDetails<T>(
@@ -27,15 +29,20 @@ const MATCH_CODES: Record<ScreeningMatchRecord['listCategory'], CheckReasonCode>
   adverse_media: 'ADVERSE_MEDIA_FOUND',
 };
 
+const MATCH_RISK_POINTS = 20;
+
 export async function runScreeningAndMediaSpecialist(
   targets: ScreeningTarget[],
   adapters: AgentAdapters,
   ledger: EvidenceLedger,
   runMedia: boolean,
+  prior: CaseInvestigationInput['priorScreeningMatches'] = [],
 ): Promise<{
   checks: CheckResult[];
   claims: RecommendationClaim[];
   matches: ScreeningMatchRecord[];
+  retained: NonNullable<CaseInvestigationInput['priorScreeningMatches']>;
+  incomplete: boolean;
   /** The names screening ran for, whatever it found: not one it could not reach the list for. */
   screenedNames: string[];
 }> {
@@ -66,8 +73,10 @@ export async function runScreeningAndMediaSpecialist(
     : uniqueTargets.length === 0
       ? 'There was no name to screen.'
       : null;
+  let screening: CheckResult;
+  let failedNames = uniqueTargets.map((t) => t.name);
   if (notRun) {
-    checks.push({
+    screening = {
       id: `chk_sanc_${randomUUID().slice(0, 8)}`,
       kind: 'sanctions_pep',
       label: 'Sanctions & PEP',
@@ -86,7 +95,7 @@ export async function runScreeningAndMediaSpecialist(
         screenedCount: 0,
         matchCount: 0,
       },
-    });
+    };
   } else {
     let refusal: ScreeningRefusedError | undefined;
     const screened = new Set<ScreeningTarget>();
@@ -147,7 +156,7 @@ export async function runScreeningAndMediaSpecialist(
       }
     }
     // Pending matches are replaced by name. Keep them if a namesake could not be checked.
-    const failedNames = uniqueTargets.filter((t) => !screened.has(t)).map((t) => t.name);
+    failedNames = uniqueTargets.filter((t) => !screened.has(t)).map((t) => t.name);
     screenedNames.push(...[...screened].map((t) => t.name).filter((name) => !failedNames.includes(name)));
     screenEv.metadata['screenedCount'] = screened.size;
     const failure: CheckReasonCode | undefined = refusal?.creditsExhausted
@@ -157,7 +166,7 @@ export async function runScreeningAndMediaSpecialist(
         : undefined;
     const clear = matches.length === 0 && !failure;
 
-    checks.push({
+    screening = {
       id: `chk_sanc_${randomUUID().slice(0, 8)}`,
       kind: 'sanctions_pep',
       label: 'Sanctions & PEP',
@@ -169,7 +178,7 @@ export async function runScreeningAndMediaSpecialist(
             ? `Clear across ${plural(uniqueTargets.length, 'screened name', 'screened names')}`
             : `${plural(matches.length, 'possible match', 'possible matches')} waiting for human review`,
       evidenceIds: [screenEv.id],
-      riskPoints: matches.length > 0 ? 20 : 0,
+      riskPoints: matches.length > 0 ? MATCH_RISK_POINTS : 0,
       warnings: [
         ...(refusal?.creditsExhausted
           ? ['An owner or admin should add credits with the screening provider, then run the checks again.']
@@ -189,7 +198,7 @@ export async function runScreeningAndMediaSpecialist(
         matchCount: matches.length,
         failedCount: failedNames.length,
       },
-    });
+    };
 
     const findings = [
       ...(failedNames.length > 0
@@ -223,6 +232,29 @@ export async function runScreeningAndMediaSpecialist(
     });
   }
 
+  // Only score earlier findings for names this run was meant to check. Other historical
+  // rows (for example, a former director) stay on the case under decision 0041.
+  const incomplete = hasUnscreenedNames(screening.reasonCodes);
+  const unscreened = new Set(failedNames.map((name) => name.trim().toLowerCase()));
+  const retained = prior.filter(
+    (m) =>
+      unscreened.has(m.subjectName.trim().toLowerCase()) &&
+      (isOpenScreeningStatus(m.status) || m.status === 'confirmed_match'),
+  );
+  if (retained.length > 0) {
+    if (retained.some((m) => m.status === 'confirmed_match')) screening.status = 'failed';
+    screening.riskPoints = MATCH_RISK_POINTS;
+    screening.data['matchCount'] = matches.length + retained.length;
+    screening.reasonCodes = [
+      ...new Set([...screening.reasonCodes, ...retained.map((m) => MATCH_CODES[m.listCategory])]),
+    ];
+    screening.evidenceIds = [...new Set([...screening.evidenceIds, ...retained.map((m) => m.evidenceId)])];
+    screening.warnings.push(
+      `Earlier screening found ${plural(retained.length, 'match', 'matches')} for names this run could not check.`,
+    );
+  }
+  checks.push(screening);
+
   if (runMedia && uniqueTargets.length > 0) {
     if (!adapters.media) {
       checks.push(mediaNotRun('provider_not_configured'));
@@ -245,7 +277,7 @@ export async function runScreeningAndMediaSpecialist(
     }
   }
 
-  return { checks, claims, matches, screenedNames };
+  return { checks, claims, matches, retained, incomplete, screenedNames };
 }
 
 /** The workflow asked for adverse media and it did not run: a person must see that. */

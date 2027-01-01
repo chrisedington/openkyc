@@ -89,6 +89,11 @@ export interface CaseInvestigationInput {
   person?: PersonProfile;
   business?: BusinessProfile;
   documents: SubmittedDocumentInput[];
+  /** A rerun may be unable to screen a name with an earlier finding. */
+  priorScreeningMatches?: Pick<
+    ScreeningMatchRecord,
+    'subjectName' | 'status' | 'listCategory' | 'evidenceId'
+  >[];
   /** Produced by the server from the selfie capture and the document; absent when nothing ran. */
   faceVerification?: FaceVerification;
   /** What the worker read from a PDF proof of address; absent for a photo or when none was sent. */

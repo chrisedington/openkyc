@@ -3,6 +3,7 @@ import { identityImages, type CaseInvestigationInput, type SubmittedDocumentInpu
 import {
   livenessStateAt,
   placeOf,
+  ScreeningMatchRecordSchema,
   type BusinessProfile,
   type LivenessState,
   type PersonProfile,
@@ -16,6 +17,7 @@ import {
   getOrCreateTenantDek,
   livenessSessions,
   questionnaireResponses,
+  screeningMatches,
   subjects,
   type DbRuntime,
   type TenantTx,
@@ -180,6 +182,15 @@ export async function loadInvestigationInput(
   const uploads = latestDocuments(caseEvidence, (sealed) =>
     runtime.crypto.decryptJson<{ reading?: unknown }>(dek, tenantId, sealed),
   );
+  const priorMatches = await tx
+    .select({
+      subjectName: screeningMatches.subjectName,
+      status: screeningMatches.status,
+      listCategory: screeningMatches.listCategory,
+      evidenceId: screeningMatches.evidenceId,
+    })
+    .from(screeningMatches)
+    .where(and(eq(screeningMatches.tenantId, tenantId), eq(screeningMatches.caseId, caseId)));
   const faceInputs = await loadFaceInputs(tx, tenantId, caseId, caseEvidence, uploads);
   const documents: SubmittedDocumentInput[] = faceInputs?.selfie
     ? [...uploads, { id: faceInputs.selfie.evidenceId, kind: 'selfie', filename: 'Liveness selfie' }]
@@ -220,6 +231,14 @@ export async function loadInvestigationInput(
       person: isPerson ? (profile as PersonProfile) : undefined,
       business: isPerson ? undefined : (profile as BusinessProfile),
       documents,
+      priorScreeningMatches: ScreeningMatchRecordSchema.pick({
+        subjectName: true,
+        status: true,
+        listCategory: true,
+        evidenceId: true,
+      })
+        .array()
+        .parse(priorMatches),
       questionnaire: questionnaire
         ? { template: questionnaire.templateSnapshot, answers: questionnaire.answers }
         : undefined,
