@@ -47,6 +47,7 @@ function Quiet({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
 /** Why a case waits, in a few words per finding, serious ones first. */
 export function WaitingReasons({ item, testId }: { item: CaseListItem; testId?: string }) {
   const body = (() => {
+    if (item.externalSource) return <Quiet>Managed in {item.externalSource}</Quiet>;
     if (FINAL_CASE_STATES.has(item.state)) return <Quiet>Closed</Quiet>;
     if (item.state === 'investigating') {
       return (

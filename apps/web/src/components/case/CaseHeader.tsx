@@ -129,6 +129,14 @@ export function CaseHeader({
   return (
     <div className="border-b border-border bg-white px-4 pt-5 pb-4 sm:px-6">
       <div className="mx-auto max-w-6xl">
+        {c.externalSource && (
+          <p
+            className="mb-3 rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-600"
+            data-testid="case-external-source"
+          >
+            Copied from {c.externalSource}. Decisions are managed there.
+          </p>
+        )}
         {c.dataRemovedAt && (
           <div
             className="mb-3 rounded-lg bg-ink-50 px-3.5 py-2 text-[13px] text-ink-600"
