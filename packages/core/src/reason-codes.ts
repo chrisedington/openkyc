@@ -61,6 +61,7 @@ export const CHECK_REASON_CODES = {
   POSSIBLE_WATCHLIST_MATCH: 'A screened name may match an entry on a watchlist.',
   ADVERSE_MEDIA_FOUND: 'Published media that may link the subject to financial crime was found.',
   NO_NAME_TO_SCREEN: 'There was no name to screen.',
+  SCREENING_CREDITS_EXHAUSTED: 'The screening provider ran out of credits before all names could be checked.',
 
   COMPANY_NOT_FOUND: 'No registry record was found for the company.',
   COMPANY_NAME_MISMATCH: 'The legal name in the registry record differs from the name in the application.',
@@ -110,6 +111,17 @@ export const CHECK_REASON_CODES = {
 } as const;
 
 export type CheckReasonCode = keyof typeof CHECK_REASON_CODES;
+
+/** Resolving a possible match cannot finish a lookup that never ran. */
+export function hasUnscreenedNames(reasonCodes: readonly string[]): boolean {
+  return reasonCodes.some(
+    (code) =>
+      code === 'NO_NAME_TO_SCREEN' ||
+      code === 'PROVIDER_NOT_CONFIGURED' ||
+      code === 'PROVIDER_UNREACHABLE' ||
+      code === 'SCREENING_CREDITS_EXHAUSTED',
+  );
+}
 
 export const isCheckReasonCode = (v: unknown): v is CheckReasonCode =>
   typeof v === 'string' && Object.hasOwn(CHECK_REASON_CODES, v);

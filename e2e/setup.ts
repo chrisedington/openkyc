@@ -297,6 +297,7 @@ export async function cloudWorkspaceSetsUpScreening(page: Page): Promise<void> {
   await page.goto(`/cases/${id}`);
   const banner = page.getByTestId('case-not-set-up-sanctions_pep');
   await expect(banner).toContainText('Screening did not run: no screening source was ready');
+  await expect(page.getByTestId('screening-empty')).toContainText('Screening is incomplete');
   await expect(page.getByTestId('case-not-set-up-link-sanctions_pep-lists')).toHaveAttribute(
     'href',
     '/lists',

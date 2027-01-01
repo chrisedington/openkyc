@@ -46,6 +46,7 @@ export const CHECK_REASON_LABELS: Readonly<Record<CheckReasonCode, string>> = {
   RECORD_NOT_COVERED: 'Country not covered',
   RECORD_CONSENT_REQUIRED: 'Agreement required',
   NO_NAME_TO_SCREEN: 'Nothing screened',
+  SCREENING_CREDITS_EXHAUSTED: 'No screening credits',
   COMPANY_NOT_FOUND: 'Company not found',
   COMPANY_NAME_MISMATCH: 'Registry name differs',
   COMPANY_NAME_NOT_RETURNED: 'Registry name missing',

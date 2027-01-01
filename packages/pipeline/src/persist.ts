@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { CaseInvestigationOutput } from '@openkyc/agents';
-import { isOpenScreeningStatus } from '@openkyc/core';
+import { hasUnscreenedNames, isOpenScreeningStatus } from '@openkyc/core';
 import {
   agentRuns,
   agentTraces,
@@ -237,6 +237,10 @@ export async function persistInvestigation(
     rejectedClaimCount: output.rejectedClaimCount,
   });
 
+  // A full lookup still counts when the decision model could not judge a match.
+  const screening = output.checks.find((c) => c.kind === 'sanctions_pep');
+  const screenedAll =
+    screening && output.screenedNames.length > 0 && !hasUnscreenedNames(screening.reasonCodes);
   await tx
     .update(cases)
     .set({
@@ -245,7 +249,7 @@ export async function persistInvestigation(
       tags: [...new Set([...scope.tags, ...output.tags])],
       // Replaced, not merged: a rule that no longer applies after the applicant's answers change stops applying.
       secondApprovalReasons: output.secondApprovalReasons,
-      lastScreenedAt: new Date(),
+      lastScreenedAt: screenedAll ? new Date() : undefined,
       updatedAt: new Date(),
     })
     .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)));

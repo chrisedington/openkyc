@@ -3,12 +3,15 @@ import {
   BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
   DeterministicModelAdapter,
+  FixtureRegistryAdapter,
   LocalSanctionsAdapter,
+  OpenSanctionsAdapter,
 } from '@openkyc/adapters';
 import {
   CHECK_KINDS,
   DEFAULT_KYB_POLICY,
   DEFAULT_KYC_POLICY,
+  screeningFinished,
   STARTER_KYB_WORKFLOW,
   STARTER_KYC_WORKFLOW,
   type CheckKind,
@@ -72,6 +75,7 @@ describe('a required check with nothing to check never passes', () => {
     expect(output.allChecksPassed).toBe(false);
     expectEveryNonPassCoded(output.checks);
     expect(codesOf(output.checks, 'sanctions_pep')).toEqual(['PROVIDER_NOT_CONFIGURED']);
+    expect(output.evidence.find((e) => e.kind === 'screening_result')?.metadata.screenedCount).toBe(0);
   });
 
   it('for a person whose uploads the server could not read', async () => {
@@ -145,6 +149,51 @@ describe('a required check with nothing to check never passes', () => {
 });
 
 describe('a screening lookup that fails', () => {
+  it('keeps earlier matches, stops spending requests and leaves the remaining owners unscreened', async () => {
+    let calls = 0;
+    const screening = new OpenSanctionsAdapter({
+      apiKey: 'dummy',
+      fetchImpl: (async () => {
+        calls++;
+        if (calls > 1) return new Response('Out of credits. Private account detail.', { status: 402 });
+        const results = [
+          { id: 'os-1', caption: 'Kestrelmoor Trading', score: 0.91, properties: { topics: ['sanction'] } },
+        ];
+        return Response.json({ responses: { q1: { status: 200, results } } });
+      }) as typeof fetch,
+    });
+    const output = await runCaseInvestigation(
+      {
+        caseId: 'case_partial_screen',
+        tenantId: 'org_fail_closed',
+        subjectType: 'business',
+        business: {
+          legalName: 'Kestrelmoor Trading Ltd',
+          jurisdiction: 'GB',
+          registrationNumber: '99481736',
+        },
+        documents: [],
+        policy: requiringEverything(DEFAULT_KYB_POLICY, ['sanctions_pep']),
+        workflow: STARTER_KYB_WORKFLOW,
+      },
+      { ...nothingConfigured(), registries: [new FixtureRegistryAdapter()], screening },
+    );
+    expect(calls).toBe(2);
+    expect(output.screenedNames).toEqual(['Kestrelmoor Trading Ltd']);
+    expect(output.screeningMatches).toMatchObject([{ status: 'pending', listCategory: 'sanctions' }]);
+    expect(output.checks.find((c) => c.kind === 'sanctions_pep')).toMatchObject({
+      status: 'review',
+      reasonCodes: ['SCREENING_CREDITS_EXHAUSTED', 'POSSIBLE_SANCTIONS_MATCH'],
+      data: { screenedCount: 1, failedCount: 5, matchCount: 1 },
+    });
+    expect(screeningFinished(output.checks)).toBe(false);
+    expect(output.eligibleForAutoApprove).toBe(false);
+    expect(output.ownershipNodes.filter((n) => n.screened).map((n) => n.name)).toEqual(output.screenedNames);
+    expect(output.evidence.find((e) => e.kind === 'screening_result')?.metadata.screenedCount).toBe(1);
+    expect(output.trace.find((s) => s.specialist === 'screening')?.title).toMatch(/Screened 1 name/);
+    expect(JSON.stringify(output)).not.toContain('Private account detail');
+  });
+
   it('sends the case to a person instead of clearing the name', async () => {
     const adapters = nothingConfigured();
     adapters.screening = {

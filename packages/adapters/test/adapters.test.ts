@@ -15,6 +15,7 @@ import {
   OpenSanctionsAdapter,
   parseOfficialSanctionsCsv,
   safeFetch,
+  ScreeningRefusedError,
   UkCompaniesHouseAdapter,
 } from '../src/index.ts';
 
@@ -267,6 +268,66 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     for (const missing of [undefined, []]) {
       expect((await lookup(missing))[0]?.matchedNationality).toBeUndefined();
     }
+  });
+
+  it.each([
+    [402, '', true],
+    [403, '{"detail":"Insufficient API credits"}', true],
+    [403, '{"code":"insufficient_balance"}', true],
+    [403, 'Your credit balance is depleted', true],
+    [429, 'Your account has run out of credits.', true],
+    [200, '{"responses":{"q1":{"status":402,"results":[]}}}', true],
+    [429, 'Rate limit exceeded', false],
+    [401, 'Invalid API key', false],
+    [403, 'Access denied', false],
+    [403, 'A credit card is required', false],
+  ] as const)(
+    'recognizes a refused lookup without exposing its response (%i, %s)',
+    async (status, body, exhausted) => {
+      const fetchImpl = mockFetch({
+        'https://api.opensanctions.org/match': {
+          status,
+          body: status === 200 ? body : body + ' private detail',
+        },
+      });
+      const lookup = new OpenSanctionsAdapter({ fetchImpl }).screen({
+        name: 'Invented Person',
+        entityType: 'person',
+      });
+      await expect(lookup).rejects.toBeInstanceOf(ScreeningRefusedError);
+      await expect(lookup).rejects.toMatchObject({ creditsExhausted: exhausted });
+      await expect(lookup).rejects.not.toThrow(/private detail/);
+    },
+  );
+
+  it('keeps a self-hosted service independent of hosted credits', async () => {
+    const baseUrl = 'https://yente.example.com';
+    const fetchImpl = mockFetch({ [baseUrl]: { status: 403, body: 'Out of credits' } });
+    await expect(
+      new OpenSanctionsAdapter({ baseUrl, fetchImpl }).screen({
+        name: 'Invented Person',
+        entityType: 'person',
+      }),
+    ).rejects.toMatchObject({ creditsExhausted: false });
+  });
+
+  it('does not forward a screening request and credentials to a billing redirect', async () => {
+    const fetchImpl = vi.fn(
+      mockFetch({
+        'https://api.opensanctions.org/match': {
+          status: 302,
+          body: '',
+          headers: { location: 'https://billing.example.com' },
+        },
+      }),
+    );
+    await expect(
+      new OpenSanctionsAdapter({ apiKey: 'dummy', fetchImpl }).screen({
+        name: 'Invented Person',
+        entityType: 'person',
+      }),
+    ).rejects.toThrow(/302/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('does not clear a name when a matching response is incomplete or its query failed', async () => {

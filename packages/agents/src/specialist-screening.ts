@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { JudgmentFailure, MediaArticle } from '@openkyc/adapters';
+import { ScreeningRefusedError, type JudgmentFailure, type MediaArticle } from '@openkyc/adapters';
 import {
   JUDGMENT_LINES,
   type CheckReasonCode,
@@ -55,9 +55,9 @@ export async function runScreeningAndMediaSpecialist(
   const coverage = await adapters.screening.coverage();
   const screenEv = ledger.addEvidence({
     kind: 'screening_result',
-    title: `Screening across ${plural(uniqueTargets.length, 'subject', 'subjects')}`,
+    title: `Screening requested for ${plural(uniqueTargets.length, 'subject', 'subjects')}`,
     source: adapters.screening.descriptor.name,
-    metadata: { screenedCount: uniqueTargets.length, coverage },
+    metadata: { screenedCount: 0, coverage },
   });
 
   // Screening against an empty list, or screening nobody, clears everyone. That is not a pass.
@@ -88,22 +88,28 @@ export async function runScreeningAndMediaSpecialist(
       },
     });
   } else {
-    const failedNames: string[] = [];
+    let refusal: ScreeningRefusedError | undefined;
+    const screened = new Set<ScreeningTarget>();
+    let attempts = 0;
     const unjudgedBy: JudgmentFailure[] = [];
     for (const target of uniqueTargets) {
       let candidates: Awaited<ReturnType<typeof adapters.screening.screen>>;
       try {
+        attempts++;
         candidates = await adapters.screening.screen({
           name: target.name,
           entityType: target.kind,
           birthYear: target.birthYear,
           nationality: target.nationality,
         });
-      } catch {
-        // A failed lookup is not a clear result. Record it so the check goes to a person.
-        failedNames.push(target.name);
+      } catch (error) {
+        if (error instanceof ScreeningRefusedError) {
+          refusal = error;
+          break;
+        }
         continue;
       }
+      screened.add(target);
       for (const cand of candidates) {
         const judged = await judge(adapters.decisionModel, (model) =>
           model.judgeScreeningMatch({
@@ -140,39 +146,51 @@ export async function runScreeningAndMediaSpecialist(
         });
       }
     }
-    screenedNames.push(...uniqueTargets.filter((t) => !failedNames.includes(t.name)).map((t) => t.name));
+    // Pending matches are replaced by name. Keep them if a namesake could not be checked.
+    const failedNames = uniqueTargets.filter((t) => !screened.has(t)).map((t) => t.name);
+    screenedNames.push(...[...screened].map((t) => t.name).filter((name) => !failedNames.includes(name)));
+    screenEv.metadata['screenedCount'] = screened.size;
+    const failure: CheckReasonCode | undefined = refusal?.creditsExhausted
+      ? 'SCREENING_CREDITS_EXHAUSTED'
+      : failedNames.length > 0
+        ? 'PROVIDER_UNREACHABLE'
+        : undefined;
+    const clear = matches.length === 0 && !failure;
 
     checks.push({
       id: `chk_sanc_${randomUUID().slice(0, 8)}`,
       kind: 'sanctions_pep',
       label: 'Sanctions & PEP',
-      status: matches.length === 0 && failedNames.length === 0 ? 'passed' : 'review',
+      status: clear ? 'passed' : 'review',
       detail:
         failedNames.length > 0
-          ? `Screening could not reach the list for ${failedNames.length} of ${plural(uniqueTargets.length, 'name', 'names')}`
+          ? `Screening incomplete. Checked ${screened.size} of ${plural(uniqueTargets.length, 'name', 'names')}.`
           : matches.length === 0
             ? `Clear across ${plural(uniqueTargets.length, 'screened name', 'screened names')}`
             : `${plural(matches.length, 'possible match', 'possible matches')} waiting for human review`,
       evidenceIds: [screenEv.id],
       riskPoints: matches.length > 0 ? 20 : 0,
       warnings: [
-        ...(failedNames.length > 0 ? ['Screening failed for some names; run it again before deciding.'] : []),
+        ...(refusal?.creditsExhausted
+          ? ['An owner or admin should add credits with the screening provider, then run the checks again.']
+          : failure
+            ? ['Check the screening source and run the checks again before deciding.']
+            : []),
         ...(matches.length > 0 ? ['A person must confirm or dismiss every possible match.'] : []),
         ...(unjudgedBy.length > 0 ? [judgmentUnavailableWarning(unjudgedBy)] : []),
       ],
       reasonCodes: [
-        ...(failedNames.length > 0 ? ['PROVIDER_UNREACHABLE' as const] : []),
+        ...(failure ? [failure] : []),
         ...new Set(matches.map((m) => MATCH_CODES[m.listCategory])),
         ...(unjudgedBy.length > 0 ? ['DECISION_MODEL_UNAVAILABLE' as const] : []),
       ],
       data: {
-        screenedCount: uniqueTargets.length - failedNames.length,
+        screenedCount: screened.size,
         matchCount: matches.length,
         failedCount: failedNames.length,
       },
     });
 
-    const clear = matches.length === 0 && failedNames.length === 0;
     const findings = [
       ...(failedNames.length > 0
         ? [
@@ -196,8 +214,8 @@ export async function runScreeningAndMediaSpecialist(
     ledger.addTrace({
       kind: 'tool',
       specialist: 'screening',
-      title: `Screened ${plural(uniqueTargets.length, 'name', 'names')} against watchlists`,
-      toolCall: `${adapters.screening.descriptor.id}.screen(${uniqueTargets.length} entities)`,
+      title: `Screened ${plural(screened.size, 'name', 'names')} against watchlists`,
+      toolCall: `${adapters.screening.descriptor.id}.screen(${plural(attempts, 'entity', 'entities')})`,
       resultSummary: clear ? 'No watchlist matches found' : findings.join('; '),
       tone: clear ? 'approved' : 'review',
       durationMs: Date.now() - t0,
