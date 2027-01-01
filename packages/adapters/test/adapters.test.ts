@@ -213,12 +213,16 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     });
     expect(osHits).toHaveLength(1);
     expect(osHits[0]?.category).toBe('sanctions');
+    expect(osHits[0]?.matchedNationality).toBe('VE');
 
     // OpenSanctions reads two-letter codes, so a passport's three-letter nationality is converted.
     const sent: string[] = [];
     const capture = (async (_input: string | URL | Request, init?: RequestInit) => {
       sent.push(typeof init?.body === 'string' ? init.body : '');
-      return new Response(JSON.stringify({ responses: { q1: { status: 200, results: [] } } }), {
+      const results = [
+        { id: 'os-co', caption: 'Invented Company', score: 0.93, properties: { jurisdiction: ['za'] } },
+      ];
+      return new Response(JSON.stringify({ responses: { q1: { status: 200, results } } }), {
         headers: { 'Content-Type': 'application/json' },
       });
     }) as typeof fetch;
@@ -228,6 +232,16 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
       nationality: 'IRN',
     });
     expect(JSON.parse(sent[0] ?? '{}').queries.q1.properties.nationality).toEqual(['ir']);
+    const companyHits = await new OpenSanctionsAdapter({ fetchImpl: capture }).screen({
+      name: 'Invented Company',
+      entityType: 'company',
+      nationality: 'ZAF',
+    });
+    expect(JSON.parse(sent[1] ?? '{}').queries.q1).toEqual({
+      schema: 'Company',
+      properties: { name: ['Invented Company'], jurisdiction: ['za'] },
+    });
+    expect(companyHits[0]?.matchedNationality).toBe('ZA');
 
     // An outage must not look like a clear result.
     const down = mockFetch({ 'https://api.opensanctions.org/match': { status: 503, body: 'unavailable' } });
