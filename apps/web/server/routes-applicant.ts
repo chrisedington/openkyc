@@ -30,7 +30,7 @@ import {
   withTenant,
   type DbRuntime,
 } from '@openkyc/db';
-import { investigateCase } from '@openkyc/pipeline';
+import { runInlineInvestigation } from '@openkyc/pipeline';
 import {
   ApplicantWriteClosedError,
   asksForAddress,
@@ -479,11 +479,12 @@ export function registerApplicantRoutes(
 
     if (!trans.ok) return refusalResponse(c, trans);
 
-    if (config.inlineWorkerEnabled) {
-      await investigateCase(
+    if (config.inlineWorkerEnabled && trans.investigationJobId) {
+      await runInlineInvestigation(
         { runtime, pipeline: config.pipeline, storage: config.storage },
         found.tenantId,
         found.id,
+        trans.investigationJobId,
       );
     }
 

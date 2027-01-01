@@ -1,7 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { StorageAdapter } from '@openkyc/adapters';
 import { runCaseInvestigation } from '@openkyc/agents';
-import { applyCaseTransition, cases, investigationSuperseded, withTenant, type DbRuntime } from '@openkyc/db';
+import {
+  applyCaseTransition,
+  cases,
+  claimNextJob,
+  failJob,
+  investigationSuperseded,
+  runClaimedJob,
+  withTenant,
+  type DbRuntime,
+} from '@openkyc/db';
 import { buildTenantAdapters, type PipelineOptions } from './adapters.ts';
 import { readAddressProof } from './address-proof.ts';
 import { verifyFaces } from './face-verification.ts';
@@ -20,13 +30,33 @@ export type InvestigationOutcome =
   | { status: 'completed'; state: string; riskLevel: string }
   | { status: 'skipped'; reason: 'not_investigating' | 'superseded' };
 
-/**
- * What started a run: a run of the checks again, and the job running it when a worker does. A
- * run inline has no job, and follows its own request at once.
- */
+/** What started a run and the job running it. */
 export interface RunRequest {
   rerun?: boolean;
   jobId?: string;
+}
+
+/** A separate worker may already have claimed this request's job. Only the winner calls providers. */
+export async function runInlineInvestigation(
+  deps: PipelineDeps,
+  tenantId: string,
+  caseId: string,
+  jobId: string,
+): Promise<void> {
+  const { db } = deps.runtime;
+  const job = await claimNextJob(db, `inline_${randomUUID()}`, { id: jobId, tenantId, caseId });
+  if (!job) return;
+  try {
+    await runClaimedJob(db, job, () =>
+      runInvestigation(deps, tenantId, caseId, {
+        jobId: job.id,
+        rerun: job.payload['rerun'] === true,
+      }),
+    );
+  } catch (error) {
+    await failJob(db, job, 'Inline investigation failed.');
+    throw error;
+  }
 }
 
 /**
@@ -59,11 +89,15 @@ export async function investigateCase(
 ): Promise<InvestigationOutcome> {
   const { runtime, pipeline: options, storage } = deps;
   const prepared = await withTenant(runtime.db, tenantId, async (tx) => {
+    // Check before paying for lookups and again under the case lock before saving.
+    if (run.jobId && (await investigationSuperseded(tx, tenantId, caseId, run.jobId)))
+      return 'superseded' as const;
     const loaded = await loadInvestigationInput(runtime, tx, tenantId, caseId);
     if (!loaded) return null;
     const adapters = await buildTenantAdapters(runtime, tx, tenantId, options);
     return { loaded, adapters };
   });
+  if (prepared === 'superseded') return { status: 'skipped', reason: 'superseded' };
   if (!prepared) return { status: 'skipped', reason: 'not_investigating' };
 
   const { loaded } = prepared;

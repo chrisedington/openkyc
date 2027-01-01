@@ -1,8 +1,13 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DeterministicDecisionAdapter, OpenSanctionsAdapter, ScreeningRefusedError } from '@openkyc/adapters';
+import {
+  DeterministicDecisionAdapter,
+  LocalSanctionsAdapter,
+  OpenSanctionsAdapter,
+  ScreeningRefusedError,
+} from '@openkyc/adapters';
 import { screeningFinished, type CheckResult } from '@openkyc/core';
-import { applyCaseTransition, auditEvents, cases, evidence, withTenant } from '@openkyc/db';
+import { applyCaseTransition, auditEvents, cases, evidence, jobs, withTenant } from '@openkyc/db';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
 // Running a case's checks again (decision 0041): only an owner or admin of the case's own
@@ -178,6 +183,34 @@ describe('running a case’s checks again', () => {
     expect(audit).toEqual([
       { action: 'case.rerun_requested', reason: 'Screening was set up after the case arrived' },
     ]);
+  });
+
+  it('holds the investigation job while screening inline so a worker cannot bill the lookup again', async () => {
+    const ws = await workspace('Inline Screening');
+    const caseId = await queuedCase(ws);
+    const status = async () => {
+      const rows = await withTenant(t.server.runtime.db, ws.tenantId, (tx) =>
+        tx
+          .select()
+          .from(jobs)
+          .where(
+            and(eq(jobs.tenantId, ws.tenantId), eq(jobs.caseId, caseId), eq(jobs.type, 'case.investigate')),
+          ),
+      );
+      return rows.find((job) => job.payload['rerun'])?.status;
+    };
+    let during: string | undefined;
+    const lookup = vi.spyOn(LocalSanctionsAdapter.prototype, 'coverage').mockImplementationOnce(async () => {
+      during = await status();
+      return { ready: true, detail: 'Invented list' };
+    });
+    try {
+      expect((await rerun(ws.admin, caseId)).status).toBe(200);
+      expect(during).toBe('running');
+      expect(await status()).toBe('completed');
+    } finally {
+      lookup.mockRestore();
+    }
   });
 
   it('is for an owner or admin only', async () => {

@@ -2,12 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { storageFromEnv } from '@openkyc/adapters';
 import {
   claimNextJob,
-  completeJob,
   createDb,
   failJob,
-  JOB_LEASE_RENEW_MS,
   releaseStalledJobs,
-  renewJobLease,
+  runClaimedJob,
   runMigrations,
 } from '@openkyc/db';
 import {
@@ -82,15 +80,9 @@ export async function startWorker(): Promise<void> {
         await new Promise((resolve) => setTimeout(resolve, pollMs));
         continue;
       }
-      // The lease says this worker is still on the job. Should the worker stop, the lease lapses and
-      // another worker runs the job again.
-      const lease = setInterval(() => {
-        renewJobLease(runtime.db, job).catch(() => undefined);
-      }, JOB_LEASE_RENEW_MS);
       let settled: boolean;
       try {
-        await handleJob(deps, job);
-        settled = await completeJob(runtime.db, job);
+        settled = await runClaimedJob(runtime.db, job, () => handleJob(deps, job));
         beat();
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unknown worker error';
@@ -98,8 +90,6 @@ export async function startWorker(): Promise<void> {
         console.error(
           JSON.stringify({ event: 'worker.job_failed', jobId: job.id, type: job.type, error: msg }),
         );
-      } finally {
-        clearInterval(lease);
       }
       if (!settled) {
         // The lease lapsed while the job ran, and the job was released to run again.

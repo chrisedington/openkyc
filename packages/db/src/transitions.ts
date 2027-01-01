@@ -20,7 +20,8 @@ import { decisions, webhooks } from './schema-ops.ts';
 export const WEBHOOK_DELIVERY_ATTEMPTS = 30;
 
 export type ApplyTransitionOutcome =
-  { ok: true; state: CaseState; previousState: CaseState } | { ok: false; code: string; message: string };
+  | { ok: true; state: CaseState; previousState: CaseState; investigationJobId?: string }
+  | { ok: false; code: string; message: string };
 
 /**
  * Applies a state-machine transition atomically:
@@ -178,6 +179,7 @@ export async function applyCaseTransition(
     .from(webhooks)
     .where(and(eq(webhooks.tenantId, tenantId), eq(webhooks.active, true)));
 
+  let investigationJobId: string | undefined;
   for (const effect of result.effects) {
     switch (effect.type) {
       case 'cancel_timers':
@@ -194,7 +196,7 @@ export async function applyCaseTransition(
         });
         break;
       case 'enqueue_job':
-        await enqueueJob(tx, {
+        investigationJobId = await enqueueJob(tx, {
           type: effect.jobType,
           tenantId,
           caseId,
@@ -267,7 +269,7 @@ export async function applyCaseTransition(
     }
   }
 
-  return { ok: true, state: result.state, previousState: expectedState };
+  return { ok: true, state: result.state, previousState: expectedState, investigationJobId };
 }
 
 /** Only attempts since the last selfie request count, including when a worker reloads the case. */

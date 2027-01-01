@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, gt, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import type { OpenKycDb, TenantTx } from './client.ts';
-import { FINISHED_JOB_STATUSES, JOB_LEASE_MS, jobMove, type JobStatus } from './job-lifecycle.ts';
+import {
+  FINISHED_JOB_STATUSES,
+  JOB_LEASE_MS,
+  JOB_LEASE_RENEW_MS,
+  jobMove,
+  type JobStatus,
+} from './job-lifecycle.ts';
 import { jobs } from './schema-ops.ts';
 
 export type JobType =
@@ -152,7 +158,12 @@ export interface ClaimedJob {
   maxAttempts: number;
 }
 
-export async function claimNextJob(db: OpenKycDb, workerId: string): Promise<ClaimedJob | null> {
+/** An inline worker may claim only the investigation its own request queued. */
+export async function claimNextJob(
+  db: OpenKycDb,
+  workerId: string,
+  investigation?: { id: string; tenantId: string; caseId: string },
+): Promise<ClaimedJob | null> {
   const claim = jobMove('claim');
   const result = await db.execute(sql`
     WITH next_job AS (
@@ -160,6 +171,12 @@ export async function claimNextJob(db: OpenKycDb, workerId: string): Promise<Cla
       FROM jobs
       WHERE status IN ${claim.from}
         AND run_at <= NOW()
+        ${
+          investigation
+            ? sql`AND id = ${investigation.id} AND type = 'case.investigate'
+          AND tenant_id = ${investigation.tenantId} AND case_id = ${investigation.caseId}`
+            : sql``
+        }
       ORDER BY run_at ASC, created_at ASC
       LIMIT 1
       FOR UPDATE SKIP LOCKED
@@ -197,6 +214,23 @@ export async function claimNextJob(db: OpenKycDb, workerId: string): Promise<Cla
     attempts: Number(row.attempts),
     maxAttempts: Number(row.max_attempts),
   };
+}
+
+/** Both workers renew the same lease. A stopped worker's unfinished job is released for retry. */
+export async function runClaimedJob(
+  db: OpenKycDb,
+  job: ClaimedJob,
+  work: () => Promise<unknown>,
+): Promise<boolean> {
+  const lease = setInterval(() => {
+    renewJobLease(db, job).catch(() => undefined);
+  }, JOB_LEASE_RENEW_MS);
+  try {
+    await work();
+    return await completeJob(db, job);
+  } finally {
+    clearInterval(lease);
+  }
 }
 
 /** Only the worker that holds the job, and only from a status the move starts from. */
