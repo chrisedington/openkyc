@@ -250,6 +250,25 @@ describe('Screening, GDELT media, decision model, storage, and mail adapters', (
     ).rejects.toThrow(/503/);
   });
 
+  it('rejects malformed company jurisdictions while allowing a missing country', async () => {
+    const query = { name: 'Invented Company', entityType: 'company' as const };
+    const lookup = (jurisdiction: unknown) => {
+      const results = [{ id: 'co', caption: query.name, score: 0.9, properties: { jurisdiction } }];
+      const fetchImpl = mockFetch({
+        'https://api.opensanctions.org/match/default': {
+          body: JSON.stringify({ responses: { q1: { status: 200, results } } }),
+        },
+      });
+      return new OpenSanctionsAdapter({ fetchImpl }).screen(query);
+    };
+    for (const invalid of ['za', [123], ['za', null]]) {
+      await expect(lookup(invalid)).rejects.toThrow(/incomplete matching response/);
+    }
+    for (const missing of [undefined, []]) {
+      expect((await lookup(missing))[0]?.matchedNationality).toBeUndefined();
+    }
+  });
+
   it('does not clear a name when a matching response is incomplete or its query failed', async () => {
     const query = { name: 'Invented Person', entityType: 'person' as const };
     for (const body of [

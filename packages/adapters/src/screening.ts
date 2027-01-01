@@ -211,7 +211,8 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
           typeof result.score !== 'number' ||
           !Number.isFinite(result.score) ||
           result.score < 0 ||
-          result.score > 1,
+          result.score > 1 ||
+          !validCountryList(result.properties?.[countryProperty]),
       )
     ) {
       throw new Error('OpenSanctions screening failed: incomplete matching response');
@@ -245,6 +246,10 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
         };
       });
   }
+}
+
+function validCountryList(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every((item) => typeof item === 'string'));
 }
 
 /** A list file this server cannot read. The message says what to change, for the person importing it. */
