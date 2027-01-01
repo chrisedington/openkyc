@@ -117,9 +117,13 @@ describe('@openkyc/worker job handlers', () => {
 
     const timer = { type: 'timer.applicant_timeout', tenantId, caseId } as const;
     // A worker claimed the first deadline just before a new round of evidence was requested.
-    const stale = await enqueueJob(runtime.db, timer);
-    expect((await claimNextJob(runtime.db, 'worker_test'))?.id).toBe(stale);
-    const current = await enqueueJob(runtime.db, timer);
+    // The replacement transaction started first but acquired the case after the original writer.
+    const { stale, current } = await withTenant(runtime.db, tenantId, async (tx) => {
+      const stale = await enqueueJob(runtime.db, timer);
+      expect((await claimNextJob(runtime.db, 'worker_test'))?.id).toBe(stale);
+      const current = await enqueueJob(tx, timer);
+      return { stale, current };
+    });
     await handleJob(deps, makeJob({ ...timer, id: stale }));
     const [stillWaiting] = await withTenant(runtime.db, tenantId, (tx) =>
       tx
