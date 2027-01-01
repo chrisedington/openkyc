@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { signWebhookPayload } from '@openkyc/core';
+import { DEFAULT_KYC_POLICY, signWebhookPayload } from '@openkyc/core';
 import { getOrCreateTenantDek, jobs, webhooks, withTenant } from '@openkyc/db';
 import { OpenKYCClient, OpenKYCSdkError, verifyWebhook } from '@openkyc/sdk';
 import { createApiFixture, fixturePhoto, type ApiFixture } from './api-test-fixture.ts';
@@ -93,6 +93,31 @@ describe('the SDK against the server', () => {
       status: 409,
       code: 'final_state',
     });
+  });
+
+  it('starts the applicant deadline when a case opens and cancels it on withdrawal', async () => {
+    const created = await sdk.createCase({ subjectType: 'person', person: { fullName: 'Test Applicant' } });
+    const decision = await sdk.getDecision(created.id);
+    const timers = () =>
+      withTenant(api.runtime.db, api.tenantA, (tx) =>
+        tx
+          .select()
+          .from(jobs)
+          .where(
+            and(
+              eq(jobs.tenantId, api.tenantA),
+              eq(jobs.caseId, created.id),
+              eq(jobs.type, 'timer.applicant_timeout'),
+            ),
+          ),
+      );
+    const [timer] = await timers();
+    expect(timer?.status).toBe('queued');
+    expect(timer?.runAt.getTime()).toBe(
+      Date.parse(decision.createdAt) + DEFAULT_KYC_POLICY.timeouts.applicantHours * 3_600_000,
+    );
+    await sdk.withdrawCase(created.id, 'Finished elsewhere.');
+    expect((await timers()).map((job) => job.status)).toEqual(['cancelled']);
   });
 
   it('verifies a delivery exactly as the worker signs it', async () => {

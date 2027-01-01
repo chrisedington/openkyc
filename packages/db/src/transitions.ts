@@ -7,17 +7,35 @@ import {
   type CaseState,
   type CaseStatusChangedEvent,
   type TransitionActor,
+  type TransitionEffect,
   type TransitionResult,
 } from '@openkyc/core';
 import { appendAuditEvent } from './audit.ts';
 import type { TenantTx } from './client.ts';
-import { cancelCaseTimers, enqueueJob, type JobType } from './jobs.ts';
+import { cancelCaseTimers, enqueueJob } from './jobs.ts';
 import { cases, livenessSessions, subjects } from './schema-cases.ts';
 import { decisions, webhooks } from './schema-ops.ts';
 
 // With the job backoff (doubling from 20 seconds, at most an hour apart) this keeps trying for about
 // a day, so a receiver that is down for an afternoon still hears about every change.
 export const WEBHOOK_DELIVERY_ATTEMPTS = 30;
+
+export async function scheduleCaseTimer(
+  tx: TenantTx,
+  tenantId: string,
+  caseId: string,
+  effect: Extract<TransitionEffect, { type: 'schedule_timer' }>,
+  now: Date,
+): Promise<void> {
+  await enqueueJob(tx, {
+    type: `timer.${effect.timer}`,
+    tenantId,
+    caseId,
+    idempotencyKey: `timer:${caseId}:${effect.timer}:${now.getTime()}`,
+    payload: { timer: effect.timer },
+    runAt: new Date(effect.runAtIso),
+  });
+}
 
 export type ApplyTransitionOutcome =
   | { ok: true; state: CaseState; previousState: CaseState; investigationJobId?: string }
@@ -186,14 +204,7 @@ export async function applyCaseTransition(
         await cancelCaseTimers(tx, caseId);
         break;
       case 'schedule_timer':
-        await enqueueJob(tx, {
-          type: `timer.${effect.timer}` as JobType,
-          tenantId,
-          caseId,
-          idempotencyKey: `timer:${caseId}:${effect.timer}:${now.getTime()}`,
-          payload: { timer: effect.timer },
-          runAt: new Date(effect.runAtIso),
-        });
+        await scheduleCaseTimer(tx, tenantId, caseId, effect, now);
         break;
       case 'enqueue_job':
         investigationJobId = await enqueueJob(tx, {

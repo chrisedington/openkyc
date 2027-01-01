@@ -74,6 +74,14 @@ export function ruleReasonsOf(current: CaseSnapshot): { secondApprovalReasons?: 
     : {};
 }
 
+export function applicantTimer(now: Date, policy: PolicyConfig) {
+  return {
+    type: 'schedule_timer',
+    timer: 'applicant_timeout',
+    runAtIso: addHours(now, policy.timeouts.applicantHours),
+  } as const;
+}
+
 export function makeSuccess(
   current: CaseSnapshot,
   nextState: CaseState,
@@ -97,11 +105,7 @@ export function makeSuccess(
   const t = current.policy.timeouts;
 
   if (nextState === 'awaiting_applicant') {
-    effects.push({
-      type: 'schedule_timer',
-      timer: 'applicant_timeout',
-      runAtIso: addHours(now, t.applicantHours),
-    });
+    effects.push(applicantTimer(now, current.policy));
   } else if (nextState === 'investigating') {
     effects.push({
       type: 'schedule_timer',
