@@ -207,6 +207,8 @@ export async function runCaseInvestigation(
 
   const runMedia = input.policy.requiredChecks.includes('adverse_media');
   const screenRes = await runScreeningAndMediaSpecialist(screeningTargets, adapters, ledger, runMedia);
+  const screenedNames = new Set(screenRes.screenedNames.map((name) => name.toLowerCase()));
+  for (const node of regRes.ownershipNodes) node.screened = screenedNames.has(node.name.toLowerCase());
   allChecks.push(...screenRes.checks);
   rawClaims.push(...screenRes.claims);
 

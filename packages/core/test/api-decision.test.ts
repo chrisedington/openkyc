@@ -114,6 +114,9 @@ describe('decisions recorded through the API', () => {
     expect(screeningFinished([screen('review', ['POSSIBLE_PEP_MATCH'])])).toBe(true);
     expect(screeningFinished([screen('review', ['PROVIDER_NOT_CONFIGURED'])])).toBe(false);
     expect(screeningFinished([screen('review', ['NO_NAME_TO_SCREEN'])])).toBe(false);
+    expect(screeningFinished([screen('review', ['SCREENING_CREDITS_EXHAUSTED'])])).toBe(false);
+    // Older runs could be marked passed when the last known match was dismissed.
+    expect(screeningFinished([screen('passed', ['PROVIDER_UNREACHABLE', 'POSSIBLE_PEP_MATCH'])])).toBe(false);
     expect(screeningFinished([screen('review', ['PROVIDER_UNREACHABLE', 'POSSIBLE_SANCTIONS_MATCH'])])).toBe(
       false,
     );

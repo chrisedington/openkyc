@@ -105,6 +105,16 @@ export class LocalSanctionsAdapter implements ScreeningAdapter {
   }
 }
 
+/** The source refused this account. Asking about the next name will not help. */
+export class ScreeningRefusedError extends Error {
+  constructor(
+    status: number,
+    readonly creditsExhausted: boolean,
+  ) {
+    super(`Screening request refused (HTTP ${status})`);
+  }
+}
+
 export class OpenSanctionsAdapter implements ScreeningAdapter {
   readonly descriptor: AdapterDescriptor = {
     id: 'opensanctions',
@@ -143,6 +153,19 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
     };
   }
 
+  private checkAccess(status: number, body: string): void {
+    // A rate limit alone says nothing about the balance. Never expose the provider's error body.
+    const message = body.slice(0, 2048).replaceAll('_', ' ');
+    const creditsExhausted =
+      isHostedOpenSanctions(this.baseUrl) &&
+      (status === 402 ||
+        /\b(?:insufficient|out of|no|not enough) (?:api )?(?:credits|balance)\b/i.test(message) ||
+        /\b(?:credits|credit balance) (?:(?:is|are|have) )?(?:exhausted|expired|depleted)\b/i.test(message));
+    if (creditsExhausted || [401, 402, 403, 429].includes(status)) {
+      throw new ScreeningRefusedError(status, creditsExhausted);
+    }
+  }
+
   async screen(query: ScreeningQuery): Promise<ScreeningCandidate[]> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -172,10 +195,15 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
       method: 'POST',
       headers,
       body,
+      // Do not forward the key or a subject's details to a sign-in or payment page.
+      maxRedirects: 0,
       fetchImpl: this.fetchImpl,
     });
     // A failed lookup must never read as "no matches": that would clear the name.
-    if (!res.ok) throw new Error(`OpenSanctions screening failed with HTTP ${res.status}`);
+    if (!res.ok) {
+      this.checkAccess(res.status, res.text);
+      throw new Error(`OpenSanctions screening failed with HTTP ${res.status}`);
+    }
 
     const parsed = JSON.parse(res.text) as {
       responses?: {
@@ -198,6 +226,9 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
     };
 
     const response = parsed?.responses?.q1;
+    if (response?.status !== 200) {
+      this.checkAccess(typeof response?.status === 'number' ? response.status : res.status, res.text);
+    }
     if (
       response?.status !== 200 ||
       !Array.isArray(response.results) ||

@@ -226,7 +226,7 @@ async function checkRegistry(
     ownershipPercent: 100,
     controlRoles: ['applicant'],
     isUbo: false,
-    screened: true,
+    screened: false,
     parentId: null,
     sourceEvidenceId: rootEv.id,
   });
@@ -294,7 +294,7 @@ async function checkRegistry(
           ownershipPercent: effectivePct,
           controlRoles: isUbo ? ['ubo'] : ['shareholder'],
           isUbo,
-          screened: true,
+          screened: false,
           parentId: parentNodeId,
           sourceEvidenceId: parentEvidenceId,
         });
@@ -314,7 +314,7 @@ async function checkRegistry(
           ownershipPercent: effectivePct,
           controlRoles: ['holding_company'],
           isUbo: false,
-          screened: true,
+          screened: false,
           parentId: parentNodeId,
           sourceEvidenceId: parentEvidenceId,
         });

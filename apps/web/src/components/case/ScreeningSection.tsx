@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { ExternalLink, Loader2, ShieldCheck } from 'lucide-react';
-import { isOpenScreeningStatus, screeningAnswers, SCREENING_RESOLUTION_STATES } from '@openkyc/core/browser';
+import { ExternalLink, Loader2, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import {
+  hasUnscreenedNames,
+  isOpenScreeningStatus,
+  screeningAnswers,
+  SCREENING_RESOLUTION_STATES,
+} from '@openkyc/core/browser';
 import { ApiError, apiFetch } from '../../lib/api.ts';
 import { plural } from '../../lib/text.ts';
 import {
@@ -310,6 +315,8 @@ export function ScreeningSection({
   onChanged: () => Promise<unknown>;
 }) {
   const screeningChecks = data.checks.filter((c) => c.kind === 'sanctions_pep' || c.kind === 'adverse_media');
+  const sanctions = screeningChecks.find((c) => c.kind === 'sanctions_pep');
+  const clear = sanctions?.status === 'passed' && !hasUnscreenedNames(sanctions.reasonCodes);
   const matches = data.screeningMatches.toSorted((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
   const open = matches.filter(isOpen).length;
   const canResolve = canAct && SCREENING_RESOLUTION_STATES.includes(data.case.state);
@@ -336,12 +343,18 @@ export function ScreeningSection({
         )}
         {matches.length === 0 ? (
           <div className="flex items-center gap-3 p-4 text-ink-500" data-testid="screening-empty">
-            <ShieldCheck size={18} className="shrink-0 text-approved" aria-hidden />
-            {screeningChecks.length > 0
-              ? 'No one in this case is on the lists screened.'
-              : isClosed(data.case.state)
-                ? 'The case closed before screening ran.'
-                : 'Screening runs during the investigation. Possible matches appear here.'}
+            {clear ? (
+              <ShieldCheck size={18} className="shrink-0 text-approved" aria-hidden />
+            ) : (
+              <ShieldQuestion size={18} className="shrink-0" aria-hidden />
+            )}
+            {clear
+              ? 'No matches were found on the lists screened.'
+              : sanctions
+                ? 'Screening is incomplete. The absence of matches does not clear this case.'
+                : isClosed(data.case.state)
+                  ? 'The case closed before screening ran.'
+                  : 'Screening runs during the investigation. Possible matches appear here.'}
           </div>
         ) : (
           <div className="divide-y divide-border">

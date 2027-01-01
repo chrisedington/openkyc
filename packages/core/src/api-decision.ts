@@ -1,5 +1,5 @@
 import { declineReasonRefusal } from './decline-reasons.ts';
-import type { CheckReasonCode } from './reason-codes.ts';
+import { hasUnscreenedNames, type CheckReasonCode } from './reason-codes.ts';
 import { hasText, makeSuccess, needsSecondApproval, ruleReasonsOf } from './state-machine-effects.ts';
 import type { CheckStatus } from './types.ts';
 import type {
@@ -32,7 +32,7 @@ export function screeningFinished(
     screens.length > 0 &&
     screens.every(
       (c) =>
-        c.status === 'passed' ||
+        (c.status === 'passed' && !hasUnscreenedNames(c.reasonCodes)) ||
         (c.status === 'review' &&
           c.reasonCodes.length > 0 &&
           c.reasonCodes.every((code) => MATCH_FINDINGS.has(code))),

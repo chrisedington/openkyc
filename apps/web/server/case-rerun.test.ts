@@ -1,5 +1,7 @@
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { DeterministicDecisionAdapter, OpenSanctionsAdapter, ScreeningRefusedError } from '@openkyc/adapters';
+import { screeningFinished, type CheckResult } from '@openkyc/core';
 import { applyCaseTransition, auditEvents, cases, evidence, withTenant } from '@openkyc/db';
 import { createTestServer, withAuth, type TestServer } from './test-harness.ts';
 
@@ -76,6 +78,90 @@ afterAll(async () => {
 });
 
 describe('running a case’s checks again', () => {
+  it('preserves a previous hit and the last full screen until a rerun has credits', async () => {
+    const ws = await workspace('Rerun Screening');
+    const saved = await t.request(
+      '/api/v1/providers',
+      withAuth(
+        { cookie: ws.admin },
+        {
+          method: 'PUT',
+          body: {
+            family: 'screening',
+            provider: 'opensanctions',
+            enabled: true,
+            settings: {},
+            credentials: { apiKey: 'dummy' },
+          },
+        },
+      ),
+    );
+    expect(saved.status).toBe(200);
+    const caseId = await queuedCase(ws);
+    const read = async () => {
+      const res = await t.request(`/api/v1/cases/${caseId}`, withAuth({ apiKey: ws.key }));
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        case: { lastScreenedAt: string };
+        checks: CheckResult[];
+        screeningMatches: Array<{ id: string; status: string }>;
+      };
+      const check = body.checks.find((c) => c.kind === 'sanctions_pep');
+      if (!check) throw new Error('Missing screening check');
+      return { date: Date.parse(body.case.lastScreenedAt), check, hit: body.screeningMatches[0] };
+    };
+    const lookup = vi
+      .spyOn(OpenSanctionsAdapter.prototype, 'screen')
+      .mockResolvedValue([])
+      .mockResolvedValueOnce([
+        {
+          id: 'entry',
+          listName: 'Invented List',
+          category: 'pep',
+          matchedName: 'Anna Eriksson',
+          matchScore: 0.8,
+          riskScore: 0.5,
+          programs: [],
+          raw: {},
+        },
+      ])
+      .mockRejectedValueOnce(new ScreeningRefusedError(402, true));
+    const judge = vi
+      .spyOn(DeterministicDecisionAdapter.prototype, 'judgeScreeningMatch')
+      .mockRejectedValueOnce(new Error('Model unavailable'));
+    try {
+      expect((await rerun(ws.admin, caseId)).status).toBe(200);
+      const first = await read();
+      expect(first.check.reasonCodes).toContain('DECISION_MODEL_UNAVAILABLE');
+      expect(first.date).toBeGreaterThan(0);
+      expect(first.hit?.status).toBe('pending');
+      expect((await rerun(ws.admin, caseId)).status).toBe(200);
+      const empty = await read();
+      expect(empty.date).toEqual(first.date);
+      expect(empty.hit?.id).toBe(first.hit?.id);
+      expect(empty.check).toMatchObject({ status: 'review', reasonCodes: ['SCREENING_CREDITS_EXHAUSTED'] });
+      const resolved = await t.request(
+        `/api/v1/cases/${caseId}/screening/${first.hit?.id}/resolve`,
+        withAuth(
+          { cookie: ws.reviewer },
+          { method: 'POST', body: { status: 'false_positive', reason: 'Different year of birth' } },
+        ),
+      );
+      expect(resolved.status).toBe(200);
+      const dismissed = await read();
+      expect(dismissed.check.status).toBe('review');
+      expect(screeningFinished([dismissed.check])).toBe(false);
+      expect((await rerun(ws.admin, caseId)).status).toBe(200);
+      const refilled = await read();
+      expect(refilled.check).toMatchObject({ status: 'passed', reasonCodes: [] });
+      expect(refilled.date).toBeGreaterThan(first.date);
+      expect(refilled.hit?.status).toBe('false_positive');
+    } finally {
+      judge.mockRestore();
+      lookup.mockRestore();
+    }
+  });
+
   it('lets an admin send a queued case through the checks again, and records why', async () => {
     const ws = await workspace('Rerun A');
     const caseId = await queuedCase(ws);
