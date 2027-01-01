@@ -154,8 +154,10 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
 
     const properties: Record<string, string[]> = { name: [query.name] };
     if (query.birthYear) properties['birthDate'] = [String(query.birthYear)];
-    const nationality = countryCode(query.nationality);
-    if (nationality) properties['nationality'] = [nationality.toLowerCase()];
+    // The Company schema silently ignores nationality. Its country of registration is jurisdiction.
+    const countryProperty = query.entityType === 'company' ? 'jurisdiction' : 'nationality';
+    const country = countryCode(query.nationality);
+    if (country) properties[countryProperty] = [country.toLowerCase()];
 
     const body = JSON.stringify({
       queries: {
@@ -184,7 +186,12 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
             caption: string;
             score: number;
             datasets?: string[];
-            properties?: { birthDate?: string[]; nationality?: string[]; topics?: string[] };
+            properties?: {
+              birthDate?: string[];
+              nationality?: string[];
+              jurisdiction?: string[];
+              topics?: string[];
+            };
           }>;
         };
       };
@@ -204,7 +211,8 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
           typeof result.score !== 'number' ||
           !Number.isFinite(result.score) ||
           result.score < 0 ||
-          result.score > 1,
+          result.score > 1 ||
+          !validCountryList(result.properties?.[countryProperty]),
       )
     ) {
       throw new Error('OpenSanctions screening failed: incomplete matching response');
@@ -229,7 +237,7 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
           category,
           matchedName: r.caption,
           matchedBirthYear: Number.isFinite(birthYear) ? birthYear : undefined,
-          matchedNationality: r.properties?.nationality?.[0]?.toUpperCase(),
+          matchedNationality: r.properties?.[countryProperty]?.[0]?.toUpperCase(),
           matchScore: Number(r.score.toFixed(3)),
           riskScore: category === 'sanctions' ? 0.85 : 0.55,
           programs: r.datasets ?? [],
@@ -238,6 +246,10 @@ export class OpenSanctionsAdapter implements ScreeningAdapter {
         };
       });
   }
+}
+
+function validCountryList(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every((item) => typeof item === 'string'));
 }
 
 /** A list file this server cannot read. The message says what to change, for the person importing it. */
