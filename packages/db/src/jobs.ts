@@ -61,6 +61,9 @@ export async function enqueueJob(dbOrTx: OpenKycDb | TenantTx, input: EnqueueJob
     idempotencyKey: input.idempotencyKey ?? null,
     payload: input.payload ?? {},
     status: 'queued',
+    // A transaction may have waited for the case lock. Order jobs by the actual insert,
+    // after that wait, so an older round cannot supersede its replacement.
+    createdAt: sql`statement_timestamp()`,
     runAt: input.runAt ?? dbNow,
     maxAttempts: input.maxAttempts ?? 5,
   });
