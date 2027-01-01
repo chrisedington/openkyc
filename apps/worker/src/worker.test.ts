@@ -9,6 +9,8 @@ import {
   auditEvents,
   cases,
   checks,
+  claimNextJob,
+  enqueueJob,
   evidence,
   getOrCreateTenantDek,
   jobs,
@@ -85,7 +87,7 @@ describe('@openkyc/worker job handlers', () => {
     if (storageDir) rmSync(storageDir, { recursive: true, force: true });
   });
 
-  it('expires awaiting_applicant cases on timer.applicant_timeout and records SLA breach audit events', async () => {
+  it('honours the latest applicant deadline and ignores late review alerts', async () => {
     const subId = `sub_wrk_${randomUUID().slice(0, 8)}`;
     const caseId = `case_wrk_${randomUUID().slice(0, 8)}`;
 
@@ -113,7 +115,21 @@ describe('@openkyc/worker job handlers', () => {
       });
     });
 
-    await handleJob(deps, makeJob({ type: 'timer.applicant_timeout', tenantId, caseId }));
+    const timer = { type: 'timer.applicant_timeout', tenantId, caseId } as const;
+    // A worker claimed the first deadline just before a new round of evidence was requested.
+    const stale = await enqueueJob(runtime.db, timer);
+    expect((await claimNextJob(runtime.db, 'worker_test'))?.id).toBe(stale);
+    const current = await enqueueJob(runtime.db, timer);
+    await handleJob(deps, makeJob({ ...timer, id: stale }));
+    const [stillWaiting] = await withTenant(runtime.db, tenantId, (tx) =>
+      tx
+        .select()
+        .from(cases)
+        .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId))),
+    );
+    expect(stillWaiting?.state).toBe('awaiting_applicant');
+    expect((await claimNextJob(runtime.db, 'worker_test'))?.id).toBe(current);
+    await handleJob(deps, makeJob({ ...timer, id: current }));
 
     await withTenant(runtime.db, tenantId, async (tx) => {
       const [row] = await tx
@@ -123,14 +139,16 @@ describe('@openkyc/worker job handlers', () => {
       expect(row?.state).toBe('expired');
     });
 
-    await handleJob(deps, makeJob({ type: 'timer.review_sla', tenantId, caseId }));
+    const review = { type: 'timer.review_sla', tenantId, caseId } as const;
+    const obsolete = await enqueueJob(runtime.db, review);
+    await handleJob(deps, makeJob({ ...review, id: obsolete }));
 
     await withTenant(runtime.db, tenantId, async (tx) => {
       const evs = await tx
         .select()
         .from(auditEvents)
         .where(and(eq(auditEvents.caseId, caseId), eq(auditEvents.tenantId, tenantId)));
-      expect(evs.some((e) => e.action === 'case.timer.review_sla_breached')).toBe(true);
+      expect(evs.some((e) => e.action === 'case.timer.review_sla_breached')).toBe(false);
     });
   });
 
@@ -199,6 +217,28 @@ describe('@openkyc/worker job handlers', () => {
     await handleJob(deps, makeJob({ type: 'case.investigate', tenantId, caseId }));
     // The MRZ was read from the upload: the specimen passport is recognised.
     expect((await idCheck())?.detail).toMatch(/specimen/i);
+
+    const [sla] = await withTenant(runtime.db, tenantId, (tx) =>
+      tx
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.caseId, caseId), eq(jobs.tenantId, tenantId), eq(jobs.type, 'timer.review_sla'))),
+    );
+    if (!sla) throw new Error('Review timer missing');
+    await handleJob(deps, makeJob({ type: 'timer.review_sla', tenantId, caseId, id: sla.id }));
+    const alerts = await withTenant(runtime.db, tenantId, (tx) =>
+      tx
+        .select()
+        .from(auditEvents)
+        .where(
+          and(
+            eq(auditEvents.caseId, caseId),
+            eq(auditEvents.tenantId, tenantId),
+            eq(auditEvents.action, 'case.timer.review_sla_breached'),
+          ),
+        ),
+    );
+    expect(alerts).toHaveLength(1);
 
     // The first run added its own evidence of kind `document`. Send the case back for a second run,
     // as a resubmission after a request for information would.

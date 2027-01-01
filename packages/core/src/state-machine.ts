@@ -15,7 +15,7 @@ import {
 import { decideThroughApi } from './api-decision.ts';
 import { declineReasonRefusal } from './decline-reasons.ts';
 
-export { secondApprovalReasons } from './state-machine-effects.ts';
+export { applicantTimer, secondApprovalReasons } from './state-machine-effects.ts';
 import type { CaseEvent, CaseSnapshot, TransitionActor, TransitionResult } from './state-machine-table.ts';
 
 export * from './state-machine-table.ts';

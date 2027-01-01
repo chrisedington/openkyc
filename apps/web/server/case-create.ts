@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  applicantTimer,
   appUrl,
   compileWorkflowToPolicySnapshot,
   CreateCaseSchema,
@@ -16,6 +17,7 @@ import {
   cases,
   getOrCreateTenantDek,
   policies,
+  scheduleCaseTimer,
   subjects,
   withTenant,
   workflows,
@@ -97,6 +99,7 @@ export async function createCase(
       externalRef: data.externalRef ?? null,
     });
 
+    const now = new Date();
     let referenceCode: string | undefined;
     for (let attempt = 0; attempt < REFERENCE_ATTEMPTS && !referenceCode; attempt += 1) {
       const candidate = newReferenceCode(data.subjectType);
@@ -109,6 +112,8 @@ export async function createCase(
           subjectId,
           subjectType: data.subjectType,
           state: 'awaiting_applicant',
+          createdAt: now,
+          updatedAt: now,
           policyId: polRow?.id ?? null,
           policySnapshot: compiledPolicy,
           workflowId: wfRow?.id ?? null,
@@ -123,6 +128,7 @@ export async function createCase(
     }
     if (!referenceCode) throw new Error('Could not allocate a unique case reference.');
 
+    await scheduleCaseTimer(tx, tenantId, caseId, applicantTimer(now, compiledPolicy), now);
     await appendAuditEvent(tx, {
       tenantId,
       caseId,

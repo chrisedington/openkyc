@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { safeFetch } from '@openkyc/adapters';
 import { CASE_WEBHOOK_EVENT, signWebhookPayload } from '@openkyc/core';
 import {
   appendAuditEvent,
   applyCaseTransition,
+  cases,
+  jobs,
   getOrCreateTenantDek,
   webhookDeliveries,
   webhooks,
@@ -40,54 +42,49 @@ export async function handleJob(deps: WorkerDeps, job: ClaimedJob): Promise<void
       return;
     }
     case 'timer.applicant_timeout':
-      if (!job.tenantId || !job.caseId) return;
-      await withTenant(runtime.db, job.tenantId, async (tx) => {
-        await applyCaseTransition(
-          tx,
-          job.tenantId!,
-          job.caseId!,
-          { type: 'applicant_timed_out' },
-          { kind: 'scheduler' },
-        );
-      });
-      return;
     case 'timer.investigation_timeout':
-      if (!job.tenantId || !job.caseId) return;
-      await withTenant(runtime.db, job.tenantId, async (tx) => {
-        await applyCaseTransition(
-          tx,
-          job.tenantId!,
-          job.caseId!,
-          { type: 'investigation_timed_out' },
-          { kind: 'scheduler' },
-        );
-      });
-      return;
     case 'timer.claim_lease':
-      if (!job.tenantId || !job.caseId) return;
-      await withTenant(runtime.db, job.tenantId, async (tx) => {
-        await applyCaseTransition(
-          tx,
-          job.tenantId!,
-          job.caseId!,
-          { type: 'claim_expired' },
-          { kind: 'scheduler' },
-        );
-      });
-      return;
     case 'timer.review_sla':
-    case 'timer.second_approval_sla':
-      if (!job.tenantId || !job.caseId) return;
-      await withTenant(runtime.db, job.tenantId, async (tx) => {
-        await appendAuditEvent(tx, {
-          tenantId: job.tenantId!,
-          caseId: job.caseId!,
-          action: `case.${job.type}_breached`,
-          actorKind: 'scheduler',
-          reason: `SLA alert triggered for ${job.type}`,
-        });
+    case 'timer.second_approval_sla': {
+      const { tenantId, caseId, type } = job;
+      if (!tenantId || !caseId) return;
+      await withTenant(runtime.db, tenantId, async (tx) => {
+        // A claimed timer can outlive its round. Serialize with transitions before checking
+        // whether the case moved on or got a new deadline for the same step.
+        const [current] = await tx
+          .select({ state: cases.state })
+          .from(cases)
+          .where(and(eq(cases.id, caseId), eq(cases.tenantId, tenantId)))
+          .for('update');
+        if (!current) return;
+        const [latest] = await tx
+          .select({ id: jobs.id })
+          .from(jobs)
+          .where(and(eq(jobs.tenantId, tenantId), eq(jobs.caseId, caseId), eq(jobs.type, type)))
+          .orderBy(desc(jobs.createdAt))
+          .limit(1);
+        if (latest?.id !== job.id) return;
+        if (type === 'timer.review_sla' || type === 'timer.second_approval_sla') {
+          const expected = type === 'timer.review_sla' ? 'ready_for_review' : 'awaiting_second_approval';
+          if (current.state !== expected) return;
+          await appendAuditEvent(tx, {
+            tenantId,
+            caseId,
+            action: `case.${type}_breached`,
+            actorKind: 'scheduler',
+            reason: `SLA alert triggered for ${type}`,
+          });
+          return;
+        }
+        const events = {
+          'timer.applicant_timeout': { type: 'applicant_timed_out' },
+          'timer.investigation_timeout': { type: 'investigation_timed_out' },
+          'timer.claim_lease': { type: 'claim_expired' },
+        } as const;
+        await applyCaseTransition(tx, tenantId, caseId, events[type], { kind: 'scheduler' });
       });
       return;
+    }
     case 'webhook.deliver':
       if (!job.tenantId) return;
       await executeWebhookDelivery(runtime, job.tenantId, job);
