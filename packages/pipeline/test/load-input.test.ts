@@ -47,8 +47,11 @@ function workerTx(
       from: (table: unknown) => ({
         where: () => {
           const found = async () => rows.get(table) ?? [];
-          // A read may be awaited after orderBy, or cut short with limit after it.
-          return { limit: found, orderBy: () => Object.assign(found(), { limit: found }) };
+          // A read may be awaited after where or orderBy, or cut short with limit.
+          return Object.assign(found(), {
+            limit: found,
+            orderBy: () => Object.assign(found(), { limit: found }),
+          });
         },
       }),
     }),

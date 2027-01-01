@@ -5,6 +5,7 @@ import {
   evaluatePolicy,
   evaluateQuestionnaire,
   evaluateWorkflowBranches,
+  isOpenScreeningStatus,
   sessionOrigin,
   validateRecommendationCitations,
   type AgentRecommendation,
@@ -206,7 +207,15 @@ export async function runCaseInvestigation(
   }
 
   const runMedia = input.policy.requiredChecks.includes('adverse_media');
-  const screenRes = await runScreeningAndMediaSpecialist(screeningTargets, adapters, ledger, runMedia);
+  const screenRes = await runScreeningAndMediaSpecialist(
+    screeningTargets,
+    adapters,
+    ledger,
+    runMedia,
+    input.priorScreeningMatches,
+  );
+  const decisionMatches = [...screenRes.matches, ...screenRes.retained];
+  const pendingMatchCount = decisionMatches.filter((m) => isOpenScreeningStatus(m.status)).length;
   const screenedNames = new Set(screenRes.screenedNames.map((name) => name.toLowerCase()));
   for (const node of regRes.ownershipNodes) node.screened = screenedNames.has(node.name.toLowerCase());
   allChecks.push(...screenRes.checks);
@@ -235,7 +244,7 @@ export async function runCaseInvestigation(
     riskScore: Math.min(100, prelimScore),
     questionnaireFlags: qFlags,
     checkStatuses,
-    possibleMatchCount: screenRes.matches.length,
+    possibleMatchCount: pendingMatchCount,
     deviceIsVpnOrTor: Boolean(deviceIpReport?.isVpnOrTor),
   });
 
@@ -249,7 +258,7 @@ export async function runCaseInvestigation(
   const policyEval = evaluatePolicy({
     policy: input.policy,
     checks: allChecks,
-    matches: screenRes.matches,
+    matches: decisionMatches,
     subjectCountries,
     extraRiskPoints,
     forceReviewReasons: reviewReasons,
@@ -264,7 +273,7 @@ export async function runCaseInvestigation(
       detail: c.detail,
       evidenceIds: c.evidenceIds,
     })),
-    pendingMatchCount: screenRes.matches.length,
+    pendingMatchCount,
     riskLevel: policyEval.riskLevel,
   });
 
@@ -272,7 +281,7 @@ export async function runCaseInvestigation(
     ? 'approve'
     : allChecks.some((c) => c.status === 'failed')
       ? 'review'
-      : screenRes.matches.length > 0 || policyEval.riskLevel !== 'low'
+      : screenRes.incomplete || pendingMatchCount > 0 || policyEval.riskLevel !== 'low'
         ? 'review'
         : 'approve';
 

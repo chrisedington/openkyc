@@ -18,6 +18,7 @@ import {
   type PolicyConfig,
 } from '@openkyc/core';
 import { runCaseInvestigation, type AgentAdapters, type CaseInvestigationOutput } from '../src/index.ts';
+import { mediaOnly } from './decision-fixtures.ts';
 import { codesOf, expectEveryNonPassCoded } from './reason-code-assertions.ts';
 
 // Nothing configured: no registry, no media source, an empty sanctions list, no model.
@@ -149,6 +150,43 @@ describe('a required check with nothing to check never passes', () => {
 });
 
 describe('a screening lookup that fails', () => {
+  it('never recommends approval on a missing screen and carries forward active findings only', async () => {
+    const input = {
+      caseId: 'case_missing_screen',
+      tenantId: 'org_fail_closed',
+      subjectType: 'person' as const,
+      person: { fullName: 'Invented Applicant' },
+      documents: [],
+      policy: requiringEverything(DEFAULT_KYC_POLICY, ['sanctions_pep']),
+      workflow: mediaOnly,
+    };
+    const none = await runCaseInvestigation(input, nothingConfigured());
+    expect(none.riskLevel).toBe('low');
+    expect(none.recommendation.proposedAction).toBe('review');
+    const prior = {
+      subjectName: input.person.fullName,
+      listCategory: 'sanctions' as const,
+      evidenceId: 'old_hit',
+    };
+    const flagged = await runCaseInvestigation(
+      {
+        ...input,
+        priorScreeningMatches: [
+          { ...prior, status: 'confirmed_match' },
+          { ...prior, status: 'false_positive', listCategory: 'pep', evidenceId: 'dismissed' },
+        ],
+      },
+      nothingConfigured(),
+    );
+    expect(flagged.riskScore).toBeGreaterThanOrEqual(85);
+    expect(flagged.checks.find((c) => c.kind === 'sanctions_pep')).toMatchObject({
+      status: 'failed',
+      reasonCodes: ['PROVIDER_NOT_CONFIGURED', 'POSSIBLE_SANCTIONS_MATCH'],
+      data: { screenedCount: 0, matchCount: 1 },
+    });
+    expect(flagged.screeningMatches).toEqual([]);
+  });
+
   it('keeps earlier matches, stops spending requests and leaves the remaining owners unscreened', async () => {
     let calls = 0;
     const screening = new OpenSanctionsAdapter({
@@ -167,6 +205,21 @@ describe('a screening lookup that fails', () => {
         caseId: 'case_partial_screen',
         tenantId: 'org_fail_closed',
         subjectType: 'business',
+        priorScreeningMatches: [
+          {
+            subjectName: 'Kestrelmoor Trading Ltd',
+            status: 'pending',
+            listCategory: 'watchlist',
+            evidenceId: 'replaced',
+          },
+          { subjectName: 'AMARA OKAFOR', status: 'escalated', listCategory: 'pep', evidenceId: 'kept' },
+          {
+            subjectName: 'Former Director',
+            status: 'confirmed_match',
+            listCategory: 'sanctions',
+            evidenceId: 'prior_run',
+          },
+        ],
         business: {
           legalName: 'Kestrelmoor Trading Ltd',
           jurisdiction: 'GB',
@@ -183,8 +236,9 @@ describe('a screening lookup that fails', () => {
     expect(output.screeningMatches).toMatchObject([{ status: 'pending', listCategory: 'sanctions' }]);
     expect(output.checks.find((c) => c.kind === 'sanctions_pep')).toMatchObject({
       status: 'review',
-      reasonCodes: ['SCREENING_CREDITS_EXHAUSTED', 'POSSIBLE_SANCTIONS_MATCH'],
-      data: { screenedCount: 1, failedCount: 5, matchCount: 1 },
+      reasonCodes: ['SCREENING_CREDITS_EXHAUSTED', 'POSSIBLE_SANCTIONS_MATCH', 'POSSIBLE_PEP_MATCH'],
+      data: { screenedCount: 1, failedCount: 5, matchCount: 2 },
+      evidenceIds: [expect.any(String), 'kept'],
     });
     expect(screeningFinished(output.checks)).toBe(false);
     expect(output.eligibleForAutoApprove).toBe(false);

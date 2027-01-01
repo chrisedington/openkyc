@@ -144,7 +144,13 @@ describe('running a case’s checks again', () => {
       const empty = await read();
       expect(empty.date).toEqual(first.date);
       expect(empty.hit?.id).toBe(first.hit?.id);
-      expect(empty.check).toMatchObject({ status: 'review', reasonCodes: ['SCREENING_CREDITS_EXHAUSTED'] });
+      expect(empty.check).toMatchObject({
+        status: 'review',
+        reasonCodes: ['SCREENING_CREDITS_EXHAUSTED', 'POSSIBLE_PEP_MATCH'],
+        riskPoints: first.check.riskPoints,
+        data: { screenedCount: 0, matchCount: 1 },
+      });
+      expect(empty.check.evidenceIds).toContain(first.check.evidenceIds[0]);
       const resolved = await t.request(
         `/api/v1/cases/${caseId}/screening/${first.hit?.id}/resolve`,
         withAuth(

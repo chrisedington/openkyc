@@ -106,7 +106,7 @@ export function unpublishedPolicy(subjectType: 'person' | 'business'): PolicyCon
 export interface PolicyEvaluationInput {
   policy: PolicyConfig;
   checks: readonly CheckResult[];
-  matches: readonly ScreeningMatchRecord[];
+  matches: readonly Pick<ScreeningMatchRecord, 'status' | 'listCategory'>[];
   /** Every country the case names: nationality, document, residence or jurisdiction, in any form. */
   subjectCountries?: readonly (string | undefined)[];
   extraRiskPoints?: number;
