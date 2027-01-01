@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { ADMIN_ROLES } from '@openkyc/core';
 import { applyCaseTransition, cases, withTenant, type DbRuntime } from '@openkyc/db';
-import { applicantFilesStored, runInvestigation } from '@openkyc/pipeline';
+import { applicantFilesStored, runInlineInvestigation } from '@openkyc/pipeline';
 import { actionResponse } from './action-response.ts';
 import type { OpenKycAuth } from './auth.ts';
 import type { ServerConfig } from './config.ts';
@@ -53,14 +53,14 @@ export function registerCaseRerunRoutes(
         actorOf(authCtx),
       ),
     );
-    if (!moved.ok || !config.inlineWorkerEnabled) return actionResponse(c, moved);
+    if (!moved.ok || !config.inlineWorkerEnabled || !moved.investigationJobId)
+      return actionResponse(c, moved);
 
-    // Without a separate worker, the run happens here, as it does for a submission.
-    await runInvestigation(
+    await runInlineInvestigation(
       { runtime, pipeline: config.pipeline, storage: config.storage },
       authCtx.tenantId,
       caseId,
-      { rerun: true },
+      moved.investigationJobId,
     );
     const [now] = await withTenant(runtime.db, authCtx.tenantId, (tx) =>
       tx

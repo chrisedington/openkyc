@@ -3,6 +3,7 @@ export { FACE_REVIEW_BELOW, verifyFaces, type FaceInputs } from './face-verifica
 export { readAddressProof, type AddressProofFile } from './address-proof.ts';
 export {
   investigateCase,
+  runInlineInvestigation,
   runInvestigation,
   type InvestigationOutcome,
   type PipelineDeps,

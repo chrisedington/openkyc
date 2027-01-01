@@ -124,6 +124,22 @@ describe('a job whose worker stopped', () => {
     await runtime.db.execute(sql`DELETE FROM jobs`);
   });
 
+  it('lets the web process and worker claim an investigation only once, in the right workspace', async () => {
+    const tenantId = 'org_fixture';
+    const caseId = 'case_fixture';
+    const id = await enqueueJob(runtime.db, { type: 'case.investigate', tenantId, caseId });
+    const target = { id, tenantId, caseId };
+    expect(await claimNextJob(runtime.db, 'inline', { ...target, tenantId: 'other' })).toBeNull();
+    expect(await claimNextJob(runtime.db, 'inline', { ...target, caseId: 'other' })).toBeNull();
+    expect(await claimNextJob(runtime.db, 'inline', { ...target, id: 'other' })).toBeNull();
+    const jobs = await Promise.all([
+      claimNextJob(runtime.db, 'inline', target),
+      claimNextJob(runtime.db, 'worker'),
+    ]);
+    expect(jobs.filter(Boolean)).toMatchObject([{ id, attempts: 1 }]);
+    expect(await claimNextJob(runtime.db, 'inline', target)).toBeNull();
+  });
+
   it('runs again once the lease lapses, and the stopped worker can no longer finish it', async () => {
     const id = await enqueueJob(runtime.db, { type: 'webhook.deliver', tenantId: 'ten_a', maxAttempts: 3 });
     const first = await claim('worker_gone');

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BuiltinDeviceIpAdapter,
   DeterministicDecisionAdapter,
@@ -254,10 +254,16 @@ describe('running the checks again', () => {
     // The older job neither writes readings nor saves results; the newer one does both.
     expect(await rereadIdentityPhotos(deps, tenantId, caseId, undefined, older)).toEqual({ reread: 0 });
     expect(await rereadIdentityPhotos(deps, tenantId, caseId, undefined, newer)).toEqual({ reread: 1 });
-    expect(await investigateCase(deps, tenantId, caseId, { jobId: older })).toEqual({
-      status: 'skipped',
-      reason: 'superseded',
-    });
+    const lookup = vi.spyOn(LocalSanctionsAdapter.prototype, 'coverage');
+    try {
+      expect(await investigateCase(deps, tenantId, caseId, { jobId: older })).toEqual({
+        status: 'skipped',
+        reason: 'superseded',
+      });
+      expect(lookup).not.toHaveBeenCalled();
+    } finally {
+      lookup.mockRestore();
+    }
     const stateNow = async () =>
       (await inTenant((tx) => tx.select({ state: cases.state }).from(cases).where(eq(cases.id, caseId))))[0]
         ?.state;

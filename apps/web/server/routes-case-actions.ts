@@ -37,7 +37,7 @@ import { applicantUploadLimitReached } from './applicant-case.ts';
 import { applicantProgress, DOCUMENT_SLOT_BY_STEP, missingSteps } from './applicant-progress.ts';
 import { listedEvidence, openChecks } from './case-records.ts';
 import type { OpenKycAuth } from './auth.ts';
-import { investigateCase } from '@openkyc/pipeline';
+import { runInlineInvestigation } from '@openkyc/pipeline';
 import type { ServerConfig } from './config.ts';
 import {
   actorOf,
@@ -326,11 +326,12 @@ export function registerCaseActionRoutes(
       }
       const trans = result.transition;
       if (!trans.ok) return refusalResponse(c, trans);
-      if (config.inlineWorkerEnabled) {
-        await investigateCase(
+      if (config.inlineWorkerEnabled && trans.investigationJobId) {
+        await runInlineInvestigation(
           { runtime, pipeline: config.pipeline, storage: config.storage },
           authCtx.tenantId,
           caseId,
+          trans.investigationJobId,
         );
       }
       return c.json({ ok: true, caseId });
